@@ -402,6 +402,30 @@ const CASES: readonly CheckCase[] = [
     },
   },
   {
+    name: "TurnContext gives the latest instruction file after a compaction and does not send it again in the next turn",
+    run: () => {
+      const context = new TurnContext();
+      const threadId = "thread-instructions";
+      const before = { fileName: "AGENTS.md", text: "Old rule", truncated: false } as const;
+      const after = { ...before, text: "New rule" };
+      context.set(threadId, { instructionsFile: before }, false);
+      context.take(threadId, {});
+
+      const restored = context.restoreAfterCompaction(threadId, after);
+      assert.ok(restored.includes("New rule"));
+      assert.equal(restored.includes("Old rule"), false);
+      context.noteCompaction(threadId);
+      context.set(threadId, { instructionsFile: after }, true);
+      assert.equal(context.take(threadId, {}).join("\n").includes("New rule"), false);
+
+      context.restoreAfterCompaction(threadId, before);
+      assert.ok(context.take(threadId, {}).join("\n").includes("New rule"));
+
+      assert.match(context.restoreAfterCompaction(threadId, null), /Its earlier text no longer applies/);
+      assert.equal(context.restoreAfterCompaction(threadId, null).includes("openbot_agent_instructions"), false);
+    },
+  },
+  {
     name: "memoryContextUpdate returns null when delivered is non-null and essential memories are unchanged even if storedCount increases",
     run: () => {
       const delivered = sampleMemories();

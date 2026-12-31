@@ -98,6 +98,9 @@ const REFUSED_MODEL_SWITCH =
   "API error: 429 This request would exceed your account's rate limit. Please try again later \u00b7 model not changed";
 const RATE_LIMITED =
   'API Error: 429 {"type":"error","error":{"type":"rate_limit_error","message":"This request would exceed your account\'s rate limit. Please try again later."}}';
+const GATEWAY_BUDGET_SPENT =
+  "API Error: Request rejected (429) \u00b7 ExceededBudget: User=e2e over budget. Spend=10.1, Budget=10.0";
+const GATEWAY_BUSY = "API Error: Request rejected (429) \u00b7 The gateway accepts no more work now.";
 const CREDITS_REFUSED_MODEL_SWITCH =
   "API error: 429 Your credit balance is too low to use this model \u00b7 model not changed";
 const REFUSED_REQUEST =
@@ -508,6 +511,12 @@ const turn = (message) => {
   }
   if (input.includes("forbidden-request") && model === ${JSON.stringify(PRIMARY)}) {
     result({ is_error: true, result: ${JSON.stringify(FORBIDDEN_REQUEST)} });
+    return;
+  }
+  if (input.includes("gateway-429") && model === ${JSON.stringify(PRIMARY)}) {
+    const text = input.includes("gateway-429-budget") ? ${JSON.stringify(GATEWAY_BUDGET_SPENT)} : ${JSON.stringify(GATEWAY_BUSY)};
+    assistant(text, { error: "rate_limit" });
+    result({ is_error: true, api_error_status: 429, result: text });
     return;
   }
   if (input.includes("local-permission") && model === ${JSON.stringify(PRIMARY)}) {
@@ -2100,6 +2109,58 @@ try {
     assert.deepEqual(errorsFor(forbidden.id, since), [], "No error shows for the moved turn.");
     await restart();
     return { ran: ran.map((turn) => turn.model) };
+  });
+
+  await check("a gateway that answers 429 moves the agent to its backup model", async () => {
+    const notes: string[] = [];
+    for (const { name, text, cause, note } of [
+      {
+        name: "GatewayBudget",
+        text: "gateway-429-budget",
+        cause: undefined,
+        note: sourceText("status.agent.modelSwitchedForLimit", { model: modelName(BACKUP) }),
+      },
+      { name: "GatewayBusy", text: "gateway-429-busy", cause: "provider-error", note: switchedForError() },
+    ] as const) {
+      const agent = await withBackup(name);
+      const since = events.length;
+      const before = turns().length;
+      const outcome = await send(agent.id, text);
+      assert.equal(outcome.status, "completed", `The message completes: ${outcome.error}`);
+      assert.deepEqual(
+        turns()
+          .slice(before)
+          .map((turn) => turn.model),
+        [PRIMARY, BACKUP],
+        "The message ran on the own model, then on the backup.",
+      );
+      const { model, usageLimitReturn } = agentOf(agent.id);
+      assert.equal(model, BACKUP, "The agent is on the backup model.");
+      assert.equal(usageLimitReturn?.model, PRIMARY, "The agent keeps its own model to go back to.");
+      assert.equal(usageLimitReturn?.cause, cause, "The return names the reason of the switch.");
+      assert.deepEqual(errorsFor(agent.id, since), [], "No error shows for the moved turn.");
+      const reason = cause ?? "usage-limit";
+      assert.deepEqual(await markers(agent.id, MODEL_SWITCH_ITEM_TYPES[reason]), [note]);
+      notes.push(note);
+      await restart();
+    }
+    return { notes };
+  });
+
+  await check("a gateway budget that is used up shows the error with no backup model", async () => {
+    const lone = await createReady("GatewayAlone");
+    const since = events.length;
+    const outcome = await send(lone.id, "gateway-429-budget");
+    assert.equal(outcome.status, "failed", "The message fails and does not wait.");
+    assert.equal(agentOf(lone.id).model, PRIMARY, "The agent keeps its model.");
+    assert.deepEqual(
+      errorsFor(lone.id, since).map((event) => (event.type === "error" ? event.message : null)),
+      [GATEWAY_BUDGET_SPENT],
+      "The gateway's reason shows.",
+    );
+    assert.deepEqual(service.getRuntimeSnapshot().usageLimits ?? [], [], "No usage limit holds the agent.");
+    await restart();
+    return { status: outcome.status };
   });
 
   await check("a provider error says why no backup model took over", async () => {

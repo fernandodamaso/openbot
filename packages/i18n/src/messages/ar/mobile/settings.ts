@@ -749,6 +749,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "مراسلة {name}",
   "mobile.settings.shortcuts.card.messagePrompt": "رسالة إلى {name}",
   "mobile.settings.shortcuts.card.talk": "التحدث إلى {name}",
+  "mobile.settings.shortcuts.card.dictate": "الإملاء إلى {name}",
   "mobile.settings.shortcuts.changeAgent": "تغيير الوكيل",
   "mobile.settings.shortcuts.chooseAgent": "اختر الوكيل الذي تستخدمه الاختصارات.",
   "mobile.settings.shortcuts.unavailable": "الوكيل غير متاح",
@@ -757,6 +758,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "التحدث إلى الوكيل",
   "mobile.settings.shortcuts.talk.detail": "يبدأ محادثة صوتية مع {name}",
   "mobile.settings.shortcuts.talk.detailAny": "يبدأ محادثة صوتية",
+  "mobile.settings.shortcuts.dictate.title": "الإملاء للوكيل",
+  "mobile.settings.shortcuts.dictate.detail": "يسجّل رسالة إلى {name}. اضغط مجددًا للإرسال.",
+  "mobile.settings.shortcuts.dictate.detailAny": "يسجّل رسالة. اضغط مجددًا للإرسال.",
   "mobile.settings.shortcuts.message.title": "إرسال رسالة",
   "mobile.settings.shortcuts.message.detail": "يرسل إلى {name} دون فتح التطبيق",
   "mobile.settings.shortcuts.message.detailAny": "يرسل رسالة دون فتح التطبيق",
@@ -767,6 +771,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "كل الوكلاء، مع أزرار الصوت والرسائل",
   "mobile.settings.shortcuts.talk.description":
     "يبدأ محادثة صوتية مع الوكيل الذي اخترته في إعدادات OpenBot > الاختصارات.",
+  "mobile.settings.shortcuts.dictate.description":
+    "يسجّل رسالة للوكيل الذي اخترته في إعدادات OpenBot > الاختصارات. شغّله مجددًا للإيقاف والإرسال.",
   "mobile.settings.shortcuts.message.description":
     "يرسل رسالة إلى الوكيل الذي اخترته في إعدادات OpenBot > الاختصارات. لا يُفتح التطبيق.",
   "mobile.settings.shortcuts.open.description": "يفتح محادثة الوكيل الذي اخترته في إعدادات OpenBot > الاختصارات.",
@@ -789,6 +795,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "فتح المحادثة",
   "mobile.settings.shortcuts.voice.failed": "تعذّر على OpenBot بدء المحادثة الصوتية.",
   "mobile.settings.shortcuts.voice.noVoice": "اضبط المحادثة الصوتية في OpenBot من الإعدادات > الصوت.",
+  "mobile.settings.shortcuts.dictate.failed": "تعذّر على OpenBot بدء الإملاء.",
+  "mobile.settings.shortcuts.dictate.inCall": "أنهِ المحادثة الصوتية أولًا، ثم ابدأ الإملاء.",
   "mobile.settings.invite.title": "دعوة الأصدقاء",
   "mobile.settings.invite.heading": "تذكرة واحدة. صديق واحد.",
   "mobile.settings.invite.subtitle": "اقطع القسيمة على طول الخط لمشاركة دعوتك.",

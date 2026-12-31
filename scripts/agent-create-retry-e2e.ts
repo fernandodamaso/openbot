@@ -12,7 +12,9 @@ import {
 import {
   AGENT_PROVIDERS,
   type AgentEvent,
+  type AgentModelOption,
   type AgentProviderId,
+  type AgentReasoningEffort,
   defaultProviderModel,
   isAgentProvider,
   isAgentStatus,
@@ -41,7 +43,7 @@ import { localeDirection } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { Effect } from "effect";
-import { newAgentReadiness } from "../apps/mobile/src/features/agents/model/new-agent-readiness";
+import { automaticRuntime, newAgentReadiness } from "../apps/mobile/src/features/agents/model/new-agent-readiness";
 import type { StudioShareHost } from "../src/backend/agent/studio-share";
 import type { AgentService as AgentServiceType } from "../src/backend/agent-service";
 import type { MailboxStore as MailboxStoreType } from "../src/backend/mailbox-store";
@@ -290,20 +292,22 @@ async function create(
   return { status: response.status, id };
 }
 
+async function phoneModels(token: string): Promise<AgentModelOption[]> {
+  const models = await call("GET", TEAM_API_ROUTES.agents.models, { token });
+  assert.ok(Array.isArray(models.body) && models.body.every(isClientAgentModelOption), "The host sent no models.");
+  return models.body.flatMap(({ provider, ...model }) => (isAgentProvider(provider) ? [{ ...model, provider }] : []));
+}
+
 async function phoneReadiness(token: string, brokenProvider: string | null = null) {
   const status = await call("GET", TEAM_API_ROUTES.agents.status, { token });
-  const models = await call("GET", TEAM_API_ROUTES.agents.models, { token });
   assert.ok(isAgentStatus(status.body), "The host sent no provider status.");
-  assert.ok(Array.isArray(models.body) && models.body.every(isClientAgentModelOption), "The host sent no models.");
   return newAgentReadiness({
     providers: status.body.providers?.map((row) =>
       row.id === brokenProvider
         ? { ...row, state: "error" as const, message: sourceText("error.provider.hermesNotStarted") }
         : row,
     ),
-    models: models.body.flatMap(({ provider, ...model }) =>
-      isAgentProvider(provider) ? [{ ...model, provider }] : [],
-    ),
+    models: await phoneModels(token),
     defaultProvider: "codex",
     isSavedEndpoint: null,
   });
@@ -990,23 +994,36 @@ try {
     return refused;
   });
 
-  await step("a new agent with no model of its own starts on the default model and effort of the host", async () => {
-    const { agents } = current();
-    const model = "gpt-6-luna";
-    const add = async (name: string) => {
-      const agent = await runCauseEffect(
-        agents.createAgentProfile({ name, description: "", avatarSeed: name, avatarHue: null }),
-      );
-      return { model: agent.model, effort: agent.reasoningEffort };
-    };
-    await runCauseEffect(agents.setPreferredProvider("codex", model, "high"));
-    assert.deepEqual(await add("chosen"), { model, effort: "high" });
-    await runCauseEffect(agents.setPreferredProvider("codex", model, "ultra"));
-    assert.deepEqual(await add("unsupported"), { model, effort: "medium" });
-    await runCauseEffect(agents.setPreferredProvider("codex", null));
-    assert.deepEqual(await add("recommended"), { model, effort: "medium" });
-    return { model };
-  });
+  await step(
+    "a new agent with no model of its own starts on the default of the host, as the phone shows it",
+    async () => {
+      const { agents } = current();
+      const model = "gpt-6-luna";
+      const token = await login(call, OWNER);
+      const shows = async (effort: AgentReasoningEffort | null, preferred: string | null = model) =>
+        automaticRuntime(
+          await phoneReadiness(token),
+          { provider: "codex", model: preferred, effort },
+          await phoneModels(token),
+        );
+      const add = async (name: string) => {
+        const agent = await runCauseEffect(
+          agents.createAgentProfile({ name, description: "", avatarSeed: name, avatarHue: null }),
+        );
+        return { model: agent.model, effort: agent.reasoningEffort };
+      };
+      await runCauseEffect(agents.setPreferredProvider("codex", model, "high"));
+      assert.deepEqual(await add("chosen"), { model, effort: "high" });
+      assert.deepEqual(await shows("high"), { provider: "codex", model, reasoningEffort: "high" });
+      await runCauseEffect(agents.setPreferredProvider("codex", model, "ultra"));
+      assert.deepEqual(await add("unsupported"), { model, effort: "medium" });
+      assert.deepEqual(await shows("ultra"), { provider: "codex", model, reasoningEffort: "medium" });
+      await runCauseEffect(agents.setPreferredProvider("codex", null));
+      assert.deepEqual(await add("recommended"), { model, effort: "medium" });
+      assert.deepEqual(await shows(null, null), { provider: "codex", model, reasoningEffort: "medium" });
+      return { model };
+    },
+  );
 
   report.passed = true;
 } finally {

@@ -72,12 +72,12 @@ import {
   agentErrorDetails,
   claimErrorToast,
   createTurnErrorBanners,
+  desktopAgentError,
   isCompactionRefusal,
   isWarningNotice,
   mcpFailureFixableInMarketplace,
   providerErrorTitle,
   readableAgentError,
-  remoteAgentError,
   runningThreadTurns,
 } from "./agent-error-text";
 import { createAgentEventSounds } from "./agent-event-sounds";
@@ -663,7 +663,7 @@ export function AgentEventBridge() {
           key: `${activeServerId()}:${event.agentId}`,
           agentName: agent.name,
           model: event.model,
-          reason: event.reason,
+          reason: desktopAgentError(event.reason, activeServer()),
           returnsInMinutes: event.returnsInMinutes,
         });
         return;
@@ -687,8 +687,7 @@ export function AgentEventBridge() {
         );
         return;
       case "error": {
-        const server = activeServer();
-        const shownError = !server || server.kind === "local" ? event.message : remoteAgentError(event.message);
+        const shownError = desktopAgentError(event.message, activeServer());
         const authFailure = classifyUserError(event.message) === "auth";
         if (authFailure) void refreshAgentProviders({ automatic: true }).catch(() => undefined);
         const agentId = event.agentId;

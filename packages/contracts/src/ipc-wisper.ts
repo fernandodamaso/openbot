@@ -17,6 +17,7 @@ export const WISPER_PASTE_ERRORS = ["permission", "empty", "failed"] as const;
 export type WisperPasteError = (typeof WISPER_PASTE_ERRORS)[number];
 
 export const WISPER_TEXT_LIMIT = 100_000;
+export const WISPER_MICROPHONE_ID_LIMIT = 512;
 
 export const WISPER_OVERLAY_BOUNDS = {
   width: 360,
@@ -31,6 +32,7 @@ export interface WisperPreferences {
   idleBehavior: WisperIdleBehavior;
   doneHoldMs: WisperDoneHoldMs;
   keepMicWarm: boolean;
+  microphoneId: string | null;
   pressEnter: boolean;
   keepInClipboard: boolean;
 }
@@ -42,9 +44,16 @@ export const DEFAULT_WISPER_PREFERENCES: WisperPreferences = {
   idleBehavior: "hide",
   doneHoldMs: 1500,
   keepMicWarm: true,
+  microphoneId: null,
   pressEnter: false,
   keepInClipboard: false,
 };
+
+function isWisperMicrophoneId(value: unknown): value is string | null {
+  return (
+    value === null || (typeof value === "string" && value.length > 0 && value.length <= WISPER_MICROPHONE_ID_LIMIT)
+  );
+}
 
 function hasCommonWisperOptions(value: DynamicRecord): boolean {
   return (
@@ -53,6 +62,7 @@ function hasCommonWisperOptions(value: DynamicRecord): boolean {
     isOneOf(WISPER_IDLE_BEHAVIORS, value.idleBehavior) &&
     isOneOf(WISPER_DONE_HOLD_MS, value.doneHoldMs) &&
     isBoolean(value.keepMicWarm) &&
+    isWisperMicrophoneId(value.microphoneId) &&
     isBoolean(value.pressEnter) &&
     isBoolean(value.keepInClipboard)
   );
@@ -61,7 +71,7 @@ function hasCommonWisperOptions(value: DynamicRecord): boolean {
 export function isWisperPreferences(value: unknown): value is WisperPreferences {
   return (
     isDynamicRecord(value) &&
-    Object.keys(value).length === 8 &&
+    Object.keys(value).length === 9 &&
     isBoolean(value.enabled) &&
     hasCommonWisperOptions(value)
   );
@@ -74,7 +84,7 @@ export type WisperConfiguration = Omit<WisperPreferences, "enabled"> & {
 export function isWisperConfiguration(value: unknown): value is WisperConfiguration {
   return (
     isDynamicRecord(value) &&
-    Object.keys(value).length === 8 &&
+    Object.keys(value).length === 9 &&
     isGlideTalkKey(value.talkKey) &&
     hasCommonWisperOptions(value)
   );
@@ -84,6 +94,19 @@ export function isWisperSessionId(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
+export const WISPER_DISMISS_OUTCOMES = ["empty", "failed"] as const;
+export type WisperDismissOutcome = (typeof WISPER_DISMISS_OUTCOMES)[number];
+
+export type WisperDismissInput = number | { readonly id: number; readonly outcome?: WisperDismissOutcome };
+
+export function isWisperDismissInput(value: unknown): value is WisperDismissInput {
+  if (isWisperSessionId(value)) return true;
+  if (!isDynamicRecord(value) || !isWisperSessionId(value.id)) return false;
+  const keys = Object.keys(value);
+  if (keys.length === 1) return true;
+  return keys.length === 2 && isOneOf(WISPER_DISMISS_OUTCOMES, value.outcome);
+}
+
 export type WisperStateEvent =
   | {
       kind: "config";
@@ -91,6 +114,7 @@ export type WisperStateEvent =
       idleBehavior: WisperIdleBehavior;
       doneHoldMs: WisperDoneHoldMs;
       keepMicWarm: boolean;
+      microphoneId: string | null;
       bottomInset?: number;
     }
   | { kind: "start"; id: number; overlayStyle: WisperOverlayStyle; mode: WisperMode; bottomInset?: number }
@@ -109,11 +133,12 @@ export function isWisperStateEvent(value: unknown): value is WisperStateEvent {
   if (!isDynamicRecord(value) || typeof value.kind !== "string") return false;
   if (value.kind === "config") {
     return (
-      hasValidOptionalInset(value, 5) &&
+      hasValidOptionalInset(value, 6) &&
       isOneOf(WISPER_OVERLAY_STYLES, value.overlayStyle) &&
       isOneOf(WISPER_IDLE_BEHAVIORS, value.idleBehavior) &&
       isOneOf(WISPER_DONE_HOLD_MS, value.doneHoldMs) &&
-      isBoolean(value.keepMicWarm)
+      isBoolean(value.keepMicWarm) &&
+      isWisperMicrophoneId(value.microphoneId)
     );
   }
   if (value.kind === "start") {

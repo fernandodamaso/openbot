@@ -5,7 +5,7 @@ import {
   isPasswordManagerId,
   type McpServerConfig,
 } from "@openbot/contracts/ipc";
-import { mcpFlowFields } from "@openbot/contracts/mcp-connect-flows";
+import { mcpKeyField } from "@openbot/contracts/mcp-connect-flows";
 import type { McpInstallServer } from "@openbot/contracts/mcp-install-links";
 import { pluginLinkText } from "@openbot/contracts/plugin-links";
 import type { AppTextKey } from "@openbot/i18n";
@@ -398,10 +398,7 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
   const connection = () => props.app.connections[props.entry.id] ?? NOT_HELD;
   const setup = () => (connection().keySaved ? "key" : pluginAppSetup(props.entry));
   const host = () => model().appHostName ?? t("mcp.connect.thisComputer");
-  const keyField = () => {
-    const fields = mcpFlowFields(props.entry.server.auth?.find((flow) => flow.kind === "key"));
-    return (fields.find((field) => !field.optional) ?? fields[0])?.label ?? "";
-  };
+  const keyField = () => mcpKeyField(props.entry.server.auth?.find((flow) => flow.kind === "key"))?.label ?? "";
   const reason = () => {
     if (pluginNeedsMac(model(), { apps: [props.entry] }))
       return t("marketplace.app.blocked.mac", { name: props.entry.name });
@@ -420,9 +417,9 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
           ? t("mcp.status.signedIn")
           : t("marketplace.app.setup.account", { name });
       case "key":
-        return held
-          ? t("marketplace.app.setup.keySaved", { field: keyField(), host: host() })
-          : t("marketplace.app.setup.key", { name });
+        if (!held || connection().withoutKey === "missing") return t("marketplace.app.setup.key", { name });
+        if (connection().keySaved) return t("marketplace.app.setup.keySaved", { field: keyField(), host: host() });
+        return connection().withoutKey === "signed-in" ? t("mcp.status.signedIn") : undefined;
       case "desktop":
         return held
           ? t("marketplace.app.setup.desktopConnected", { address: localAddress(props.entry) })
@@ -437,7 +434,7 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
       case "account":
         return "provider.account.signInAgain";
       case "key":
-        return "provider.settings.changeKey";
+        return connection().withoutKey ? "provider.settings.addKey" : "provider.settings.changeKey";
       case "desktop":
         return "marketplace.app.connectAgain";
       default:
@@ -451,7 +448,10 @@ function ConnectionRow(props: { scope: MarketplaceScope; app: PluginApp; entry: 
       </ItemMedia>
       <ItemContent>
         <ItemTitle>{props.entry.name}</ItemTitle>
-        <Show when={reason()} fallback={<ItemDescription>{description()}</ItemDescription>}>
+        <Show
+          when={reason()}
+          fallback={<Show when={description()}>{(text) => <ItemDescription>{text()}</ItemDescription>}</Show>}
+        >
           {(text) => <ItemDescription class="marketplace-app-reason">{text()}</ItemDescription>}
         </Show>
       </ItemContent>

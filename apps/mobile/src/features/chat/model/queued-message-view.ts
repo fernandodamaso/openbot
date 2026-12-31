@@ -9,6 +9,7 @@ export function queuedMessagePreview(delivery: QueueDelivery, t: MobileTranslate
 
 const QUEUE_WAITS = {
   agent: { label: "mobile.chat.queue.waitsForAgent", reason: "mobile.chat.queue.waitsForAgentReason" },
+  report: { label: "mobile.chat.queue.waitsForReport", reason: "mobile.chat.queue.waitsForReportReason" },
   routine: { label: "mobile.chat.queue.waitsForRoutine", reason: "mobile.chat.queue.waitsForRoutineReason" },
 } as const satisfies Record<QueueWaitCause, Record<"label" | "reason", MobileTextKey>>;
 

@@ -195,6 +195,7 @@ export function storyWorkflowHost(workflows: readonly StoryWorkflow[]): Workflow
     githubConnector: createMockGitHubConnector(),
     remote: () => false,
     inBrowser: () => false,
+    agentError: (message) => message,
     openUrl: async () => undefined,
   };
 }

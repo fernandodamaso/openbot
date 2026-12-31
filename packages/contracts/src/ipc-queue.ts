@@ -94,7 +94,11 @@ export function isRunningAgentRequest({ sender, recipientAgentId, status, expect
   );
 }
 
-export const QUEUE_WAIT_CAUSES = ["agent", "routine"] as const;
+export function isAgentReport({ sender, expectsReply }: QueueDelivery): boolean {
+  return sender.kind === "agent" && expectsReply === false;
+}
+
+export const QUEUE_WAIT_CAUSES = ["agent", "report", "routine"] as const;
 export type QueueWaitCause = (typeof QUEUE_WAIT_CAUSES)[number];
 
 export interface QueueWait {
@@ -115,7 +119,11 @@ export function runningWaitCause(deliveries: readonly QueueDelivery[]): QueueWai
     ({ sender, status }) => sender.kind === "routine" && (status === "starting" || status === "running"),
   );
   if (routineRuns) return "routine";
-  return deliveries.some(isRunningAgentRequest) ? "agent" : null;
+  if (deliveries.some(isRunningAgentRequest)) return "agent";
+  const reportRuns = deliveries.some(
+    (delivery) => isAgentReport(delivery) && (delivery.status === "starting" || delivery.status === "running"),
+  );
+  return reportRuns ? "report" : null;
 }
 
 export function isQueueWait(value: unknown): value is QueueWait {

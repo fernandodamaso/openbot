@@ -48,7 +48,7 @@ import type { TaskLanes } from "../agent/drain-scheduler";
 import { MAIN_CHAT_TASK_ID } from "../agent/history-tools";
 import { isMcpTaskSender } from "../agent/mcp-task-access";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "../agent/openbot-tool-result";
-import { profileToolErrorMessage } from "../agent/profile-tools";
+import { profileToolErrorMessage, providerAccountId } from "../agent/profile-tools";
 import type { ThreadModels } from "../agent/thread-models";
 import {
   type AgentThreadBranchInput,
@@ -126,11 +126,20 @@ export const startTaskToolSchema = z.strictObject({
     .custom<AgentReasoningEffort>(isReasoningEffort, "Use an effort from list_models.")
     .meta({ type: "string" })
     .optional(),
+  providerAccountId: providerAccountId.optional(),
 });
 
-export type TaskModelRequest = Pick<z.infer<typeof startTaskToolSchema>, "provider" | "model" | "reasoningEffort">;
+export type TaskModelRequest = Pick<
+  z.infer<typeof startTaskToolSchema>,
+  "provider" | "model" | "reasoningEffort" | "providerAccountId"
+>;
 
-const TASK_MODEL_FIELDS: ReadonlySet<PropertyKey | undefined> = new Set(["provider", "model", "reasoningEffort"]);
+const TASK_MODEL_FIELDS: ReadonlySet<PropertyKey | undefined> = new Set([
+  "provider",
+  "model",
+  "reasoningEffort",
+  "providerAccountId",
+]);
 
 function startTaskRefusal(error: z.ZodError): string {
   const onlyModelFields = error.issues.every((issue) => TASK_MODEL_FIELDS.has(issue.path[0]));
@@ -958,6 +967,7 @@ export class AgentTasks implements TaskLanes {
       throw new Error(sourceText("error.backend.threadTitleRequired"));
     this.#naming.delete(task.taskId);
     this.#store.rename(task.threadId, trimmed);
+    this.#mailbox.threadChanged(task.agentId, task.taskId);
     this.changed(task.agentId);
   }
 
@@ -995,6 +1005,7 @@ export class AgentTasks implements TaskLanes {
     this.#turnEndWaiters.delete(task.taskId);
     this.#closedWithWork.delete(task.threadId);
     this.#store.delete(task.taskId);
+    this.#mailbox.threadChanged(task.agentId, task.taskId);
     this.changed(task.agentId);
   }
 

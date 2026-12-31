@@ -75,6 +75,8 @@ export const messages = {
     "压缩无法缩小这个聊天：压缩两次后，它仍占用模型上下文窗口的 {percent}%，所以 OpenBot 停止自动压缩。窗口的大部分被工具和指令占用。请关闭这个智能体不需要的 MCP 服务器或电脑操作，或选择窗口更大的模型。然后开始新的聊天。",
   "error.backend.contextCompactionStopped":
     "此对话的压缩连续失败了两次，因此 OpenBot 停止自动压缩它。每次尝试都会把整个对话发送给模型，并消耗你的套餐额度。选择“立即压缩”重试，或开始新对话。",
+  "error.backend.contextCompactionStoppedLocal":
+    "此对话的压缩连续失败了两次，因此 OpenBot 停止自动压缩它。选择“立即压缩”重试，或开始新对话。",
   "error.backend.contextCompactionRetrying":
     "提供方未能压缩此对话，正在重试。此对话中的新消息会等待压缩结束。如果压缩不能很快结束，OpenBot 会停止它并发送你的消息。",
   "error.backend.contextCompactionFailed": "压缩此对话失败。对话没有变化。等待中的消息现在会发送给智能体。",
@@ -429,6 +431,16 @@ export const messages = {
     "{provider} 无法连接到 MCP 服务器 {name}。请在 市场、应用 中打开 {name}，确认地址正确并且服务器正在运行。然后开始新的聊天再试一次。",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} 已连接到 MCP 服务器 {name}，但没有获得可用的工具列表。请确认运行该服务器的应用已打开、准备就绪并且是最新版本。请等待一分钟，然后发送一条新消息。",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} 无法启动 MCP 服务器 {name}，因为该服务器拒绝了访问。请在 市场、应用 中打开它，重新登录或检查密钥。你的账号可能无法使用此服务器。",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} 无法启动 MCP 服务器 {name}，因为 OpenBot 无法续期登录。如果此警告再次出现，请在 市场、应用 中打开该服务器，选择“退出登录”，然后重新登录。",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} 无法启动 MCP 服务器 {name}，因为其地址没有返回可用的响应。请在 市场、应用 中打开该服务器并检查地址。",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} 无法启动 MCP 服务器 {name}，因此其工具不可用。{provider} 会在之后的消息中重试。如果此警告再次出现，使用其他提供商的智能体或许可以使用该服务器。",
+  "error.backend.mcpServerLastStartFailed":
+    "测试已通过，但 {provider} 上次启动失败。请发送新消息重试。原因是：{reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} 无法使用 MCP 服务器 {name}，因为它不接受该服务器的某个响应。新建聊天无法解决此问题。使用其他提供商的智能体或许可以使用它。",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

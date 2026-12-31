@@ -36,7 +36,8 @@ then each 24 hours, and after each change of the policy. It stops when the polic
   `deleteDays - archiveDays`, so an item that was archived late keeps the full time to restore it.
   The time when a person made the thread also counts, because a branch copies old messages.
   With the policy off, or with side threads not selected, the hourly 14-day archive stays
-  (`IDLE_THREAD_ARCHIVE_MS`). Memories that a person made or controls stay.
+  (`IDLE_THREAD_ARCHIVE_MS`). Memories that a person made or controls stay. The provider's own copy of a
+  side thread stays on the computer.
 - Main chat and channel messages go by the age of each message. The sweep also deletes the copies in
   the hidden threads of the channel members. A deleted channel message does not reset the channel summary
   or the reading position of the members (`ChannelStore.expireMessages`), so the summary can still
@@ -805,6 +806,17 @@ view: a main chat call ends when a thread opens in its place, and a thread call 
 thread closes or another chat takes its place. During a reconnect the client has no thread list for a
 moment, and a member has no known chat access until the client reads the levels again; a thread call
 stays open then. The host checks the access for each request.
+
+In the main chat, the normal voice conversation reads the reply when the chat shows the request as done,
+before the finish check of the turn ends (`readShownAnswer`, #46256). The call goes back to listening when the
+turn ends. When the check sends the agent back to work, the first reply plays to its end and the next reply comes
+after it. The voice plays on in a new turn only when the queue row of the spoken message has that turn. Each other
+turn stops it, also a turn that the queue does not show, such as a late answer to a browser card. The turn events
+are not sufficient: a joined client gets `turn-completed` with no `continues`, and `turn-started` can come before
+the row. A turn that the queue does not show sends no queue update to a joined client. So there the voice waits
+0.3 seconds for the row, then reads the queue of the host and decides (`settleUnknownTurn`). A late card answer
+stops the voice at once. A side thread keeps its request open until the check ends, so the voice waits there. A
+dictated message outside a voice conversation also waits.
 
 ### Spoken replies
 
@@ -1888,6 +1900,9 @@ and answers with `{ cookies }`, the count that the host set. Some sites refuse a
 data-center address, but accept the session that the member's own computer made. The desktop opens a
 window on this computer (`src/main/local-sign-in-window.ts`) with its own session in memory, the
 sandbox of the embedded browser, and no downloads or permissions other than a clipboard write. The
+window, its popups and their frames load the tab preload (`src/preload/browser-page.ts`), so a passkey
+request gets the same answer as in a browser tab (#46277). In this window the preload does not change
+`window.print()` or the location permission, which stays denied. The
 window has no address bar or back button, so while it is open the sign-in card offers "Start again",
 which loads the first sign-in address again in the same window and session
 (`browser:local-sign-in-restart`). It first loads `about:blank`, because an address with a fragment

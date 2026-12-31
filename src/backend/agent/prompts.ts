@@ -1017,6 +1017,7 @@ export function apiKeyPromptResult(blockId: string, saved: SavedApiKey | null): 
         name: saved.name,
         path: saved.path,
         ...(saved.source ? { source: saved.source } : {}),
+        ...(saved.note ? { note: saved.note } : {}),
       }
     : { status: "skipped", blockId, next: API_KEY_SKIPPED_NOTE };
   return openBotToolResult(value);

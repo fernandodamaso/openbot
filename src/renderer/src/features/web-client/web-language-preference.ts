@@ -1,8 +1,7 @@
 import { type AppLanguage, DEFAULT_APP_LANGUAGE, isAppLanguage } from "@openbot/contracts/app-language";
 import { loadLocale, resolveLocale } from "@openbot/i18n";
 import { createSignal, onCleanup } from "solid-js";
-
-const STORAGE_KEY = "openbot.web.language";
+import { WEB_LANGUAGE_STORAGE_KEY as STORAGE_KEY } from "./web-language-storage-key";
 
 function read(): AppLanguage {
   try {

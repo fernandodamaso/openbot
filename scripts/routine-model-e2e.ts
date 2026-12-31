@@ -29,12 +29,19 @@ process.env.CODEX_HOME = join(home, ".codex");
 process.env.CLAUDE_CONFIG_DIR = join(home, ".claude");
 process.env.OPENBOT_CODEX_PATH = join(root, "codex");
 process.env.OPENBOT_CLAUDE_PATH = join(root, "claude");
+process.env.OPENBOT_PI_PATH = join(root, "pi");
+process.env.OPENBOT_MUSE_PATH = join(root, "muse");
+process.env.PI_CODING_AGENT_DIR = join(home, ".pi");
 mkdirSync(home, { recursive: true });
 await writeFile(process.env.OPENBOT_CODEX_PATH, "#!/bin/sh\necho 'codex-cli 0.178.0'\n", { mode: 0o755 });
 await writeFile(process.env.OPENBOT_CLAUDE_PATH, "#!/bin/sh\necho '2.1.326 (Claude Code)'\n", { mode: 0o755 });
+await writeFile(process.env.OPENBOT_PI_PATH, "#!/bin/sh\necho '1.12.0'\n", { mode: 0o755 });
+await writeFile(process.env.OPENBOT_MUSE_PATH, "#!/bin/sh\necho 'muse 1.0.0'\n", { mode: 0o755 });
 
 const WAIT_LIMIT_MS = 6_000;
 const LONG_TIMER_MS = 60_000;
+const FINISH_CHECK_MARKER = "OpenBot finish check";
+const CHECKED_WORK = "CHAT-CHECKED";
 const longTimers = new Set<() => void>();
 const realSetTimeout = globalThis.setTimeout;
 Object.defineProperty(globalThis, "setTimeout", {
@@ -52,14 +59,20 @@ const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { THREAD_TITLE_MARKER } = await import("../src/backend/agent/thread-title");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
 
 const BIG = "gpt-6.3-astra";
 const MIDDLE = "gpt-5.6-sol";
 const SMALL = "gpt-6-luna";
 const OPUS = "claude-opus-5-5";
+const NEWER_OPUS = "claude-opus-6";
+const SPARK = "muse-spark";
+const ENDPOINT = "lab/local-model";
 const MODELS: Partial<Record<AgentProvider, string[]>> = {
   codex: [BIG, MIDDLE, SMALL],
   claude: [OPUS],
+  pi: [ENDPOINT],
+  muse: [SPARK],
 };
 const EFFORTS = {
   defaultReasoningEffort: "medium",
@@ -88,6 +101,7 @@ let sequence = 0;
 
 class StandIn extends EventEmitter<AgentClientEvents> implements AgentClient {
   readonly contextCompaction = "events";
+  readonly turnContext = true;
   running = false;
 
   constructor(readonly provider: AgentProvider) {
@@ -170,7 +184,16 @@ class StandIn extends EventEmitter<AgentClientEvents> implements AgentClient {
         if (turn.ended) return;
         turn.ended = status;
         if (status === "completed") {
-          const item = { type: "agentMessage", id: `message-${turnId}`, text: `Done on ${turn.model}.` };
+          if (text.includes(CHECKED_WORK) && !isSideRequest(text)) {
+            const command = { type: "commandExecution", id: `command-${turnId}`, command: "ls", status: "completed" };
+            send("item/started", { turnId, item: { ...command, status: "inProgress" } });
+            send("item/completed", { turnId, item: { ...command, exitCode: 0, aggregatedOutput: "notes.txt" } });
+            send("turn/plan/updated", { turnId, plan: [{ step: "Write the summary", status: "pending" }] });
+          }
+          const answer = text.includes(FINISH_CHECK_MARKER)
+            ? '{"verdict":"done","otherSubject":false}'
+            : `Done on ${turn.model}.`;
+          const item = { type: "agentMessage", id: `message-${turnId}`, text: answer };
           send("item/completed", { turnId, item: { ...item, phase: "final_answer" } });
         }
         const error = message ? { message, codexErrorInfo: "usageLimitExceeded", additionalDetails: null } : null;
@@ -196,7 +219,18 @@ const clients = new Map<AgentProvider, StandIn>();
 const everyClient: StandIn[] = [];
 const events: AgentEvent[] = [];
 
-async function startService() {
+const LAB = {
+  id: "lab",
+  name: "Lab",
+  baseUrl: "http://127.0.0.1:9/v1",
+  apiKey: "lab-key",
+  headers: [],
+  models: [{ id: "local-model", name: "Local model", contextWindow: 262_144 }],
+  harness: "pi" as const,
+};
+
+async function startService(finishCheck = false, claudeModel = OPUS) {
+  const providers: AgentProvider[] = ["codex", "claude", ...(finishCheck ? (["pi", "muse"] as const) : [])];
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, database);
@@ -205,7 +239,9 @@ async function startService() {
     mailbox,
     browser: idleAgentBrowser,
     preferredProvider: "codex",
-    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex" && provider !== "claude"),
+    finishCheck,
+    offProviders: AGENT_PROVIDERS.filter((provider) => !providers.includes(provider)),
+    ...(finishCheck ? { credentials: { ...NO_PROVIDER_CREDENTIALS, customProviders: () => [LAB] } } : {}),
     clientFactory: (provider) => {
       const client = new StandIn(provider);
       clients.set(provider, client);
@@ -216,7 +252,7 @@ async function startService() {
   service.on("event", (event) => events.push(event));
   await runCauseEffect(service.initialize());
   await waitFor("the models of both providers", () =>
-    [BIG, OPUS].every((id) => service.listModels().some((model) => model.id === id)),
+    [BIG, claudeModel].every((id) => service.listModels().some((model) => model.id === id)),
   );
   return { database, store, service };
 }
@@ -260,8 +296,12 @@ const runOf = (routineId: string, runId: string) =>
   service.listRoutineRuns({ agentId, routineId, limit: 20 }).find((run) => run.id === runId);
 const turnsSince = (from: number, name: string) => turns.slice(from).filter((turn) => currentMark(turn.text) === name);
 
+function isSideRequest(text: string): boolean {
+  return text.includes(THREAD_TITLE_MARKER) || text.includes(FINISH_CHECK_MARKER);
+}
+
 function currentMark(text: string): string | undefined {
-  if (text.includes(THREAD_TITLE_MARKER)) return undefined;
+  if (isSideRequest(text)) return undefined;
   return text.match(/FOLLOW|PINNED|OLDCHAT|CHAT-[A-Z-]+/g)?.at(-1);
 }
 
@@ -1014,6 +1054,75 @@ try {
     assert.deepEqual(service.listRoutineModels({ agentId }), []);
     assert.deepEqual(await inThread(own, "CHAT-THREAD-RESTART"), [`codex ${SMALL} low`]);
     assert.deepEqual(await inThread(plain, "CHAT-THREAD-PLAIN-RESTART"), [`codex ${BIG} high`]);
+  });
+
+  await check("the finish check and the title of a thread or routine run on its own model", async () => {
+    await runCauseEffect(service.stop());
+    database.close();
+    ({ database, store, service } = await startService(true));
+    const sideRequest = async (name: string, marker: string) => {
+      const mark = `${CHECKED_WORK}-${name}`;
+      const { provider, model } = await waitFor(`the request with "${marker}" for ${mark}`, () =>
+        turns.find((turn) => turn.text.includes(marker) && turn.text.includes(mark)),
+      );
+      return `${provider} ${model}`;
+    };
+    const onOpus = `claude ${OPUS}`;
+    const onSmall = `codex ${SMALL}`;
+    const checkedRoutine = async (name: string, model: RoutineModelChoice) => {
+      const routineId = createRoutine(`${CHECKED_WORK}-${name}`);
+      setModel(routineId, model);
+      await run(routineId, `${CHECKED_WORK}-${name}`);
+      return sideRequest(name, FINISH_CHECK_MARKER);
+    };
+
+    const { taskId } = await startThread(`${CHECKED_WORK}-THREAD`, opusMedium);
+    assert.equal(await sideRequest("THREAD", THREAD_TITLE_MARKER), onOpus);
+    assert.equal(await sideRequest("THREAD", FINISH_CHECK_MARKER), onOpus);
+    assert.equal(await checkedRoutine("ROUTINE", opusMedium), onOpus);
+
+    await startThread(`${CHECKED_WORK}-FOLLOWS`);
+    assert.equal(await sideRequest("FOLLOWS", FINISH_CHECK_MARKER), onSmall);
+
+    const onEndpoint = { provider: "pi", model: ENDPOINT, reasoningEffort: "medium" } as const;
+    const onMuse = { provider: "muse", model: SPARK, reasoningEffort: "medium" } as const;
+    for (const [name, model] of [
+      ["ENDPOINT", onEndpoint],
+      ["MUSE", onMuse],
+    ] as const) {
+      const started = await startThread(`${CHECKED_WORK}-${name}`, model);
+      assert.equal(started.ran, `${model.provider} ${model.model} medium`);
+      assert.equal(
+        await sideRequest(name, THREAD_TITLE_MARKER),
+        onSmall,
+        `${name}: the agent's model names the thread.`,
+      );
+      assert.equal(await sideRequest(name, FINISH_CHECK_MARKER), onSmall, `${name}: the agent's model checks.`);
+      assert.equal(await checkedRoutine(`RUN-${name}`, model), onSmall, `${name}: the agent's model checks the run.`);
+    }
+
+    MODELS.claude = [NEWER_OPUS];
+    await runCauseEffect(service.stop());
+    database.close();
+    ({ database, store, service } = await startService(true, NEWER_OPUS));
+    assert.ok(!service.listModels().some((model) => model.id === OPUS), "The provider lists the old model no more.");
+    await inThread(taskId, `${CHECKED_WORK}-UNLISTED`);
+    assert.equal(await sideRequest("UNLISTED", FINISH_CHECK_MARKER), onSmall);
+    MODELS.claude = [OPUS];
+    await runCauseEffect(service.stop());
+    database.close();
+    ({ database, store, service } = await startService(true));
+
+    await runCauseEffect(
+      service.updateAgent({
+        agentId,
+        backupModels: { automatic: true, order: [{ provider: "codex", model: MIDDLE, reasoningEffort: "medium" }] },
+      }),
+    );
+    limited.add(OPUS);
+    await inThread(taskId, `${CHECKED_WORK}-BACKUP`);
+    assert.equal(await sideRequest("BACKUP", FINISH_CHECK_MARKER), onSmall);
+    limited.delete(OPUS);
   });
   report.passed = true;
 } catch (error) {

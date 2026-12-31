@@ -29,6 +29,7 @@ function runElectron(): Promise<number | null> {
     ...process.env,
     PROCESS_LAUNCHER_E2E_REPORT: REPORT,
     PROCESS_LAUNCHER_E2E_HOST: join(BUNDLE, "process-launcher-host.cjs"),
+    PROCESS_LAUNCHER_E2E_BLOCKING_HOST: join(BUNDLE, "blocking-host.cjs"),
   };
   delete env.ELECTRON_RUN_AS_NODE;
   return new Promise((resolveExit, reject) => {
@@ -91,8 +92,19 @@ interface Report {
     cancelled: OrphanPipeRead;
     pi: { holderAlive: boolean; exits: number; diagnostic: boolean; closed: boolean };
   };
+  silent: Record<"hung" | "slow" | "mainStall" | "idle", SilentHost>;
   timing: { launcher: Timing; direct: Timing };
 }
+
+interface SilentHost {
+  forks: number;
+  closes: number;
+  signal: string | null;
+  programAlive: boolean;
+  answered: boolean;
+}
+
+const keptHost = (host: SilentHost) => host.forks === 1 && host.closes === 0 && host.programAlive && host.answered;
 
 interface OrphanPipeRead {
   pipesClosed: boolean;
@@ -109,6 +121,14 @@ mkdirSync(BUNDLE, { recursive: true });
 writeFileSync(join(BUNDLE, "package.json"), JSON.stringify({ name: "process-launcher-e2e", main: "main.cjs" }));
 await bundle("src/main/process-launcher-host.ts", "process-launcher-host");
 await bundle("scripts/process-launcher-e2e-main.ts", "main");
+writeFileSync(
+  join(BUNDLE, "blocking-host.cjs"),
+  `require("./process-launcher-host.cjs");
+process.parentPort.on("message", ({ data }) => {
+  if (data.kind === "block") Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, data.ms);
+});
+`,
+);
 const exitCode = await runElectron();
 const report: Report = JSON.parse(readFileSync(REPORT, "utf8"));
 if (report.failure) throw new Error(report.failure);
@@ -128,6 +148,17 @@ const checks: Array<[string, boolean]> = [
   ["a lost host ends its programs", report.hostLoss.exit?.signal === "SIGKILL"],
   ["the next launch starts a new host", report.afterHostLoss.exit?.code === 3 && report.hostStarts === 2],
   ["a host that cannot start falls back to a direct start", report.fallback.stdout === "FALLBACK"],
+  [
+    "a host that hangs is replaced and its programs end once",
+    report.silent.hung.forks === 2 &&
+      report.silent.hung.closes === 1 &&
+      report.silent.hung.signal === "SIGKILL" &&
+      !report.silent.hung.programAlive,
+  ],
+  ["a program starts after a host hung", report.silent.hung.answered],
+  ["a host that is slow for a short time keeps its programs", keptHost(report.silent.slow)],
+  ["a stall of the main process does not replace the host", keptHost(report.silent.mainStall)],
+  ["a host with a quiet program is not replaced", keptHost(report.silent.idle)],
   ["a stop ends at the program exit while an orphan holds its output", stopsAtExit(report.orphanPipe.launcher)],
   ["a direct start also ends at the program exit", stopsAtExit(report.orphanPipe.direct)],
   [
@@ -164,6 +195,7 @@ for (const [name, passed, details] of outputChecks(report.output)) {
 
 for (const [name, passed] of checks) logger.info(`${passed ? "pass" : "FAIL"}  ${name}`);
 logger.info("Orphan pipe stops", report.orphanPipe);
+logger.info("Silent hosts", report.silent);
 logger.info("Timing", report.timing);
 logger.info(`Report: ${REPORT}`);
 if (checks.some(([, passed]) => !passed)) process.exit(1);

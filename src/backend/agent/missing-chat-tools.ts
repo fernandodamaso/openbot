@@ -10,6 +10,7 @@ export interface MissingChatTools {
   tools: readonly string[];
   allTools: boolean;
   refusal?: { readonly reason: string; readonly proven: boolean };
+  startReason?: string;
 }
 
 export interface MissingChatToolsReader {
@@ -34,7 +35,11 @@ export function missingChatToolsNote(
     ? `the tools of ${name}`
     : `these tools of ${name}: ${missing.tools.slice(0, NAMED_TOOLS).join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
   const [when, status, ask] =
-    missing.refusal === undefined ? arrival(missing.state, reader.waitsForBackground) : refused(missing.refusal);
+    missing.refusal !== undefined
+      ? refused(missing.refusal)
+      : missing.startReason !== undefined
+        ? notStarted(missing.startReason)
+        : arrival(missing.state, reader.waitsForBackground);
   const tell = reader.person
     ? `tell the user in one plain sentence that ${name} ${status}, ${ask}, and end your turn`
     : `say in your report that ${name} ${status}, and end your turn. Nobody reads this turn live, so do not ask for a new message`;
@@ -78,6 +83,14 @@ function refused({ reason, proven }: NonNullable<MissingChatTools["refusal"]>): 
     `${reason} While the server stays the same, a new message or another test will not bring them.`,
     "works in the test but does not work with ChatGPT",
     "that an agent with another provider can possibly use it, and what you can do without it",
+  ];
+}
+
+function notStarted(reason: string): [string, string, string] {
+  return [
+    reason,
+    "works in the test but did not start in this chat",
+    "give this reason and its next step, say what you can do without it",
   ];
 }
 

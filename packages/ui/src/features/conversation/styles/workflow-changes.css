@@ -1,0 +1,104 @@
+.workflow-changes {
+  display: grid;
+  gap: var(--openbot-space-3);
+  margin: var(--openbot-space-1) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.workflow-change {
+  display: grid;
+  min-inline-size: 0;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  column-gap: var(--openbot-space-2);
+}
+
+.workflow-change-icon {
+  --workflow-change-color: var(--openbot-text-secondary);
+
+  display: grid;
+  width: var(--ui-card-mark);
+  height: var(--ui-card-mark);
+  place-items: center;
+  border-radius: var(--openbot-radius-sm);
+  background: color-mix(in srgb, var(--workflow-change-color) 16%, transparent);
+  color: var(--workflow-change-color);
+}
+
+.workflow-change-icon[data-kind="trigger"] {
+  --workflow-change-color: var(--openbot-file-yellow);
+}
+
+.workflow-change-icon[data-kind="prompt"] {
+  --workflow-change-color: var(--openbot-file-blue);
+}
+
+.workflow-change-icon[data-kind="asset"] {
+  --workflow-change-color: var(--openbot-file-orange);
+}
+
+.workflow-change-icon[data-kind="llm"] {
+  --workflow-change-color: var(--openbot-chart-storage-downloads);
+}
+
+.workflow-change-icon[data-kind="agent"] {
+  --workflow-change-color: var(--openbot-file-green);
+}
+
+.workflow-change-icon[data-kind="image"] {
+  --workflow-change-color: var(--openbot-file-pink);
+}
+
+.workflow-change-icon[data-kind="condition"] {
+  --workflow-change-color: var(--openbot-chart-series-codex);
+}
+
+.workflow-change-icon[data-kind="approval"] {
+  --workflow-change-color: var(--openbot-chart-storage-files);
+}
+
+.workflow-change-icon[data-kind="output"] {
+  --workflow-change-color: var(--openbot-chart-storage-workspaces);
+}
+
+.workflow-change-icon > svg {
+  width: var(--openbot-icon-sm);
+  height: var(--openbot-icon-sm);
+}
+
+.workflow-change-text p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.workflow-change-name {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: var(--openbot-space-2);
+}
+
+.workflow-change-name > strong {
+  font-weight: var(--openbot-weight-medium);
+}
+
+.workflow-change-type,
+.workflow-change-before {
+  color: var(--openbot-text-muted);
+}
+
+.workflow-change-type[data-change="Removed"] {
+  color: var(--openbot-danger-text);
+}
+
+.workflow-change-after {
+  color: var(--openbot-text-secondary);
+}
+
+.workflow-changes[data-folded] :is(.workflow-change-before, .workflow-change-after) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}

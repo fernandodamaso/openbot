@@ -4,6 +4,7 @@ import { createSocket, type Socket } from "node:dgram";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { createServer } from "node:http";
+import { connect, createServer as createTcpServer, type Socket as TcpSocket } from "node:net";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -162,12 +163,39 @@ function spawnHome(id: string, port: number, health: number, ipv4: string): Chil
 const homes = [spawnHome("a", aPort, aHealth, "192.0.2.1"), spawnHome("b", bPort, bHealth, "192.0.2.2")];
 const root = await mkdtemp(join(tmpdir(), "openbot-mcp-public-"));
 
+const linkSockets = new Set<TcpSocket>();
+const link = createTcpServer((near) => {
+  const far = connect(aPort, "127.0.0.1");
+  for (const [from, to] of [
+    [near, far],
+    [far, near],
+  ] as const) {
+    linkSockets.add(from);
+    from.pipe(to);
+    from.on("error", () => to.destroy());
+    from.on("close", () => {
+      linkSockets.delete(from);
+      to.destroy();
+    });
+  }
+});
+const linkPort = await new Promise<number>((done) =>
+  link.listen(0, "127.0.0.1", () => {
+    const address = link.address();
+    done(address && typeof address !== "string" ? address.port : 0);
+  }),
+);
+const cutLink = () => {
+  for (const socket of [...linkSockets]) socket.destroy();
+};
+
 let descriptionBytes = 20;
 let replyDelayMs = 0;
 let account: string | null = "account-a";
 let hostBound = true;
 let hostRegistered = false;
 let activeRequests = 0;
+let handledRequests = 0;
 const agent = (index: number) => ({
   id: `agent-${index}`,
   name: `Agent ${index}`,
@@ -187,7 +215,7 @@ function startHost() {
     issueTicket: () =>
       Effect.promise(async () => ({
         ticket: await hostTicket(HOST_ID),
-        signalUrl: `ws://127.0.0.1:${aPort}/v1/signal`,
+        signalUrl: `ws://127.0.0.1:${linkPort}/v1/signal`,
       })),
     issueWebhookRoute: () =>
       Effect.promise(() =>
@@ -255,7 +283,9 @@ function startHost() {
       activeRequests += 1;
       const delay = delivery.body.includes(SLOW_ID) ? SLOW_REPLY_MS : replyDelayMs;
       if (delay > 0) yield* Effect.sleep(delay);
-      return yield* server.handlePublicRequest(delivery);
+      const answer = yield* server.handlePublicRequest(delivery);
+      handledRequests += 1;
+      return answer;
     }).pipe(Effect.ensuring(Effect.sync(() => (activeRequests -= 1)))),
   );
   return {
@@ -556,11 +586,50 @@ try {
     return `whole replies after ${SLOW_REPLY_MS} ms, directly and through home b`;
   });
 
+  await check("Calls during a lost connection get their reply when the server is back", async () => {
+    const handledBefore = handledRequests;
+    cutLink();
+    await until(() => !host.ingress.mcpReady(), "the server lost its connection");
+    const cutAt = Date.now();
+    const calls = [viaB, ...Array.from({ length: 16 }, () => url)].map((address) =>
+      post(address, auth).then((response) => ({ status: response.status, afterMs: Date.now() - cutAt })),
+    );
+    const answers = await Promise.all(calls);
+    const answered = answers.filter((answer) => answer.status === 200);
+    const refused = answers.filter((answer) => answer.status === 429);
+    expect(answered.length === 16 && refused.length === 1, JSON.stringify(answers));
+    expect((refused[0]?.afterMs ?? Infinity) < 1_000, "The call over the limit waited.");
+    expect(handledRequests - handledBefore === 16, `The server ran ${handledRequests - handledBefore} calls.`);
+    const slowest = Math.max(...answered.map((answer) => answer.afterMs));
+    return `16 waiting calls got 200 within ${slowest} ms and ran once; call 17 got 429 at once`;
+  });
+
+  await check("A call that the server has already is not offered for a retry", async () => {
+    const handledBefore = handledRequests;
+    replyDelayMs = 500;
+    const call = post(url, auth);
+    await until(() => activeRequests === 1, "the call reached the server");
+    cutLink();
+    const answer = await call;
+    const body = await answer.text();
+    await until(() => activeRequests === 0, "the server ran the call");
+    replyDelayMs = 0;
+    await until(async () => (await post(url, auth)).status === 200, "the server is back");
+    expect(answer.status === 504 && answer.headers.get("retry-after") === null, `status ${answer.status}`);
+    expect(body.includes('"result_unknown"'), body);
+    expect(handledRequests - handledBefore === 2, `The server ran ${handledRequests - handledBefore} calls.`);
+    return `504 with no Retry-After: ${body}`;
+  });
+
   await check("The same address and key work after a restart", async () => {
     await host.stop();
     await until(async () => (await post(url, auth)).status === 503, "503 while the server is off");
     const offline = await post(url, auth);
     expect(offline.headers.get("retry-after") !== null, "No Retry-After.");
+    expect((await offline.text()).includes('"host_offline"'), "No reason in the 503.");
+    const unknownAt = Date.now();
+    const unknown = (await post(url.replace(routeId, `mcp-${randomBytes(24).toString("base64url")}`), auth)).status;
+    expect(unknown === 503 && Date.now() - unknownAt < 2_000, "An unknown address did not get 503 at once.");
     await until(() => wakes.length > 0, "a wake request");
     host = startHost();
     await Effect.runPromise(host.server.start());
@@ -658,6 +727,7 @@ try {
   await host.stop().catch(() => undefined);
   for (const child of homes) child.kill("SIGTERM");
   plane.close();
+  link.close();
   turn.close();
   dns.close();
   await rm(root, { recursive: true, force: true });

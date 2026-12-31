@@ -431,8 +431,10 @@ export const exactMatch = Effect.fn("EmailList.exactMatch")(function* (
   session: ImapSession,
   folderPath: string,
   messageId: string,
+  confirmAbsent = false,
 ) {
   const found = yield* session.call((client) => client.search({ header: { "message-id": messageId } }, { uid: true }));
+  if (found === false && confirmAbsent) return yield* Effect.fail(emailError("server"));
   const uids = [...(found || [])].sort((left, right) => right - left).slice(0, THREAD_LOOKUP_LIMIT);
   const listed = yield* listedOf(session, folderPath, uids);
   return listed.find((message) => message.messageId === messageId) ?? null;
@@ -464,6 +466,36 @@ export const locateThreadMessages = Effect.fn("EmailList.locate")(function* (
         .slice(0, THREAD_LOOKUP_LIMIT);
       const related = yield* listedOf(session, folderPath, uids);
       return { target, messages: [target, ...related] } satisfies LocatedMessages;
+    }),
+  );
+});
+
+const GROUPING_FIELDS = {
+  uid: true,
+  envelope: true,
+  internalDate: true,
+  headers: ["references", "in-reply-to"],
+  threadId: true,
+} satisfies FetchQueryObject;
+
+export interface GroupingRow {
+  message: ListedMessage;
+  emailId: string | null;
+  threadId: string | null;
+}
+
+export const fetchForGrouping = Effect.fn("EmailList.forGrouping")(function* (
+  session: ImapSession,
+  folderPath: string,
+  uids: readonly number[],
+) {
+  if (uids.length === 0) return [];
+  const rows = yield* session.call((client) => client.fetchAll([...uids], GROUPING_FIELDS, { uid: true }));
+  return requestedListingRows(uids, rows).map(
+    (row): GroupingRow => ({
+      message: withFlags(listing(folderPath, row, ""), undefined),
+      emailId: row.emailId ?? null,
+      threadId: row.threadId ?? null,
     }),
   );
 });

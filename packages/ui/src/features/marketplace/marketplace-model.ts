@@ -72,6 +72,7 @@ export interface MarketplaceAppConnection {
   accounts: readonly MarketplaceAppAccount[];
   multipleAccounts: boolean;
   keySaved?: boolean;
+  withoutKey?: "missing" | "signed-in" | undefined;
   paused?: boolean;
 }
 

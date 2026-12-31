@@ -323,6 +323,7 @@ import {
   decodeSpeechModelStatus,
   decodeSpeechSettings,
   decodeTelemetryPreference,
+  decodeTinyAsrPacks,
   decodeTurnProbability,
   decodeUnreadableCustomProviders,
   decodeUnsentVoiceWords,
@@ -543,7 +544,7 @@ import {
 } from "./team-decoding";
 import { decodeTerminalExit, decodeTerminalOutput, decodeTerminalSnapshot } from "./terminal-decoding";
 import { decodeVaultCodes, decodeVaultImportResult, decodeVaultSecret, decodeVaultState } from "./vault-decoding";
-import { decodeWisperPasteResult, decodeWisperStateEvent } from "./wisper-decoding";
+import { decodeWisperFnKeyDown, decodeWisperPasteResult, decodeWisperStateEvent } from "./wisper-decoding";
 import {
   decodeWorkflowBuilderSession,
   decodeWorkflowDetail,
@@ -1096,6 +1097,7 @@ const openbotApi: OpenBotDesktopApi = {
   }),
   wisper: bridgeGroup(IPC_ENDPOINTS.wisper, {
     configure: decodeGlobalShortcutStatus,
+    fnKeyDown: decodeWisperFnKeyDown,
     overlayReady: decodeVoid,
     state: decodeWisperStateEvent,
     paste: decodeWisperPasteResult,
@@ -1199,6 +1201,7 @@ const openbotApi: OpenBotDesktopApi = {
     hasScreenRecordingAccess: decodeScreenRecordingAccess,
     reopenPermissionPane: decodeVoid,
     openPermissionPane: decodeComputerUseState,
+    resetPermission: decodeComputerUseState,
     setPermissionGuideVisible: decodeVoid,
     closePermissionHelp: decodeVoid,
     getPermissionApp: decodeComputerUsePermissionApp,
@@ -1341,6 +1344,8 @@ const openbotApi: OpenBotDesktopApi = {
     downloadModel: decodeVoiceModelStatus,
     cancelModelDownload: decodeVoiceModelStatus,
     removeModel: decodeVoiceModelStatus,
+    getTinyAsrPacks: decodeTinyAsrPacks,
+    removeTinyAsrPack: decodeTinyAsrPacks,
     getSettings: decodeVoiceSettingsState,
     setSettings: decodeVoiceSettings,
     prepareModel: decodeVoiceModelStatus,

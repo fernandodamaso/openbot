@@ -1,4 +1,5 @@
 import {
+  AUTOMATIC_VOICE_LANGUAGE,
   type CodexLiveModel,
   type CodexLiveVoice,
   type DictationKeyProvider,
@@ -6,6 +7,7 @@ import {
   type ElevenLabsSpeechVoice,
   isSpeechLanguage,
   LOCAL_SERVER_ID,
+  PREFERRED_VOICE_LANGUAGES_LIMIT,
   SPEECH_MODEL_ID,
   type SpeechKeyProvider,
   type SpeechModelId,
@@ -23,6 +25,7 @@ import {
   type WhisperLanguage,
   type XaiSpeechVoice,
 } from "@openbot/contracts/ipc";
+import { TINYASR_DEFAULT_PACK_ID, tinyAsrPackForLanguage } from "@openbot/contracts/tinyasr-models";
 import { toast } from "@openbot/ui";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createStore } from "solid-js";
@@ -35,6 +38,7 @@ import { onVoiceSettingsAnnounced } from "./voice-settings-channel";
 
 interface SettingsVoiceState {
   statuses: Record<VoiceModelId, VoiceModelStatus | null>;
+  tinyAsrPacks: string[];
   settings: VoiceSettings | null;
   speech: { status: SpeechModelStatus | null; settings: SpeechSettings | null; listening: boolean };
   server: VoiceServerSettings | null;
@@ -73,6 +77,7 @@ type FailureKey =
 export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: () => boolean) {
   const [state, setState] = createStore<SettingsVoiceState>({
     statuses: { ...EMPTY_STATUSES },
+    tinyAsrPacks: [],
     settings: null,
     speech: { status: null, settings: null, listening: false },
     server: null,
@@ -86,10 +91,21 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
       draft.server = server;
     });
   };
-  const setStatus = (status: VoiceModelStatus) =>
+  const setTinyAsrPacks = (packs: string[]) =>
+    setState((draft) => {
+      draft.tinyAsrPacks = packs;
+    });
+  const refreshTinyAsrPacks = () => {
+    void voicePort()
+      .voice.getTinyAsrPacks()
+      .then(setTinyAsrPacks, () => undefined);
+  };
+  const setStatus = (status: VoiceModelStatus) => {
     setState((draft) => {
       draft.statuses[status.modelId] = status;
     });
+    if (status.modelId === "tinyasr" && status.phase !== "downloading") refreshTinyAsrPacks();
+  };
 
   const setSpeechStatus = (status: SpeechModelStatus) => {
     const chosen = state.speech.settings?.modelId;
@@ -124,15 +140,17 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     });
     void Promise.all([
       voice.getModelStatuses(),
+      voice.getTinyAsrPacks(),
       voice.getSettings(),
       voice.getSpeechModelStatus(),
       voice.getSpeechSettings(),
       voice.getServer(),
     ])
-      .then(([statuses, settings, speechStatus, speechSettings, server]) => {
+      .then(([statuses, tinyAsrPacks, settings, speechStatus, speechSettings, server]) => {
         if (closed) return;
         for (const status of statuses) setStatus(status);
         setState((draft) => {
+          draft.tinyAsrPacks = tinyAsrPacks;
           if (loadedRevision === settingsRevision) draft.settings = settings;
           draft.speech.status = speechStatus;
           draft.speech.settings = speechSettings;
@@ -258,6 +276,129 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
             draft.settings = current;
           });
         fail(error, "settings.voice.saveFailed");
+      });
+  }
+
+  function downloadTinyAsrLanguage(language: WhisperLanguage, chosen: readonly WhisperLanguage[]): void {
+    const current = state.settings;
+    if (!current) return;
+    const pack = tinyAsrPackForLanguage(language);
+    const nextLanguages = chosen.includes(language)
+      ? [...chosen]
+      : [...chosen, language].slice(0, PREFERRED_VOICE_LANGUAGES_LIMIT);
+    const next: VoiceSettings = {
+      modelId: current.modelId,
+      language: current.language,
+      preferredLanguages: nextLanguages.length > 0 ? nextLanguages : null,
+    };
+    settingsRevision += 1;
+    const generation = ++saveGeneration;
+    setState((draft) => {
+      draft.settings = next;
+    });
+    void voicePort()
+      .voice.setSettings(next)
+      .then((saved) => {
+        if (generation !== saveGeneration) return;
+        setState((draft) => {
+          draft.settings = saved;
+        });
+        return voicePort()
+          .voice.downloadModel({ modelId: "tinyasr" })
+          .then((status) => {
+            setStatus(status);
+            if (pack) {
+              desktopAnalytics.track("voice_pack_action", {
+                action: "download",
+                pack_id: pack.id,
+                result: status.phase === "ready" ? "succeeded" : "failed",
+                language_count: nextLanguages.length,
+              });
+            }
+          })
+          .catch((error: unknown) => {
+            if (pack) {
+              desktopAnalytics.track("voice_pack_action", {
+                action: "download",
+                pack_id: pack.id,
+                result: "failed",
+                language_count: nextLanguages.length,
+              });
+            }
+            fail(error, "settings.voice.downloadFailed");
+          });
+      })
+      .catch((error: unknown) => {
+        if (pack) {
+          desktopAnalytics.track("voice_pack_action", {
+            action: "download",
+            pack_id: pack.id,
+            result: "failed",
+            language_count: nextLanguages.length,
+          });
+        }
+        if (generation === saveGeneration)
+          setState((draft) => {
+            draft.settings = current;
+          });
+        fail(error, "settings.voice.saveFailed");
+      });
+  }
+
+  function removeTinyAsrLanguage(language: WhisperLanguage, chosen: readonly WhisperLanguage[]): void {
+    const current = state.settings;
+    const pack = tinyAsrPackForLanguage(language);
+    if (!current || !pack || pack.id === TINYASR_DEFAULT_PACK_ID) return;
+    const remaining = chosen.filter((entry) => !pack.languages.includes(entry));
+    const nextLanguages: WhisperLanguage[] = remaining.length === 0 && !canBeAutomatic() ? ["en"] : remaining;
+    const nextLanguage =
+      current.language !== AUTOMATIC_VOICE_LANGUAGE && pack.languages.includes(current.language)
+        ? AUTOMATIC_VOICE_LANGUAGE
+        : current.language;
+    const next: VoiceSettings = {
+      modelId: current.modelId,
+      language: nextLanguage,
+      preferredLanguages: nextLanguages.length > 0 ? nextLanguages : null,
+    };
+    settingsRevision += 1;
+    const generation = ++saveGeneration;
+    setState((draft) => {
+      draft.settings = next;
+    });
+    void voicePort()
+      .voice.removeTinyAsrPack({ packId: pack.id })
+      .then((packs) => {
+        setTinyAsrPacks(packs);
+        if (generation !== saveGeneration) return voicePort().voice.getModelStatus().then(setStatus);
+        return voicePort()
+          .voice.setSettings(next)
+          .then((saved) => {
+            if (generation === saveGeneration) {
+              setState((draft) => {
+                draft.settings = saved;
+              });
+            }
+            desktopAnalytics.track("voice_pack_action", {
+              action: "remove",
+              pack_id: pack.id,
+              result: "succeeded",
+              language_count: nextLanguages.length,
+            });
+            return voicePort().voice.getModelStatus().then(setStatus);
+          });
+      })
+      .catch((error: unknown) => {
+        desktopAnalytics.track("voice_pack_action", {
+          action: "remove",
+          pack_id: pack.id,
+          result: "failed",
+          language_count: nextLanguages.length,
+        });
+        if (generation === saveGeneration)
+          setState((draft) => {
+            draft.settings = current;
+          });
+        fail(error, "settings.voice.removeFailed");
       });
   }
 
@@ -460,6 +601,8 @@ export function createSettingsVoiceStore(active: () => boolean, hasLocalServer: 
     languagesAreAutomatic: () => canBeAutomatic() && !state.settings?.preferredLanguages,
     setPreferredLanguages: (languages: WhisperLanguage[]) =>
       save({ preferredLanguages: languages.length > 0 ? languages : null }),
+    downloadTinyAsrLanguage,
+    removeTinyAsrLanguage,
     downloadSpeech,
     cancelSpeech,
     removeSpeech,

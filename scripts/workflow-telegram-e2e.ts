@@ -170,8 +170,9 @@ try {
     (await runCauseEffect(workflows.receiveTelegram(repeated))) === "started",
   );
   check(
-    "another message, while the run is open, is skipped",
-    (await runCauseEffect(workflows.receiveTelegram(mentionOf("deploy once more")))) === "skipped",
+    "another message, while the run is open, waits in line",
+    (await runCauseEffect(workflows.receiveTelegram(mentionOf("deploy once more")))) === "started" &&
+      (await runCauseEffect(workflows.queue({ workflowId: deploy, limit: 10 }))).total === 1,
   );
   check(
     "the repeated message made no second run",

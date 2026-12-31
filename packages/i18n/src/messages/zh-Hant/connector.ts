@@ -470,6 +470,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "只讀",
   "connector.whatsapp.senderMentions": "僅提及",
   "connector.whatsapp.senderEveryMessage": "每條訊息",
+  "connector.whatsapp.everyMessageDetail":
+    "助手會閱讀每條訊息，請求會得到回覆。問候、感謝和人與人之間的聊天不會得到回覆。提及這個號碼，就一定會得到回覆。",
   "connector.whatsapp.addContact": "新增聯絡人",
   "connector.whatsapp.addGroup": "新增群組",
   "connector.whatsapp.contactTitle": "新增聯絡人",

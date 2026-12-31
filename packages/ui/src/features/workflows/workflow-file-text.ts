@@ -5,7 +5,7 @@ import {
   type WorkflowNode,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
-import { KIND_LABEL } from "./WorkflowAddMenu";
+import { KIND_LABEL } from "./workflow-kinds";
 
 const LISTED_FIELDS = 6;
 
@@ -22,6 +22,53 @@ const FIELD_LABEL: Readonly<Record<string, AppTextKey>> = {
   message: "workflow.output.message",
   path: "workflow.output.path",
   text: "workflow.text.title",
+  trigger: "workflow.trigger.title",
+  timezone: "common.workflowField.timezone",
+  repositories: "workflow.github.repositories",
+  repository: "workflow.github.repository",
+  event: "workflow.github.trigger.event",
+  filters: "workflow.github.trigger.onlyWhen",
+  labels: "workflow.github.output.labels",
+  labelsFrom: "workflow.row.whoChooses",
+  titleText: "workflow.github.trigger.titleHas",
+  branch: "workflow.github.trigger.baseBranch",
+  connectionId: "common.workflowField.account",
+  placeId: "workflow.node.place.channel",
+  channelId: "workflow.node.place.channel",
+  roles: "workflow.discord.roles",
+  folder: "common.workflowField.folder",
+  files: "common.workflowField.files",
+  answer: "common.workflowField.answer",
+  agentId: "workflow.agent.title",
+  runIn: "common.workflowField.runIn",
+  provider: "common.workflowField.provider",
+  model: "workflow.builder.model",
+  effort: "provider.picker.effort",
+  check: "common.workflowField.check",
+  target: "workflow.output.sendTo",
+  item: "workflow.github.output.on",
+  action: "workflow.github.output.action",
+  to: "email.compose.to",
+  mode: "common.workflowField.mode",
+  person: "workflow.github.output.person",
+  reason: "workflow.github.output.reason",
+  emoji: "workflow.discord.emoji",
+  fileId: "workflow.output.target.file",
+  file: "workflow.output.target.file",
+  media: "common.workflowField.type",
+  account: "common.workflowField.account",
+  aspect: "workflow.image.aspect",
+  width: "common.workflowField.width",
+  height: "common.workflowField.height",
+  background: "common.workflowField.background",
+  duration: "workflow.video.length",
+  resolution: "workflow.video.resolution",
+  firstFrame: "common.workflowField.firstFrame",
+  lastFrame: "common.workflowField.lastFrame",
+  voice: "common.workflowField.voice",
+  options: "workflow.media.settings",
+  batch: "common.workflowField.batch",
+  from: "email.filter.from",
 };
 
 const APP_LABEL: Readonly<Record<string, AppTextKey>> = {
@@ -46,7 +93,7 @@ function stepText(t: AppTranslate, nodes: readonly StepNode[], id: string, fallb
   return node ? workflowStepLabel(t, node) : fallback;
 }
 
-function fieldText(t: AppTranslate, field: string): string {
+export function workflowFieldLabel(t: AppTranslate, field: string): string {
   const key = FIELD_LABEL[field];
   return key ? t(key) : field;
 }
@@ -61,9 +108,9 @@ export function workflowExportProblemText(
       field.node
         ? t("workflow.file.export.field", {
             step: stepText(t, nodes, field.node, field.step),
-            field: fieldText(t, field.field),
+            field: workflowFieldLabel(t, field.field),
           })
-        : fieldText(t, field.field),
+        : workflowFieldLabel(t, field.field),
     );
     const more = problem.fields.length - listed.length;
     if (more > 0) listed.push(t("workflow.canvas.status.more", { count: more }));

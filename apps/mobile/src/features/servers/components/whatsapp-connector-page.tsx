@@ -79,18 +79,22 @@ function numberNote({ t, format }: MobileText, connection: MessagingConnection, 
 function FailureNoticeSettings({
   notices,
   languageForAll,
+  languageUz,
   busy,
   onChange,
 }: {
   notices: WhatsAppFailureNotices;
   languageForAll: boolean | undefined;
+  languageUz: boolean | undefined;
   busy: boolean;
   onChange: (notices: Partial<WhatsAppFailureNotices>) => void;
 }) {
   const { t } = useText();
   const { theme } = useUniwind();
   const title = t("mobile.server.connectors.whatsapp.failureLanguage");
-  const languages = APP_LANGUAGE_OPTIONS.map(({ id, label }) => ({
+  const languages = APP_LANGUAGE_OPTIONS.filter(
+    ({ id }) => id !== "uz" || languageUz === true || notices.language === "uz",
+  ).map(({ id, label }) => ({
     value: id,
     label: id === "system" ? t("mobile.settings.language.system") : label,
   }));
@@ -161,7 +165,13 @@ export function WhatsAppConnectorPage({
   const overview = reference === "http/401" || reference === "http/403" ? undefined : query.data;
   const reconnectOffers = useReconnectOffers(overview?.connections ?? []);
   if (!overview) return <ConnectorLoading query={query} />;
-  const { connections, accounts, keepsOrchestrator: keepOrchestrator = false, noticeLanguageForAll } = overview;
+  const {
+    connections,
+    accounts,
+    keepsOrchestrator: keepOrchestrator = false,
+    noticeLanguageForAll,
+    noticeLanguageUz,
+  } = overview;
   const serverId = server.id;
   const status = whatsappStatus(connections, agents);
   const attention = whatsappAttentionCount(connections, agents);
@@ -386,6 +396,7 @@ export function WhatsAppConnectorPage({
               <FailureNoticeSettings
                 notices={settings.failureNotices}
                 languageForAll={noticeLanguageForAll}
+                languageUz={noticeLanguageUz}
                 busy={action.busy}
                 onChange={(failureNotices) =>
                   run(() =>

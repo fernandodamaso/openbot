@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { chmod, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -29,6 +29,7 @@ mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-thread-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -325,6 +326,36 @@ try {
   pass(
     "a session that starts while the old one closes stays active, with its transcript",
     newSession.externalSessionId === newClaude && newSession.state === "active" && existsSync(newTurnFile),
+  );
+
+  const threads = new AgentThreadStore(database);
+  const sideThread = (title: string) =>
+    threads.create({ agentId: chatty.id, origin: "user", title, titleSource: "agent" });
+  const removedThread = sideThread("Removed");
+  const keptThread = sideThread("Kept");
+  const threadFile = (index: number) => {
+    const id = `8888888${index}-8888-4888-8888-888888888888`;
+    return { id, path: chatFile(id) };
+  };
+  const [earlier, current, other] = [threadFile(0), threadFile(1), threadFile(2)];
+  const threadPi = piFile("2026-12-31T00-00-00-000Z_cccc.jsonl");
+  bind(removedThread.threadId, "claude", earlier.id);
+  bind(removedThread.threadId, "claude", current.id);
+  bind(removedThread.threadId, "pi", threadPi);
+  bind(removedThread.threadId, "codex", "codex-side-thread");
+  bind(keptThread.threadId, "claude", other.id);
+  await runCauseEffect(agents.deleteTask({ agentId: chatty.id, taskId: removedThread.taskId }));
+  const deadline = Date.now() + 10_000;
+  while ([earlier.path, current.path, threadPi].some((path) => existsSync(path)) && Date.now() < deadline)
+    await new Promise((done) => setTimeout(done, 20));
+  pass("the side thread is deleted", threads.task(removedThread.taskId) === null);
+  pass("the delete of a side thread deletes its active Claude transcript", !existsSync(current.path));
+  pass("the delete of a side thread deletes the transcript of its earlier session", !existsSync(earlier.path));
+  pass("the delete of a side thread deletes its Pi session file", !existsSync(threadPi));
+  pass("the delete of a side thread keeps the transcript of another side thread", existsSync(other.path));
+  pass(
+    "the delete of a side thread keeps the archive request of its Codex session",
+    readFileSync(join(userData, "provider-archive-retries.json"), "utf8").includes('"codex-side-thread":"archived-at:'),
   );
 
   const channelId = randomUUID();

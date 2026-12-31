@@ -19,7 +19,7 @@ import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-preference";
-import { remoteAgentError } from "../agents/agent-error-text";
+import { desktopAgentError } from "../agents/agent-error-text";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
 import { answerShownApproval, useCardPaymentApproval } from "./card-payment-approval";
@@ -391,7 +391,7 @@ export function ConversationSideThread(props: {
             loadThreadMessage={threads()?.loadThreadMessage}
             task={current().thread.task}
             readingPlaces={readingPlaces()}
-            failureText={view.server && view.server.kind !== "local" ? remoteAgentError : undefined}
+            failureText={(text) => desktopAgentError(text, view.server)}
             limit={threads()?.limit ?? 1}
             agent={current().agent}
             channel={channelChat(current().thread)}

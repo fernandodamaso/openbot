@@ -2,13 +2,14 @@ import type { AgentStatus } from "@openbot/contracts/ipc";
 import { useQuery } from "@tanstack/react-query";
 import { customEndpointIds, isCustomEndpointModel } from "@/features/agents/model/agent-model-picker";
 import {
+  automaticRuntime,
   type NewAgentHost,
   type NewAgentReadiness,
   newAgentReadiness,
 } from "@/features/agents/model/new-agent-readiness";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
 import {
-  useHostProviderDefault,
+  useHostDefaultModel,
   useProviderAdmin,
   useServerCustomProviders,
 } from "@/features/servers/model/use-server-providers";
@@ -40,7 +41,8 @@ export function useNewAgentReadiness(serverId: string) {
     enabled: online,
     retry: false,
   });
-  const defaultProvider = useHostProviderDefault(serverId, onlineAdmin?.defaultProvider ?? null).current.data?.provider;
+  const { readable, current: hostDefault } = useHostDefaultModel(serverId, online);
+  const defaultProvider = hostDefault.data?.provider;
   const customProviders = useServerCustomProviders(serverId, onlineAdmin).list.data;
 
   const evaluate = (providers: AgentStatus["providers"], offered: NewAgentHost["models"]): NewAgentReadiness => {
@@ -62,5 +64,8 @@ export function useNewAgentReadiness(serverId: string) {
     return evaluate(nextStatus.data?.providers, nextModels.data);
   };
 
-  return { readiness, check };
+  const automatic = automaticRuntime(readiness, hostDefault.data, models.data);
+  const automaticPending = online && readable && automatic === null && (hostDefault.isPending || models.isPending);
+
+  return { readiness, check, automatic, automaticPending, defaultReadable: readable };
 }

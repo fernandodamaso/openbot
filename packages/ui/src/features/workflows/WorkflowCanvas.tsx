@@ -93,7 +93,6 @@ import {
   dropKinds,
   fitsPort,
   insertKinds,
-  KIND_LABEL,
   searchOption,
   typeItems,
   WorkflowAddMenu,
@@ -202,6 +201,7 @@ import {
   touches,
   union,
 } from "./workflow-ink";
+import { KIND_LABEL } from "./workflow-kinds";
 import { workflowLoops } from "./workflow-loops";
 import { mediaTakes } from "./workflow-media-step";
 import { mergeWorkflowGraphs } from "./workflow-merge";

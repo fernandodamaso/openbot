@@ -580,7 +580,7 @@ function MoveMenu(props: { view: EmailViewState; item: EmailListItem }) {
               <DropdownMenu.Item
                 class="email-move-item"
                 style={{ "--email-depth": String(entry.depth) }}
-                disabled={here(entry.folder.path) || !entry.folder.selectable}
+                disabled={entry.group || here(entry.folder.path) || !entry.folder.selectable}
                 onSelect={() => pick(entry.folder.path)}
               >
                 <FolderMark icon={entry.folder.icon} />

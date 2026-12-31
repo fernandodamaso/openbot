@@ -16,6 +16,7 @@ import { messages as pt } from "./messages/pt/liveApp";
 import { messages as ru } from "./messages/ru/liveApp";
 import { messages as th } from "./messages/th/liveApp";
 import { messages as tr } from "./messages/tr/liveApp";
+import { messages as uz } from "./messages/uz/liveApp";
 import { messages as zh } from "./messages/zh/liveApp";
 import { messages as zhHant } from "./messages/zh-Hant/liveApp";
 
@@ -36,6 +37,7 @@ const translations: Record<TranslatedLocale, PartialTranslation<typeof en>> = {
   ru,
   th,
   tr,
+  uz,
   zh,
   "zh-Hant": zhHant,
 };

@@ -570,6 +570,10 @@ export const messages = {
     "Kies of je de toets ingedrukt houdt tijdens het spreken of één keer drukt om te starten en stoppen.",
   "settings.wisper.mode.hold": "Ingedrukt houden",
   "settings.wisper.mode.toggle": "Drukken om te wisselen",
+  "settings.wisper.inputDevice.title": "Microfoon",
+  "settings.wisper.inputDevice.description": "Kies met welke microfoon Wisper opneemt.",
+  "settings.wisper.inputDevice.systemDefault": "Systeemstandaard",
+  "settings.wisper.inputDevice.unavailable": "Microfoon niet beschikbaar",
   "settings.wisper.keepMicWarm.title": "Microfoon opgewarmd houden",
   "settings.wisper.keepMicWarm.description":
     "Houd audio-opname klaar met een korte pre-rollbuffer zodat je eerste woord nooit wordt afgekapt.",

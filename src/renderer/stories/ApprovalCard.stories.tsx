@@ -2,6 +2,7 @@ import { type BugReport, type FeatureRequest, type Feedback, feedbackPreview } f
 import type { AgentApproval, AgentRuntimeApproval } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import type { WholeApprovalRead } from "@openbot/team-client/whole-approval-reads";
+import { type WorkflowChange, workflowChangesText } from "@openbot/team-client/workflow-change-approval";
 import { ApprovalCard } from "@openbot/ui/features/conversation/ConversationPrompts";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
@@ -118,6 +119,119 @@ export const RemoveEditedSkill: Story = {
         skill: "Weekly report (Nova)",
         files: "SKILL.md, examples/january.md, examples/february.md (+4)",
       }),
+    ),
+  },
+};
+const workflowChanges: WorkflowChange[] = [
+  {
+    change: "Removed",
+    subject: "approval",
+    name: "",
+    fields: [{ name: "question", before: "Post the report to #market?" }],
+  },
+  {
+    change: "Changed",
+    subject: "trigger",
+    name: "",
+    fields: [
+      {
+        name: "schedule",
+        before: JSON.stringify({ kind: "weekdays", time: "09:00" }),
+        after: JSON.stringify({ kind: "daily", time: "07:30" }),
+      },
+    ],
+  },
+  {
+    change: "Changed",
+    subject: "condition",
+    name: "",
+    fields: [
+      {
+        name: "rule",
+        before: "The report names a new competitor",
+        after: "The report names a new competitor or a price change",
+      },
+    ],
+  },
+  {
+    change: "Added",
+    subject: "llm",
+    name: "Summary",
+    fields: [{ name: "prompt", after: "Summarize the report in 3 lines for the market team" }],
+  },
+];
+const workflowApproval = (changes: WorkflowChange[], creates = false): AgentApproval => ({
+  ...approval,
+  kind: "permissions",
+  command: workflowChangesText(changes),
+  cwd: null,
+  permissions: { fileSystem: { read: [], write: [] }, network: false },
+  reason: sourceText(creates ? "status.agent.workflowCreate" : "status.agent.workflowChange", {
+    title: "New competitor alert",
+  }),
+});
+export const WorkflowChanges: Story = {
+  args: { agentName: "Chief", approval: workflowApproval(workflowChanges) },
+};
+export const WorkflowChangesLong: Story = {
+  args: {
+    agentName: "Chief",
+    approval: workflowApproval([
+      ...workflowChanges,
+      {
+        change: "Added",
+        subject: "agent",
+        name: "Research",
+        fields: [
+          { name: "agentId", after: "Research" },
+          { name: "task", after: "Check competitor sites, changelogs and launch posts since yesterday. ".repeat(12) },
+          { name: "runIn", after: "thread" },
+        ],
+      },
+      {
+        change: "Changed",
+        subject: "connections",
+        name: "",
+        fields: [
+          {
+            name: "connections",
+            before: "Condition (yes) → Post the report to #market?",
+            after: "Condition (yes) → Summary\nSummary → channel",
+          },
+        ],
+      },
+    ]),
+  },
+};
+export const WorkflowIntervalStart: Story = {
+  args: {
+    agentName: "Chief",
+    approval: workflowApproval([
+      {
+        change: "Changed",
+        subject: "trigger",
+        name: "",
+        fields: [
+          {
+            name: "schedule",
+            before: JSON.stringify({ kind: "interval", amount: 2, unit: "days", anchorAt: "2026-01-05T09:00:00.000Z" }),
+            after: JSON.stringify({ kind: "interval", amount: 2, unit: "days", anchorAt: "2026-01-06T18:30:00.000Z" }),
+          },
+        ],
+      },
+    ]),
+  },
+};
+export const WorkflowCreate: Story = {
+  args: {
+    agentName: "Chief",
+    approval: workflowApproval(
+      workflowChanges.slice(1).map((change) => ({
+        ...change,
+        change: "Added",
+        fields: change.fields.map(({ name, after = "" }) => ({ name, after })),
+      })),
+      true,
     ),
   },
 };

@@ -1,10 +1,10 @@
 {
-  "version": "0.98.0",
+  "version": "0.98.1",
   "highlights": [
-    "Update your joined server to 0.98.0, and check the usage size of each app that you share with rooms, a shared list, a leaderboard or a survey.",
-    "Open Glide over any app with Control+Space on Mac or Ctrl+Space on Windows and Linux, and talk or type to get answers, drawings and help with clicks.",
-    "Find apps that other people made in App Studio, play them, and make your own version when the maker permits it.",
-    "Keep your shared App Studio apps online with no end date, and publish new edits or stop sharing from one window.",
-    "Dictate into any app on your computer with Wisper. Turn it on in Settings > Wisper, where you also find the talk key."
+    "Update your joined server to 0.98.1. If a workflow must drop new events while a run is open, select \"Skip the new event\" again in its run settings.",
+    "Keep your ChatGPT (Codex) agents working when other agents start at the same time. This was broken in 0.98.0 for agents with a local MCP server.",
+    "Get every event of a workflow handled. An email, webhook or chat message that comes during a run now waits in line.",
+    "Approve the changes that an agent proposes to a workflow with one tap in the chat.",
+    "Use OpenBot in Uzbek, and set the fn key as your talk key on a Mac."
   ]
 }

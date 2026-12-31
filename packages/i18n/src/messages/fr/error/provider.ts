@@ -412,9 +412,9 @@ export const messages = {
   "error.provider.opencodeThinkingLimit":
     "Ce modèle a besoin d’une limite de sortie supérieure à {tokens} jetons pour réfléchir. Choisissez un effort plus faible ou un autre modèle, ou définissez une limite de sortie plus grande pour ce modèle dans votre configuration OpenCode. Puis réessayez.",
   "error.provider.opencodeOutputLimitEndpoint":
-    "La réponse du modèle a dépassé sa limite de sortie trois fois, le tour s'est donc arrêté. Dans Réglages, ouvrez Fournisseur personnalisé, cliquez sur Modifier pour ce point de terminaison et définissez une Sortie max. plus grande pour ce modèle. Ou choisissez un effort plus faible ou un autre modèle.",
+    "La réponse du modèle a dépassé sa limite de sortie trois fois, le tour s'est donc arrêté. Dans Réglages, ouvrez Fournisseur personnalisé, cliquez sur Modifier pour ce point de terminaison et définissez une Sortie max. supérieure pour ce modèle. Ou choisissez un effort plus faible ou un autre modèle.",
   "error.provider.opencodeOutputLimitEndpointNoLowerEffort":
-    "La réponse du modèle a dépassé sa limite de sortie trois fois, le tour s'est donc arrêté. Dans Réglages, ouvrez Fournisseur personnalisé, cliquez sur Modifier pour ce point de terminaison et définissez une Sortie max. plus grande pour ce modèle. Ou choisissez un autre modèle.",
+    "La réponse du modèle a dépassé sa limite de sortie trois fois, le tour s'est donc arrêté. Dans Réglages, ouvrez Fournisseur personnalisé, cliquez sur Modifier pour ce point de terminaison et définissez une Sortie max. supérieure pour ce modèle. Ou choisissez un autre modèle.",
   "error.provider.opencodeOutputLimitNoLowerEffort":
     "La réponse du modèle a dépassé sa limite de sortie trois fois, le tour s'est donc arrêté. Choisissez un autre modèle, puis renvoyez votre message.",
   "error.provider.opencodeContextFull":
@@ -578,6 +578,8 @@ export const messages = {
     "Cursor n’a pas pu se connecter à son serveur avec votre connexion. Vérifiez votre connexion Internet, puis reconnectez-vous à Cursor.",
   "error.provider.copilotAccountRefused":
     "GitHub n’autorise pas ce compte à utiliser la CLI Copilot. Vous reconnecter ne résout rien. Demandez à l’administrateur de votre organisation GitHub d’activer la stratégie CLI Copilot, ou vérifiez votre forfait Copilot.",
+  "error.provider.cursorCommandNoResult":
+    "Cursor n’a renvoyé aucun résultat pour cette commande. Elle n’a peut-être pas été exécutée.",
   "error.provider.cursorNoModels":
     "Cursor n’a pas envoyé sa liste de modèles. Choisissez « Connecter » pour vous reconnecter à Cursor. Si ce message reste, vérifiez que votre forfait Cursor inclut des modèles.",
   "error.provider.geminiNoModels":
@@ -688,6 +690,8 @@ export const messages = {
     "Le modèle n’a pas accepté cette conversation, car son historique enregistré contient un message vide. OpenBot a ouvert une nouvelle session {provider} avec l’historique de la conversation. Réessayez.",
   "error.provider.duplicateToolResult":
     "Le modèle n’a pas accepté cette conversation, car son historique enregistré contient deux résultats pour un seul appel d’outil. OpenBot a ouvert une nouvelle session {provider} avec l’historique de la conversation. Réessayez.",
+  "error.provider.incompleteToolCall":
+    "Le modèle n’a pas accepté cette conversation, car un appel d’outil de son historique enregistré est incomplet. OpenBot a ouvert une nouvelle session {provider} avec l’historique de la conversation. Réessayez.",
   "error.provider.codexHistoryItemMissing":
     "Codex n’a pas pu continuer cette conversation, car un élément manque dans son historique enregistré. OpenBot a ouvert une nouvelle session Codex avec l’historique de la conversation. Réessayez.",
   "error.provider.codexHistoryStepIncomplete":

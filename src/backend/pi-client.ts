@@ -33,6 +33,7 @@ import {
   type AgentClient,
   type CompactionPreparation,
   type DiagnosticOrigin,
+  LOCAL_MODEL_COMPACTION_TIMEOUT_MS,
   MissingPiSessionError,
   ProviderTurnActiveError,
   RequestTimeoutError,
@@ -268,6 +269,7 @@ const PI_COPY_COMPACTION_SKIPPED =
   /^\s*(?:nothing to compact \(session too small\)|already compacted|compaction cancelled)\s*$/iu;
 
 const PI_COMPACTION_CANCELLED = /^\s*compaction cancelled\s*$/iu;
+const PI_SUMMARY_TIMED_OUT = /\bsummarization failed: request timed out\b/iu;
 
 const PI_SUMMARY_NEEDS_TOOLS =
   /\bsummarization failed: 400\b.*(?:\brequires a non-empty \W*tools\b|\bcan only respond with a tool\b)/isu;
@@ -337,6 +339,7 @@ export interface PiProviderOptions {
   serviceTiers?: () => Effect.Effect<ModelServiceTiers>;
   customEndpoints?: CustomProviderSource;
   hostedEndpoint?: (endpointId: string) => boolean;
+  localModel?: (modelId: string | null) => boolean;
   providerStateDirectory?: string;
   profileGeneration?: boolean;
   mcpServers?: McpServerSource;
@@ -461,6 +464,15 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     return { ...turnSilenceSince(turn.lastActivityAt, TURN_SILENCE_NOTICE_MS), ...(service ? { service } : {}) };
   }
 
+  servesLocalModel(threadId: string): boolean {
+    const thread = this.#threads.get(threadId);
+    return thread !== undefined && this.options.localModel?.(getString(thread.params, "model")) === true;
+  }
+
+  #turnCompactionLimitMs(thread: PiThread): number {
+    return this.servesLocalModel(thread.id) ? LOCAL_MODEL_COMPACTION_TIMEOUT_MS : PI_COPY_COMPACTION_TIMEOUT_MS;
+  }
+
   get running(): boolean {
     return this.#running;
   }
@@ -576,6 +588,13 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
   ) {
     const message = failure.cause instanceof Error ? failure.cause.message : "";
     if (PI_COMPACTION_CANCELLED.test(message)) return yield* providerFailure(new CompactionCancelledError(message));
+    if (PI_SUMMARY_TIMED_OUT.test(message)) {
+      logger.warn("The model sent nothing for too long, so Pi stopped the compaction.", {
+        provider: this.provider,
+        reason: this.#redact(message),
+      });
+      return yield* providerFailure(new Error(sourceText("error.backend.contextCompactionTimedOut")));
+    }
     const noOp = isPiCompactionNoOp(message);
     const tooSmall = isContextTooSmallFailure(message);
     if (!tooSmall && PI_SUMMARY_NEEDS_TOOLS.test(message)) {
@@ -1631,7 +1650,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     while (thread.turn === turn && !turn.finishing && !turn.stopped) {
       const limitedCompaction = turn.compaction?.reason === "manual" ? null : turn.compaction;
       const compactionLeft = limitedCompaction
-        ? limitedCompaction.startedAt + PI_COPY_COMPACTION_TIMEOUT_MS - Date.now()
+        ? limitedCompaction.startedAt + this.#turnCompactionLimitMs(thread) - Date.now()
         : Number.POSITIVE_INFINITY;
       if (compactionLeft <= 0) {
         yield* this.#endStalledCompaction(thread, turn);
@@ -1676,7 +1695,7 @@ export class PiAgentClient extends EventEmitter<ClientEvents> implements AgentCl
     turn: PiTurn,
   ) {
     const { reason, startedAt } = turn.compaction ?? { reason: null, startedAt: Date.now() };
-    this.emit("diagnostic", `Pi compacted for ${PI_COPY_COMPACTION_TIMEOUT_MS} ms; stopping it in turn ${turn.id}.`);
+    this.emit("diagnostic", `Pi compacted for ${Date.now() - startedAt} ms; stopping it in turn ${turn.id}.`);
     this.#notify("openbot/context-compaction", thread, { status: "running", startedAt });
     this.#notify("openbot/context-compaction", thread, { status: "failed" });
     turn.compaction = null;

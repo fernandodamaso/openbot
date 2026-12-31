@@ -2,6 +2,7 @@ import type { EmailFolder, EmailFolderRole } from "@openbot/contracts/ipc";
 import { EMAIL_LIMITS, isTopLevelEmailFolder } from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import type { ListResponse } from "imapflow";
+import { specialUse } from "imapflow/lib/special-use.js";
 import type { ImapSession } from "./email-imap";
 
 export interface FolderList {
@@ -27,6 +28,11 @@ const UNFLAGGED_SENT_NAMES: readonly string[] = ["已發送", "已傳送"];
 function folderRole(entry: ListResponse): EmailFolderRole | null {
   if (entry.path.toUpperCase() === "INBOX") return "inbox";
   return entry.specialUse ? (ROLE_BY_SPECIAL_USE[entry.specialUse.toLowerCase()] ?? null) : null;
+}
+
+export function namedFolderRole(name: string): EmailFolderRole | null {
+  const { flag, source } = specialUse(false, { flags: new Set(), name });
+  return flag && source === "name" ? (ROLE_BY_SPECIAL_USE[flag.toLowerCase()] ?? null) : null;
 }
 
 export function parentOf(path: string, delimiter: string): string | null {

@@ -1,3 +1,4 @@
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { sourceText, sourceTextValues } from "@openbot/i18n/source";
 import type { CauseCode } from "@openbot/telemetry";
 import { getString, isRecord } from "../protocol";
@@ -44,13 +45,33 @@ export function isMcpSessionClosingDiagnostic(message: string): boolean {
 
 export type McpProviderFailureKind = "sign_in" | "rate_limit" | "timeout" | "unavailable" | "unreachable" | "failed";
 
-export type CodexMcpFailureKind = McpProviderFailureKind | "no_tool_list" | "refused_list" | "refused_answer";
+export type CodexMcpFailureKind =
+  | McpProviderFailureKind
+  | "no_tool_list"
+  | "refused_list"
+  | "refused_answer"
+  | "access_refused"
+  | "sign_in_not_renewed"
+  | "address_unusable";
+
+const SIGN_IN_PROXY_FAILURES = [
+  ["error.backend.mcpOAuthSignInNeeded", "sign_in"],
+  ["error.backend.mcpOAuthRenewalFailed", "sign_in_not_renewed"],
+  ["error.backend.mcpOAuthRequestRefused", "access_refused"],
+  ["error.backend.mcpOAuthScopeNeeded", "access_refused"],
+  ["error.backend.mcpOAuthScopeUnavailable", "failed"],
+] as const;
 
 export function codexMcpFailureKind(message: string): CodexMcpFailureKind {
+  const proxied = SIGN_IN_PROXY_FAILURES.find(([key]) => message.includes(sourceText(key)));
+  if (proxied) return proxied[1];
   const kind = mcpProviderFailureKind(message);
   if (kind !== "failed") return kind;
   if (isCodexToolListError(message)) return "no_tool_list";
   if (isCodexRefusedListDiagnostic(message)) return "refused_list";
+  if (/\bunexpected server response: HTTP 403\b/i.test(message)) return "access_refused";
+  if (/\bunexpected server response: HTTP (?:404|410)\b|\bUnexpected content type\b/i.test(message))
+    return "address_unusable";
   return isCodexRefusedAnswerDiagnostic(message) ? "refused_answer" : kind;
 }
 
@@ -71,8 +92,16 @@ export const MCP_PROVIDER_FAILURE_TEXT = {
   no_tool_list: "error.backend.mcpServerNoToolListInProvider",
   refused_list: "error.backend.mcpServerNoToolListInProvider",
   refused_answer: "error.backend.mcpServerAnswerRefusedByProvider",
+  access_refused: "error.backend.mcpServerAccessRefusedInProvider",
+  sign_in_not_renewed: "error.backend.mcpServerSignInNotRenewedInProvider",
+  address_unusable: "error.backend.mcpServerAddressUnusableInProvider",
   failed: "error.backend.mcpServerFailedInProvider",
 } as const;
+
+export function codexMcpFailureText(kind: CodexMcpFailureKind, name: string): string {
+  const key = kind === "failed" ? "error.backend.mcpServerNotStartedInProvider" : MCP_PROVIDER_FAILURE_TEXT[kind];
+  return sourceText(key, { provider: agentProviderName("codex"), name });
+}
 
 function isCodexToolListError(message: string): boolean {
   return /\bMCP startup failed: Mcp error: -?\d+/i.test(message);
@@ -473,7 +502,7 @@ export const GEMINI_MEDIA_BUDGET_EXCEEDED = /\brequest inline media budget excee
 export function isRequestBodyLimitDiagnostic(message: string): boolean {
   return (
     GEMINI_MEDIA_BUDGET_EXCEEDED.test(message) ||
-    /\brequest body exceeds \d+ bytes\b|\bmessage size exceeds [\d.,]+ ?MB limit\b|\b(?:payload|request entity) too large\b|\b(?:status(?: code)?|HTTP(?:\/[\d.]+)?)\W{0,4}413\b/iu.test(
+    /\brequest body exceeds (?:the maximum size of )?\d+ bytes\b|\bmessage size exceeds [\d.,]+ ?MB limit\b|\b(?:payload|request entity) too large\b|\b(?:status(?: code)?|HTTP(?:\/[\d.]+)?)\W{0,4}413\b/iu.test(
       message,
     ) ||
     (INPUT_TOKEN_CAP_ZH.test(message) && !TOKEN_QUOTA_ZH.test(message))

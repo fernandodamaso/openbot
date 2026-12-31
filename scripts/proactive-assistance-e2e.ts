@@ -313,8 +313,9 @@ function say(text: string, member = owner, source = agent) {
     activeTurnId: null,
     eventType: "message.created",
   });
-  service.completed(source.id, [message]);
-  return message;
+  const stored = database.readConversationMessages(source.id, source.threadId, [message.id])[0] ?? message;
+  service.completed(source.id, [stored]);
+  return stored;
 }
 function arrive() {
   service.arrived([
@@ -2658,6 +2659,55 @@ try {
   await reviewPlans([bandung, schedules.id.meeting.replace("Berlin", "stasiun Jakarta")], "id", null, null, false);
   await reviewPlans([bandung, schedules.id.meeting.replace("Berlin", "Bandung")], "id", schedules.en, corrected("id"));
   pass("Compare Indonesian stations by city");
+
+  const tashkentAirport = schedules.uz.another[0].replace("Toshkentga", "Toshkent aeroportiga");
+  await reviewPlans(
+    [tashkentAirport, schedules.uz.another[1].replace("Toshkentda", "Samarqand aeroportida")],
+    "uz",
+    null,
+    null,
+    false,
+  );
+  await reviewPlans([tashkentAirport, schedules.uz.another[1]], "uz", schedules.en, corrected("uz"));
+  const tashkentIntlAirport = schedules.uz.another[0].replace("Toshkentga", "Toshkent xalqaro aeroportiga");
+  await reviewPlans(
+    [tashkentIntlAirport, schedules.uz.another[1].replace("Toshkentda", "Samarqand xalqaro aeroportida")],
+    "uz",
+    null,
+    null,
+    false,
+  );
+  await reviewPlans([tashkentIntlAirport, schedules.uz.another[1]], "uz", schedules.en, corrected("uz"));
+  await reviewPlans(
+    ["Toshkentga ertaga soat 14:20 da yetib boraman.", schedules.uz.another[1]],
+    "uz",
+    schedules.en,
+    corrected("uz"),
+  );
+  pass("Compare Uzbek airports by city and keep a leading city before ertaga");
+
+  await reviewPlans([schedules.uz.arrival, "Ertaga soat 13:35 da Berlinda uchrashuvim yoʻq."], "uz", null, null, false);
+  await reviewPlans(
+    [schedules.uz.arrival, "Ertaga soat 13:35 da Berlinda uchrasha olmayman."],
+    "uz",
+    null,
+    null,
+    false,
+  );
+  await reviewPlans(
+    [schedules.uz.arrival, "Ertaga soat 13:35 da Berlinda uchrashuvim boʻlmaydi."],
+    "uz",
+    null,
+    null,
+    false,
+  );
+  await reviewPlans(schedules.uz.another, "uz", schedules.uz, schedules.uz);
+  const uzReviews = starts.length;
+  say("Uchrashuvni bekor qildim.");
+  await fire();
+  assert.deepEqual((await snapshot()).offers, []);
+  assert.equal(starts.length, uzReviews);
+  pass("Uzbek negations skip plans and active cancellations clear saved conflicts");
 
   for (const word of ["sana", "sini", "situ"]) {
     const train = `Kereta saya ke Berlin tiba di ${word} besok pukul 14.20.`;

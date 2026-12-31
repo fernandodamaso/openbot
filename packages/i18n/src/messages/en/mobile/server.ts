@@ -1521,7 +1521,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.whatsapp.answerEveryMessage": "Answer every message",
   "mobile.server.connectors.whatsapp.answerMentionsOnly": "Answer mentions only",
   "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Every message: the agent reads each message in this group and answers only when a message is for it.",
+    "Every message: the agent reads each message in this group and answers requests. Greetings, thanks and chat between people get no answer. Mention the number to always get an answer.",
   "mobile.server.connectors.whatsapp.addContact": "Add contact",
   "mobile.server.connectors.whatsapp.addGroup": "Add group",
   "mobile.server.connectors.whatsapp.contactTitle": "Add a contact",

@@ -4,16 +4,20 @@ import type { AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
 import { ImageFormat, Skia } from "@shopify/react-native-skia";
 import { Directory, File, Paths } from "expo-file-system";
 import * as FileSystem from "expo-file-system/legacy";
-import { drawFlat, flatGeometryKey, flatRestFrame } from "./flat-draw";
+import { focusEyes } from "./eyes-focus";
+import { drawFlat, drawFlatEyes, flatGeometryKey, flatRestFrame, flatUnit } from "./flat-draw";
 import { loadPlushArt } from "./plush-assets";
 import { drawPlush } from "./plush-draw";
-import { plushGeometry, plushRestFrame } from "./plush-frames";
+import { VIEW_BOX } from "./plush-felt";
+import { plushGeometry, plushRestEyes, plushRestFrame } from "./plush-frames";
 
 export const PLUSH_STYLE = "plush-4";
 const FOLDER = "plush-avatars-v1";
 const MAX_FILES = 400;
 const EVICT_EVERY = 50;
 const EXPORTED_AVATAR_SIZE = 44;
+
+export type AvatarPart = "body" | "eyes";
 
 export interface PlushPictureSpec {
   seed: string;
@@ -24,6 +28,7 @@ export interface PlushPictureSpec {
   size?: number;
   pixels: number;
   saturation: number;
+  part?: AvatarPart;
 }
 
 export function nameHash(value: string): string {
@@ -40,7 +45,7 @@ export function plushPictureName(spec: PlushPictureSpec): string {
   const key =
     avatarStyleForSeed(spec.seed) === "flat" ? flatGeometryKey(spec.seed, spec.mood) : pictureGeometry(spec).key;
   const color = avatarHeadColor(spec.seed, spec.hue, spec.color);
-  return `${nameHash(`${PLUSH_STYLE}|${key}|${color}|${spec.pixels}|${spec.saturation}`)}.png`;
+  return `${nameHash(`${PLUSH_STYLE}|${key}|${color}|${spec.pixels}|${spec.saturation}${spec.part ? `|${spec.part}` : ""}`)}.png`;
 }
 
 export async function renderPlushPicture(spec: PlushPictureSpec): Promise<string> {
@@ -52,10 +57,20 @@ export async function renderPlushPicture(spec: PlushPictureSpec): Promise<string
   if (!surface) throw new Error("The plush surface is unavailable.");
   let snapshot: ReturnType<typeof surface.makeImageSnapshot> | null = null;
   try {
+    const canvas = surface.getCanvas();
+    const { pixels, saturation, part } = spec;
     if (isFlat) {
-      drawFlat(surface.getCanvas(), flatRestFrame(spec.seed, spec.mood), color, spec.pixels, spec.saturation);
+      const frame = flatRestFrame(spec.seed, spec.mood);
+      if (part === "eyes") {
+        focusEyes(canvas, frame.eyes, pixels, flatUnit(pixels));
+        drawFlatEyes(canvas, frame, pixels);
+      } else {
+        drawFlat(canvas, part === "body" ? { ...frame, eyes: [] } : frame, color, pixels, saturation);
+      }
     } else if (geometry && art) {
-      drawPlush(surface.getCanvas(), plushRestFrame(geometry), art, spec.pixels, spec.saturation);
+      const frame = plushRestFrame(geometry);
+      if (part === "eyes") focusEyes(canvas, plushRestEyes(geometry), pixels, pixels / VIEW_BOX);
+      drawPlush(canvas, part === "body" ? { ...frame, eyes: [] } : frame, art, pixels, saturation, part !== "eyes");
     }
     surface.flush();
     snapshot = surface.makeImageSnapshot();

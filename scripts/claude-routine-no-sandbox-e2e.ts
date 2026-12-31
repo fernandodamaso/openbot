@@ -1,9 +1,12 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { defaultProviderModel } from "@openbot/contracts/ipc";
+import { type AgentModelOption, defaultProviderModel } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n";
 import { teeLogLines } from "@openbot/logging";
+import { Effect, Exit, Scope } from "effect";
+import type { DelegateTaskInput } from "../src/backend/agent/delegate-task-tool";
+import { type DelegatedSubagentParent, DelegatedSubagentRunner } from "../src/backend/agent/subagent-delegation";
 import { ProviderStoppedError } from "../src/backend/agent-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -58,6 +61,27 @@ require("node:readline").createInterface({ input: process.stdin }).on("line", (l
 }).on("close", () => process.exit(0));
 `;
 
+const HELPER_ANSWER = "invoice";
+const sandboxCheckingClaude = commandClaude
+  .replace(
+    "const { randomUUID }",
+    `if (process.argv.some((arg) => arg.includes('"failIfUnavailable":true'))) {
+  process.stderr.write(${JSON.stringify(`${SANDBOX_ERROR}\n`)});
+  process.exit(1);
+}
+const { randomUUID }`,
+  )
+  .replace(
+    "const turn = (message) => {",
+    `const turn = () => {
+  const text = process.argv.includes("--tools=") ? ${JSON.stringify(HELPER_ANSWER)} : "has tools";
+  reply({ type: "text", text }, "end_turn");
+  frame({ type: "result", subtype: "success", is_error: false, result: text, duration_ms: 1, duration_api_ms: 1, num_turns: 1,
+    total_cost_usd: 0, usage: { input_tokens: 1, output_tokens: 1 }, permission_denials: [] });
+};
+const commandTurn = (message) => {`,
+  );
+
 const COMMAND_OUTPUTS: { output: string; failed?: boolean; warnings: number }[] = [
   { output: "ssh: connect to host 10.147.17.5 port 22: Operation not permitted", failed: true, warnings: 1 },
   { output: "ssh: connect to host 10.147.17.5 port 22: Network is unreachable\r\nexit code: 255", warnings: 1 },
@@ -108,6 +132,8 @@ await mkdir(workspace, { recursive: true });
 const sandboxClaude = join(root, "claude-no-sandbox");
 const otherClaude = join(root, "claude-other-failure");
 await writeFile(sandboxClaude, standInClaude(SANDBOX_ERROR), { mode: 0o755 });
+const helperClaude = join(root, "claude-helper");
+await writeFile(helperClaude, sandboxCheckingClaude, { mode: 0o755 });
 const connectingClaude = join(root, "claude-connects");
 await writeFile(connectingClaude, commandClaude, { mode: 0o755 });
 await writeFile(otherClaude, standInClaude(OTHER_ERROR), { mode: 0o755 });
@@ -225,6 +251,64 @@ const appStartFailure = await startThread(appClient, false)
 const appExitMessage = await appExit;
 await runCauseEffect(appClient.stop());
 
+const helperModel: AgentModelOption = {
+  id: MODEL,
+  name: MODEL,
+  description: "",
+  provider: "claude",
+  defaultReasoningEffort: "medium",
+  supportedReasoningEfforts: ["medium"],
+};
+const helperScope = Scope.makeUnsafe();
+const helpers = new DelegatedSubagentRunner({
+  listModels: () => [helperModel],
+  agentModels: () => [helperModel],
+  hiddenModels: () => undefined,
+  providerStatuses: () => [{ id: "claude", off: false, state: "available", message: null, lastError: null }],
+  customEndpoints: () => [],
+  recheckMissingProviders: () => Effect.void,
+  ensureProvider: () => Effect.void,
+  createSubagentClient: () => new ClaudeAgentClient({ executable: helperClaude, version: VERSION }),
+  sharedRoot: () => join(root, "shared"),
+  writeAreas: () => [workspace],
+  autoApproves: () => true,
+  upsertSubagent: () => {},
+  redact: (text) => text,
+  scope: () => helperScope,
+});
+const delegate = async (access: "full" | "workspace", input: Pick<DelegateTaskInput, "tools" | "role">) => {
+  const agent: DelegatedSubagentParent = {
+    id: `helper-parent-${access}`,
+    provider: "codex",
+    model: "gpt-5.3-codex",
+    reasoningEffort: "medium",
+    workspacePath: workspace,
+    access,
+    additionalFolders: [],
+    excludedFolders: [],
+  };
+  return Effect.runPromise(
+    helpers
+      .run(
+        { agent, threadId: "helper-thread", turnId: "helper-turn" },
+        { provider: "claude", model: MODEL, task: "Classify this text.", ...input },
+      )
+      .pipe(
+        Effect.match({
+          onSuccess: (result) => (result.status === "completed" ? result.summary : result.status),
+          onFailure: (error) => error.reason,
+        }),
+      ),
+  );
+};
+const helperAnswers = {
+  fullAccessNoTools: await delegate("full", { tools: false }),
+  workspaceOnlyNoTools: await delegate("workspace", { tools: false }),
+  workspaceOnlyWithTools: await delegate("workspace", { role: "test" }),
+};
+await runCauseEffect(helpers.dispose());
+await runCauseEffect(Scope.close(helperScope, Exit.void));
+
 stopTee();
 await rm(root, { recursive: true, force: true });
 
@@ -238,9 +322,13 @@ const checks = {
   stoppedSteerCannotRetry: !stoppedSteer,
   stoppedBeforeStartWithAppCanRetry: appStartFailure instanceof ProviderStoppedError,
   startupFailureWithAppIsReported: appExitMessage.includes(OTHER_ERROR),
+  helperWithoutToolsNeedsNoSandbox:
+    helperAnswers.fullAccessNoTools === HELPER_ANSWER && helperAnswers.workspaceOnlyNoTools === HELPER_ANSWER,
+  workspaceOnlyHelperWithToolsStaysRefused:
+    helperAnswers.workspaceOnlyWithTools === sourceText("error.agent.claudeNoSandbox"),
   blockedConnectionsWarnOnce: connections.every(({ expected, warnings }) => warnings === expected),
 };
-const report = { routineError, chatError, releasedError, otherExitMessage, connections, checks };
+const report = { routineError, chatError, releasedError, otherExitMessage, connections, helperAnswers, checks };
 await mkdir(OUT, { recursive: true });
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
 process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);

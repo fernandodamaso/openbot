@@ -17,7 +17,7 @@ import { useChatBubbleStyle } from "../../chat-bubble-style-preference";
 import { useCompactMessageActions } from "../../compact-message-actions-preference";
 import { usePlatform } from "../../platform";
 import { deviceQuoteShortcut, deviceSendShortcut } from "../../send-shortcut-preference";
-import { remoteAgentError } from "../agents/agent-error-text";
+import { desktopAgentError } from "../agents/agent-error-text";
 import { useRemoteChatContent } from "../servers/remote-chat-content";
 import { createAnsweredPrompt } from "./answered-prompt";
 import { useThreadVisualReplyCard } from "./ChatVisualReply";
@@ -446,7 +446,7 @@ export function ConversationThread() {
             }}
             readingPlaces={readingPlaces()}
             leaveLatestRequest={threadSearchReveal()}
-            failureText={props.server && props.server.kind !== "local" ? remoteAgentError : undefined}
+            failureText={(text) => desktopAgentError(text, props.server)}
             showFullMessage={(message) =>
               threadSearchOpen() && chatSearchOpensMessage(message.body, threadSearchQuery())
             }

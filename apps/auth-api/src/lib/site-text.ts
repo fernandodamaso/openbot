@@ -70,6 +70,7 @@ export function siteText(t: AppTranslate) {
         ru: currentLanguage("ru"),
         th: currentLanguage("th"),
         tr: currentLanguage("tr"),
+        uz: currentLanguage("uz"),
         zh: currentLanguage("zh"),
       } satisfies Record<SiteLocale, string>,
     },

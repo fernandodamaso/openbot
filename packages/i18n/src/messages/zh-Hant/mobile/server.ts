@@ -1202,7 +1202,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.answerEveryMessage": "回覆每條訊息",
   "mobile.server.connectors.whatsapp.answerMentionsOnly": "僅回覆提及",
   "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "每條訊息：智慧體讀取此群組中的每條訊息，只在訊息是給它的時候回覆。",
+    "每條訊息：智慧體讀取此群組中的每條訊息，請求會得到回覆。問候、感謝和人與人之間的聊天不會得到回覆。提及這個號碼，就一定會得到回覆。",
   "mobile.server.connectors.whatsapp.addContact": "新增聯絡人",
   "mobile.server.connectors.whatsapp.addGroup": "新增群組",
   "mobile.server.connectors.whatsapp.contactTitle": "新增聯絡人",

@@ -283,8 +283,20 @@
   gap: var(--openbot-space-2);
 }
 
-.ui-item-description.whatsapp-notice-language {
+.ui-item-description:is(.whatsapp-notice-language, .whatsapp-every-message) {
   overflow: visible;
   text-overflow: clip;
   white-space: normal;
+}
+
+.settings-modal-row:has(.whatsapp-every-message) {
+  flex-wrap: wrap;
+}
+
+.settings-modal-row:has(.whatsapp-every-message) > .ui-item-content {
+  flex-basis: 220px;
+}
+
+.settings-modal-row:has(.whatsapp-every-message) > .ui-item-actions {
+  margin-inline-start: auto;
 }

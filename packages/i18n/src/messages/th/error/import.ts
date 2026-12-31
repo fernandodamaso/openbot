@@ -154,6 +154,8 @@ export const messages = {
   "error.import.transferChatsSkipped": {
     other: "{name}: ไม่ได้นำเข้าแชท {count} รายการ",
   },
+  "error.import.transferMessagesMissing": "{name}: บางข้อความไม่มีอยู่ในไฟล์หรืออ่านไม่ได้ ข้อความอื่นจะถูกนำเข้า อย่าเพิ่งลบต้นฉบับ",
+  "error.import.transferMessagesTooLarge": "{name}: บางข้อความใหญ่เกินกว่าจะย้ายได้ จึงไม่อยู่ในไฟล์",
   "error.import.transferLocalScripts": "{name}: เอเจนต์นี้เปิด “สคริปต์ในเครื่อง” ไว้ เปิดอีกครั้งในการตั้งค่าของเอเจนต์หากคุณเชื่อถือไฟล์นี้",
   "error.import.transferAgentNewChats":
     "{name}: เอเจนต์นี้เปิด “เอเจนต์เริ่มแชทใหม่” ไว้ เปิดอีกครั้งในการตั้งค่าของเอเจนต์หากคุณเชื่อถือไฟล์นี้",

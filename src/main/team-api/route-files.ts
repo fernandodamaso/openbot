@@ -17,6 +17,7 @@ import {
 } from "@openbot/contracts/team-protocol/file-ranges-v1";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Semaphore } from "effect";
+import { fileNameOutsideAsarArchives } from "../../backend/attachment-files";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { remoteCall } from "../remote-service-effects";
 import type { TeamApiAgents, TeamApiAttachmentPreviews, TeamApiMailbox } from "./dependencies";
@@ -94,7 +95,7 @@ export async function routeFiles(
         (size) => ({
           "Content-Type": attachment.mimeType || "application/octet-stream",
           "Content-Length": String(size),
-          "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(basename(attachment.path))}`,
+          "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(fileNameOutsideAsarArchives(attachment.name)).replaceAll("'", "%27")}`,
         }),
         range,
         null,

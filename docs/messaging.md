@@ -240,6 +240,7 @@ this change deletes the agent with the last number, and the dialog says so.
 - A direct chat is one conversation. In a group, a mention of the number starts a conversation, and
   a reply to a message of it continues it without a mention. Other messages of the group start nothing.
   When you set the group to **Every message**, each message goes to the agent, also with no mention.
+  The agent answers requests and test messages. Greetings, thanks and chat between people get no answer.
 - The same rules apply to messages that you send in the group from the linked number. To give work in a
   group, reply to a message that OpenBot posted there, or set the group to **Every message**. In a
   **Mentions only** group, your reply to another person starts nothing.
@@ -498,7 +499,10 @@ while this computer has no Signal connection is lost, except for a hosted server
 - WhatsApp is an unofficial client. WhatsApp can restrict or block a number that it sees as automated,
   and a protocol change of WhatsApp can stop the connection until OpenBot updates. Use a number only
   for OpenBot when you can.
-- WhatsApp removes a linked device after about 14 days without a connection. Link the number again.
+- WhatsApp removes a linked device that is not used for about 30 days, and a connection alone does not
+  count as use. One time a day, OpenBot shows the device as online for 5 seconds, so a number that is
+  connected stays linked. When OpenBot is off for that long, link the number again. WhatsApp also removes
+  the linked devices when the phone is not used for about 14 days.
 - WhatsApp gives a new linked device no history, so the agent sees only what this computer saw after
   the link, for 90 days. Disconnect deletes the saved messages and their files. A hosted server does not start for a WhatsApp message: WhatsApp keeps it until the
   server connects. A message older than one day gets no answer, but it goes into the saved history.

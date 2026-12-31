@@ -412,6 +412,37 @@ try {
     app.timer.nextDueAt() === "2026-10-24T11:05:00.000Z",
     app.timer.nextDueAt(),
   );
+  const beforeGitHub = await runCauseEffect(app.workflows.get(gated.summary.id));
+  const withGitHub: WorkflowGraph = {
+    ...beforeGitHub.graph,
+    nodes: [
+      ...beforeGitHub.graph.nodes,
+      {
+        id: "github",
+        kind: "trigger",
+        at: { x: 0, y: 200 },
+        fields: { trigger: "github", repository: "acme/app", event: "comment" },
+      },
+    ],
+  };
+  assert.ok(
+    (
+      await runCauseEffect(
+        app.workflows.saveGraph({
+          workflowId: gated.summary.id,
+          baseRevision: beforeGitHub.revision,
+          graph: withGitHub,
+        }),
+      )
+    ).ok,
+  );
+  await app.fire();
+  gatedRuns = await app.runsOf(gated.summary.id);
+  check(
+    "with a GitHub trigger too, an occurrence while the run waits still starts nothing",
+    gatedRuns.length === 1 && app.timer.nextDueAt() === "2026-10-24T11:05:00.000Z",
+    { runs: gatedRuns.length, next: app.timer.nextDueAt() },
+  );
   const approveNewest = async () => {
     const newest = (await app.runsOf(gated.summary.id))[0];
     assert.ok(newest, "the gated workflow has a run");

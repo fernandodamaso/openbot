@@ -3,9 +3,20 @@ import { detectAll } from "tinyld";
 
 const languageNames = new Intl.DisplayNames("en", { type: "language", fallback: "none" });
 
+const uzbekWords =
+  /(?<![\p{L}\p{N}])(?:ertaga|bugun|kecha|soat|daqiqa|keyin|oldin|bilan|uchun|poyezd\p{L}*|samolyot\p{L}*|uchrash\p{L}*|yetib|qo[\u02bb\u2018\u2019']na\p{L}*|ehtimol|balki|mening|sizning|bizning|boshlan\p{L}*|olamizmi|kerak|kutyap\p{L}*|yig[\u02bb\u2018\u2019']ilish\p{L}*|bekor|qoldiril\p{L}*|o[\u02bb\u2018\u2019']zgartir\p{L}*|toshkent\p{L}*)(?![\p{L}\p{N}])/giu;
+
+function looksUzbek(text: string): boolean {
+  const matches = text.match(uzbekWords);
+  if (!matches) return false;
+  if (new Set(matches.map((word) => word.toLowerCase())).size >= 2) return true;
+  return /[og]\u02bb/iu.test(text);
+}
+
 export function languageOf(text: string, minimum = 0, expected?: string) {
   const letters = text.replace(/\P{L}/gu, "");
   if (letters.length < 6 && !/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Hangul}]/u.test(letters)) return null;
+  if (looksUzbek(text)) return "uz";
   const guesses = detectAll(text);
   const [best, next] = guesses;
   if (!best || best.accuracy < minimum) return null;

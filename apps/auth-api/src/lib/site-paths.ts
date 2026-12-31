@@ -18,6 +18,7 @@ export const SITE_LOCALES = [
   "ru",
   "th",
   "tr",
+  "uz",
   "zh",
 ] as const satisfies readonly TranslatedLocale[];
 
@@ -66,6 +67,7 @@ export function pagePaths(page: EnglishPagePath): Record<SiteLocale, EnglishPage
     ru: localizedPagePath("ru", page),
     th: localizedPagePath("th", page),
     tr: localizedPagePath("tr", page),
+    uz: localizedPagePath("uz", page),
     zh: localizedPagePath("zh", page),
   };
   return paths;

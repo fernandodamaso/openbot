@@ -1520,3 +1520,22 @@ allow" there saves the limits on the card and then accepts the approval, which a
 the owner can answer the approval, so only the owner sees "Always allow". An admin can set the limits
 in the Vault, where an admin can also show, change and delete the card. The phone shows the plain
 approval, and sets the limits in the Vault item form.
+
+### The live view after a card fill
+
+The user's live view and takeover stay open after a fill, so a person can answer a CAPTCHA or a bank check
+(3-D Secure). `browser-card-mask.ts` covers the card in the page itself. The agent's screenshots, snapshot
+images, recordings and evaluation, and the tab preview, stay refused until a main-frame navigation.
+
+- The host puts the mask on each target field before it types. A filled field shows dots until the document
+  goes, also when the page changes its type or style. The desktop app's own browser shows the same dots.
+- The mask runs in the automation world of each frame whose origin got the number or the security code. No
+  other frame, such as the frame of the bank, gets the card. It also covers text and fields in which the page
+  repeats the full number or the security code, before the page paints them.
+- The live view pauses during the fill and when a card frame loads a new document. It starts again when each
+  card frame has the mask. If the mask cannot start, the view stays refused, and a new view tries again.
+  The view also stays refused when the card is in a sandboxed frame with no origin of its own.
+- A covered value cannot be copied, cut or dragged, and the view does not send it to the viewer's clipboard.
+- The mask cannot see a number that the page draws on a canvas, in a picture or in a closed shadow root.
+
+`bun scripts/browser-card-smoke.ts` (phase `covered-view`) compares each view picture with dots.

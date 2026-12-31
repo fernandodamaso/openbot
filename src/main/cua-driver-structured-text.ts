@@ -36,9 +36,15 @@ const FOCUS_LEFT_LEAD =
 const LAUNCH_TOOL = "launch_app";
 const UNFINISHED_LAUNCH =
   /Launch of "[^\n]*" timed out after \d+s — the target likely has no registered handler|the standard-user launch helper did not finish within \d+s/u;
+const UNREPORTED_LAUNCH = /the standard-user launch helper exited with code 0x[\da-f]+ without a result/u;
 
-const UNFINISHED_LAUNCH_LEAD =
-  "The result of this launch is unknown: the app can be open already, or it can still open. Do not launch it again before you call list_windows with no app and no pid. The driver only stopped waiting for Windows, so its message does not prove that the launch failed or was aborted, and the cause that it gives is a guess. If the list shows a window that this launch opened, continue with that window. A window that was there before the launch does not prove that it worked. If there is no new window, call get_desktop_state: a Windows prompt can wait for an answer. Leave that prompt to the user, tell them that it waits for them, and do not launch the app again while it is open. If there is no prompt, call list_windows one more time. If the app is still missing, launch it one more time at most, then tell the user.";
+const STOPPED_WAITING =
+  "The driver only stopped waiting for Windows, so its message does not prove that the launch failed or was aborted, and the cause that it gives is a guess.";
+const LOST_LAUNCH_REPORT =
+  "The part of the driver that opens the app ended without a report, so its message does not prove that the launch failed. The driver also does not know that it opened the app, so kill_app can refuse to close it: then close the app in its own window, or ask the user to close it.";
+
+const unknownLaunchLead = (reason: string) =>
+  `The result of this launch is unknown: the app can be open already, or it can still open. Do not launch it again before you call list_windows with no app and no pid. ${reason} If the list shows a window that this launch opened, continue with that window. A window that was there before the launch does not prove that it worked. If there is no new window, call get_desktop_state: a Windows prompt can wait for an answer. Leave that prompt to the user, tell them that it waits for them, and do not launch the app again while it is open. If there is no prompt, call list_windows one more time. If the app is still missing, launch it one more time at most, then tell the user.`;
 
 const ACTIVATED_WINDOW_CODE = "bring_to_front_exact_window_verified";
 
@@ -236,14 +242,20 @@ function withRefusedInputLead(result: unknown, report: string, lead: string): Dy
 }
 
 export function isUnfinishedLaunch(driverText: string): boolean {
-  return UNFINISHED_LAUNCH.test(driverText);
+  return unfinishedLaunchLead(driverText) !== null;
+}
+
+function unfinishedLaunchLead(driverText: string): string | null {
+  if (UNFINISHED_LAUNCH.test(driverText)) return unknownLaunchLead(STOPPED_WAITING);
+  return UNREPORTED_LAUNCH.test(driverText) ? unknownLaunchLead(LOST_LAUNCH_REPORT) : null;
 }
 
 function withUnfinishedLaunchLead(result: unknown, tool: string | undefined): DynamicRecord | null {
   if (tool !== LAUNCH_TOOL) return null;
-  const led = withDriverText(result, (text) =>
-    isUnfinishedLaunch(text) ? afterLead(UNFINISHED_LAUNCH_LEAD, text) : null,
-  );
+  const led = withDriverText(result, (text) => {
+    const lead = unfinishedLaunchLead(text);
+    return lead === null ? null : afterLead(lead, text);
+  });
   if (!led) return null;
   const structured = isDynamicRecord(led.structuredContent) ? led.structuredContent : {};
   return {

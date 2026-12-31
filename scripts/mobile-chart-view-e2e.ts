@@ -473,6 +473,7 @@ async function main(): Promise<void> {
       for (const [locale, formatLocale, label] of [
         ["de", "de-DE", "Von erster Phase"],
         ["id", "id-ID", "Dari tahap pertama"],
+        ["uz", "uz-UZ", "Birinchi bosqichdan"],
       ] as const) {
         await showChart(page, {
           source: funnel.body.source,

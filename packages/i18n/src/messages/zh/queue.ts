@@ -27,6 +27,7 @@ export const messages = {
   "queue.item.steerFallback.steerFailed": "引导未成功，因此该消息继续留在队列中。",
   "queue.item.steerFallback.routineRun": "自动化任务正在运行，消息会留在队列中等待。",
   "queue.item.steerFallback.agentRequest": "另一个助手的请求正在运行，消息会留在队列中等待。",
+  "queue.item.steerFallback.agentReport": "助手正在阅读报告，消息会留在队列中等待。",
   "queue.item.runAsTask": "在新话题中运行",
   "queue.item.runAsTaskLabel": "在新话题中运行排队消息 {position}",
   "queue.item.deleteLabel": "删除排队的第 {position} 条消息",

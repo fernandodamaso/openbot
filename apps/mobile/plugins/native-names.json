@@ -30,7 +30,9 @@
         "Open Agent": "Open Agent",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.",
         "Talk to Agent": "Talk to Agent",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts."
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.",
+        "Dictate to Agent": "Dictate to Agent",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send."
       }
     }
   },
@@ -65,7 +67,9 @@
         "Open Agent": "فتح الوكيل",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "يفتح محادثة الوكيل الذي اخترته في إعدادات OpenBot > الاختصارات.",
         "Talk to Agent": "التحدث إلى الوكيل",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "يبدأ محادثة صوتية مع الوكيل الذي اخترته في إعدادات OpenBot > الاختصارات."
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "يبدأ محادثة صوتية مع الوكيل الذي اخترته في إعدادات OpenBot > الاختصارات.",
+        "Dictate to Agent": "الإملاء للوكيل",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "يسجّل رسالة للوكيل الذي اخترته في إعدادات OpenBot > الاختصارات. شغّله مجددًا للإيقاف والإرسال."
       }
     }
   },
@@ -100,7 +104,9 @@
         "Open Agent": "Agent öffnen",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "Öffnet den Chat des Agents, den du in OpenBot unter Einstellungen > Kurzbefehle gewählt hast.",
         "Talk to Agent": "Mit Agent sprechen",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Startet ein Sprachgespräch mit dem Agent, den du in OpenBot unter Einstellungen > Kurzbefehle gewählt hast."
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Startet ein Sprachgespräch mit dem Agent, den du in OpenBot unter Einstellungen > Kurzbefehle gewählt hast.",
+        "Dictate to Agent": "Agent diktieren",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "Nimmt eine Nachricht für den Agenten auf, den du in OpenBot unter Einstellungen > Kurzbefehle gewählt hast. Zum Stoppen und Senden erneut ausführen."
       }
     }
   },
@@ -135,7 +141,9 @@
         "Open Agent": "Abrir agente",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "Abre el chat del agente que elegiste en OpenBot, en Ajustes > Atajos.",
         "Talk to Agent": "Hablar con el agente",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Inicia una conversación de voz con el agente que elegiste en OpenBot, en Ajustes > Atajos."
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Inicia una conversación de voz con el agente que elegiste en OpenBot, en Ajustes > Atajos.",
+        "Dictate to Agent": "Dictar al agente",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "Graba un mensaje para el agente que elegiste en OpenBot, en Ajustes > Atajos. Ejecútalo de nuevo para parar y enviar."
       }
     }
   },
@@ -170,7 +178,9 @@
         "Open Agent": "Ouvrir l’agent",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "Ouvre la discussion de l’agent choisi dans OpenBot, Réglages > Raccourcis.",
         "Talk to Agent": "Parler à l’agent",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Lance une conversation vocale avec l’agent choisi dans OpenBot, Réglages > Raccourcis."
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Lance une conversation vocale avec l’agent choisi dans OpenBot, Réglages > Raccourcis.",
+        "Dictate to Agent": "Dicter à l’agent",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "Enregistre un message pour l’agent choisi dans OpenBot, Réglages > Raccourcis. Relancez-le pour arrêter et envoyer."
       }
     }
   },
@@ -205,7 +215,9 @@
         "Open Agent": "פתיחת הסוכן",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "פותח את הצ׳אט של הסוכן שבחרת ב-OpenBot בהגדרות > קיצורים.",
         "Talk to Agent": "שיחה עם הסוכן",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "מתחיל שיחה קולית עם הסוכן שבחרת ב-OpenBot בהגדרות > קיצורים."
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "מתחיל שיחה קולית עם הסוכן שבחרת ב-OpenBot בהגדרות > קיצורים.",
+        "Dictate to Agent": "הכתבה לסוכן",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "מקליט הודעה לסוכן שבחרתם ב-OpenBot בהגדרות > קיצורים. הפעילו שוב כדי לעצור ולשלוח."
       }
     }
   },
@@ -240,7 +252,9 @@
         "Open Agent": "Buka Agen",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "Membuka obrolan agen yang Anda pilih di Pengaturan OpenBot > Pintasan.",
         "Talk to Agent": "Bicara dengan Agen",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Memulai percakapan suara dengan agen yang Anda pilih di Pengaturan OpenBot > Pintasan."
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Memulai percakapan suara dengan agen yang Anda pilih di Pengaturan OpenBot > Pintasan.",
+        "Dictate to Agent": "Dikte ke Agen",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "Merekam pesan untuk agen yang Anda pilih di Pengaturan OpenBot > Pintasan. Jalankan lagi untuk berhenti dan mengirim."
       }
     }
   },
@@ -275,7 +289,9 @@
         "Open Agent": "Apri agente",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "Apre la chat dell’agente scelto in OpenBot, Impostazioni > Comandi rapidi.",
         "Talk to Agent": "Parla con l’agente",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Avvia una conversazione vocale con l’agente scelto in OpenBot, Impostazioni > Comandi rapidi."
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Avvia una conversazione vocale con l’agente scelto in OpenBot, Impostazioni > Comandi rapidi.",
+        "Dictate to Agent": "Detta all’agente",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "Registra un messaggio per l’agente scelto in OpenBot, Impostazioni > Comandi rapidi. Eseguilo di nuovo per fermare e inviare."
       }
     }
   },
@@ -310,7 +326,9 @@
         "Open Agent": "エージェントを開く",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot の設定 > ショートカットで選んだエージェントのチャットを開きます。",
         "Talk to Agent": "エージェントと話す",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot の設定 > ショートカットで選んだエージェントと音声会話を始めます。"
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot の設定 > ショートカットで選んだエージェントと音声会話を始めます。",
+        "Dictate to Agent": "エージェントに音声入力",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "OpenBot の設定 > ショートカットで選んだエージェントへのメッセージを録音します。もう一度実行すると停止して送信します。"
       }
     }
   },
@@ -345,7 +363,9 @@
         "Open Agent": "에이전트 열기",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot 설정 > 단축어에서 고른 에이전트의 채팅을 열어요.",
         "Talk to Agent": "에이전트와 대화",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot 설정 > 단축어에서 고른 에이전트와 음성 대화를 시작해요."
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot 설정 > 단축어에서 고른 에이전트와 음성 대화를 시작해요.",
+        "Dictate to Agent": "에이전트에게 음성 입력",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "OpenBot 설정 > 단축어에서 선택한 에이전트에게 보낼 메시지를 녹음합니다. 다시 실행하면 멈추고 보냅니다."
       }
     }
   },
@@ -380,7 +400,9 @@
         "Open Agent": "Open agent",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "Opent de chat van de agent die je in OpenBot koos bij Instellingen > Opdrachten.",
         "Talk to Agent": "Praat met agent",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Start een spraakgesprek met de agent die je in OpenBot koos bij Instellingen > Opdrachten."
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Start een spraakgesprek met de agent die je in OpenBot koos bij Instellingen > Opdrachten.",
+        "Dictate to Agent": "Dicteren aan agent",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "Neemt een bericht op voor de agent die je hebt gekozen in OpenBot Instellingen > Opdrachten. Voer opnieuw uit om te stoppen en te versturen."
       }
     }
   },
@@ -415,7 +437,9 @@
         "Open Agent": "Otwórz agenta",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "Otwiera czat agenta wybranego w OpenBot w Ustawienia > Skróty.",
         "Talk to Agent": "Porozmawiaj z agentem",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Zaczyna rozmowę głosową z agentem wybranym w OpenBot w Ustawienia > Skróty."
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Zaczyna rozmowę głosową z agentem wybranym w OpenBot w Ustawienia > Skróty.",
+        "Dictate to Agent": "Dyktuj agentowi",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "Nagrywa wiadomość do agenta wybranego w OpenBot: Ustawienia > Skróty. Uruchom ponownie, aby zatrzymać i wysłać."
       }
     }
   },
@@ -450,7 +474,9 @@
         "Open Agent": "Abrir agente",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "Abre o chat do agente que você escolheu no OpenBot em Ajustes > Atalhos.",
         "Talk to Agent": "Falar com o agente",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Inicia uma conversa por voz com o agente que você escolheu no OpenBot em Ajustes > Atalhos."
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Inicia uma conversa por voz com o agente que você escolheu no OpenBot em Ajustes > Atalhos.",
+        "Dictate to Agent": "Ditar ao agente",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "Grava uma mensagem para o agente que você escolheu no OpenBot em Ajustes > Atalhos. Execute de novo para parar e enviar."
       }
     }
   },
@@ -485,7 +511,9 @@
         "Open Agent": "Открыть агента",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "Открывает чат агента, выбранного в OpenBot: Настройки > Быстрые команды.",
         "Talk to Agent": "Поговорить с агентом",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Начинает голосовой разговор с агентом, выбранным в OpenBot: Настройки > Быстрые команды."
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Начинает голосовой разговор с агентом, выбранным в OpenBot: Настройки > Быстрые команды.",
+        "Dictate to Agent": "Диктовать агенту",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "Записывает сообщение для агента, выбранного в OpenBot: Настройки > Быстрые команды. Запустите ещё раз, чтобы остановить и отправить."
       }
     }
   },
@@ -520,7 +548,9 @@
         "Open Agent": "เปิดเอเจนต์",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "เปิดแชทของเอเจนต์ที่คุณเลือกใน OpenBot ที่การตั้งค่า > คำสั่งลัด",
         "Talk to Agent": "คุยกับเอเจนต์",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "เริ่มสนทนาด้วยเสียงกับเอเจนต์ที่คุณเลือกใน OpenBot ที่การตั้งค่า > คำสั่งลัด"
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "เริ่มสนทนาด้วยเสียงกับเอเจนต์ที่คุณเลือกใน OpenBot ที่การตั้งค่า > คำสั่งลัด",
+        "Dictate to Agent": "พูดให้เอเจนต์พิมพ์",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "บันทึกข้อความถึงเอเจนต์ที่คุณเลือกใน OpenBot การตั้งค่า > คำสั่งลัด เรียกใช้อีกครั้งเพื่อหยุดและส่ง"
       }
     }
   },
@@ -555,7 +585,46 @@
         "Open Agent": "Ajanı aç",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot Ayarlar > Kestirmeler bölümünde seçtiğin ajanın sohbetini açar.",
         "Talk to Agent": "Ajanla konuş",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot Ayarlar > Kestirmeler bölümünde seçtiğin ajanla sesli konuşma başlatır."
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot Ayarlar > Kestirmeler bölümünde seçtiğin ajanla sesli konuşma başlatır.",
+        "Dictate to Agent": "Ajana dikte et",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "OpenBot Ayarlar > Kestirmeler bölümünde seçtiğiniz ajan için bir mesaj kaydeder. Durdurup göndermek için yeniden çalıştırın."
+      }
+    }
+  },
+  "uz": {
+    "ios": {
+      "Localizable.strings": {
+        "Needs you": "Sizni kutmoqda",
+        "See the agents that wait for your approval or answer.": "Tasdigʻingiz yoki javobingizni kutayotgan agentlarni koʻring.",
+        "Agents": "Agentlar",
+        "Open the chat of a pinned agent and see its state.": "Qadalgan agent chatini oching va uning holatini koʻring.",
+        "Agent": "Agent",
+        "Choose the agent that the small widget shows.": "Kichik vidjetda koʻrsatiladigan agentni tanlang.",
+        "First pinned agent": "Birinchi qadalgan agent",
+        "Recent chats": "Oxirgi chatlar",
+        "Read the newest replies of your agents.": "Agentlaringizning eng yangi javoblarini oʻqing.",
+        "Routines": "Muntazam vazifalar",
+        "See the next routine runs and the last run that failed.": "Keyingi muntazam vazifalar va oxirgi muvaffaqiyatsiz ishga tushirishni koʻring.",
+        "Custom widget": "Maxsus vidjet",
+        "Show a widget that an agent made for you. Ask an agent in a chat to make one.": "Agent siz uchun yaratgan vidjetni koʻrsating. Yaratish uchun chatda agentdan soʻrang.",
+        "Widget": "Vidjet",
+        "Choose the widget to show.": "Koʻrsatiladigan vidjetni tanlang.",
+        "Newest widget": "Eng yangi vidjet",
+        "Ask your agent": "Agentingizdan soʻrang",
+        "Ask the agent that you chose in Settings > Shortcuts, add a photo, dictate or start a voice conversation.": "Sozlamalar > Yorliqlar boʻlimida tanlangan agentdan soʻrang, rasm qoʻshing, aytib yozing yoki ovozli suhbat boshlang.",
+        "List Agents": "Agentlar roʻyxati",
+        "Shows your OpenBot agents. A tap on an agent opens its chat. The message button sends a message, and the app does not open.": "OpenBot agentlaringizni koʻrsatadi. Agentni bosish uning chatini ochadi. Xabar tugmasi xabar yuboradi va ilova ochilmaydi.",
+        "Send Message": "Xabar yuborish",
+        "Sends a message to the agent that you chose in OpenBot Settings > Shortcuts. The app does not open.": "OpenBot Sozlamalar > Yorliqlar boʻlimida tanlagan agentingizga xabar yuboradi. Ilova ochilmaydi.",
+        "Message": "Xabar",
+        "What should it say?": "Nima deb yozilsin?",
+        "Send ${message} to my agent": "Agentimga ${message} yuborish",
+        "Open Agent": "Agentni ochish",
+        "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot Sozlamalar > Yorliqlar boʻlimida tanlagan agentingiz chatini ochadi.",
+        "Talk to Agent": "Agent bilan gaplashish",
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "OpenBot Sozlamalar > Yorliqlar boʻlimida tanlagan agentingiz bilan ovozli suhbat boshlaydi.",
+        "Dictate to Agent": "Agentga aytib yozish",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "OpenBot Sozlamalar > Yorliqlar boʻlimida tanlangan agent uchun xabar yozib oladi. Toʻxtatish va yuborish uchun uni qayta ishga tushiring."
       }
     }
   },
@@ -590,7 +659,9 @@
         "Open Agent": "打开智能体",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "打开你在 OpenBot 的“设置 > 快捷指令”中选择的智能体的聊天。",
         "Talk to Agent": "与智能体对话",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "与你在 OpenBot 的“设置 > 快捷指令”中选择的智能体开始语音对话。"
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "与你在 OpenBot 的“设置 > 快捷指令”中选择的智能体开始语音对话。",
+        "Dictate to Agent": "向智能体听写",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "录制发给你在 OpenBot 设置 > 快捷指令中所选智能体的消息。再次运行即可停止并发送。"
       }
     }
   },
@@ -625,7 +696,9 @@
         "Open Agent": "開啟智慧體",
         "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "開啟你在 OpenBot 的「設定 > 快捷指令」中選擇的智慧體的聊天。",
         "Talk to Agent": "與智慧體對話",
-        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "與你在 OpenBot 的「設定 > 快捷指令」中選擇的智慧體開始語音對話。"
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "與你在 OpenBot 的「設定 > 快捷指令」中選擇的智慧體開始語音對話。",
+        "Dictate to Agent": "向智慧體聽寫",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "錄製發給你在 OpenBot 設定 > 快捷指令中所選智慧體的訊息。再次執行即可停止並發送。"
       }
     }
   }

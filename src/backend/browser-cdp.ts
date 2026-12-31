@@ -37,6 +37,12 @@ import {
   parseCardFieldDescription,
 } from "./browser-card-fill";
 import {
+  CARD_MASK_HOLDS_SELECTION,
+  type CardMask,
+  HIDE_CARD_FIELD_FUNCTION,
+  WATCH_CARD_FUNCTION,
+} from "./browser-card-mask";
+import {
   buttonMask,
   dispatchComposition,
   dispatchKeyedText,
@@ -568,11 +574,13 @@ const noSemanticMatch = (target: BrowserTarget) =>
   sourceText("error.backend.browserTargetNoMatch", { target: describeBrowserTarget(target) });
 
 const SELECTION_TEXT_SCRIPT = `(max) => {${FOCUSED_SELECTION}
+  if (${CARD_MASK_HOLDS_SELECTION}) return "";
   const text = selected();
   return text.length > max ? null : text;
 }`;
 
 const CUT_SCRIPT = `(expected) => {${FOCUSED_SELECTION}
+  if (${CARD_MASK_HOLDS_SELECTION}) return false;
   const editable = isField ? !active.readOnly && !active.disabled : active?.isContentEditable === true;
   if (!editable || selected() !== expected) return false;
   return doc.execCommand("delete");
@@ -585,6 +593,9 @@ const PASTE_EVENT_SCRIPT = `(text) => {${FOCUSED_SELECTION}
   return (active ?? doc.body).dispatchEvent(event);
 }`;
 
+const MIN_MASKED_CARD_DIGITS = 12;
+const CARD_MASK_TIMEOUT_MS = 5_000;
+const CARD_MASK_RETRY_MS = 50;
 const PAGE_COPY_RETRY_MS = 500;
 const PAGE_COPY_SCRIPT = `(() => {
   const key = Symbol.for("openbot.pageCopy");
@@ -1329,6 +1340,7 @@ export class BrowserCdpEngine {
       checkOrigin: (origin: string, servedByWorker: boolean) => void;
       allowFill: (numberField: string) => Effect.Effect<boolean, BrowserOperationError>;
       onFill: () => void;
+      onMasked: () => void;
     },
     deadline: number,
   ): Effect.fn.Return<BrowserCardFillResult, BrowserOperationError> {
@@ -1403,6 +1415,10 @@ export class BrowserCdpEngine {
           return yield* browserFailure(new Error("The card page changed. Take a fresh snapshot."));
         this.#cardScrub.add(card.number, card.securityCode);
         policy.onFill();
+        const masked = yield* this.#hideCardFields(send, fields, card);
+        const confirmMask = Effect.gen({ self: this }, function* () {
+          if (masked && (yield* this.#watchCardFrames(send))) policy.onMasked();
+        });
         const filled: BrowserCardField[] = [];
         const unconfirmed: BrowserCardField[] = [];
         yield* Effect.gen({ self: this }, function* () {
@@ -1451,11 +1467,136 @@ export class BrowserCdpEngine {
               ),
             ),
           ),
+          Effect.tapError(() => confirmMask),
         );
+        yield* confirmMask;
         return { filled, unconfirmed };
       }),
     );
   });
+
+  readonly #hideCardFields = Effect.fn("BrowserCdp.hideCardFields")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    fields: ReadonlyArray<{
+      field: BrowserCardField;
+      backendNodeId: number;
+      sessionId?: string | undefined;
+      contextId: number;
+    }>,
+    card: VaultCardSecret,
+  ) {
+    const number = card.number.replace(/[^0-9]/gu, "");
+    const failedBefore = this.#cardMaskFailed;
+    const previous = this.#cardMask;
+    this.#cardMaskFailed = true;
+    this.#cardMask = undefined;
+    const frameOrigins = yield* Effect.forEach(fields, (entry) =>
+      this.#callOnNode(send, entry.backendNodeId, HIDE_CARD_FIELD_FUNCTION, [], entry.sessionId, entry.contextId),
+    ).pipe(Effect.catch(() => Effect.succeed(null)));
+    if (!frameOrigins) return false;
+    const secretOrigins = frameOrigins
+      .filter((_, index) => fields[index]?.field === "number" || fields[index]?.field === "securityCode")
+      .filter(isString);
+    if (failedBefore || secretOrigins.length === 0 || secretOrigins.includes("null")) return false;
+    if (number.length < MIN_MASKED_CARD_DIGITS) return false;
+    this.#cardMaskFailed = false;
+    this.#cardMask = {
+      origins: new Set([...(previous?.origins ?? []), ...secretOrigins]),
+      cards: [
+        ...(previous?.cards ?? []).filter(
+          (entry) => entry.number !== number || entry.securityCode !== card.securityCode,
+        ),
+        { number, securityCode: card.securityCode },
+      ],
+    };
+    return yield* this.#watchCardFrames(send);
+  });
+
+  readonly #watchCardFrames = Effect.fn("BrowserCdp.watchCardFrames")(
+    function* (this: BrowserCdpEngine, send: SendCommand) {
+      const deadline = Date.now() + CARD_MASK_TIMEOUT_MS;
+      while (Date.now() < deadline) {
+        const mask = this.#cardMask;
+        if (!mask) return false;
+        const watched = yield* this.#watchCardFramesOnce(send, mask).pipe(Effect.catch(() => Effect.succeed(false)));
+        if (watched) return this.#cardMask === mask;
+        yield* Effect.sleep(CARD_MASK_RETRY_MS);
+      }
+      return false;
+    },
+    Effect.timeoutOrElse({ duration: CARD_MASK_TIMEOUT_MS, orElse: () => Effect.succeed(false) }),
+  );
+
+  readonly #watchCardFramesOnce = Effect.fn("BrowserCdp.watchCardFramesOnce")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    mask: CardMask,
+  ) {
+    const open = yield* browserSync(() =>
+      this.#contents.mainFrame.framesInSubtree.map(({ origin }) => origin).filter((origin) => mask.origins.has(origin)),
+    );
+    const watched = new Map<string, string>();
+    const sessions = [undefined, ...[...this.#targetSessions.values()].map(({ sessionId }) => sessionId)];
+    for (const sessionId of sessions) {
+      const frames = yield* send("Page.getFrameTree", {}, sessionId).pipe(
+        Effect.map(frameIds),
+        Effect.catch(() => Effect.succeed([])),
+      );
+      for (const frameId of frames) {
+        if (watched.has(frameId)) continue;
+        const origin = yield* this.#watchCardFrame(send, mask, frameId, sessionId).pipe(
+          Effect.catch(() => Effect.succeed(null)),
+        );
+        if (origin !== null) watched.set(frameId, origin);
+      }
+    }
+    const count = (origins: Iterable<string>, wanted: string) =>
+      [...origins].filter((origin) => origin === wanted).length;
+    return open.every((origin) => count(watched.values(), origin) >= count(open, origin));
+  });
+
+  readonly #watchCardFrame = Effect.fn("BrowserCdp.watchCardFrame")(function* (
+    this: BrowserCdpEngine,
+    send: SendCommand,
+    mask: CardMask,
+    frameId: string,
+    sessionId: string | undefined,
+  ) {
+    const executionContextId = yield* frameAutomationContextId(send, frameId, sessionId);
+    const origin = yield* send(
+      "Runtime.evaluate",
+      { expression: "self.origin", contextId: executionContextId, returnByValue: true },
+      sessionId,
+    );
+    if (!mask.origins.has(stringValue(recordValue(origin.result)?.value))) return null;
+    const result = yield* send(
+      "Runtime.callFunctionOn",
+      {
+        executionContextId,
+        functionDeclaration: WATCH_CARD_FUNCTION,
+        arguments: [{ value: mask.cards }],
+        returnByValue: true,
+      },
+      sessionId,
+    );
+    const watched = recordValue(result.exceptionDetails) ? undefined : recordValue(result.result)?.value;
+    return isString(watched) ? watched : null;
+  });
+
+  readonly watchCardFrames = Effect.fn("BrowserCdp.watchCardFramesAgain")(function* (this: BrowserCdpEngine) {
+    if (!this.#cardMask) return false;
+    return yield* this.#leaseEffect((send) => this.#watchCardFrames(send)).pipe(
+      Effect.catch(() => Effect.succeed(false)),
+    );
+  });
+
+  masksCardIn(origin: string): boolean {
+    return this.#cardMask?.origins.has(origin) === true;
+  }
+
+  #cardMask: CardMask | undefined;
+  #cardMaskFailed = false;
   #retainDebugger = false;
   #ownsDebugger = false;
   #cancellations = 0;
@@ -1542,7 +1683,11 @@ export class BrowserCdpEngine {
         if (record.targetId !== undefined) this.#targets.delete(ref);
       }
     });
-    contents.on("did-navigate", () => this.#cardScrub.endDocument());
+    contents.on("did-navigate", () => {
+      this.#cardScrub.endDocument();
+      this.#cardMask = undefined;
+      this.#cardMaskFailed = false;
+    });
     contents.debugger.on("message", (_event, method, params, sessionId) => {
       if (method === "Target.attachedToTarget" && isDynamicRecord(params)) {
         const attachedSessionId = stringValue(params.sessionId) || sessionId || "";

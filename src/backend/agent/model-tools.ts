@@ -90,7 +90,10 @@ function toolModel(model: AgentModelOption): ToolModel {
   };
 }
 
-export type ProviderStatusRow = Pick<AgentProviderStatus, "id" | "off" | "state" | "message" | "lastError">;
+export type ProviderStatusRow = Pick<
+  AgentProviderStatus,
+  "id" | "off" | "state" | "message" | "lastError" | "accountPool"
+>;
 
 export function providerCanRun(provider: AgentProvider, statuses: readonly ProviderStatusRow[]): boolean {
   const row = statuses.find((candidate) => candidate.id === provider);

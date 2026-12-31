@@ -929,6 +929,14 @@ export function createMarketplaceController(
   const accountRenamable = (app: MarketplacePluginApp, row: McpServerConfig) =>
     mcpAccountFragment(row.url) !== null ||
     (app.server.transport === "http" && sameSignInAddress(row.url, app.server.url));
+  function withoutKey(app: MarketplacePluginApp, row: McpServerConfig): MarketplaceAppConnection["withoutKey"] {
+    const fields = (app.server.auth ?? []).flatMap(mcpFlowFields);
+    if (fields.some((field) => field.url || (field.env && row.envPassthrough.includes(field.env)))) return undefined;
+    if (row.transport === "stdio") return "missing";
+    const signIn = signIns()[row.id];
+    if (!signIn || signIn.needsSignIn) return undefined;
+    return signIn.signedIn ? "signed-in" : "missing";
+  }
   function appConnection(app: MarketplacePluginApp): MarketplaceAppConnection {
     const rows = heldApps(app);
     const accounts = rows.map((row) => ({
@@ -938,12 +946,14 @@ export function createMarketplaceController(
       signedIn: signIns()[row.id]?.signedIn ?? true,
       renamable: accountRenamable(app, row),
     }));
+    const keySaved = rows[0] !== undefined && savedKeyFlow(app.server.auth, rows[0]) !== null;
     return {
       held: accounts.length > 0,
       signInNeeded: accounts.some((account) => account.signInNeeded),
       accounts,
       multipleAccounts: accounts.length > 0 && accountsOffered(app),
-      keySaved: rows[0] !== undefined && savedKeyFlow(app.server.auth, rows[0]) !== null,
+      keySaved,
+      withoutKey: rows[0] && !keySaved ? withoutKey(app, rows[0]) : undefined,
       paused: rows.length > 0 && rows.every((row) => !row.enabled),
     };
   }

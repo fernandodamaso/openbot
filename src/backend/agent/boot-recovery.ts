@@ -6,6 +6,7 @@ import {
   type ConversationMessage,
   type ConversationSnapshot,
   isAgentAnswer,
+  isAgentReport,
   NO_ANSWER_NOTICE_ITEM_TYPE,
   PLAN_CONTINUATION_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
@@ -42,7 +43,6 @@ import { nearPaymentText } from "./near-payment-message";
 import { earlierPlanOf, type PlanContinuation } from "./plan-continuation";
 import { closedQuestionTitle } from "./prompts";
 import type { ProviderRuntime } from "./provider-runtime";
-import { carriesResult } from "./routine-quiet-runs";
 import { stopRunningSubagents } from "./subagent-updates";
 import { isCodexMissingRollout, isCodexRolloutPending, isTextBeforeWake } from "./thread-items";
 import type { ThreadLifecycle } from "./thread-lifecycle";
@@ -1252,7 +1252,7 @@ export class BootRecovery {
         !this.#conversation.isExecutionThread(publicThreadId) || this.#hooks.isRoutineThread(publicThreadId),
       routineThread: this.#hooks.isRoutineThread(publicThreadId),
       continuesQuietRun: (delivery) => {
-        const run = carriesResult(delivery) ? this.#mailbox.routineDeliveryOfAnswer(delivery) : null;
+        const run = isAgentReport(delivery) ? this.#mailbox.routineDeliveryOfAnswer(delivery) : null;
         return run !== null && this.#hooks.quietRunDelivery(run.delivery.id);
       },
       skippableTaskReport: (deliveryId) => this.#mailbox.isSkippableTaskReport(deliveryId),

@@ -874,6 +874,48 @@ export const LANGUAGE_SCENE_ART: Readonly<Record<TranslatedLocale, readonly Scen
       places: PAIR,
     },
   ],
+  uz: [
+    {
+      frames: [require("../../../../assets/language-scenes/layer-chimgan.webp")],
+      beat: 0,
+      delay: 0.32,
+      box: { left: -0.0769, bottom: 0.04, width: 1.1538, height: 0.4558 },
+      motion: { kind: "still" },
+      places: HOME,
+    },
+    {
+      frames: [require("../../../../assets/language-scenes/layer-tashkent.webp")],
+      beat: 0,
+      delay: 0.2,
+      box: { left: -0.0769, bottom: 0.04, width: 1.1538, height: 0.6078 },
+      motion: { kind: "still" },
+      places: HOME,
+    },
+    {
+      frames: [require("../../../../assets/language-scenes/layer-afrosiyob.webp")],
+      beat: 0,
+      delay: 0,
+      box: { left: 0, bottom: 0.118, width: 0.6458, height: 0.0836 },
+      motion: { kind: "cross", speed: 0.22, bob: 0, cycle: 2.2458 },
+      places: HOME,
+    },
+    {
+      frames: [require("../../../../assets/language-scenes/layer-anhor.webp")],
+      beat: 0,
+      delay: 0.08,
+      box: { left: -0.0769, bottom: -0.0057, width: 1.1538, height: 0.1425 },
+      motion: { kind: "still" },
+      places: HOME,
+    },
+    {
+      frames: [require("../../../../assets/language-scenes/layer-canal-uz.webp")],
+      beat: 0,
+      delay: 0,
+      box: { left: -0.1282, bottom: 0, width: 1.2564, height: 0.038 },
+      motion: { kind: "shuttle", x: 0.0462, y: 0, seconds: 9 },
+      places: HOME,
+    },
+  ],
   zh: [
     {
       frames: [require("../../../../assets/language-scenes/layer-haze-zh.webp")],

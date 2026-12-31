@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.98.1",
+    "date": "2026-12-31",
+    "notices": [
+      "Perbarui server yang Anda ikuti ke versi 0.98.1 untuk menggunakan fitur dan perbaikan server baru.",
+      "Jika alur kerja harus mengabaikan peristiwa baru saat pelaksanaan masih berlangsung, pilih “Lewati peristiwa baru” lagi di pengaturan pelaksanaan alur kerja tersebut. Tanpa langkah ini, peristiwa baru kini menunggu dalam antrean."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Setujui perubahan alur kerja di obrolan. Agen dapat mengusulkannya dalam laporan atau rutinitas, dan satu ketukan pada “Setujui” hanya menyimpan perubahan di kartu.",
+          "Atur Wisper di satu tempat. Di Pengaturan > Wisper, Anda dapat memilih mikrofon, bahasa Anda, dan model ucapan. Di Mac, Anda dapat memakai tombol fn sebagai tombol bicara.",
+          "Biarkan skrip lokal hanya membaca nama, gambar, dan status agen. Pilih “Hanya lihat” untuk skrip lokal di izin agen.",
+          "Gunakan OpenBot dalam bahasa Uzbek."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Alur kerja yang dimulai dari email, webhook, atau pesan obrolan kini menangani setiap peristiwa. Saat pelaksanaan masih terbuka, peristiwa berikutnya menunggu dalam antrean, dan Anda melihatnya di bagian “Menunggu” pada “Pelaksanaan”."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agen ChatGPT (Codex) dengan server MCP lokal tetap berfungsi saat agen lain memulai obrolannya pada waktu yang sama. Di 0.98.0, agen itu bisa berhenti di tengah jawabannya.",
+          "Agen Gemini di macOS dan Linux tetap bisa memakai alat OpenBot saat obrolan dibuka lagi setelah jeda.",
+          "Pembaruan juga terpasang saat koneksi internet tidak stabil. Selain itu, OpenBot kembali menawarkan versi terbaru jika pembaruan tidak terpasang.",
+          "Agen di Windows kembali bekerja dengan sendirinya saat bagian OpenBot yang memulainya berhenti merespons. Sebelumnya, Anda harus memulai ulang OpenBot.",
+          "Aplikasi Google tetap masuk saat OpenBot untuk sementara tidak dapat memperbarui proses masuk.",
+          "Server besar dengan banyak agen, saluran, dan utas dimuat lebih cepat."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.0",
     "date": "2026-12-30",
     "notices": [

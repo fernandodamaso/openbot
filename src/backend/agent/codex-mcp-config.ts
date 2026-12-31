@@ -9,6 +9,7 @@ import {
   type CodexMcpServer,
   type CodexOwnTransports,
   codexOwnTransports,
+  isTurnedOffCodexPlaceholder,
 } from "../mcp-provider-shapes";
 import { decodeRecordResponse, getArray, getRecord, getString, isRecord } from "../protocol";
 import { ProviderClientOperationError } from "../provider-client-effects";
@@ -107,9 +108,7 @@ function isEnabledPlaceholder(entry: unknown): entry is DynamicRecord {
 
 function plainKeyPlaceholders(saved: DynamicRecord | null, own: CodexOwnTransports): Array<[string, string]> {
   return Object.keys(saved ?? {}).flatMap((name): Array<[string, string]> => {
-    const entry = getRecord(saved, name);
-    const placeholder =
-      entry?.enabled === false && (entry.url === CODEX_PLACEHOLDER_URL || entry.command === CODEX_PLACEHOLDER_COMMAND);
+    const placeholder = isTurnedOffCodexPlaceholder(getRecord(saved, name));
     const renamed = `openbot_${name}`;
     if (!placeholder || name.startsWith("openbot_") || name === COMPUTER_USE_MCP_SERVER_NAME) return [];
     return Object.hasOwn(own, renamed) || isReservedMcpServerName(renamed) ? [] : [[name, renamed]];

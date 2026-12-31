@@ -520,6 +520,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "Alleen lezen",
   "connector.whatsapp.senderMentions": "Alleen vermeldingen",
   "connector.whatsapp.senderEveryMessage": "Elk bericht",
+  "connector.whatsapp.everyMessageDetail":
+    "De agent leest elk bericht en beantwoordt verzoeken. Begroetingen, bedankjes en gesprekken tussen mensen krijgen geen antwoord. Vermeld het nummer om altijd antwoord te krijgen.",
   "connector.whatsapp.addContact": "Contact toevoegen",
   "connector.whatsapp.addGroup": "Groep toevoegen",
   "connector.whatsapp.contactTitle": "Voeg een contact toe",

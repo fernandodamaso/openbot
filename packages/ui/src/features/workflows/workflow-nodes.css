@@ -3782,8 +3782,7 @@ svg.wfn-shape-surface {
   display: none;
 }
 
-.wfn-stage .wfn-hud-button.wfn-presence-person,
-.wfn-presence-self {
+.wfn-stage .wfn-presence-person {
   display: grid;
   width: var(--openbot-control-md);
   height: var(--openbot-control-md);

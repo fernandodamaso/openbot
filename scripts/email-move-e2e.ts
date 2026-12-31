@@ -255,7 +255,7 @@ async function readText(body: BodyPart, flags = ""): Promise<string | null> {
     Effect.gen(function* () {
       const client = yield* connectImap({ account, password: "move-password" }, false);
       const session = imapSession(client, failureContext(account));
-      const read = yield* readArrivalMessage(session, { folderPath: "INBOX", uid: 1, messageId: null }, account);
+      const read = yield* readArrivalMessage(session, { folderPath: "INBOX", uid: 1, messageId: null }, account, false);
       yield* closeImap(client);
       return read?.text ?? null;
     }),

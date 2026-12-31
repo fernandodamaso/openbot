@@ -93,6 +93,8 @@ export const messages = {
     "Die Komprimierung macht diesen Chat nicht kleiner: Nach zwei Komprimierungen nutzt er noch {percent}% des Kontextfensters des Modells, daher komprimiert OpenBot ihn nicht mehr. Tools und Anweisungen nutzen den größten Teil des Fensters. Schalte die MCP-Server oder die Computersteuerung aus, die dieser Agent nicht braucht, oder wähle ein Modell mit größerem Fenster. Starte dann einen neuen Chat.",
   "error.backend.contextCompactionStopped":
     "Zwei Komprimierungen dieses Chats sind nacheinander fehlgeschlagen, daher komprimiert OpenBot ihn nicht mehr automatisch. Jeder Versuch sendet den ganzen Chat an das Modell und verbraucht dein Planlimit. Wähle „Jetzt komprimieren“, um es erneut zu versuchen, oder starte einen neuen Chat.",
+  "error.backend.contextCompactionStoppedLocal":
+    "Zwei Komprimierungen dieses Chats sind nacheinander fehlgeschlagen, daher komprimiert OpenBot ihn nicht mehr automatisch. Wähle „Jetzt komprimieren“, um es erneut zu versuchen, oder starte einen neuen Chat.",
   "error.backend.contextCompactionRetrying":
     "Der Anbieter konnte diesen Chat nicht komprimieren und versucht es erneut. Neue Nachrichten in diesem Chat warten, bis die Komprimierung endet. Wenn sie nicht bald endet, stoppt OpenBot sie und sendet deine Nachrichten.",
   "error.backend.contextCompactionFailed":
@@ -532,6 +534,16 @@ export const messages = {
     "{provider} konnte den MCP-Server {name} nicht erreichen. Öffne {name} unter Marketplace, Apps und prüfe, ob die Adresse stimmt und der Server läuft. Starte dann einen neuen Chat, um es erneut zu versuchen.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} hat den MCP-Server {name} erreicht, aber keine nutzbare Werkzeugliste erhalten. Prüfe, ob die App, die den Server ausführt, geöffnet, bereit und aktuell ist. Warte eine Minute und sende dann eine neue Nachricht.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} konnte den MCP-Server {name} nicht starten, weil der Server den Zugriff abgelehnt hat. Öffne ihn unter Marketplace, Apps und melde dich neu an oder prüfe den Schlüssel. Dein Konto darf ihn womöglich nicht nutzen.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} konnte den MCP-Server {name} nicht starten, weil OpenBot die Anmeldung nicht erneuern konnte. Kommt diese Warnung wieder, öffne den Server unter Marketplace, Apps, wähle Abmelden und melde dich neu an.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} konnte den MCP-Server {name} nicht starten, weil seine Adresse keine brauchbare Antwort gab. Öffne den Server unter Marketplace, Apps und prüfe die Adresse.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} konnte den MCP-Server {name} nicht starten, daher fehlen seine Tools. {provider} versucht es bei einer späteren Nachricht erneut. Kommt diese Warnung wieder, kann ihn womöglich ein Agent eines anderen Anbieters nutzen.",
+  "error.backend.mcpServerLastStartFailed":
+    "Der Test war erfolgreich, aber der letzte Start durch {provider} ist fehlgeschlagen. Sende eine neue Nachricht, um es erneut zu versuchen. Der Grund war: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} kann den MCP-Server {name} nicht nutzen, weil es eine Antwort des Servers nicht akzeptiert. Ein neuer Chat hilft nicht. Agenten anderer Anbieter können ihn womöglich nutzen.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

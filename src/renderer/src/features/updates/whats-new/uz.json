@@ -1,0 +1,3186 @@
+[
+  {
+    "version": "0.98.1",
+    "date": "2026-12-31",
+    "notices": [
+      "Yangi server funksiyalari va tuzatishlardan foydalanish uchun ulangan serveringizni 0.98.1 versiyasiga yangilang.",
+      "Agar ish jarayoni ishga tushirish ochiq boʻlganda yangi hodisalarni tashlab yuborishi kerak boʻlsa, uning ishga tushirish sozlamalarida “Yangi hodisani oʻtkazib yuborish”ni yana tanlang. Bu qadamsiz yangi hodisalar endi navbatda kutadi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Chatda ish jarayoni oʻzgarishlarini tasdiqlang. Agent ularni hisobotda yoki muntazam vazifada taklif qilishi mumkin, “Tasdiqlash”ni bir marta bosish esa faqat kartadagi oʻzgarishlarni saqlaydi.",
+          "Wisperʼni bir joyda sozlang. Sozlamalar > Wisper boʻlimida mikrofon, tillaringiz va nutq modellarini tanlashingiz mumkin. Macʼda fn tugmasini gapirish tugmasi sifatida ishlatishingiz mumkin.",
+          "Mahalliy skriptlarga faqat agentning nomi, rasmi va holatini oʻqishga ruxsat bering. Agent ruxsatlarida mahalliy skriptlar uchun “Faqat koʻrish”ni tanlang.",
+          "OpenBotʼdan oʻzbek tilida foydalaning."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Elektron pochta xabari, webhook yoki chat xabari bilan boshlanadigan ish jarayoni endi har bir hodisani qayta ishlaydi. Ishga tushirish hali ochiq boʻlsa, keyingi hodisa navbatda kutadi va uni “Ishga tushirishlar” boʻlimida “Kutmoqda” ostida koʻrasiz."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Mahalliy MCP serveri boʻlgan ChatGPT (Codex) agenti, boshqa agent bir vaqtda oʻz chatini boshlaganda ham ishlashda davom etadi. 0.98.0 versiyasida u javobining oʻrtasida toʻxtab qolishi mumkin edi.",
+          "macOS va Linuxʼdagi Gemini agentlari, tanaffusdan keyin chat qayta ochilganda OpenBot vositalarini saqlab qoladi.",
+          "Yangilanish beqaror internet aloqasida ham oʻrnatiladi. Shuningdek, yangilanish oʻrnatilmasa, OpenBot eng yangi versiyani yana taklif qiladi.",
+          "Windowsʼdagi agentlar OpenBotʼning ularni ishga tushiradigan qismi qotib qolganda oʻzi qayta ishlay boshlaydi. Avval OpenBotʼni qayta ishga tushirish kerak edi.",
+          "OpenBot tizimga kirishni qisqa vaqt davomida yangilay olmaganda ham Google ilovalari tizimga kirgan holatda qoladi.",
+          "Koʻp agent, kanal va tarmoq boʻlgan katta serverlar tezroq yuklanadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.98.0",
+    "date": "2026-12-30",
+    "notices": [
+      "Yangi server funksiyalari va tuzatishlardan foydalanish uchun ulangan serveringizni 0.98.0 versiyasiga yangilang.",
+      "Agar xonalar, umumiy roʻyxat, yetakchilar jadvali yoki soʻrovnomaga ega ilovani ulashayotgan boʻlsangiz, App Studioʼda uning ulashish oynasini oching va foydalanish hajmini tekshiring. Bepul tarifda oylik kichik bepul hajm tugagach, ushbu qismlar pauza qilinadi.",
+      "Agar Team litsenziyasiga ega boʻlsangiz, Sozlamalar > Toʻlov boʻlimida litsenziyalar kerakli odamlarga biriktirilganini tekshiring. OpenBot litsenziyalarni avval sizga, soʻngra serverlaringiz aʼzolariga beradi.",
+      "Agar Control+Space tugmalaridan boshqa amal uchun, masalan, klaviatura tilini almashtirish uchun foydalansangiz, Sozlamalar > Glide boʻlimida Glide tezkor tugmasini oʻzgartiring."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Macʼda Control+Space yoki Windows va Linuxʼda Ctrl+Space bosib, istalgan ilova ustida Glideʼni oching. Javob olish, ekraningizda chizish hamda bosish va matn kiritishda yordam olish uchun gapiring yoki yozing.",
+          "App Studioʼda boshqa odamlar yaratgan ilovalarni toping. “Kashf qilish” boʻlimini oching, ilovani oʻynab koʻring va muallifi ruxsat bersa, oʻz versiyangizni yarating.",
+          "Ulashilgan ilovani bitta oynada boshqaring. Havoladan nusxa oling, yangi oʻzgarishlaringizni nashr qiling, oylik foydalanish hajmini tanlang yoki ulashishni toʻxtating.",
+          "Sozlamalar > Toʻlov boʻlimida Team litsenziyalarini elektron pochta orqali odamlarga biriktiring. Litsenziyani boshqa odamga oʻtkazishingiz va boshqa aʼzolarga litsenziyalarni boshqarishga ruxsat berishingiz mumkin.",
+          "Kompyuteringizda ishlaydigan, 65 ta til uchun moʻljallangan kichik TinyASR nutq modeli bilan diktovka qiling. Yangi oʻrnatishlar undan standart sifatida foydalanadi, shuningdek uni Sozlamalar > Ovoz boʻlimida tanlashingiz mumkin.",
+          "Wisper bilan ushbu kompyuterdagi istalgan ilovaga diktovka qiling. Uni Sozlamalar > Wisper boʻlimida yoqing, gapirish tugmasini ham shu yerdan topasiz.",
+          "Marketplace > Ilovalar boʻlimidan Notionʼni ulang. Agentlar Notion AI bilan ishlashi hamda Notion izohlari va vazifalariga javob berishi mumkin.",
+          "Ishonchli agentingizga CRM mijozlarini tasdiqlashsiz oʻzgartirishga ruxsat bering. CRM sahifasidagi “Takliflar” boʻlimida agent uchun “Mijozlarni tahrirlash”ni tanlang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Ulashilgan App Studio ilovalarining muddati endi tugamaydi. Ular siz ulashishni toʻxtatmaguningizcha, ilovani oʻchirmaguningizcha yoki hisobingizni oʻchirmaguningizcha onlayn qoladi.",
+          "App Studioʼda yana varaqlar paydo boʻldi va har bir ilovaning oʻz belgisi bor. Ulashgan ilovalaringiz “Faol” boʻlimida turadi, oʻng tomon esa faqat ilovangiz ishlayotganda ochiladi.",
+          "Sahifalar paneli endi kamroq tugma bilan boshlanadi. Qolgan barcha sahifalarni ochish uchun “Yana”ni tanlang, panelga qoʻshish uchun esa sahifani mahkamlang.",
+          "Ish jarayoni endi OpenBotʼda saqlangan parol yoki kalit mavjud boʻlgan xatni yubormaydi. U xatni “Qoralamalar”ga saqlaydi va buning sababini sizga bildiradi.",
+          "OpenBot tezroq ishga tushadi, uzun chatlarni silliqroq aylantiradi va ulangan serverlarga tezroq ulanadi. Shuningdek, kamroq protsessor va xotira sarflaydi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent ishlayotgan paytda OpenBot yopilib qolganidan keyin ham uzun tarmoq agent javoblarini yana koʻrsatadi. Hech qanday xabar yoʻqolmadi.",
+          "Birinchi urinish muvaffaqiyatsiz tugaganda, yuborilgan xat endi “Yuborilganlar”da saqlanadi. OpenBot qayta urinadi va ayni xatni ikkinchi marta hech qachon yubormaydi.",
+          "ChatGPT chati toʻxtatilgan xabardagi rasmlarni endi qayta yubormaydi. Avval keyingi javob juda uzoq kutilishi yoki umuman kelmasligi mumkin edi.",
+          "Ovozli qoʻngʻiroq paytida mikrofoningiz toʻxtab qolsa, OpenBot uni qayta ochadi va qoʻngʻiroq davom etadi.",
+          "Qisqa tarmoq muammosidan soʻng ulangan server oʻzi qayta ulanadi. Avval “Qayta urinish”ni tanlash kerak edi.",
+          "Agentlar yana OpenBot brauzerida veb-saytlarni ochadi. 0.97.0 versiyasidan beri Kompyuter boshqaruviga ega agent brauzer mavjud emas deb aytishi mumkin edi.",
+          "Ovozli suhbatda klaviatura terish, bosishlar yoki boshqa shovqin gapirishni toʻxtatganingizdan keyin OpenBotʼni tinglashda ushlab turmaydi. Xabaringiz agentga tezroq yetib boradi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.97.0",
+    "date": "2026-12-29",
+    "notices": [
+      "Yangi server funksiyalari va tuzatishlardan foydalanish uchun ulangan serveringizni 0.97.0 versiyasiga yangilang.",
+      "Agar ushbu versiyadan oldin “Avval soʻrash” rejimiga ega agentdan nusxa yaratgan boʻlsangiz, nusxaning sozlamalaridagi “Ruxsatlar” boʻlimida uni “Avval soʻrash” holatiga oʻrnating. Mavjud chatlaringiz va fayllaringizga taʼsir qilmaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Ish stoli ilovasida bir nechta OpenBot hisobidan foydalaning. Hisoblarni almashtirish yoki yangisini qoʻshish uchun chap pastki qismdagi server menyusini oching.",
+          "Ulangan server oflayn boʻlganda ham unga yozing. OpenBot xabarlaringizni saqlab turadi va server qaytgach, ularni tartib bilan yuboradi.",
+          "Kutayotgan barcha savollar va tasdiqlashlarni bitta joyda koʻring. Roʻyxatdan javob berish yoki chatni ochish uchun yon panelda “Sizning javobingiz kutilmoqda” boʻlimini tanlang.",
+          "Pochta boʻlimida Outlook.com, Hotmail, Live va Microsoft 365 pochta qutilarini ulang. Manzilingizni kiriting, “Ulash”ni tanlang va Microsoft sahifasida tizimga kiring.",
+          "Boshqaruv paneli kartalarini varaqlarga tartiblang va kartalarga amal tugmalarini qoʻshing. Kartani varaqqa sudrang, barcha varaqlar boʻylab qidiring yoki agentdan tugma qoʻshishni soʻrang.",
+          "App Studioʼda soʻrovnomalar va koʻp oʻyinchili oʻyinlar yarating. Soʻrovnoma javoblarini jadval sifatida yigʻing, doʻstlarni xona kodi bilan taklif qiling yoki ilovaning istalgan qismiga ishora qilib uni oʻzgartiring.",
+          "Agentlar vazifalarni boshqa ulangan provayderlar va modellarga topshirishi mumkin. Jonli jarayon va provayder logotiplari toʻgʻridan-toʻgʻri chatda koʻrinadi.",
+          "Dynamic Islandʼni har bir ekranning istalgan joyiga sudrang. Kesikli MacBookʼda uni suzuvchi qilish uchun tashqariga sudrang yoki joyiga mahkamlash uchun yuqori markazga qaytaring.",
+          "Agentlar endi oʻrnatilgan nutq modelingiz yordamida WhatsApp ovozli xabarlarining matnini oladi. WhatsAppʼda agentga yozish oʻrniga gapirishingiz mumkin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Ish stoli ilovasi endi siz kompyuter yonida boʻlmaganingizda va u quvvatga ulanganida yangilanishlarni avtomatik oʻrnatadi. U ochiq ishlar tugashini kutadi, bu funksiyani Sozlamalar > Yangilanishlar boʻlimida oʻchirib qoʻyishingiz mumkin.",
+          "Bitta xabarga 50 tagacha fayl biriktiring. Avval cheklov 10 ta edi.",
+          "OpenBot tezroq ishga tushadi, chat rasmlari va Kutubxona eskizlarini tezroq yuklaydi hamda uzoq seanslar davomida kamroq protsessor va xotira sarflaydi.",
+          "Kompyuter boshqaruvi endi agent tizimga kirilgan Chromeʼingizdan foydalanishi uchun chrome://inspect/#remote-debugging sahifasida Chrome masofaviy nosozliklarni tuzatish rejimini oʻzingiz yoqishingizni soʻraydi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "“Avval soʻrash” rejimiga ega agentdan nusxa yaratilganda, nusxada ham “Avval soʻrash” saqlanib qoladi. Avval nusxa “Toʻliq kirish” bilan boshlanar edi.",
+          "Agent ishlayotgan paytda yuborilgan xabarlar endi avvalgi muntazam vazifa hisobotlaridan yuqorida emas, chatning pastki qismida toʻgʻri tartibda turadi.",
+          "Provayder tizimga kirishni rad etganda yoki bepul model chekloviga yetganda xabarlar endi yoʻqolmaydi. Ular siz tizimga kirmaguningizcha yoki boshqa model tanlamaguningizcha navbatda kutadi.",
+          "Qayta-qayta muvaffaqiyatsiz tugaydigan muntazam vazifalar endi sekinlashadi va bitta aniq bildirishnoma hamda sababini tuzatish tugmasi bilan pauza qilinadi.",
+          "Saqlangan parol yoki API kaliti 1 dan 3 gacha belgidan iborat boʻlganda, oddiy matn endi yashirilgan holda koʻrinmaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.9",
+    "date": "2026-12-27",
+    "notices": ["Server tuzatishlaridan foydalanish uchun ulangan serveringizni 0.96.9 versiyasiga yangilang."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "OpenBot tezroq ishga tushadi va agentlar yozayotganda silliqroq ishlaydi. Shuningdek, uzun chatlar va kanallarda kamroq protsessor sarflaydi.",
+          "Agent bir nechta ish jarayoni ishga tushishini talab qiladigan soʻrovni oxirigacha yakunlay oladi. Avval u birinchi ishga tushishdan keyin toʻxtab, yangi xabarni kutar edi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Kompyuter boshqaruviga ega agentlar yana skrinshot ola oladi. Baʼzi Mac kompyuterlarida 0.96.8 versiyasi har bir skrinshotni rad etgan edi.",
+          "Tizimga kirish paytida aloqa uzilganda, ilova ulangan serverga oʻzi qayta ulanadi. Avval “Qayta urinish” tugmasini bosish kerak edi.",
+          "Juda uzun javob endi oynani qotirib qoʻymaydi.",
+          "Chat faylini Excel kabi boshqa ilovada tahrirlaganingizdan keyin ham u mavjud boʻlib qoladi. Agar faylda allaqachon “Bu fayl endi mavjud emas” koʻrinsa, uni qayta biriktiring.",
+          "Agent vazifani bajara olmaganda, muntazam vazifa sababini koʻrsatib “Muvaffaqiyatsiz” holatini chiqaradi. Avval “Muvaffaqiyatli” deb koʻrsatishi mumkin edi.",
+          "Discord yoki GitHub triggeri ham ulangan boʻlsa, OpenBot ishga tushgandan keyin Telegram xabarlari endi yoʻqolib qolmaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Server tuzatishlaridan foydalanish uchun ulangan serveringizni 0.96.8 versiyasiga yangilang."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Uzun agent javoblari kelayotganda kamroq protsessor sarflaydi. OpenBot diskka ham kamroq maʼlumot yozadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent ishdan chiqqan brauzer varagʻini yopganda, OpenBot endi toʻxtab qolmaydi. Avval bu barcha faol chatlarni tugatib yuborishi mumkin edi.",
+          "Fon buyrugʻidan keyin foydalanish cheklovi kelganda, Gemini agenti oʻzining zaxira modeliga oʻtadi. Zaxira model ayni soʻrovni davom ettiradi.",
+          "“Tarixni oʻchirish” OpenCode, Claude Code yoki Pi saqlaydigan chat nusxasini ham oʻchiradi. Agar chatni provayderning oʻz ilovasida davom ettirgan boʻlsangiz, u yerda ham oʻchiriladi.",
+          "Agentlar endi ish jarayoni bosqichi nima uchun kutayotganini koʻradi. Avval agent ayni ishni qayta boshlab yuborishi mumkin edi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.7",
+    "date": "2026-12-26",
+    "notices": ["Server tuzatishlaridan foydalanish uchun ulangan serveringizni 0.96.7 versiyasiga yangilang."],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Agentlar yana PDF fayllarni oʻqiy oladi. 0.96.6 versiyasi hech bir PDF faylni oʻqiy olmagan edi.",
+          "Jadval katakchalari va App Studio yana ishlaydi. Katakchalarni tahrirlashingiz, ilovaning avvalgi versiyasiga qaytishingiz va App Studio shablonini ochishingiz mumkin.",
+          "Ulangan server kanalida yangi tarmoq yana ochiladi. Birinchi xabaringiz yuboriladi.",
+          "Uzoq tarmoq uzilishidan keyin ChatGPT va Gemini oʻzi qaytadi. OpenBot har 5 daqiqada qayta urinadi.",
+          "Yangilanish Bunʼning yangi versiyasini olib kelganda, agentlar toʻliq suhbatini saqlab qoladi. ChatGPT va Kimi agentlari hamon qisqa tarixdan davom etadi.",
+          "Oʻzi toʻxtab qolgan diktovka endi tovush chiqaradi va sababini koʻrsatadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.6",
+    "date": "2026-12-26",
+    "notices": [
+      "Yangi server funksiyalari va tuzatishlardan foydalanish uchun ulangan serveringizni 0.96.6 versiyasiga yangilang."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Mahalliy skriptlar har bir agent nima qilayotganini koʻra oladi. “openbot-cli list --json” buyrugʻi agent tayyor, ishlayotgan, navbatda yoki odamni kutayotganini koʻrsatadi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Endi har bir server har oyda 50 000 ta bepul Gmail, Google Calendar va Google Drive chaqiruvini oladi. Avval bu 5 000 ta edi.",
+          "Ulangan serverning Kompyuter koʻrinishi tezroq ochiladi. Bu ayniqsa sekin ulanishda foyda beradi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Claude agenti ishni tugatgandan keyin endi “ishlamoqda” holatida qolib ketmaydi. U keyingi xabarlaringizni qabul qiladi.",
+          "Nosozlik yoki majburiy chiqishdan keyin yuborilmagan matn qaytadi. Faqat oxirgi bir-ikki soniyalik matn yoʻqolishi mumkin.",
+          "Tanlovlaringiz saqlangan fayl shikastlanganda ham oʻchirib qoʻygan modellaringiz oʻchiq qoladi. OpenBot oxirgi normal ishga tushishdagi tanlovlardan foydalanadi.",
+          "“Omborga saqlash” yoqilgan holda kiritgan parolingiz OpenBot shaklni yakunlay olmaganda ham saqlanadi.",
+          "Server javob bermay qolganda, ish stoli ilovasi ulangan serverga oʻzi qayta ulanadi.",
+          "OpenBot Piʼni yangilaganidan keyin ham OpenRouter, DeepSeek va Inception agentlari ishlashda davom etadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.5",
+    "date": "2026-12-25",
+    "notices": [
+      "Yangi server funksiyalari va tuzatishlardan foydalanish uchun ulangan serveringizni 0.96.5 versiyasiga yangilang."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Boshqa kompyuterdagi yoki bulutdagi ilovani OpenBotʼga kirilgan serverga ulang. MCP kirish ulanishini yarating va ilova qayerda ishlashini tanlang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agent bir vaqtda bir nechta vositani ishga tushirganda chat buni koʻrsatadi. Bosqichlar roʻyxatida har bir bosqich uchun bitta qator boʻladi.",
+          "Tugallangan javobning ochiq bosqichlari endi javobdan yuqorida koʻrinadi. Avval ular pastda koʻrinar edi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Katta Gemini jildi sababli yangilanishdan keyin provayderlar endi “Tekshirilmoqda” holatida qolib ketmaydi.",
+          "“Hozir qayta ishga tushirish” avval brauzer maʼlumotlarini saqlay olmaganda ham muntazam vazifalar yana ishlaydi. Yangilanish bu holatda ham oʻrnatiladi.",
+          "Agent endi umumiy jadvalning barcha qatorlarini xato tufayli oʻzgartira yoki oʻchira olmaydi. OpenBot oʻzgarishni rad etadi va agentga uni qanday tuzatishni bildiradi.",
+          "Ichki brauzer Discord va shunga oʻxshash veb-saytlarda tizimga kirilgan holatingizni saqlab qoladi. Avval OpenBotʼdan chiqqaningizdan keyin qayta kirishga toʻgʻri kelishi mumkin edi.",
+          "Yangilanish oʻrnatilmaganda Linuxʼdagi OpenBot eski AppImage faylini saqlab qoladi. Avval OpenBot kompyuterdan yoʻqolib qolishi mumkin edi.",
+          "Yangi kompyuterga koʻchirgan agentlaringiz oʻz modelini saqlab qoladi. Bu importdan keyin provayderni ulaganingizda ham ishlaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.4",
+    "date": "2026-12-25",
+    "notices": [
+      "Yangi server funksiyalari va tuzatishlardan foydalanish uchun ulangan serveringizni 0.96.4 versiyasiga yangilang.",
+      "“Har bir xabar” rejimiga sozlangan WhatsApp guruhida oʻzingizning xabarlaringiz ham endi agentlaringizni ishga tushiradi va agent urinishlaridan foydalanadi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Bitta tarmoq uchun model va fikrlash darajasini tanlang. Tarmoqda model menyusini oching. “Agentniki bilan bir xil” bandi agentning modeliga qaytaradi.",
+          "Kanaldagi ish tugamasdan toʻxtab qolganda bildirishnoma oling. Kanalni oching, soʻngra “Davom etish”ni tanlang yoki vazifani boshqa agentga bering.",
+          "Koʻrinib turgan barcha CRM takliflarini bir bosishda tasdiqlang. “Takliflar” panelida “Barchasini tasdiqlash”ni tanlang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Chatdagi xabarlaringiz endi oʻzingizning chat rangingizdan foydalanadi. Agent rangini qaytarish uchun “Chat rangi”ni “Yoʻq” holatiga oʻrnating.",
+          "Agentning xabar maydonida yana bitta + tugmasi bor. “Fayl biriktirish” uning menyusidagi birinchi banddir."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "“Tanlangan matnni ovoz chiqarib oʻqish” funksiyasi OpenBotʼning oʻzidagi matnni oʻqiganda Macʼdagi OpenBot endi ishdan chiqmaydi.",
+          "Ish stoli fayl oynasini ocha olmaganda Linuxʼdagi OpenBot endi yopilib qolmaydi. U nimani oʻrnatish kerakligini bildiradi.",
+          "“Hozir qayta ishga tushirish” yangilanish fayli yoʻqligini aniqlaganda ham muntazam vazifalar yana ishlaydi. Avval ular OpenBotʼni qayta ishga tushirmaguningizcha toʻxtab turar edi.",
+          "Muntazam vazifa endi rejasining oʻrtasida toʻxtab qolib, muvaffaqiyatli yakunlangandek koʻrinmaydi. Agent endi ochiq bosqichlarni davom ettiradi.",
+          "“Ushbu kompyuterni uygʻoq saqlash” yoqilgan Mac OpenBot yangilanishni oʻrnatish uchun qayta ishga tushayotganda uygʻoq qoladi.",
+          "Agent brauzerining ayni sahifasini bir vaqtda ikkita qurilmada ochishingiz mumkin."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.3",
+    "date": "2026-12-24",
+    "notices": [
+      "Yangi server funksiyalari va tuzatishlardan foydalanish uchun ulangan serveringizni 0.96.3 versiyasiga yangilang."
+    ],
+    "groups": [
+      {
+        "type": "changed",
+        "items": ["Agent javobga biriktirgan fayllar endi matn ostida koʻrinadi. Avval ular matn ustida koʻrinar edi."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot ishga tushgandan keyin chatlardagi rasmlar, agent rasmlari va server logotiplari yana koʻrinadi. Avval oyna qayta yuklanmaguncha ular koʻrinmasligi mumkin edi.",
+          "Claude agenti ishni tugatayotgan paytda yuborgan xabaringiz endi oʻz javobini oladi. Avval u yetkazilgan deb koʻrinib, javobsiz qolishi mumkin edi.",
+          "Koʻplab taqvimlarga ega Macʼda agentlar yana Apple Calendarʼni oʻqiy oladi. macOS bir marta OpenBot taqvimlaringizdan foydalanishi mumkinligini soʻraydi: toʻliq kirishga ruxsat bering.",
+          "Agentlar veb-saytlardagi sana, vaqt va rang maydonlariga toʻgʻri qiymat kiritadi. Avval agent notoʻgʻri sana kiritib davom etishi mumkin edi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.2",
+    "date": "2026-12-24",
+    "notices": [
+      "Yangi server funksiyalari va tuzatishlardan foydalanish uchun ulangan serveringizni 0.96.2 versiyasiga yangilang.",
+      "Mistral agentlarini ishga tushiradigan har bir Macʼda Mistralʼga yana bir marta kiring. Shundan keyin “Faqat ish maydoni” rejimiga ega agentlar tizimga kirilgan holda qoladi.",
+      "Kanal jildlari endi faqat oʻsha kanalda amal qiladi. Agar agentga bunday jild oʻz chatlarida ham kerak boʻlsa, uni agent sozlamalari > Jildlar boʻlimida qoʻshing."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agentning eski tarmoqlarini bir bosqichda arxivlang. Tarmoqlar roʻyxatini oching va “Tugallangan tarmoqlarni arxivlash”ni tanlang. “Bekor qilish” ularni yana ochadi.",
+          "Koʻnikmani har bir yangi agentga avtomatik qoʻshing. Marketplaceʼda koʻnikmani oching, “Agentlarga qoʻshish”ni tanlang va “Yangi agentlarga ham qoʻshish”ni yoqing.",
+          "Ulangan serverda nutqni tanish tilini belgilang. Server sozlamalari > Agent standart sozlamalari > Nutqni tanish boʻlimini oching."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Matn kiritganingizda va xabar kelganda uzun chatlar tezroq javob beradi. Ushbu yangilanishdan keyingi birinchi ishga tushish bir necha soniya uzoqroq davom etishi mumkin.",
+          "Ilovada soʻraganingizda agent oʻzingizning Chrome brauzeringizda sahifalar ocha oladi. OpenBot kengaytmasi ulangan va “Brauzer varaqlarini ulashish” yoqilgan boʻlishi kerak."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Biriktirma cheklovidan oshgan fayl endi xabar maydonida qizil karta sifatida koʻrinadi. Avval OpenBot xabaringizni faylsiz yuborib qoʻyishi mumkin edi.",
+          "Agent yana ishlay boshlaganda “Toʻxtatish” tugmasi darhol koʻrinadi. Avval bu 30 soniyagacha vaqt olishi mumkin edi.",
+          "Bitta agent uchun API kaliti yoki parolni almashtirganingizda yangi qiymat saqlanib qoladi. Avval eski qiymat qaytib kelishi mumkin edi.",
+          "Model rasmni rad etgandan keyin ChatGPT agenti ishlashda davom etadi.",
+          "Ovozli suhbatni tugatganingizda OpenBot oxirgi soʻzlaringizni saqlab qoladi.",
+          "“Foydalanishni yangilash” provayderdan yangi raqamlarni oladi. Avval u 4 daqiqagacha bir xil raqamlarni koʻrsatishi mumkin edi.",
+          "Macʼda agent buyrugʻi kameraga kirish ruxsatini soʻrashi mumkin. Mac sizdan bir marta soʻraydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.1",
+    "date": "2026-12-24",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Kanalda tarmoqlardan foydalaning. Kanal menyusida “Yangi tarmoq”ni tanlang. Agentlar bir vaqtda bir nechta tarmoqda ishlashi mumkin va har bir tarmoq oʻz xabarlarini saqlaydi.",
+          "Agentlaringiz oʻz jadvallarida nima saqlayotganini koʻring. Yozuvlarni qidirish, saralash va filtrlash yoki ularni CSV fayli sifatida eksport qilish uchun chap paneldagi “Yana” boʻlimidan “Jadvallar”ni oching.",
+          "Agentning har bir muntazam vazifasi uchun model tanlang. Muntazam vazifani oching va “Model”dan foydalaning.",
+          "Tarmoqda ovozli suhbat boshlang. Ovoz tugmasi birinchi xabardan keyin tarmoqning xabar maydonida paydo boʻladi.",
+          "Ish jarayonining agent bosqichini alohida tarmoqda ishga tushiring. Bosqichni tanlang va “Alohida tarmoqda ishga tushirish”ni bosing. Shunda bosqich ishlayotganda agentga uning asosiy chatida yozishingiz mumkin.",
+          "Disk joyini boʻshatish uchun ulangan serverda provayderning yuklab olingan fayllarini oʻchiring. Server sozlamalari > Provayderlar boʻlimida provayderni oʻchiring, soʻngra “Oʻchirish”ni tanlang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Uzun chatlar va band kanallar tezroq ishlaydi. OpenBot kamroq xotira ham sarflaydi.",
+          "Muse endi Meta ishlatadigan Muse Code nomi bilan ataladi. Uni ulaganingizda OpenBot qaysi Meta tarifi yoki kaliti kerakligini koʻrsatadi.",
+          "Asosiy chat oʻrniga tarmoq ochganingizda, asosiy chatdagi ovozli suhbat tugaydi. Avval OpenBot soʻzlaringizni asosiy chatga yuborishda davom etar edi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot oynasi endi qayta-qayta toʻxtab, yangilanib ketmaydi. Bu holat 0.93.0 versiyasidan beri kuzatilishi mumkin edi.",
+          "Macʼda agent veb-saytdagi roʻyxatdan variant tanlaganda, OpenBot endi javob bermay qolmaydi.",
+          "Xabar yuborilmaganda, X tugmasi uning matni va fayllarini xabar maydoniga qaytaradi. Avval ular oʻchirilib ketar edi.",
+          "Agent uzun chatning eski qismlarini ham topadi. Avval u mavzuni hech qachon muhokama qilmaganingizni aytishi mumkin edi.",
+          "Server interneti qaytganidan taxminan bir daqiqa oʻtgach qayta ulanadi. Avval bu 10 daqiqa vaqt olishi mumkin edi.",
+          "Gemini jonli ovozli qoʻngʻirogʻida agent ishni tugatgach, toʻliq javobni eshitasiz. Avval faqat tugallanmagan javob eshitilishi mumkin edi.",
+          "Egasi har bir serverning kompyuterini kim boshqarishi mumkinligini tanlashi mumkin. Server sozlamalari > Masofaviy ish stoli boʻlimini oching."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.0",
+    "date": "2026-12-24",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "App Studioʼda oʻz ilovangiz yoki oʻyiningizni yarating. Nima xohlayotganingizni ayting, darhol oʻynang va havola orqali ulashing. App Studio eksperimental bosqichda.",
+          "Server sozlamalari > Ombor boʻlimida saqlangan karta uchun bitta toʻlov va kunlik cheklov belgilang. Shunda agentlar tasdiqlangan saytlarda ushbu cheklovlar doirasida soʻramasdan toʻlov qiladi.",
+          "Proaktivlik funksiyasiga taqvimingizni tekshirishga ruxsat bering. Ilovalar boʻlimida Google Calendar yoki Outlook Calendarʼni ulang, soʻngra Sozlamalar > Proaktivlik > Manbalar boʻlimida “Taqvim uchrashuvlarini tekshirish”ni yoqing.",
+          "Qaysi agentlar GitHubʼdan foydalanishi mumkinligini tanlang. Marketplace > Ilovalar > GitHub > Agentlar boʻlimini oching.",
+          "Eski maʼlumotlarni avtomatik tozalang. Server sozlamalari > Saqlash boʻlimida “Avtomatik tozalash”ni yoqing. Siz yoqmaguningizcha u oʻchiq turadi.",
+          "Ovozli suhbatni ovozingiz bilan tugating. “Xayr” yoki “Goʻshakni qoʻy” deb ayting."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Cheklov qoʻyilmagan saqlangan karta endi har bir toʻlovdan oldin sizdan soʻraydi. Avval agentlar undan tasdiqlangan saytda soʻramasdan qayta foydalanishi mumkin edi.",
+          "Agentni oʻchirganingizda, OpenBot Claude, Pi va OpenCode u uchun saqlaydigan chat tarixini ham oʻchiradi.",
+          "OpenBot tezroq ishga tushadi va yangi ishga tushish animatsiyasiga ega. Animatsiyani Sozlamalar > Koʻrinish boʻlimida oʻchirib qoʻyishingiz mumkin.",
+          "Chatdagi kartalar bitta dizaynga ega. Javob berilgan karta javobingiz bilan bitta qisqa qatorga aylanadi.",
+          "Agentlar brauzerdagi veb-saytlarga 100 MB dan katta fayllarni, masalan, uzun videoni yuklashi mumkin."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Xotirasi kam qolgan Macʼda agentlarga yuborilgan yangi xabarlar endi navbatda kutadi. Avval agentlar Mac qotib qolgunicha butun xotirani ishlatib yuborishi mumkin edi.",
+          "OpenBot maʼlumotlar bazasi band boʻlganda muntazam vazifaning ishga tushishi endi yoʻqolmaydi.",
+          "Model provayderi bitta xabarni rad etgandan keyin OpenCode chati endi har bir xabarda xato bermaydi.",
+          "Bitta shikastlangan maxsus provayder endi qolgan barcha maxsus provayderlaringizni yashirib qoʻymaydi.",
+          "Tasdiqlash kartasida “Rad etish”ni tanlaganingizda, agent endi oʻzi qayta ishga tushmaydi.",
+          "Server brauzeridagi veb-saytga oʻzingizning fayllaringizni yuklashingiz mumkin.",
+          "Elektron pochta orqali kirish kodi endi 60 daqiqa ishlaydi. Avval u 10 daqiqadan keyin toʻxtar edi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.95.0",
+    "date": "2026-12-22",
+    "notices": [
+      "Yangi server funksiyalari va tuzatishlardan foydalanish uchun ulangan serveringizni 0.95.0 versiyasiga yangilang.",
+      "Agar Claude tizimga kirish muddati tugagan boʻlsa va agentlaringiz saqlangan API kalitingizdan foydalangan boʻlsa, ushbu yangilanishdan keyin Claude agentlaringiz toʻxtab qolishi mumkin. Davom etish uchun Server sozlamalari > Provayderlar > Claude boʻlimini oching va “Qayta kirish”ni tanlang."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Barcha agentlarning modeli va fikrlash darajasini bitta sahifada belgilang. Server sozlamalari > Agent standart sozlamalari > Model va fikrlash darajasi boʻlimini oching. “Bekor qilish” eski modellarni qaytaradi.",
+          "Yangi kompyuterda OpenBotʼni qisqa chat orqali sozlang. AI tarifingizdan yoki bepul modeldan foydalaning, vazifalaringizni tanlang va ularga mos uchta agentga ega boʻling.",
+          "Agentga saytning CAPTCHA tekshiruvlarini oʻzi yechishga ruxsat bering. OpenBot avval sizdan soʻraydi, buni agent sozlamalarida toʻxtatishingiz mumkin.",
+          "Sahifalar panelida serveringiz diski qanchalik toʻlganini koʻring. Server sozlamalari > Saqlash boʻlimini ochish uchun disk belgisini bosing.",
+          "Marketplaceʼda Paper Cloudʼni ulang. Siz brauzer orqali kirasiz va Paper Desktop kerak emas."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Yangi Claude agentlari Claude Sonnet 5.6 dan foydalanadi. Mavjud agentlaringiz oʻz modelini saqlab qoladi.",
+          "Claude Opus 5.6 va Claude Sonnet 5.6 “Oʻrta” fikrlash darajasi bilan boshlanadi. Allaqachon fikrlash darajasi belgilangan agent uni saqlab qoladi.",
+          "OpenBot siz undan foydalanmayotganingizda kamroq protsessor va taxminan 70 MB kamroq xotira sarflaydi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Codex yoki Claude chatida juda katta bosqich boʻlganda, OpenBot endi har bir ishga tushishdan koʻp oʻtmay yopilib qolmaydi.",
+          "Ilova xabarlaridan birini oʻqiy olmaganda ham kanal yana ochiladi. Avval bunday bitta xabar qayta ishga tushgandan keyin barcha agentlarni ham toʻxtatib qoʻyishi mumkin edi.",
+          "Claude tizimga kirish muddati tugaganda, agentlar endi ogohlantirishsiz Anthropic API kalitingizdan foydalanmaydi.",
+          "Agent ishlayotgan paytda chatdagi video yoki audio fayl ijro etilishda davom etadi.",
+          "Pauza qilingan muntazam vazifa endi navbatda kutayotgan ishga tushishlarni boshlamaydi.",
+          "Claude Code chatlarida /compact va koʻnikma buyruqlaringiz yana ishlaydi.",
+          "Transkripsiya muvaffaqiyatsiz tugaganda diktovka endi yozuvni yoʻqotmaydi. Ayni yozuvdan foydalanish uchun “Qayta urinish”ni bosing.",
+          "Agent tasdiqlashingizni soʻraganda Chrome kengaytmasi kartani koʻrsatadi. Uni yondosh panelda tasdiqlashingiz yoki rad etishingiz mumkin."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.94.1",
+    "date": "2026-12-22",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Claude agentining fon ishini toʻxtating. Agent kutayotganini bildiruvchi qatorda “Fon ishini toʻxtatish”ni bosing. Agent chatini saqlab qoladi.",
+          "Server sozlamalari > Koʻchirish boʻlimida ulangan serverni eksport qilayotganda jarayon va qolgan vaqtni koʻring.",
+          "Ovoz modeli yuklab olinayotgan paytda xabar yozing va yuboring. Shuningdek, ovozli kiritishni bekor qilishingiz mumkin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agentlar Higgsfield kabi ulangan ilovada kreditlaringizni ishlatishdan oldin narxni koʻrsatadi va roziligingizni kutadi. Bu sarf-xarajat cheklovi emas.",
+          "Excalidraw endi Ilovalar katalogida yoʻq. Agentlar endi chatda koʻrishingiz mumkin boʻlgan diagrammalarni oʻzi chizadi. Oʻrnatilgan Excalidraw ilovasi ilovalaringiz orasida qoladi.",
+          "“Matn oʻz ichiga oladi” maydonida matni bor Telegram ish jarayoni endi bot bilan toʻgʻridan-toʻgʻri chatdan ham ishga tushadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Serverda koʻplab muntazam vazifa ishga tushishlari boʻlganda, Jadval sahifasi endi ilovani toʻxtatib qoʻymaydi.",
+          "Oyna qayta yuklanganda yoki ilova qayta ishga tushganda qoralamadagi fayllar endi yoʻqolib qolmaydi.",
+          "Agentlar katta vaqtinchalik fayllarni qoldirganda, xostingdagi server endi qayta-qayta qayta ishga tushmaydi.",
+          "Ulangan serverga koʻchirishlar va katta biriktirmalar aloqa qaytgach toʻxtagan joyidan davom etadi.",
+          "Gmail, Google Drive va Linear kabi ulangan ilovalar endi sekin tarmoqda ham ishlaydi.",
+          "Yangi xabar yozganingizda agent yuborgan kirish, karta yoki kontakt shakli ochiq qoladi.",
+          "Eski xabarlar yuklanganda chatdagi xabarlar endi sakrab ketmaydi.",
+          "OpenBot boʻsh turgan paytda ancha kam protsessor va GPU sarflaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.94.0",
+    "date": "2026-12-21",
+    "notices": [
+      "Yangi server funksiyalari va tuzatishlardan foydalanish uchun ulangan serveringizni 0.94.0 versiyasiga yangilang."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "OpenBotʼdan Bahasa Indonesia tilida foydalaning. Uni Sozlamalar boʻlimidagi Til bandidan tanlang.",
+          "Agent boshqa agent uchun yangi chat boshlashi mumkin. Boshqa agentning sozlamalarida “Agent yangi chatlar boshlaydi”ni yoqing."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Chatdagi muntazam vazifa ishga tushishlari ixchamroq koʻrinadi. Har bir ishga tushish bitta qatorda koʻrinadi va faqat muvaffaqiyatsiz tugagan ishga tushish ostida sababi koʻrsatiladi.",
+          "Chatdagi sahifa endi bir bosishda fonga aylanmaydi. Sahifada “Boshqa amallar”ni, soʻngra “Fon sifatida ishlatish”ni bosing."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Juda katta xabar tarixi boʻlganda ham OpenBot yana ishga tushadi. Sekin diskda ishga tushishdagi maʼlumotlar bazasi tekshiruvi ham ancha tezlashdi.",
+          "Katta jadvallar endi serverni sekinlashtirmaydi.",
+          "Agent ishini tugatganidan keyin chat endi “Oʻylab koʻrilmoqda…” holatida qolib ketmaydi.",
+          "Claude chatni siz “Chatlarni siqish chegarasi”da belgilagan hajmda siqadi. Muhit oʻzgaruvchisi endi bu hajmni almashtirib qoʻymaydi.",
+          "Foydalanish boʻlimi Codex va Claude subagentlarining ishini ham hisoblaydi.",
+          "Server javob bermaganda koʻchirish toʻxtaydi va xato koʻrsatadi. Avval jarayon satri 40 daqiqagacha bir foizda qolib ketishi mumkin edi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.93.0",
+    "date": "2026-12-21",
+    "notices": ["Yangi server funksiyalaridan foydalanish uchun ulangan serveringizni 0.93.0 versiyasiga yangilang."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Tanlangan matnni ovoz chiqarib oʻqiting. Uni Sozlamalar > Klaviatura boʻlimida yoqing, ilovada matn tanlang va karnay belgisini bosing.",
+          "Agentlar Google Meet qoʻngʻirogʻiga qoʻshilishi mumkin. Ular ogʻzaki savollarga javob beradi hamda stenogramma va qisqacha xulosani uchrashuv tarmogʻiga saqlaydi.",
+          "Chatning yondosh panelida Excel ish kitobi katakchalarini tahrirlang.",
+          "Muntazam vazifaga tugash vaqtini belgilang. Muntazam vazifa oʻsha vaqtda yoki agent kutayotgan javobini olganda toʻxtaydi.",
+          "Agent xotiralarining arxivi bor. Agentda xotiralar juda koʻpayib ketganda, u eng kam ishlatilganini arxivlaydi. Uni Sozlamalar > Xotiralar boʻlimida tiklashingiz mumkin.",
+          "Marketplaceʼdan Outlook Mail va Outlook Calendarʼni, Sozlamalar > Provayderlar boʻlimida esa bir nechta OpenCode hisobini qoʻshing."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agent muntazam vazifalarni bajarayotganda ham suhbatlashishingiz mumkin. Har bir muntazam vazifa ishga tushishining oʻz tarmogʻi bor.",
+          "14 kun davomida faollik boʻlmagan tarmoq “Arxivlangan”ga oʻtadi. Uni istalgan vaqtda tiklashingiz mumkin.",
+          "Kompyuter boshqaruviga ega agentlar tizimga kirilgan Chrome profillaringizdan foydalanishi mumkin. Buni toʻxtatish uchun Sozlamalar > Kompyuter boshqaruvi boʻlimida “Tizimga kirilgan brauzer profillaridan foydalanish”ni oʻchiring.",
+          "OpenBot oʻzi oʻrnatgan Kimi CLI 1.x versiyasini Kimi Code 2.x ga yangilaydi. Chatlaringiz saqlanib qoladi. Qayta tizimga kirishingiz kerak boʻlishi mumkin."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Uzun javoblar tezroq saqlanadi va uzun tarixingiz boʻlganda ilova qisqa muddatga kamroq toʻxtab qoladi.",
+          "Kutubxona ancha tezroq ochiladi.",
+          "“Toʻxtatish” toʻxtatilgan Codex bosqichi boshlagan buyruqlarni ham tugatadi.",
+          "Hisob xizmati sekin ishlaganda yoki kirish tokenining muddati tugaganda ilova ishonchliroq qayta ulanadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.92.0",
+    "date": "2026-12-17",
+    "notices": [
+      "Yangi server funksiyalaridan foydalanish uchun ulangan serveringizni 0.92.0 versiyasiga yangilang.",
+      "Agentlarga avval ulagan Discord serveringizda Discord forum xabarlarini boshqarishga ruxsat berish uchun OpenBot roliga “Tarmoqlarni boshqarish” ruxsatini bering."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "OpenBot asosiy chatda eslatib oʻtgan muddatingizdan oldin hol-ahvol soʻrab tekshirib turishi mumkin. Sozlamalar > Proaktivlik boʻlimida serverlar va mavzularni tanlang.",
+          "Ulagichlar > GitHub boʻlimida bir nechta GitHub hisobini ulang. Agentlar har bir repozitoriyga kira oladigan hisobdan foydalanadi.",
+          "Pochtada “Barcha kiruvchilar” boʻlimi bor. U har bir pochta qutisidagi yangi xatlarni bitta roʻyxatda koʻrsatadi.",
+          "Ilova vositasi uchun tasdiqlash kartasida “Ushbu soʻrov uchun ruxsat berish” mavjud. Shunda agent javobi tugamaguncha qayta soʻramaydi.",
+          "Sozlamalar > Koʻrinish boʻlimida yangi matn sozlamalari bor: Matn qalinligi, Harflar oraligʻi, Chat matni oʻlchami va Chat qatorlari oraligʻi.",
+          "macOSʼda OpenBotʼni faqat menyu satrida saqlash uchun Sozlamalar > Ilova ishlashi boʻlimida “OpenBotʼni Dockʼda koʻrsatish”ni oʻchiring."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Pochta har bir qabul qiluvchini chip sifatida koʻrsatadi, Cc va Bcc qatorlari esa doim koʻrinib turadi.",
+          "Uzun chatlar, katta kanallar va uzun ishga tushish tarixiga ega ish jarayonlari tezroq ochiladi va yangilanadi.",
+          "Sozlamalar > Provayderlar boʻlimidagi “Uzish” faqat oʻzingizning hisobingizdan chiqadi. Ushbu provayderning boshqa hisoblari ishlashda davom etadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Manzildan nusxa olmasdan openbot.run/app orqali ulangan serverning MCP serveriga kiring.",
+          "“Toʻxtatish” provayderi toʻxtagandan keyin ham “ishlamoqda” holatida qolgan agent bosqichini tugatadi.",
+          "macOS, Linux va Windowsʼda Geminiʼga kirish yana ishlaydi.",
+          "Elektron pochta suhbati faqat uning haqiqiy javoblarini koʻrsatadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.91.0",
+    "date": "2026-12-16",
+    "notices": [
+      "Yangi server funksiyalaridan foydalanish uchun ulangan serveringizni 0.91.1 yoki undan keyingi versiyaga yangilang.",
+      "Agar avval Omborda SSH maxfiy kalitini saqlagan boʻlsangiz, uni qayta joylashtiring."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Server sozlamalari > MCP kirishi boʻlimida ishonchli ilovalar va boshqa OpenBot serverlarini ulang. Har bir kalit uchun agentlar va amallarni oʻzingiz tanlaysiz.",
+          "Bitta triggerning ish jarayoni ishga tushishlari bir vaqtda ishlashi yoki navbatda kutishi mumkin. Tuvaldagi “Ishga tushishlar” paneli ochiq ishga tushishlar va navbatdagi hodisalarni koʻrsatadi.",
+          "Agentlar telefon ilovasi uchun matn, belgilar, grafiklar va fon rasmi bilan Bosh ekran vidjetlarini loyihalashi mumkin.",
+          "Agentga har safar soʻramasdan elektron xat yuborishga ruxsat berishingiz mumkin. Har bir xat qisqa teskari sanoqni koʻrsatadi va “Yuborilmasin” uni toʻxtatadi.",
+          "Kanal sozlamalarida avtomatik qayta urinishlarni yoqing. Agent javob bermaganda, server uch martagacha qayta urinadi.",
+          "Pochtada Bcc qabul qiluvchilari bor va javobda “Barchaga javob berish”siz ham Cc qabul qiluvchilari boʻlishi mumkin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "“Agent yangi chatlar boshlaydi” standart sifatida yoqilgan. Chat uzayib ketganda, agent qaydlarni saqlaydi va yangi chat boshlaydi.",
+          "Sozlamalar va Server sozlamalari tor oynalarga moslashadi.",
+          "Server sozlamalari > Ruxsatlar chap tomonda rollarni, oʻng tomonda esa tanlangan rolning agentlarini koʻrsatadi.",
+          "⌘1 dan ⌘9 gacha (Windows va Linuxʼda Ctrl+1 dan Ctrl+9 gacha) endi birinchi toʻqqizta agentingizni ochadi. Sozlamalar > Klaviatura boʻlimida yangi server tezkor tugmasi koʻrsatiladi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Smart App Control yoqilgan Windows tizimida OpenBot ochiladi.",
+          "Agentlar muntazam vazifani koʻp marta bajarganda ilova endi bir necha soniyaga qotib qolmaydi.",
+          "Cursor CLI 2026.12.14 va undan keyingi versiyalar bilan Cursor yana ulanadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.90.0",
+    "date": "2026-12-15",
+    "notices": [
+      "Yangi server funksiyalaridan foydalanish uchun ulangan serveringizni 0.90.0 versiyasiga yangilang.",
+      "Agar Meta Adsʼni avval ulagan boʻlsangiz, uni qayta ulang."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agentlar Pochta sahifasidagi xatlar bilan ishlay oladi. Ular xatlarni topadi, oʻqiydi, saralaydi va javob yozadi, xat ketishidan oldin esa siz “Yuborish”ni bosasiz.",
+          "Ish jarayonlari yangi elektron xat kelganda boshlanib, unga javob berishi mumkin. “Yangi xatga javob berish” shabloni siz tekshirishingiz uchun har bir javobni qoralama sifatida saqlaydi.",
+          "Ulangan serverdagi agentlar oʻzingizning kompyuteringizdan foydalanishi mumkin. Server sozlamalari > Umumiy boʻlimida “Ushbu kompyuterni agentlar bilan ulashish”ni yoqing.",
+          "Ulangan serverdagi agentlar ulashilgan kompyuteringizda Kompyuter boshqaruvidan ham foydalanishi mumkin. Ular avval tasdiqlashingizni soʻraydi, menyu satridagi “Toʻxtatish” esa ularni toʻxtatadi.",
+          "Agent sozlamalarida “Mustaqil tekshirib turish”ni yoqing. Agent kuniga toʻrt marta sizga nima kerakligini tekshiradi va faqat biror narsa topsa yozadi.",
+          "Ovozli suhbatda OpenBot yozuvingizni audioni eshita oladigan modelga yuborishi mumkin. Server sozlamalari > Provayderlar boʻlimida provayder uchun “Ovozni audio sifatida yuborish”ni yoqing."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agentlar fon ishlarini oʻz tarmoqlarida saqlaydi. Tarmoq javobi darhol asosiy chatda koʻrinadi.",
+          "Boshqa chatga oʻtib qaytganingizda chat va har bir tarmoq varagʻi oʻqish joyingizni saqlab qoladi.",
+          "OpenAI hisobi bilan kirilgan Codex agenti ishlayotgan paytda uzun chat xulosasini tayyorlab boradi, shuning uchun endi “Kontekst siqilmoqda”ni kutib turmaysiz.",
+          "Agent oʻz chatidagidek vazifa tarmogʻida va tarmoq shoxobchasida ham Kompyuter boshqaruvidan foydalanishi mumkin.",
+          "Asosiy oynani 380 px gacha toraytirishingiz mumkin. 721 px dan pastda u agentlar roʻyxatini yoki chatni koʻrsatadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Kompyuter boshqaruvi oynalaringizni oʻz joyida qoldiradi va agent kursori tabiiyroq harakatlanadi.",
+          "Veb-mijozdagi uzun chatda javob silliq uzatiladi.",
+          "Windowsʼda koʻplab Gemini hisoblaringiz boʻlganda ilova endi har bir necha daqiqada bir necha soniyaga qotib qolmaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.89.0",
+    "date": "2026-12-13",
+    "notices": ["Yangi server funksiyalaridan foydalanish uchun ulangan serveringizni 0.89.0 versiyasiga yangilang."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Ekraningizning bir qismi haqida agentdan soʻrang. Macʼda Option+Space yoki Windows va Linuxʼda Alt+Q bosing, sohani tanlang, soʻngra savolingizni yozing yoki diktovka qiling.",
+          "Boshqaruv paneli sahifalari. Agentdan raqamlar, grafiklar, jadvallar va tugmalar bilan sahifa yaratishni soʻrang hamda xohlasangiz uni internetda nashr qiling.",
+          "Claude yoki Codex agenti javob bergandan soʻng, xabar maydonida tavsiya etilgan keyingi xabar koʻrinishi mumkin. Undan foydalanish uchun Tab bosing.",
+          "GPT-6.3 Astraʼdagi Codex agentlari sizdan yangi xabar kutmasdan uzoq vazifa ustida ishlashda davom etish uchun Doimiy rejimdan foydalanishi mumkin.",
+          "Standart mahalliy serverni oʻchirishingiz va uni 30 kun ichida tiklashingiz mumkin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Ulangan serverlar tezroq ulanadi va qayta ulanadi hamda kamroq maʼlumot yuboradi.",
+          "Yon panel har bir provayder uchun bitta foydalanish halqasini koʻrsatadi. Hisob cheklovlari va yangilanish vaqtlarini solishtirish uchun halqani tanlang."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "“Toʻxtatish” endi uzoq bosqich ustida ishlayotgan Claude agentini va uning navbatdagi xabarlarini toʻxtatadi.",
+          "Qisqa tarmoq uzilishidan keyin Gemini endi qayta tizimga kirishni soʻramaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.88.0",
+    "date": "2026-12-10",
+    "notices": ["Yangi server funksiyalaridan foydalanish uchun ulangan serveringizni 0.88.0 versiyasiga yangilang."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Ish jarayoni tuvali yonida ish jarayoni yaratuvchisi bilan suhbatlashing. U qaysi bosqichlarni tanlaganingizni biladi va oʻzgartirgan har bir bosqichni koʻrsatadi.",
+          "Gemini Live ovozi bilan istalgan agentga gapiring. Uni Sozlamalar > Ovoz boʻlimida yoqing va Gemini API kalitingizni qoʻshing.",
+          "Foydalanish sahifasi API narxlari bilan solishtirganda ChatGPT, Claude, Gemini va Grok tariflaringiz qancha tejayotganini koʻrsatadi.",
+          "Hisobingizni Sozlamalar > Profil boʻlimida oʻchiring. Oʻchirishni 30 kun davomida bekor qilishingiz mumkin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Elektron pochta manzilingiz domenida xato yozilgan boʻlsa, kirish shakli tuzatilgan manzilni koʻrsatadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Yuqoriga uzoq aylantirib, yana pastga qaytganingizdan keyin uzun chat endi sekinlashib qolmaydi.",
+          "Agent xabaringiz ustida ishlayotgan paytda OpenBot qayta ishga tushsa yoki ishdan chiqsa, agent endi ishni davom ettiradi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.87.0",
+    "date": "2026-12-08",
+    "notices": ["Yangi server funksiyalaridan foydalanish uchun ulangan serveringizni 0.87.0 versiyasiga yangilang."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Marketplaceʼdan Gmail, Google Drive, Docs, Sheets, Slides va Calendarʼni qoʻshing. Google hisobingiz bilan kiring; Google Cloudʼni sozlashingiz shart emas.",
+          "Serverdagi yilingizning qisqacha yakunini koʻrish va uni rasm yoki video sifatida ulashish uchun yon panel kartasidan “OpenBot bilan yilingiz”ni oching.",
+          "Yangi tarmoq endi agent modelidan qisqa sarlavha oladi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agentlar endi brauzer boshqaruvini olishingizni soʻrashdan oldin CAPTCHA tekshiruvini oʻzi yechishga urinadi.",
+          "Uzun fayl nomlari endi oʻrtasidan qisqartiriladi, shuning uchun fayl turini hamon koʻrishingiz mumkin."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Band Claude agentiga yuborilgan xabar endi uning vazifasini toʻxtatib qoʻymaydi.",
+          "Agentning savol kartasi endi 10 daqiqadan keyin oʻz-oʻzidan yopilib qolmaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.86.1",
+    "date": "2026-12-08",
+    "notices": ["U yerda WhatsApp agentlarini ulash uchun ulangan serveringizni 0.86.1 versiyasiga yangilang."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Marketplace › Ilovalar › WhatsApp boʻlimida API kalitlari bilan 5 tagacha WhatsApp agentini ulang va har biriga javob beradigan OpenBot agentini tanlang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "WhatsApp raqamini qurilma sifatida bogʻlash endi eski usul hisoblanadi. Allaqachon bogʻlangan raqam ishlashda davom etadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": ["Navbatdagi xabar shikastlanganda ham agent jamoadoshlarining holatini yana tekshira oladi."]
+      }
+    ]
+  },
+  {
+    "version": "0.86.0",
+    "date": "2026-12-07",
+    "notices": ["Yangi server funksiyalaridan foydalanish uchun ulangan serveringizni 0.86.0 versiyasiga yangilang."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Sozlamalarda API kaliti bilan Codex, Claude yoki Gemini hisobini qoʻshing.",
+          "Agent yoki kanalni yon paneldagi jildining yuqorisiga mahkamlang.",
+          "Rejalashtirilgan muntazam vazifa tekshiruv skriptini ishga tushirishi va qiladigan ish boʻlmaganda model chaqiruvini oʻtkazib yuborishi mumkin."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot yangilanish uchun qayta ishga tushayotganda vaqti kelgan muntazam vazifa endi qayta ishga tushgandan keyin bajariladi.",
+          "Serverni koʻchirish endi ichma-ich jildlarni va ulardagi kanallarni saqlab qoladi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.85.0",
+    "date": "2026-12-05",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Soʻrov kartasi, band Claude provayderi uchun qayta urinish kartasi, chatlardagi tezroq videolar va quyidagi koʻplab tuzatishlar serverda faqat u ushbu versiyada boʻlganda ishlaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Claude provayderi band boʻlganda, chat OpenBot qachon qayta urinishini koʻrsatadi. OpenBot urinishni toʻxtatganda, karta ayni bosqichni qayta bajarish yoki uni agentning boshqa modelida sinab koʻrish imkonini beradi.",
+          "Tizim patnisi yoki menyu satri menyusi Kompyuter boshqaruvidan foydalanayotgan har bir agentni uni toʻxtatish bandi bilan koʻrsatadi. Faqat Kompyuter boshqaruvi toʻxtaydi: agent, uning bosqichi va chati qoladi.",
+          "Rasm koʻruvchi yangi dizaynga ega. Rasmlarni almashtirish uchun trekpadni yonga suring, koʻruvchini yopish uchun pastga torting va kattalashtirish uchun rasmga ikki marta bosing.",
+          "Foydalanish hisoboti barcha foydalanish hamda har bir model va agent uchun prompt keshi mos kelish darajasini koʻrsatadi.",
+          "Windowsʼda Sozlamalar › Ilova ishlashi boʻlimida “Grafik kartadan foydalanish” tugmasi mavjud. Dynamic Island yoki agentlar panelida qora dogʻlar koʻrinsa, uni oʻchirib OpenBotʼni qayta ishga tushiring."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agent savol berganda, tasdiqlash soʻraganda yoki brauzerida yordamingizga muhtoj boʻlganda, soʻrov endi xabar maydoni ustidagi bitta kartada koʻrinadi. Javob tanlash uchun 1–9 va yuborish uchun Enter bosing.",
+          "Agentlar OpenBot brauzerida va Chromeʼingizda tezroq bosadi, yozadi va sahifalar ochadi. Agent ayni sahifani qayta oʻqiganda, faqat oʻzgargan qismlarni oladi va kamroq token sarflaydi.",
+          "Ulangan serverda chatdagi video toʻliq fayl yuklab olinmasdan oldin ijro etila boshlaydi.",
+          "Bir vaqtda Kompyuter boshqaruvidan foydalanayotgan har bir agent oʻz oyna hoshiyasi va kursorini oladi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent bosqichi javob yozishdan oldin muvaffaqiyatsiz tugaganda, chat endi sababini bildiruvchi qatorni saqlab qoladi.",
+          "Koʻplab agentlarga ega server chatlarni ochganda, chat yangilanishlarini yuborganda yoki keyingi bosqichni tanlaganda endi bir necha soniyaga javob bermay qolmaydi. Uzun xabar qidiruvi endi ilovani toʻxtatmaydi.",
+          "Agent boshqa agentning soʻrovi ustida ishlayotganda siz yuborgan xabar endi navbatda kutadi va oʻz javobini oladi.",
+          "OpenCode agenti yoki ACP orqali ishlaydigan boshqa agent endi ayni bosqichni yuzlab marta takrorlamaydi. OpenBot 8 ta bir xil bosqichdan keyin jarayonni toʻxtatadi.",
+          "Ulangan serverda xabarga biriktirgan fayllaringiz server qayta ishga tushganda ham biriktirilgan holda qoladi.",
+          "Windowsʼda agent kompyuteringizdagi ilovadan foydalanayotganda sichqoncha endi sekinlashmaydi.",
+          "Uzun Claude javobi endi bitta toʻliq javob sifatida koʻrinadi. Avval u soʻzning oʻrtasida ikki qismga boʻlinib ketishi mumkin edi.",
+          "ChatGPT (Codex) agentining buyruqlari yana kompyuteringizning ildiz sertifikatlariga ishonadi, masalan, korporativ tarmoq ortida."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.84.0",
+    "date": "2026-12-04",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Boshqaruv paneli, yangi bildirishnoma sozlamalari, Erta kirish, pochta domeni qoidalari va karta imzolari hamda quyidagi koʻplab tuzatishlar serverda faqat u ushbu versiyada boʻlganda ishlaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Yangi Boshqaruv paneli sahifasi siz soʻraganingizda agentlaringiz joylashtiradigan grafiklar, raqamlar va qaydlarni koʻrsatadi. Kartalarni koʻchiring va oʻlchamini oʻzgartiring yoki agentdan birini yangilashni soʻrang. Karta belgilangan oraliqda model chaqiruvisiz va xarajatsiz oʻzi ham yangilanishi mumkin.",
+          "Sozlamalar › Bildirishnomalar yangi dizaynga ega. Barcha serverlaringizda oladigan bildirishnoma turlarini tanlang hamda server, agent yoki kanal uchun oʻz qurilmalari va vaqtinchalik ovozsiz rejim bilan istisnolar qoʻshing.",
+          "“Qurilmalar orasida” telefoningiz bildirishnomalarni olishidan oldin kompyuter qancha vaqt boʻsh turishi kerakligini 30 soniyadan 10 daqiqagacha yoki hech qachon etib belgilaydi.",
+          "Yangilanish koʻpchilik kompyuterlarga yetib borishidan oldin har bir relizni tarqatilayotgan paytda olish uchun Sozlamalar › Yangilanishlar boʻlimida “Erta kirish”ni yoqing. Ulangan serverda xuddi shu tugma Server sozlamalari › Yangilanishlar boʻlimida mavjud.",
+          "Xabar maydonida Tab belgili yoki raqamli roʻyxat bandini ichkariga suradi, Shift+Tab esa uni orqaga qaytaradi.",
+          "Pochtada “Qoidalar” oynasi bor va qoida @example.com kabi domendan kelgan barcha xatlarni jildga koʻchirishi mumkin. Elektron pochta imzolari endi logotip, ismingiz, lavozimingiz, tafsilotlar va havolalardan iborat kartalar koʻrinishida boʻlishi mumkin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agentlar grafiklarni yanada ishonchli chizadi: ular matnli tasvir oʻrniga grafik chizadi va grafik qiymatlarini jadvalda takrorlamaydi.",
+          "Yon paneldagi agentning oʻqilmaganlar belgisi endi uning tarmoqlaridagi yangi javoblarni ham sanaydi.",
+          "Uzun elektron pochta tarmogʻi eng yangi xabardan ochiladi. Eski xabarlar siz ochishingiz mumkin boʻlgan bitta qatorga yigʻiladi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Koʻplab kod bloklari, jadvallar yoki formulalarga ega chat ancha tezroq ochiladi. Avval oyna 20 dan 50 soniyagacha qotib qolishi mumkin edi.",
+          "Uzun guruh chatida xabar yuborganingizda yoki u yerda agent ishni boshlaganda yoxud tugatganda ilova endi qotib qolmaydi.",
+          "Koʻplab jildlarga ega pochta qutisida xat yozish maydonida matn kiritish yana tez ishlaydi.",
+          "Hermes, Grok, Gemini (Antigravity), OpenCode va OMP agentlari 10 daqiqa yoki undan koʻp tanaffusdan keyin endi toʻliq OpenBot koʻrsatmalarini qayta olmaydi va kamroq token sarflaydi.",
+          "Agent brauzerda sahifalar ochayotganda yoki yuklayotganda xabar maydoni kursorni saqlab qoladi.",
+          "Bosqich tugaganda disk toʻlib qolgan boʻlsa ham agent chati davom etadi. Disk joyini boʻshating va yangi xabar yuboring, shunda navbatdagi xabarlaringiz ishga tushadi.",
+          "Agent endi Slack shaxsiy xabarida odamga fayllar yubora oladi.",
+          "Tarmoqni bitta qurilmada oʻqiganingizda, u endi boshqa qurilmalaringizda ham oʻqilgan deb koʻrinadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.83.0",
+    "date": "2026-12-03",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Pochta qoralamalari, shablonlari va biriktirmalari, har bir agentning ovozi, serverning yangi nutq modellari, zaxira modellarning fikrlash darajasi va quyidagi koʻplab tuzatishlar serverda faqat u ushbu versiyada boʻlganda ishlaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Pochta yozayotganingizda qoralamalaringizni saqlab boradi. Fayllar biriktirishingiz, Cc qoʻshishingiz, “Barchaga javob berish”dan foydalanishingiz hamda “Shablonlarni boshqarish…” va “Imzolarni boshqarish…” boʻlimlarida yaratgan shablon va imzolar bilan yozishingiz mumkin. HTML xat oʻz tartibi bilan koʻrinadi, masofaviy rasmlar esa faqat “Rasmlarni koʻrsatish”ni tanlaganingizda yuklanadi.",
+          "Pochta javobidagi sehrli tayoqcha tugmasi tarmoq asosida 3 ta javob taklifini koʻrsatadi. Javobda allaqachon matn boʻlsa, tayoqcha uni qisqaroq, samimiyroq yoki rasmiyroq qiladi.",
+          "Har bir agentga oʻz ovozini bering. Agent sozlamalarida ayol yoki erkak ovozini tanlang yoki Server sozlamalari › Agentlar boʻlimida “Har bir agentga oʻz ovozini berish”dan foydalaning.",
+          "Diktovka uchun toʻrtta yangi nutqni tanish modelidan foydalaning: Parakeet Ultra, Qwen3-ASR, SenseVoice Small va Zipformer Thai. Sozlamalar › Ovoz boʻlimida tillaringizni tanlang, ularni yaxshi biladigan modellar birinchi boʻlib koʻrinadi.",
+          "Toʻliq brauzer koʻrinishida elementlarga izoh qoldiring. Sahifadagi elementni bosing, u haqida qayd yozing va qaydlaringizni xabar maydonidan agentga yuboring.",
+          "Chrome kengaytmasi OpenBot ilovasi orqali tizimga kira oladi. Kengaytmada elektron pochtangizni kiriting, soʻngra ish stoli ilovasi, veb-ilova yoki telefon ilovasida oʻsha raqamga bosing."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Sozlamalar › Ovoz yangi dizaynga ega. Ikkita karta foydalanilayotgan nutqni tanish modeli va javob ovozini koʻrsatadi. “Oʻzgartirish” qidiruv va filtrga ega barcha modellar roʻyxatini ochadi.",
+          "“Ovozli suhbatni boshlash” tugmasi endi mikrofon yonida qoladi. Xabar maydonida matn boʻlganda yoki agent ishlayotganda ham qoʻngʻiroq boshlashingiz mumkin.",
+          "Agentning har bir zaxira modeli endi oʻz fikrlash darajasiga ega. Fikrlash darajasi belgilanmagan zaxira model asosiy model darajasiga amal qiladi.",
+          "Serverda jamoa aʼzosi endi agentdan ish jarayonini yaratish, oʻzgartirish, ishga tushirish yoki oʻchirishni soʻrashi mumkin. Agent aʼzoning Ish jarayonlari sahifasidagi huquqlaridan foydalanadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Windowsʼda yangilanish endi fayllarni almashtirishdan oldin oxirgi OpenBot jarayonini yopadi. Yangilanish baribir avvalgi versiyani almashtira olmasa, OpenBot avvalgi versiyada qayta ochiladi va “Qayta ishga tushirish” bilan “Oʻrnatish muvaffaqiyatsiz tugadi” xabarini koʻrsatadi. Avval OpenBot yopilib, qaytmas edi.",
+          "Windowsʼda OpenBot ishlayotgan paytda kompyuterni qayta ishga tushirganingizdan yoki oʻchirganingizdan keyin u endi odatiy tezlikda ochiladi. Avval keyingi ishga tushish oyna koʻrinishidan oldin butun maʼlumotlar bazasini tekshirar edi.",
+          "Agentlar endi jamoadosh soʻrovidan keyin va uzun chat xulosalangandan keyin ham koʻrsatmalarida belgilangan javob tilini saqlab qoladi. Avval ularning jarayon qatorlari, savollari va ayrim javoblari koʻpincha ingliz tiliga oʻtib ketar edi.",
+          "Marketplace agentini yangilash endi uning muntazam vazifalarini siz sozlaganingizdek saqlab qoladi. Avval siz yoqqan muntazam vazifa pauza qilinib, jadvalini yoʻqotishi mumkin edi.",
+          "Ulangan serverga sekin ulanishda bir vaqtda koʻplab chatlarni ochish endi ulanishning taxminan har daqiqada uzilib qayta ulanishiga olib kelmaydi.",
+          "Ikkinchi Gemini hisobidagi agent kabi oʻz provayder jarayoniga ega agent bir vaqtda koʻplab xabarlar yoki muntazam vazifalar boshlanganda endi faqat bitta jarayonni ishga tushiradi. Avval ortiqcha jarayonlar xotirada qolib ketar edi.",
+          "Ochiq xabar menyusida matn kiritish endi “Ushbu xabar oʻchirilsinmi?” oynasini ochmaydi. Avval “d” harfi bilan boshlangan soʻz “Oʻchirish”ni tanlab, yozilgan matn yoʻqolar edi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.82.0",
+    "date": "2026-12-02",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Agentlar soni cheklovi sozlamasi, NEAR kripto hamyoni, mustaqil davom etuvchi agentlar va quyidagi koʻplab tuzatishlar serverda faqat u ushbu versiyada boʻlganda ishlaydi.",
+      "Ichki brauzerda foydalanadigan veb-saytlaringizga yana bir marta kiring. Bundan buyon ushbu kirishlar OpenBot qayta ishga tushganda yoki yangilanish oʻrnatganda saqlanib qoladi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Mahalliy agentning yondosh panelida Terminal oynasidan foydalaning. Bu agent jildida ishga tushadigan toʻliq terminaldir. Oynani yopganingizda ham qobiq ishlashda davom etadi. U agentni oʻchirganingizda yoki OpenBotʼdan chiqqaningizda tugaydi.",
+          "Yondosh panel varagʻining tartibini oʻzgartirish, uni boshqa guruhga koʻchirish yoki guruhni ajratish uchun uni sudrang. Shtrixli hudud varaq qayerga tushishini koʻrsatadi. Yondosh panelda koʻpi bilan 3 ta guruh boʻladi.",
+          "Serverda nechta agent boʻlishi mumkinligini belgilang. Egalari va adminlar Server sozlamalari › Agent standart sozlamalari › Ushbu serverdagi agentlar boʻlimida 1 dan 500 gacha tanlaydi. Standart qiymat 100 ligicha qoladi. Serverda 100 tadan ortiq agent boʻlganda, eski versiyadagi OpenBot ilovalari yangilanmaguncha unga ulana olmaydi.",
+          "Veb-ilovaning xabar maydonida diktovka qiling. Server matnni siz gapirayotgan tilni aniqlaydigan oʻz nutqni tanish modeli bilan yozadi. Server 0.78.0 yoki undan keyingi versiyada boʻlishi kerak.",
+          "Ulangan serverning NEAR kripto hamyonini sozlang. Egalari va adminlar buni ish stoli ilovasida yoki veb-mijozda Server sozlamalari › Ombor › Kripto boʻlimida bajaradi. Passkey imzosi oʻzingizning kompyuteringiz brauzerida ochiladi. Ushbu server uchun chat toʻlov kartalari ham ishlaydi.",
+          "Toʻlov boʻlimida xostingdagi server tarifini oʻzgartiring. Server menyusida “Tarifni oʻzgartirish”ni tanlang. Tarifni oshirish darhol kuchga kiradi va siz faqat davrda qolgan kunlar uchun toʻlaysiz. Kichikroq tarif uzaytirish vaqtida boshlanadi. Tarif oshirilgandan soʻng, hech kim foydalanmayotganda yoki “Hozir koʻchirish”ni tanlaganingizda server yangi tarif mashinasiga koʻchiriladi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "“Chatlarda masofaviy tarkibni yuklash” yana standart sifatida yoqilgan. Agent sahifalari darhol ishga tushadi va chatlardagi rasmlar, sayt belgilari hamda diagrammalar 0.81.0 dan oldingidek bosmasdan yuklanadi. Agar sozlamani oʻchirgan boʻlsangiz, u oʻchiq qoladi. Egalari va adminlar uni Server sozlamalari › Umumiy › Maxfiylik boʻlimida oʻchirishi mumkin.",
+          "Ovozi oʻchirilgan agent oʻqilmaganlar sonini koʻrsatmaydi. Uning oʻqilmagan javoblari jild sonlariga, “Oʻqilmagan” varagʻiga, “Oʻqilmagan” filtriga yoki agentlar paneliga qoʻshilmaydi. Savol yoki tasdiqlash baribir koʻrinadi. Sonini yana koʻrish uchun agent ovozini yoqing.",
+          "Avval ochgan ulangan serveringizga oʻtganingizda, u agentlari va chatlarini darhol koʻrsatadi. OpenBot yangi maʼlumotlarni fonda yuklaydi va yuklanish ekranini koʻrsatmaydi.",
+          "Hisoblar puli endi agentlarni Gemini hisoblari orasida koʻchirmaydi. Google vosita avtomatik almashtiradigan hisoblarni bloklashi mumkin. Har bir Gemini agenti siz unga tanlagan hisobda qoladi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Bosqichini javobsiz tugatgan agent ish bitmagan boʻlsa, endi oʻzi davom etadi. Avval soʻrov bildirishnoma bilan toʻxtab qolar va qayta soʻrashingiz kerak boʻlar edi.",
+          "Rejasida ochiq bosqichlari bor agent ular ustida ishlayotgan paytda davom etadi. Avval u biror bosqichni bajarilgan deb belgilamagan urinishdan keyin toʻxtab qolar va xabar yuborishingiz yoki “Ishlashda davom etish”ni bosishingiz kerak boʻlar edi.",
+          "Tarmogʻi javobingiz yoki tasdiqlashingizni kutayotgan agent endi yon paneldagi “Sizning javobingiz kutilmoqda” boʻlimida koʻrinadi. Oʻsha tarmoqni ochish uchun agentni bosing. Avval u yerda faqat asosiy chatdagi savollar koʻrinar va savolni Tarmoqlar sahifasidan topish kerak edi.",
+          "Yangi xabar kelganda chat endi eski xabarga sakrab qaytmaydi. Avval bu mahkamlangan xabar, qidiruv natijasi, javob havolasi yoki bildirishnomadan eski xabarni ochganingizda chat uni koʻrsata olmaganda sodir boʻlar edi. Endi chat oʻsha joyga bir marta boradi va siz turgan joyda qoladi.",
+          "Windowsʼda bir necha GPU drayveri qayta yuklanishidan keyin OpenBot endi yopilib qolmaydi. Agentlar va muntazam vazifalar davom etadi. GPU xato berishda davom etsa, OpenBot agentlar boʻsh boʻlganda bir marta qayta ishga tushadi va keyingi ishga tushishgacha protsessorda chizadi.",
+          "macOSʼda boshqa ish stoliga (Space) surganingizda yoki oʻtganingizda, OpenBot endi sizni oʻz ish stoliga qaytarib tortmaydi. Avval Dynamic Island yoki agentlar paneli macOSʼni bir lahzadan keyin, hatto toʻliq ekrandan ham OpenBot oynasiga qaytarib yuborar edi.",
+          "Uzun chatlaringiz boʻlganda, ishga tushgandan keyin OpenBot endi bir necha soniyaga qotib qolmaydi. Eski chat hodisalarini fonda tozalash endi qisqa bosqichlarda ishlaydi va ilova ochilganidan 1 daqiqa oʻtgach boshlanadi. Tuzatishni olish uchun server ushbu versiyada boʻlishi kerak."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.81.3",
+    "date": "2026-11-30",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. “Ishlashda davom etish” tugmasi, uzoqroq agent ishi va quyidagi koʻplab tuzatishlar serverda faqat u ushbu versiyada boʻlganda ishlaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agent soʻrov tugashidan oldin toʻxtaganini bildiruvchi qatorda “Ishlashda davom etish” tugmasi koʻrinadi. U agentga toʻxtagan joyidan davom etishni aytadi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Har bir urinish siljish qilar ekan, agentlar uzun soʻrovlar ustida ishlashda davom etadi. Ketma-ket 3 ta urinish siljish bermasa yoki 30 ta avtomatik davom ettirishdan keyin agent toʻxtaydi.",
+          "Agentlar nom yoki fayl formati kabi mayda tafsilotlarni oʻzi tanlaydi va nimani tanlaganini sizga aytadi. Ular faqat javobingiz natijani oʻzgartirgandagina sizdan soʻraydi.",
+          "Serverlar roʻyxati, profilingiz va kreditlaringiz boshqa qurilmalaringizda taxminan 1 soniyada yangilanadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Claude Code chatning saqlangan seansini topa olmaganda, Claude Code agenti oʻzini tiklaydi. Avval har bir xabar “No conversation found with session ID” xatosi bilan muvaffaqiyatsiz tugar edi.",
+          "Ulangan serverda agent chati bir nechta soʻrovdan keyin endi yangilanishdan toʻxtab qolmaydi.",
+          "Windowsʼda agent dasturlari ishga tushganda, toʻxtaganda yoki tekshirilganda hamda yangilanishdan keyingi dastlabki daqiqalarda OpenBot kamroq qotadi.",
+          "Google tarifingizdagi Gemini modellarini yangilanish vaqtigacha qulflaganda, Antigravity agenti oʻsha vaqtgacha kutadi yoki zaxira modeliga oʻtadi.",
+          "Xostingdagi server ishga tushganidan 15 daqiqa oʻtib agentlari boshlanmagan boʻlsa, oʻzi bir marta qayta ishga tushadi.",
+          "Chat qidiruvi tezroq ishlaydi va chat javoblari tezroq uzatiladi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.81.2",
+    "date": "2026-11-29",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Kattaroq hisob cheklovi, MCP kirish oʻzgarishlari va quyidagi koʻplab tuzatishlar serverda faqat u ushbu versiyada boʻlganda ishlaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Chrome kengaytmasi sozlamalarida “Brauzer varaqlarini ulashish” tugmasi mavjud. Siz oʻchirmaguningizcha varaq ulashish yoqiq qoladi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Provayder endi 100 tagacha hisobni saqlashi mumkin. Avval cheklov 20 ta edi.",
+          "OpenBot Signal serveri qayta ishga tushganda yoki texnik xizmat uchun toʻxtaganda serverlarga ulanishlaringiz ochiq qoladi.",
+          "Ulangan serverda aʼzo qoʻshgan MCP serveri faqat shu aʼzo boshqara oladigan agentlarda ishlaydi. Aʼzolar endi oʻzlari boshqara olmaydigan MCP serverlarining maxfiy qiymatlarini koʻrmaydi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Codex agenti ishlayotgan paytda yuborgan xabaringizga endi javob beradi. Avval xabar javobsiz qolishi mumkin edi.",
+          "Agent oldinda turmagan ulashilgan Chrome varagʻida ham bosishi, yozishi va aylantirishi mumkin. Avval har bir amal 20 soniyadan keyin toʻxtar edi.",
+          "Serverlarni almashtirganingizda, boshqa serverning ish maydoni tayyor boʻlishi bilanoq koʻrinadi.",
+          "Virtual mashina kabi protsessorda chizadigan kompyuterda menyular, qalqib chiquvchi oynalar va maslahatlar yana tiniq koʻrinadi.",
+          "Uzun chatda har bir javob oʻzi javob berayotgan xabar ostida koʻrinadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.81.0",
+    "date": "2026-11-27",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Masofaviy tarkib sozlamasi, tezroq chatlar va kanallar, tuval videolari hamda quyidagi koʻplab tuzatishlar serverda faqat u ushbu versiyada boʻlganda ishlaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Tuvalga video va audio fayllarni joylashtiring. Ularni rasmlar kabi tashlang, joylashtiring yoki yuklang. Aktiv bosqichi klipni ijro etadi va uni agentga yoki video bosqichiga yuborishi mumkin.",
+          "Yangi “Chatlarda masofaviy tarkibni yuklash” server sozlamasi Server sozlamalari › Umumiy › Maxfiylik boʻlimida joylashgan. U oʻchiq boʻlganda (standart holat), siz bosmaguningizcha chatlar boshqa veb-saytlardan hech narsa yuklamaydi.",
+          "Chrome kengaytmasi chatiga rasmlarni joylashtiring: agent chatlarida, tarmoqlarda va kanallarda."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Ulangan serverda ish stoli ilovasi va veb-mijoz agentlar, kanallar, muntazam vazifalar, ish jarayonlari va eng yangi xabarlarni oʻzi dolzarb holda saqlaydi. Server faqat oʻzgargan narsalarni yuboradi.",
+          "Ulangan serverda reaksiyalar, oʻqilganlik belgilari, muntazam vazifa tugmalari, kanal buyruqlari va navbatdagi xabarlarga oʻzgarishlar darhol koʻrinadi. Chatlar va kanallar tezroq ochiladi.",
+          "Koʻplab agentlar yoki uzun xabar tarixiga ega server ancha kam protsessor sarflaydi. 70 000 ta xabar bilan xabar yuborish va suhbat ochish 5 dan 30 barobargacha tezroq ishlaydi.",
+          "Rasm va videolar uchun aksariyat OpenBot kredit narxlari 80% gacha arzonlashdi.",
+          "Menyular, tanlagichlar, maslahatlar hamda foydalanish va kreditlar kartalari endi xira shisha koʻrinishida. Xiralashtirish effektlarini oʻchirsangiz, ular tiniq boʻladi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Boshqa MCP serveri manzilida qoʻshgan MCP serveringiz endi oʻz hisobiga kiradi. Avval ikkala server bitta kirishdan foydalanar edi.",
+          "Kanal rahbari xabarni yoʻnaltira olmaganda, kanal endi sababini va keyin nima qilish kerakligini aytadi.",
+          "Ulangan serverdagi chat rasmlari yuklanishidan oldin oʻzining toʻgʻri oʻlchamiga ega boʻladi, shuning uchun chat siljib ketmaydi.",
+          "Windowsʼda ilova Claude tarif foydalanishini oʻqiyotganda endi taxminan har 5 daqiqada bir necha soniyaga toʻxtab qolmaydi.",
+          "Modelning xavfsizlik tekshiruvi OpenBot kreditlari rasm yoki videosini rad etganda, ish jarayoni va agent endi sababini aytadi. Kreditlar sarflanmaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.80.0",
+    "date": "2026-11-26",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. U 0.79.0 dan keyin katta chat tarixiga ega serverni yana tezlashtiradi. Apple Watch ilovasi, jonli ish jarayoni koʻrsatkichlari, Taqsimlash va quyidagi koʻplab tuzatishlar serverda faqat u ushbu versiyada boʻlganda ishlaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Serveringiz OpenBot Apple Watch ilovasiga toʻgʻridan-toʻgʻri javob beradi. iPhoneʼdagi OpenBot fonda yoki yopiq boʻlganda ham soat ishlaydi. Soʻrovlar va javoblar soat va server oʻrtasida oxirigacha shifrlanadi.",
+          "Ayni ish jarayonini ochib turgan boshqa har bir kishining kursorini va tanlagan bosqichini koʻring.",
+          "Sozlamalar › Provayderlar › Hisoblarni birlashtirish boʻlimida yangi “Taqsimlash” tanlovi bor. U barcha hisoblardan foydalanish uchun agentlarni eng koʻp foydalanish limiti qolgan hisoblarga joylashtiradi. “Avval toʻldirish” standart boʻlib qoladi.",
+          "Har bir NEAR hamyon toʻlovi chatda oʻz holati va tranzaksiyaga havolasi bilan karta koʻrsatadi. Hamyonni sozlaganingizda yoki sarf-xarajatini oʻzgartirganingizda oʻz kunlik cheklovingizni kiritishingiz mumkin.",
+          "MAGI-2 OpenBot kreditlari evaziga ovozli 1080p video kliplar yaratadi. Video modelini koʻrsatmagan agent endi undan foydalanadi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Foydalanish sahifasi xarajat va tokenlarni har bir provayder uchun oʻz rangida ustma-ust ustunlar sifatida koʻrsatadi. Yangi hisobot yuklanayotganda oxirgi hisobot ekranda qoladi.",
+          "Kredit sotib olish sahifasi har bir kredit paketini oʻz rangi, narxi va bitta kredit narxi bilan karta sifatida koʻrsatadi.",
+          "Team litsenziyasi endi 25 tagacha foydalanuvchini oʻz ichiga oladi. Avval maksimum 10 ta edi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "0.79.0 ga yangilangandan keyin katta chat tarixiga ega server yana tez ishlaydi. Avval eski chat hodisalarini tozalash serverni har daqiqada koʻp soniyaga toʻxtatib qoʻyar edi.",
+          "Agent javobini yozayotganda xabar maydonida matn kiritish endi kechikmaydi.",
+          "Windowsʼda Kompyuter boshqaruvi agentlari yana ish stolini koʻradi. 0.77.0 dan beri ular qora rasm olar edi.",
+          "Koʻplab rasmlarga ega uzun chat ancha kam xotira sarflaydi.",
+          "Qisqa maʼlumotlar bazasi xatosidan keyin jadval boʻyicha muntazam vazifalar yana oʻzi boshlanadi. Avval bitta muvaffaqiyatsiz oʻqish barcha jadval boʻyicha muntazam vazifalarni toʻxtatib qoʻyar edi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.79.0",
+    "date": "2026-11-25",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Kreditli rasm va video vositalari, joylashuv soʻrovlari va quyidagi koʻplab tuzatishlar serverda faqat u ushbu versiyada boʻlganda ishlaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agentlar OpenBot kreditlari bilan rasm va videolar yaratishi hamda rasmlaringizni tahrirlashi mumkin. Tasdiqlash kartasida model, narx va prompt koʻrsatiladi. Ruxsat berishdan oldin boshqa modelni tanlashingiz mumkin. Chap paneldagi “Kreditlar” bandi balansingizni koʻrsatadi. Egasi yoki admin “Agentlar kreditlardan foydalanishi mumkin” sozlamasini yoqishi yoki oʻchirishi mumkin.",
+          "Agentlar saytlarga NEAR Intents hamyonidan kripto orqali toʻlov qilishi mumkin. Uni Server sozlamalari › Ombor › Kripto boʻlimida passkey bilan ulang, soʻngra mablagʻ kiriting. Oʻsha sayt uchun “Doim ruxsat berish”ni tanlamasangiz, toʻlov chatda tasdiqlashingizni kutadi. Kunlik byudjet agentlar nima sarflashini cheklaydi. Hamyon faqat ushbu kompyuter uchundir va toʻlovlar haqiqiy mablagʻdan foydalanadi.",
+          "Har bir hisob 10 ta bepul xush kelibsiz kreditini oladi. Kreditlar sahifasida “Kodni faollashtirish” orqali kredit kodini ham ishlatishingiz mumkin.",
+          "Agentning brauzer varagʻi joylashuvingizni soʻrashi mumkin. Chat avval sizdan soʻraydi va siz “Bloklash”, “Doim ruxsat berish” yoki “Ruxsat berish”ni tanlaysiz. Avval brauzer soʻrovni doim bloklar edi.",
+          "Yon panelda chatlar roʻyxati ustida varaqlar bor: “Barchasi”, “Oʻqilmagan” va siz tanlagan jildlar. Har bir varaq oʻzining oʻqilmagan chatlarini koʻrsatadi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Yangi ish jarayoni bosqichi endi ishlay oladigan model bilan boshlanadi. Matn bosqichi afzal koʻrgan modelingizdan yoki ulangan provayderning odatiy modelidan foydalanadi.",
+          "Sizda faqat bepul kreditlar boʻlganda, tasdiqlash kartasidagi modellar roʻyxati bepul kreditlar bilan toʻlanadigan modellarni “Bepul kreditlar” deb belgilaydi.",
+          "Yondosh panel ustma-ust uchtagacha guruhga boʻlinishi mumkin. Balandliklarini oʻzgartirish uchun ikki guruh orasidagi chiziqni torting."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Ilova kamroq qotadi, ayniqsa Windowsʼda. U sekin tekshiruvlar natijalarini qisqa muddat saqlaydi va sekin ishlarni fonda bajaradi.",
+          "Claude agenti rejalashtirish rejimida rejani tugatganda, chat endi rejani “Tasdiqlash” va “Rejalashtirishni toʻxtatish” tugmalari bilan koʻrsatadi. Avval tasdiqlash koʻrinmas va agent qurishni boshlab yuborar edi.",
+          "Boshqa agentdan yoki muntazam vazifadan kelgan xabar endi band Claude agentining ishini toʻxtatmaydi.",
+          "Agentning brauzer varagʻidagi veb-sayt ogohlantirishi endi siz OK bosmaguningizcha OpenBot oynasini toʻsib turmaydi. Ogohlantirish oʻzi yopiladi va agent uning matnini oladi.",
+          "Linux X11 ish stolida agent boshqa ilovada Kompyuter boshqaruvidan foydalangandan keyin OpenBotʼda matn kiritish endi toʻxtab qolmaydi. Agar matn kiritish allaqachon toʻxtagan boʻlsa, bir marta tizimdan chiqib qayta kiring."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.78.0",
+    "date": "2026-11-24",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Quyidagi koʻplab tuzatishlar serverda faqat u ushbu versiyada boʻlganda ishlaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Kanallarda ovozdan foydalaning. Kanalga xabar diktovka qilganingizda, ilova agent javobini ovoz chiqarib oʻqiydi. Shuningdek, kanal xabar maydonidan ovozli suhbat boshlashingiz mumkin.",
+          "Serverni serverlar panelidan yashiring. Server boshqa kompyuterlaringizda ham yashiriladi. Uni yana koʻrsatish uchun “Yashirilgan serverlar” jildidan tanlang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Vazifalar sahifasi endi telefon ilovasi va chat yondosh panelidagidek Tarmoqlar deb ataladi.",
+          "Bir vaqtda ishlaydigan oqimli javoblar va ish jarayonlari kamroq protsessor sarflaydi, veb-mijoz esa serverni tezroq ochadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Macʼda Claude uchun “Ulash” va “Hisob qoʻshish” endi OpenBotʼdan Claude kirish sahifasini ochadi.",
+          "Ulangan server bilan aloqa maʼlumot yuborishni toʻxtatganda, ilova endi oʻzi qayta ulanadi.",
+          "Ulangan serverdagi uzun kanallar tezroq ochiladi va yangilanadi.",
+          "Ish jarayonining “Bildirishnoma” chiqishi yoki tasdiqlashni kutayotgan bosqich endi telefonga bildirishnoma yuboradi.",
+          "Google vosita natijasini rad etgandan keyin Gemini chati davom etadi. Avval har bir keyingi xabar muvaffaqiyatsiz tugar edi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.77.0",
+    "date": "2026-11-23",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Serverda OpenBot kredit modellari, pauza qilingan va eksport qilingan ish jarayonlari, WhatsApp faqat oʻqish chatlari, joylashuv soʻrovlari va Signal serveri tanlovi faqat u ushbu versiyada boʻlganda ishlaydi.",
+      "Ushbu yangilanishdan keyin OpenBotʼning eski versiyasi maʼlumotlaringizni ocha olmaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Sahifalar panelidagi “Kreditlar” tugmasidan yoki Sozlamalar → Toʻlov boʻlimidan oʻzingiz yoki server uchun OpenBot kreditlarini sotib oling. Pullik litsenziya har oyda bepul kreditlar ham beradi.",
+          "Ish jarayonidagi rasm va video bosqichlari boshqa kirishsiz kreditlaringiz bilan toʻlanadigan OpenBot modellaridan foydalanishi mumkin. Bir vaqtda 4 tagacha natija olish uchun bosqichda “Toʻplam”ni belgilang.",
+          "Ish jarayoni menyusidan ish jarayonini pauza qiling. Shuningdek, ish jarayonini faylga eksport qilib, boshqa kompyuter yoki serverga import qilishingiz mumkin.",
+          "Avvalgi bosqichdan maydon qoʻshish uchun ish jarayoni bosqichida {{ yozing. Jadval, GitHub, Discord, Telegram va Slack triggerlari ham endi maydonlar beradi.",
+          "Soʻrov talab qilganda, masalan, “yaqinimdagi restoranlar” boʻlganda agent joylashuvingizni soʻrashi mumkin. Siz javob bermaguningizcha hech narsa yuborilmaydi.",
+          "Ruxsat etilgan WhatsApp kontakti yoki guruhini faqat oʻqish rejimiga oʻtkazing. Agentlaringiz chatni oʻqiy oladi, OpenBot esa unga hech qachon yozmaydi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "200K yoki undan ortiq kontekst tokeniga ega boʻsh turgan Claude yoki Pi chati 1 soatlik prompt keshi tugashidan oldin oʻzini siqadi. Bu toʻliq kontekstni qayta oʻqishdan arzonroq tushadi. Uni Server sozlamalari → Provayderlar boʻlimida oʻchiring.",
+          "Server sozlamalari → Umumiy boʻlimida serverning Signal serverini tanlang. “Avtomatik” eng yaqinini saqlab qoladi.",
+          "“Toʻliq kirish” rejimiga ega Gemini agentlari xotira, brauzer va kanallar kabi OpenBot vositalaridan tasdiqlash kartasisiz foydalanadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Claude agenti ishlayotgan paytda unga yuborgan xabaringiz endi subagent yoki uzoq vosita ishlayotganida ham agentga darhol yetib boradi.",
+          "“Avval soʻrash” rejimiga sozlangan ChatGPT (Codex) agenti endi buyruqni ishga tushirishdan yoki faylni oʻzgartirishdan oldin sizdan soʻraydi.",
+          "Javob bermay qolgan xostingdagi yoki oʻz xostingizdagi server endi 10 daqiqadan keyin oʻzi qayta ishga tushadi.",
+          "macOSʼda agentlar paneli endi OpenBotʼni va butun kompyuterni sekinlashtirmaydi.",
+          "Uzun chatlar silliq aylantiriladi. Avval 100 dan ortiq xabarga ega chat aylantirganda qotib qolar edi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.76.0",
+    "date": "2026-11-21",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Serverda bir vaqtda ishlaydigan vazifalar, jonli ovoz hisobi, OpenBot xotira tugmasi, ish jarayoni jildlari, turlangan ish jarayoni javoblari va bitta provayderning 10 tadan ortiq hisobi faqat u ushbu versiyada boʻlganda ishlaydi.",
+      "Ushbu yangilanishdan keyin OpenBotʼning eski versiyasi maʼlumotlaringizni ocha olmaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agent bir-biriga bogʻliq boʻlmagan ishlarni bir vaqtda ishlaydigan vazifalarga boʻlishi mumkin. Har bir natija asosiy chatga qaytadi va agent natijalarni siz uchun birlashtiradi.",
+          "Yondosh panelning yangi “Tarmoqlar” varagʻida agentning barcha ochiq tarmoqlarini koʻring. Varaq sizni kutayotgan tarmoqlar sonini koʻrsatadi.",
+          "Sozlamalarning yangi “Klaviatura” varagʻida tezkor tugmalaringizni oʻzgartiring. Yangi tezkor tugmalar tarmoq boshlaydi hamda keyingi va avvalgi tarmoqqa oʻtadi.",
+          "Ish jarayonlari varaqlarda ochiladi va ish jarayoni bosqichlari turlangan javoblar berishi mumkin. Keyingi bosqichga javob qoʻyish uchun {{name}} yozing.",
+          "Sozlamalar > Koʻrinish boʻlimida oyna foni sifatida MP4 yoki WebM video yuklang.",
+          "Sozlamalar > Ovoz boʻlimida GPT jonli ovozi foydalanadigan ChatGPT hisobini tanlang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Provayder 20 tagacha hisobni saqlaydi. Avval cheklov 10 ta edi.",
+          "Diktovka 10 daqiqagacha yozib oladi. Avval u 2 daqiqada toʻxtar edi.",
+          "Yuqoriga yaqin aylantirganingizda tarmoq eski xabarlarni yuklaydi. Tugma bosishingiz shart emas."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Ishga tushishda xabar beradigan narsa boʻlmaganda, rejalashtirilgan muntazam vazifa endi jimgina oʻzini oʻchirib qoʻymaydi.",
+          "Javob oqim bilan kelayotganda uzun chat barcha xabarlarini toʻgʻri tartibda saqlab qoladi.",
+          "Bogʻlangan WhatsApp raqami “Ulangan” deb koʻrinib turgan holda endi xabar qabul qilishdan toʻxtab qolmaydi.",
+          "Windowsʼda OpenCode agentlari yana buyruqlarni bajaradi. Avval ular koʻpincha “opencode-pty request timed out” xatosi bilan muvaffaqiyatsiz tugar edi.",
+          "Ovozi oʻchirilgan agent kanalda javob berganda endi sizga bildirishnoma yubormaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.75.0",
+    "date": "2026-11-20",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Serverda ish jarayoni bosqichi sozlamalari, “Ushbu bosqichdan boshlash”, egalikni oʻtkazish, “Barchasini yangilash” tugmasi va agentlar uchun koʻplab tuzatishlar faqat u ushbu versiyada boʻlganda ishlaydi.",
+      "Ushbu yangilanishdan keyin OpenBotʼning eski versiyasi maʼlumotlaringizni ocha olmaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Bosib gapirish bilan agentga gapiring. Gapirayotganda gapirish tugmasini yoki tugmachasini bosib turing. Qoʻyib yuborganingizda OpenBot aytganlaringizni yuboradi. Tugmani Sozlamalar > Ovoz boʻlimida oʻzgartiring.",
+          "Ish jarayonini bitta bosqichdan qayta boshlang. Bosqich menyusida “Ushbu bosqichdan boshlash”ni tanlang. Undan oldingi bosqichlar oʻz javoblarini saqlab qoladi va qayta ishlamaydi.",
+          "Ish jarayoni bosqichi natijasini hosil qilgan sozlamalar va kirish maʼlumotlarini koʻring. Bosqichda “Sozlamalar”ni, soʻngra uni xuddi shu tarzda qayta ishga tushirish uchun “Ushbu sozlamalardan foydalanish”ni tanlang.",
+          "Serveringizni boshqa OpenBot hisobiga oʻtkazing. Server sozlamalari > Aʼzolar boʻlimida yangi eganing elektron pochtasini kiriting. U qabul qilganda server oʻtadi.",
+          "Barcha provayderlarni bir vaqtda yangilang. Bir yoki bir nechta provayderda yangilanish boʻlganda, Sozlamalar > Provayderlar boʻlimida “Barchasini yangilash” koʻrinadi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Yangi versiya mavjud boʻlganda, OpenBot oʻzi yuklab olgan provayder CLI vositalarini har soatda yangilaydi. Yangilanish agentlar boʻsh boʻlishini kutadi.",
+          "Agentning har bir tarmogʻi asosiy chat yoki oʻsha agentning boshqa tarmogʻi ochgan brauzer varaqlaridan foydalanishi mumkin.",
+          "Muntazam vazifalar varagʻi yon paneldan olib tashlandi. Muntazam vazifalar ishlashda davom etadi. Ularni agent sozlamalarida, Jadval sahifasida va Server sozlamalari > Muntazam vazifalar boʻlimida boshqaring."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Yuklab olingan yangilanish uchun qayta ishga tushirish endi “Qayta ishga tushirishni bekor qilish” tugmasi bilan agentlar boʻsh boʻlishini kutadi. Avval OpenBot darhol yopilib, agent vazifasini toʻxtatib qoʻyar edi.",
+          "Qayta ishga tushish yoki foydalanish cheklovidan keyin agent endi xabarlari kutib turgan holda “ishlamoqda” boʻlib qolib ketmaydi. Toʻxtatilgan bosqich uzilgan deb koʻrinadi va kutayotgan xabarlar boshlanadi.",
+          "Koʻplab agentlar va ulangan qurilmalarga ega band serverning endi xotirasi tugab qolmaydi va keyingi bosqichni tanlaganda qotib qolmaydi.",
+          "Claudeʼga kirilgan boʻlsa, tanaffusdan keyin yuborgan xabaringiz endi “Davom etish uchun Claudeʼni ulang.” bilan “Yuborilmadi” holatida qolib ketmaydi.",
+          "Hech kim ishlatmayotgan agent brauzer varaqlari 2 daqiqadan keyin protsessordan foydalanishni toʻxtatadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.74.0",
+    "date": "2026-11-19",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Serverda Ish jarayonlari tuvalidagi rasmlarning kichik nusxalari, Maxsus video davomiyliklari va “davom et”siz soʻrovni yakunlaydigan agentlar faqat u ushbu versiyada boʻlganda ishlaydi.",
+      "Linuxʼda yangilanishdan keyin OpenBot hali ham sekin ishlasa, `~/.config/OpenBot/gpu-crash.json` faylini oʻchiring va OpenBotʼni qayta ishga tushiring.",
+      "Agar Mistral agenti uchun Provayder sozlamalari ostida “Fikrlash”ni belgilagan boʻlsangiz, Fikrlash darajasi menyusida darajani qayta tanlang va eski Fikrlash qatorini tiklang."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Sozlamalar > Doʻstlarni taklif qilish boʻlimida taklif havolangizni ulashing. Varaq kreditingiz va qoʻshilgan doʻstlaringizni koʻrsatadi. Doʻstingiz har bir toʻlovdan 10% chegirma oladi, siz esa doʻstingizning har bir toʻlangan hisob-fakturasining 10% ini kredit sifatida olasiz.",
+          "Ish jarayoni tuvalidagi tugunlarni guruhga joylashtiring. Ularni tanlang va “Guruhlash” (⌘G) tugmasini bosing. Guruhni bitta toʻplam kartasiga yigʻing va uni ajratish uchun “Guruhdan chiqarish” (⇧⌘G) tugmasini bosing.",
+          "Ish jarayoni tuvalidagi video bosqichiga uning Sunra yoki Higgsfield modeli yaratadigan istalgan uzunlikni bering. Uzunlik menyusida “Maxsus”ni tanlang va slayderdan foydalaning.",
+          "Agent sozlamalaridagi “Ilovalar” qatoridan Marketplaceʼni oching. Ilovani ulang yoki “Maxsus qoʻshish” bilan oʻz MCP serveringizni qoʻshing.",
+          "Yangi kompyuterda tizimga kirganingizda va hisobingizda allaqachon serverlar boʻlsa, birinchi bosqich ularni koʻrsatadi. Uning agentlari va chatlari bilan davom etish uchun birini oching."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agentlar sizdan “davom et” demasangiz ham soʻrovingizni oxirigacha bajaradi. Soʻrovning bir qismi bitmagan boʻlsa, agent oʻsha qismni koʻpi bilan 3 marta davom ettiradi. Tanlovingiz yoki tasdiqlashingiz kerak boʻlgan savol baribir agentni toʻxtatadi.",
+          "Yondosh panel varaqlari oʻz sarlavhasi va bir xil kengligini saqlab qoladi. Varaqlar sigʻmaganda qator aylantiriladi va qator oxiridagi menyu qolgan varaqlarni koʻrsatadi. Oʻrta tugma bosish varaqni yopadi.",
+          "Ulangan serverda Ish jarayonlari tuvalidagi rasmlar ancha tezroq koʻrinadi. Tuval har bir rasmning kichik nusxasini oladi, toʻliq rasm esa koʻruvchida ochiladi.",
+          "Tarmoq endi agent chatiga oʻxshaydi. Bitta yuboruvchining xabarlari bitta blok sifatida oʻqiladi va javob bosqichlari uning yonida koʻrinadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Provayder javob bermay qolganda, Claude yoki ChatGPT agenti endi soatlab “ishlamoqda” holatida qolib ketmaydi. 15 daqiqa davomida chiqish boʻlmasa (vosita ishlayotganda 60 daqiqa), OpenBot bosqichni tugatadi va navbatdagi xabarlar davom etadi.",
+          "“Mening Claude Code sozlamamdan foydalanish” oʻchiq boʻlganda, Claude agentlari endi global Claude Code koʻrsatmalaringiz va qoidalaringizni yuklamaydi. Har bir bosqich tezroq ishlaydi va arzonroq tushadi. Ularni saqlash uchun “Mening Claude Code sozlamamdan foydalanish”ni yoqing.",
+          "OpenBot provayder yangilanishini yuklab olayotgan paytda agentlaringiz ishlashda davom etadi. Bir daqiqa davomida maʼlumot olmagan yuklab olish toʻxtaydi va qayta uringaningizda toʻxtagan joyidan davom etadi.",
+          "Agentlar jamoadosh agentlarga yana toʻgʻridan-toʻgʻri xabar yuboradi. Avval karta har bir topshirishni tasdiqlashingizni soʻrar va siz tasdiqlamaguningizcha ish toʻxtab qolar edi.",
+          "Avtomatik zaxira modellarga ega agent koʻproq holatlarda keyingi zaxira modeliga oʻtadi, masalan, soʻrov cheklovidan keyin yoki Gemini Google bilan aloqani yoʻqotganda."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.73.0",
+    "date": "2026-11-18",
+    "notices": [
+      "Ushbu versiyani oʻrnatganingizdan soʻng, ushbu kompyuter yoki serverda OpenBotʼning eski versiyasiga qayta olmaysiz. Ushbu versiya maʼlumotlar bazasini kichikroq qiladi va eski versiya uni ocha olmaydi.",
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Serverda maxsus rasm oʻlchamlari, Sunra va Higgsfield modellari va narxlari hamda koʻplab agentlarning tezroq yuklanishi faqat u ushbu versiyada boʻlganda ishlaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Yon panelda har bir agentning yon tarmoqlarini koʻring. Barcha tarmoqlarini koʻrish uchun agent qatori oxiridagi oʻqni tanlang yoki kursorni qator ustida ushlab turing.",
+          "Qidiruv maydoni oxiridagi filtr tugmasi bilan yon panelni filtrlang. Faqat agentlar yoki kanallarni, faqat oʻqilmagan chatlar yoki ishlayotgan agentlarni yoxud faqat siz tanlagan jildlardagi chatlarni koʻrsating.",
+          "Ish jarayoni tuvalidagi rasm bosqichiga piksellarda maxsus oʻlcham bering yoki 4:5 yoxud 5:4 nisbatdan foydalaning.",
+          "Ish jarayoni tuvali Sunra va Higgsfieldʼning barcha rasm va video modellarini koʻrsatadi, “Ishga tushirish” tugmasi esa kreditlardagi narxni koʻrsatadi.",
+          "Sekin kompyuterda OpenBotʼni tezlashtirish uchun Sozlamalar > Koʻrinish > Harakat boʻlimida “Fonni xiralashtirish” va “Harakatlanuvchi agent yuzlari”ni oʻchiring."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Bir nechta odam bir vaqtda bitta ish jarayonini tahrirlashi mumkin. Tuval boshqalar saqlagan oʻzgarishlarni qoʻshib boradi.",
+          "Koʻplab agentlar ishlayotgan paytda OpenBot ancha kam protsessor sarflaydi va siz kechikishsiz matn kiritishingiz mumkin.",
+          "Bank 3-D Secure kodini soʻraganda agentlar toʻlovni yakunlaydi. Kod agent oʻqiy oladigan elektron pochta yoki SMSʼda boʻlsa, agent uni kiritadi.",
+          "Server sozlamalari > Koʻchirish > Boshqa serverga nusxalash endi agentlarning ish jarayonlari va muntazam vazifa oqimlarini ham nusxalaydi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot maʼlumotlar bazasi ancha kam joy egallaydi. Yangilanishdan keyin OpenBot chat xabarlarining eski nusxalarini kichik bosqichlarda olib tashlaydi.",
+          "Windowsʼda yangilanish yana oʻz jarayonini koʻrsatadi.",
+          "Koʻplab agentlarga ega ulangan server va katta kanal tezroq ochiladi.",
+          "Koʻplab rasmlar yoki uzun tarixga ega Gemini chatlari endi ishlashdan toʻxtab qolmaydi va yangi chat boshlanganda Gemini endi qayta tizimga kirishni soʻramaydi.",
+          "Ish stoli ilovasi OpenBot v0.34.1 yoki undan eski versiyadagi serverga yana ulanadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.72.0",
+    "date": "2026-11-16",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Serverda CRM, kod bilan hisob qoʻshish, agent oʻrnatadigan fon, agentlar tartiblaydigan Kutubxona jildlari va ishlayotgan Devin bosqichiga xabarlar faqat u ushbu versiyada boʻlganda ishlaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Butun oyna ortida jonli fonni ijro eting. Sozlamalar > Fon boʻlimida Koi pond yoki Fireflies kabi sahnani tanlang yoki agentdan oʻzingiz uchun yaratishni soʻrang.",
+          "Yangi CRM sahifasida lidlar, mijozlar va toʻlovlarni saqlang. U eksperimental: egasi yoki admin uni Server sozlamalari > Eksperimental boʻlimida yoqadi. U Stripeʼdan import qilishi mumkin, agentlar esa egasi yoki admin tasdiqlaydigan oʻzgarishlarni taklif qiladi.",
+          "Agentlar paneli chatida agentga javob bering. Asosiy oynasiz buyruqqa ruxsat bering yoki rad eting, savolga javob bering yoxud brauzer bosqichini yakunlang.",
+          "Kutubxonani jild kataklari, Sevimlilar, Yaqindagilar va Bekor qilish bilan tartiblang. Jild yaratish uchun fayllarni “Yangi jild” ustiga sudrang yoki agentdan jildlarini tartiblashni soʻrang.",
+          "Kod bilan ChatGPT (Codex), Grok yoki Claude hisobini qoʻshing. “Hisob qoʻshish” yonidagi menyuni oching va “Kod bilan hisob qoʻshish”ni tanlang.",
+          "Devin yoki OpenCode agenti ishlayotgan paytda yuborgan xabaringiz joriy bosqichga tushadi. Buning uchun Devin CLI 3000.12.57 yoki OpenCode 2.3.0 yoxud undan keyingi versiya kerak."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Sozlamalar yangi tartibga ega. Boʻlimlar nomlangan guruhlarga ajratilgan va Server sozlamalarida yangi Xotira hamda Agent standart sozlamalari boʻlimlari bor. macOSʼda OpenBot tizim shriftidan foydalanadi.",
+          "Maxsus MCP serverlarini Marketplace > Ilovalar boʻlimida qoʻshing va tahrirlang. Server sozlamalarida endi MCP boʻlimi yoʻq.",
+          "Agent bilan chatda xabar pufakchalaringiz endi agent avatarining rangini oladi. Buni Sozlamalar > Koʻrinish > Sizning pufakchalaringiz boʻlimida oʻzgartiring.",
+          "Ovozli suhbat endi yondosh panelni ochmaydi. Chat yuqorisidagi kichik satr ovoz boshqaruvlarini koʻrsatadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Saqlangan seansini yoʻqotgan yoki juda kattalashib ketgan chat endi buzilgan holda qolmaydi. Agent chat tarixi bilan yangi seans boshlaydi va xabaringizga javob beradi.",
+          "Foydalanish cheklovi yoki provayder xatosi bosqichni toʻxtatganda koʻproq agentlar, jumladan Grok, Hermes va Claude agentlari zaxira modeliga oʻtadi.",
+          "Agentlar saqlangan kirish maʼlumotidan koʻproq joylarda, masalan, freym ichidagi kirish shaklida foydalanishi mumkin.",
+          "Muvaffaqiyatsiz ishga tushishdan keyin muntazam vazifa yoqiq qoladi va provayder ishga tusha olmagan paytda vaqti kelgan ishga tushish keyinroq bajariladi.",
+          "OpenBot kamroq protsessor va batareya sarflaydi: chatdagi va yashirin brauzer varaqlaridagi videolar koʻrinmayotganda pauza qilinadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.71.0",
+    "date": "2026-11-14",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Serverda muntazam vazifa ishga tushishlarini toʻxtatish, agentlar matnsiz yuboradigan fayllar va eski yoʻldagi API kalitlari faqat u ushbu versiyada boʻlganda ishlaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Kursor ostidagi sohani kattalashtirish uchun sensorli panel yoki ekranda barmoqlaringizni chimchilang. Diagrammalar, tuvallar va rasm koʻruvchi oʻz masshtabini saqlaydi.",
+          "Muntazam vazifalar tuvalidan muntazam vazifa ishga tushishini toʻxtating: yuqori satrda yoki muntazam vazifa tafsilotlarida “Toʻxtatish”ni tanlang. Ishga tushish “Bekor qilingan” sifatida tugaydi.",
+          "Agentlar WhatsApp, Telegram, Slack yoki Discord chatiga matnsiz fayl yoki rasm yuborishi mumkin.",
+          "Yana Starter xostingdagi serverni sotib oling. Unda 25 GB saqlash joyi bor.",
+          "Cline agentlari bilan ClinePass obunasidan foydalaning. Model menyusi ClinePass modellarini koʻrsatadi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Tuvalda qayd, erkin matn, shakl yoki bosqichni uning matnidan ushlab sudrang. Matnga bosish kursorni siz bosgan joyga qoʻyadi.",
+          "Antigravity agenti ishlayotgan paytda yuborgan xabaringiz joriy bosqichga tushadi. Buning uchun Antigravity CLI 1.5.0 yoki undan keyingi versiya kerak.",
+          "Vazifasida ish bitganda toʻxtash aytilgan muntazam vazifa endi oʻzini pauza qiladi. Uni muntazam vazifalar roʻyxatingizdan qayta yoqing.",
+          "Ombor endi barcha agentlar bir xil tizim foydalanuvchisi sifatida ishlashi sababli har bir agent boshqa agentlarning API kaliti fayllarini oʻqiy olishini bildiradi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "0.70.0 ga yangilangandan keyin Ombor API kalitlarini oʻz fayllaridan oʻqiydigan skriptlar, MCP serverlari va provayder sozlamalari yana ishlaydi.",
+          "Claude Code standart modelini oʻzgartirganda, Claude agenti oʻz profilidagi modelni saqlab qoladi.",
+          "Claude oylik sarf cheklovida bosqichni toʻxtatganda, zaxira modellarga ega agent keyingi modelida davom etadi.",
+          "Agentlar YouTube videosi kabi taglavhalarga ega videoning toʻliq stenogrammasini oladi.",
+          "OpenBot kamroq protsessor sarflaydi: siz koʻrmayotgan brauzer varaqlari sekinlashadi va agent faollik satridagi harakatlanuvchi yorugʻlik yengilroq ishlaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.70.0",
+    "date": "2026-11-13",
+    "notices": [
+      "Har bir ulangan serverni ham ushbu versiyaga yangilang. Serverni qayta ishga tushirish, agent standart sozlamalari, tarmoq cheklovlari va yangi Ish jarayonlari bosqichlari serverda faqat u ushbu versiyada boʻlganda ishlaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Oʻzingiz xost qilgan serverni ilovadan qayta ishga tushiring: egasi yoki admin sifatida server menyusida “Serverni qayta ishga tushirish”ni tanlang.",
+          "Server sozlamalari > Ombor boʻlimida qaysi agentlar har bir kirish maʼlumoti, karta, kontakt va API kalitidan foydalanishi mumkinligini tanlang. Agent faqat oʻzi foydalana oladigan elementlarni koʻradi va toʻldiradi.",
+          "Ish jarayonlarida Rasm va Video bosqichlari bor. GPT Image, Grok Imagine yoki Sunra modellari bilan rasmlar va qisqa videolar yarating hamda rasmlarni namuna sifatida ulang.",
+          "Ilovalar marketplaceʼidan Sunra va TryPostʼni ulang. Shunda agentlar Sunra kreditlaringiz bilan media yaratishi hamda ijtimoiy tarmoq postlarini qoralama qilib nashr etishi mumkin.",
+          "Egalari va adminlar Server sozlamalari > Umumiy boʻlimida serverda va har bir agent uchun bir vaqtda nechta tarmoq ishlashini belgilashi mumkin.",
+          "Yangi xabarlari bor agentlarni panelda koʻrsating: buni Sozlamalar > Agentlar paneli boʻlimida yoqing. Bunday agentni oʻsha yerda saqlash uchun unga oʻng tugma bosing va “Panelga qoʻshish”ni tanlang.",
+          "Bir nechta Cursor hisobini qoʻshing. Har bir agent boshqa hisobdan foydalanishi mumkin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Faqat bitta agent uchun saqlagan API kalitingiz endi shifrlangan Omborda saqlanadi. Agentlar oʻqiydigan kalitlar yangi yoʻlga ega, shuning uchun eski yoʻlga ega skript yangisidan foydalanishi kerak.",
+          "“Agentlar ishlayotganda ularni yoʻnaltirish” kabi agent sozlamalari endi har bir server, shu jumladan ushbu kompyuter uchun ham Server sozlamalari > Agentlar boʻlimida joylashgan.",
+          "Toʻliq brauzer koʻrinishida xabar maydoni yana sahifaning pastki markazida joylashgan.",
+          "Chat sarlavhasi agent nomidan keyin uning unvonini koʻrsatadi, masalan, “Brock · Store manager”."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Chatlaringiz uzun boʻlganda OpenBot tezroq ochiladi.",
+          "Windows va Linuxʼda agentlar ishlayotganda chiqishdan oldin OpenBot soʻraydi. Oynani yashirish va agentlarga ishni tugatishga ruxsat berish uchun “Ishlashda davom etish”ni tanlang.",
+          "Sozlash paytida bitta qurilmaning ulanishi toʻxtaganda ham qurilmalar serverga yana ulanadi. Ulangan serverdagi agent brauzerining jonli koʻrinishi sekin ulanishda ham ochiq qoladi.",
+          "Agentdan veb-sahifa skrinshotini soʻraganingizda, u endi rasmni javobiga biriktiradi.",
+          "OpenCode Go kaliti saqlangan boʻlsa ham OpenCode bepul modellari yana javob beradi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.69.0",
+    "date": "2026-11-12",
+    "notices": [
+      "Yashirilgan agentlar endi ishlashda davom etadi. OpenBot ushbu versiyadan oldin yashirgan agentlaringizning muntazam vazifalarini oʻchirib qoʻygan, shuning uchun kerakli muntazam vazifalarni yoqing."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agent chatida xabarni mahkamlang: unga oʻng tugma bosing va “Mahkamlash”ni tanlang. Chat sarlavhasidagi mahkamlash tugmasi agentning barcha chatlaridagi mahkamlangan xabarlarni koʻrsatadi.",
+          "Kutubxonada jildlar va uchta koʻrinish bor. Agent oʻzi biriktirgan fayllarni siz nomlagan jildga ham saqlashi mumkin.",
+          "Vazifa oʻrgatish: + menyusida “Vazifa oʻrgatish”ni tanlang, soʻngra vazifani agent brauzerida bajaring. Agent bosqichlarni koʻnikma sifatida saqlaydi.",
+          "Sozlamalarda provayder hisoblarini birlashtiring. Agentlar bitta hisobdan foydalanish chekloviga yaqinlashgunicha foydalanadi, soʻngra keyingi hisobga oʻtadi.",
+          "GitHubʼdan koʻnikmalar qoʻshing: ommaviy repozitoriy havolasini Marketplace Koʻnikmalar qidiruviga joylashtiring.",
+          "Server sozlamalari > Koʻchirish serverning toʻliq nusxasini eksport qilishi va agentlarni bir bosqichda boshqa serverga nusxalashi mumkin.",
+          "Yon paneldagi menyusidan agent ovozini oʻchiring. Ovozi oʻchirilgan agent bildirishnoma yubormaydi va tovush chiqarmaydi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agent ishlayotgan paytda unga yuborgan xabaringiz endi joriy bosqichni yoʻnaltiradi. Uni avvalgidek navbatga qoʻyish uchun Sozlamalar > Agentlar boʻlimida “Agentlar ishlayotganda ularni yoʻnaltirish”ni oʻchiring.",
+          "Yashirilgan agent ishlashda davom etadi. U muntazam vazifalarini bajaradi va javobingizni kutayotganda “Sizning javobingiz kutilmoqda” boʻlimida koʻrinadi.",
+          "Ochiq server sahifalar panelining pastki qismida logotip sifatida koʻrinadi. “Yangi” tugmasi yon panel qidiruv maydonining oxirida joylashgan.",
+          "OpenBot Chromium 156 bilan Electron 45.3.0 dan foydalanadi va bot tekshiruviga ega koʻproq saytlar agent brauzerida ochiladi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot tezroq ishga tushadi, ayniqsa Windowsʼda, va sekin kompyuter ishga tushgandan keyin ham qulay ishlashda davom etadi.",
+          "Koʻplab vazifalar yoki tarmoqlaringiz boʻlganda qayta ishga tushishdan keyin OpenBot javob berishda davom etadi.",
+          "Linux va Windowsʼda asosiy oynani yopganingizda OpenBot yopilishini toʻliq yakunlaydi.",
+          "Kompyuter soati toʻgʻrilangandan keyin muntazam vazifalar oʻz vaqtida ishlaydi.",
+          "Chatdan nusxa olgan matningiz boshida yoki oxirida endi boʻsh qatorlar boʻlmaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.68.0",
+    "date": "2026-11-11",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Kanal sozlamalarida Brauzer sozlamasi mavjud. Kanalda hamma aʼzo, bitta aʼzo yoki hech bir aʼzo brauzerdan foydalana olishini tanlang.",
+          "Kanal yondosh panelida Brauzer oynasi va Fayllar oynasi bor. Ular kanal aʼzolarining varaqlarini va kanalda yuborilgan fayllarni koʻrsatadi.",
+          "Dynamic Island yoki agentlar panelini yashirish uchun unga oʻng tugma bosing. Shuningdek, agentni panelda yangi joyga sudrashingiz va Sozlamalarda panel oʻlchamini oʻzgartirishingiz mumkin.",
+          "Yon panelda “Oʻqilmagan” guruhini oʻchirib qoʻyishingiz mumkin. “Oʻqilmagan” sarlavhasiga oʻng tugma bosing yoki “Chatlarni saralash”ni “Qoʻlda” holatiga oʻrnating.",
+          "Yangi versiya ketma-ket 3 marta ishga tusha olmaganda, tiklash oynasi ochiladi. Qayta urinishingiz, avvalgi versiyani yuklab olishingiz yoki diagnostikani eksport qilishingiz mumkin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Yangi versiya endi avval taxminan 10 ta kompyuterdan 1 tasiga, barcha kompyuterlarga esa taxminan bir kundan keyin yetib boradi. Uni darhol olish uchun “Yangilanishlarni tekshirish”ni tanlang.",
+          "Agentlar variantli savollarni savol maydonida beradi. Tugmali kartalar faqat tasdiqlashlar uchundir."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Oʻqigan chatingiz endi “Oʻqilmagan” guruhida qolib ketmaydi. Muntazam vazifa tarmogʻi kabi oʻqilmagan yon tarmoqlar endi agentni u yerda ushlab turmaydi.",
+          "Windowsʼda koʻplab agentlar ishlayotgan paytda agentlar paneli va Dynamic Island endi barcha ilovalarda kursorni sekinlashtirmaydi.",
+          "Jamoadoshlari hisobot bergandan keyin rahbar bosqichini javobsiz tugatganda, jamoa endi toʻxtab qolmaydi.",
+          "Juda uzayib ketgan Claude chati endi chat tarixi bilan yangi seans boshlaydi. Avval har bir xabar “Prompt is too long” xatosi bilan muvaffaqiyatsiz tugar edi.",
+          "Claude hisobi 5 soatlik chekloviga yetganda, agent zaxira modeliga oʻtadi yoki yangilanishni kutadi.",
+          "Agent brauzer skrinshotini fayl sifatida saqlab, javobiga biriktira oladi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.67.1",
+    "date": "2026-11-10",
+    "notices": [],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Windowsʼda Gemini yana oʻrnatiladi va yangilanadi. 0.67.0 versiyasida u havola yoki maxsus fayl haqidagi xato bilan toʻxtab qolgan edi.",
+          "Band jamoadoshga xabar yuborgan agent endi xabar jamoadoshning joriy vazifasiga tushganini biladi. Xabar kutayotganda agent buning sababini sizga ayta oladi.",
+          "Kompyuter boshqaruvi paytida agentlar endi kursori mavjud emasligini aytmaydi. OpenBot agent bosgan, aylantirgan yoki harakatlangan joyda kursorni chizadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.67.0",
+    "date": "2026-11-10",
+    "notices": [
+      "Ushbu yangilanishdan keyin har bir Claude agenti uchun Tezkor rejim oʻchiq boʻladi. Agar undan foydalangan boʻlsangiz, model tanlagichida uni qayta yoqing."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Bitta buyruq bilan oʻz Linux kompyuteringiz yoki VPSʼingizga server qoʻshing yoxud agentdan uni SSH orqali oʻrnatishni soʻrang.",
+          "Server sozlamalari → Koʻchirish endi chat tarixini, kanallarni va ish jarayonlarini ham yangi serverga koʻchira oladi.",
+          "Linuxʼda Dynamic Island va agentlar paneli Macʼdagidek boshqa oynalar ustida turadi.",
+          "Model tanlagichida Claude agenti uchun “Tezkor rejim”ni yoqing yoki Codex agenti uchun “Ultratezkor”ni tanlang.",
+          "Agentlar sayt haqida bilib olganlarini oʻsha sayt xotirasi sifatida saqlaydi va muvaffaqiyatsiz bosqichlarni takrorlamaydi.",
+          "Ilovalar katalogida monday.com, Miro, Dropbox va Zapier kabi 207 ta yangi ilova bor. Ularni brauzer orqali kirib ulaysiz."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Oʻqilmagan javoblari bor chatlar avval “Oʻqilmagan” guruhida koʻrinadi. Tartibni oʻzgartirish uchun chatlar roʻyxati menyusida “Chatlarni saralash”ni tanlang.",
+          "VPS kabi ulangan serverda ish stoli ilovasi va brauzer ilovasi endi ushbu kompyuterdagi koʻpgina funksiyalarga ega.",
+          "Agentlar git commitʼlariga OpenBotʼni hammuallif sifatida qoʻshadi. Muallif siz boʻlib qolasiz. Buni Sozlamalaringiz → Agentlar boʻlimida oʻchiring.",
+          "Agentlar brauzer vazifalarini kamroq bosqichda va taxminan 18% kamroq token bilan bajaradi.",
+          "Gemini endi Antigravity CLIʼda ishlaydi. Google kirishingiz saqlanib qoladi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Siz toʻxtatgan Claude agenti endi taxminan 10 soniyada toʻxtaydi va navbatdagi xabarlari boshlanadi.",
+          "Windowsʼda OpenBot oynasi yigʻilgan yoki patnisda boʻlganda ham agentlar brauzerdan foydalanishi mumkin.",
+          "macOSʼda “Yangilash uchun qayta ishga tushirish” OpenBot disk tasviridan ishlayotganda uni endi yopib qoʻymaydi. U OpenBotʼni “Ilovalar”ga koʻchirishni aytadi.",
+          "Ovozli suhbatda yoʻtal yoki tugma bosish endi agent javobini toʻxtatmaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.66.0",
+    "date": "2026-11-09",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agentlar tuzatishdan yoki muvaffaqiyatli usuldan keyin yangi koʻnikmalarni oʻzi oʻrganadi. Server sozlamalari → Umumiy boʻlimida “Avtomatik”, “Avval soʻrash” yoki “Oʻchiq”ni tanlang.",
+          "Ombor kirish maʼlumotlari ikki bosqichli kodni saqlashi mumkin va agentlar u bilan tizimga kira oladi.",
+          "Windowsʼda Dynamic Island va agentlar paneli Macʼdagidek agentlaringizni koʻrsatadi. Agentlar panelida kanallar ham turishi mumkin.",
+          "Agentlar YouTube yoki TikTok havolalari kabi ommaviy onlayn videolarni tomosha qilishi mumkin.",
+          "Kutubxonada koʻplab fayllarni tanlab, ularni bir vaqtda yuklab oling yoki oʻchiring.",
+          "Agentlar siz uchun OpenBot jamoasiga xato hisoboti yoki funksiya gʻoyasini yuborishi mumkin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Kanal aʼzolari oʻz chatlarida ishlayotganda ham javob beradi, salomlashish yoki noaniq xabar esa rahbarga ketadi.",
+          "Yangi agent qisqa salomlashish va siz tanlashingiz mumkin boʻlgan uchta ilk vazifa bilan ochiladi.",
+          "Composioʼni brauzerda tizimga kirib ulang. Endi URL va API kalitini kiritmaysiz.",
+          "Sozlamalar endi “Sozlamalaringiz” deb nomlanadi va Server sozlamalarida qidiruv maydoni bor.",
+          "macOS ilova belgisi yangi shisha koʻrinishiga ega."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent oʻz savoliga javob kutayotgan paytda uning navbati endi ayni xabarni qayta-qayta boshlamaydi.",
+          "ChatGPT agenti endi qayta-qayta siqish qilmaydi yoki “Kontekst siqilmoqda” holatida cheksiz qolib ketmaydi.",
+          "Cursor va boshqa baʼzi provayderlardagi agentlar OpenBot qayta ishga tushgandan keyin ham OpenBot vositalarini saqlab qoladi.",
+          "Agentlar eng yangi MCP versiyasi bilan siz tizimga kirgan masofaviy MCP serveridan, masalan n8nʼdan foydalanishi mumkin."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.65.0",
+    "date": "2026-11-08",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Oyna panelidagi Kutubxona sahifasi server chatlaridagi har bir rasm va faylni koʻrsatadi.",
+          "Chat yoki kanal tarixini uning sozlamalarida oʻchiring. Sozlash, xotiralar va muntazam vazifalar saqlanib qoladi.",
+          "Sozlamalar → Ovoz boʻlimida oʻz API kalitingiz bilan ElevenLabs yoki xAI orqali javoblarni ovoz chiqarib oʻqiting va Groq bilan diktovka qiling.",
+          "Mistralʼni provayder sifatida qoʻshing.",
+          "Agent yaratgan sahifani chat yonida yondosh panel varagʻi sifatida oching.",
+          "Sozlamalar → Umumiy boʻlimida Yorugʻ mavzu uchun bitta va Qorongʻi mavzu uchun boshqa chat fon rangini tanlang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agentlar Claude, Codex, Pi, OpenCode, Grok va Hermesʼda har bir soʻrovda kamroq token sarflaydi.",
+          "OpenBot brauzer varaqlari, boʻsh agentlar va ilova oynalari uchun kamroq xotira sarflaydi.",
+          "Agent brauzer varaqlari oʻzi oʻtadigan bot tekshiruvlarini kutadi va qisqa vazifalarni kamroq bosqichda bajaradi.",
+          "Bildirishnomalar yangi koʻrinishga ega."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agentlar endi chat boshlangandan keyin parol menejeri yoki Omborda saqlagan kirish maʼlumotingizdan ham foydalanadi.",
+          "Signal javob bermaganda server Signalʼga yana ulanadi, shuning uchun qurilmalar qayta ishga tushgungacha “Xost oflayn.” xabarini koʻrmaydi.",
+          "Agent ishlayotganda Dynamic Island va agentlar paneli endi boshqa ilovalarning qotishiga sabab boʻlmaydi.",
+          "Anthropic API kalitidagi Claude agentlari endi kalitning promo API kreditidan foydalanadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.64.0",
+    "date": "2026-11-07",
+    "notices": [
+      "Agar Claude agentlaringiz oʻzingizning CLAUDE.md, koʻnikmalar yoki hookʼlaringizdan foydalansa, Sozlamalar → Provayderlar → Claude → “Mening Claude Code sozlamamdan foydalanish”ni yoqing."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "macOSʼda agentlaringizni ekran chetidagi yangi agentlar paneliga joylashtiring. Uni Sozlamalar → Agentlar paneli boʻlimida oʻchiring.",
+          "Agentlar endi ishlayotgan paytda qisqa yangiliklar yozib boradi. Eski uslubni qaytarish uchun Server sozlamalari → Xarakter boʻlimida “Klassik”ni tanlang.",
+          "Kanal sozlamalaridan yangi suhbat boshlang yoki kanal kontekstini siqing.",
+          "Ulangan server aʼzolari oʻz MCP serverlarini qoʻshishi va Trello kabi ilovalarni ulashi mumkin.",
+          "Server sozlamalari → Masofaviy ish stoli boʻlimida ushbu kompyuterni masofaviy ish stoli orqali kim boshqarishi mumkinligini tanlang.",
+          "OpenBotʼdan ibroniy tilida foydalaning hamda Marketplaceʼda GitLab, Omnisend va ElevenLabsʼni ulang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Chatga sertifikat yoki VPN profili kabi istalgan turdagi faylni biriktiring.",
+          "Veb-ilova 100 MB gacha boʻlgan fayllarni ochadi va yuboradi.",
+          "Xabar ustiga kursor olib borilganda Reaksiya, Javob berish va Yana koʻrinadi. Toʻliq qatorni olish uchun Sozlamalar → Umumiy → “Ixcham xabar amallari”ni oʻchiring.",
+          "Macʼda ⌘Q faqat agent ishlayotgan paytdagina bosib turishingizni soʻraydi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Slack, Discord, Telegram va WhatsApp xabarlaridagi eslatmalar endi oʻsha odamga bildirishnoma yuboradi.",
+          "Provayder kvotasi tugaganda, agent ishni birinchi tayyor zaxira modelida davom ettiradi.",
+          "Har bir bosqichdan keyin qayta siqilgan chat endi ketma-ket 2 martadan keyin avtomatik siqishni toʻxtatadi.",
+          "Agentning brauzer amali boshqa sahifaga oʻtayotgan sahifani kutayotganda OpenBot endi yopilib qolmaydi.",
+          "OpenBot qayta ishga tushgandan keyin ham Proton Pass kirishlari ishlaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.63.0",
+    "date": "2026-11-06",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Sozlamalar → Agentlar boʻlimida reja kartasi uzun vazifani qachon oʻzi boshlashini tanlang yoki u faqat siz “Boshlash”ni bosganingizda boshlansin.",
+          "Provayderda bir nechta hisob ulangan boʻlsa, agent yaratayotganda provayder hisobini tanlang.",
+          "Sozlamalar → Agentlar → Mahalliy skriptlar boʻlimida mahalliy skriptlar bir soatda har bir agentga nechta soʻrov yubora olishini oʻzgartiring.",
+          "Foydalanish sahifasida “Koʻnikma” varagʻi bor: u agentlaringiz har bir koʻnikmani qanchalik tez-tez yuklashini va bu qancha turishini koʻrsatadi.",
+          "Rasm, video va audio yaratish uchun Marketplaceʼda Higgsfieldʼni ulang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Chat rangi tanlagichida 11 ta yangi tayyor rang bor, rangli pufakchadagi kod, jadvallar va kartalar ham uning rangini oladi.",
+          "API kaliti shakli kabi agent javob soʻraydigan kartalar agent savollariga oʻxshab koʻrinadi.",
+          "Kanaldagi agentdan yangi kanal yaratishni yoki boshqa kanalni oʻzgartirishni soʻrang va u buni oʻsha yerda bajaradi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot qayta ishga tushgandan yoki yangilangandan keyin Claude tizimga kirilgan holda qoladi va Claude agentlari 5 soatlik foydalanish oynasidan kamroq sarflaydi.",
+          "Uzun chatda yuklagan eski xabarlaringiz yuklangan holda qoladi. Chat endi eng soʻnggi xabarlarga sakrab qaytmaydi.",
+          "ChatGPT (Codex), Muse, Pi yoki Antigravity chatining avtomatik siqishlari ketma-ket 2 marta muvaffaqiyatsiz tugagandan keyin toʻxtaydi, shuning uchun chat tarif limitini tugatib qoʻymaydi.",
+          "GPT ovozi har bir agent bilan, hatto agent Codex modelidan foydalanganda ham ishlaydi.",
+          "Brauzer Proton Passʼdan saqlangan kirish maʼlumotlarini toʻldiradi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.62.0",
+    "date": "2026-11-05",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Server sozlamalari → Brauzer profillari boʻlimida brauzer profiliga oʻz proksisini bering yoki ulangan serverda oʻz kompyuteringizdan uning proksisi sifatida foydalaning.",
+          "Marketplaceʼda Proton Passʼni ulang. Brauzer siz OpenBot bilan ulashgan ombor kirish maʼlumotlarini toʻldiradi.",
+          "Agent chatida uning brauzer varaqlaridan yoki yon tarmoqlaridan birini belgilash uchun @ yozing.",
+          "Sozlamalar → Ovoz boʻlimida yana ikkita mahalliy diktovka modeli bor: Parakeet Unified EN va Cohere Transcribe.",
+          "Agent tarmoqqa yozgan va siz uni oʻqimagan boʻlsangiz, tarmoq koʻk nuqta koʻrsatadi.",
+          "Agentlar WhatsApp, Slack, Discord va Telegram chatlariga fayllar yuborishi va GitHub repozitoriylarini yaratishi mumkin.",
+          "Sozlamalar → Provayderlar boʻlimidan Hermes Agentʼni yuklab oling hamda bitta tugma bilan provayder va uning CLI vositasini oʻchiring."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Muntazam vazifalar yana agent chatida ishlaydi. Muntazam vazifani oʻz tarmogʻida saqlash uchun “Alohida tarmoqda ishga tushirish”ni yoqing.",
+          "Agent savollari bitta pufakchada, bir vaqtda bittadan koʻrinadi.",
+          "Agent API kalitini soʻraganda, kalit standart sifatida barcha agentlar uchun Omborga tushadi.",
+          "Belgilar bir xil chiziq qalinligiga ega va ularga kursor olib borganingizda oq rangga kiradi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot vazifasiz ochiq turganda kamroq quvvat sarflaydi.",
+          "Uzun chatlar toʻxtalishsiz aylantiriladi va tezroq ochiladi.",
+          "OpenBot endi ishga tushganda “OpenBotʼga ulanilmoqda” yoki server yuklanish ekranida qolib ketmaydi.",
+          "Agentda yoqilgan boʻlsa, muntazam vazifa ishga tushishlarida Kompyuter boshqaruvi yana ishlaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.61.0",
+    "date": "2026-11-04",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Chatda xabarni oʻchiring: unga oʻng tugma bosing va “Oʻchirish”ni tanlang. Bu agent chatlari, yon vazifalar va kanallarda ishlaydi.",
+          "Agentlar ish jarayonlarini yaratishi, oʻzgartirishi va ishga tushirishi mumkin, siz esa ularning har bir bosqichni Ish jarayonlari sahifasida qurishini koʻrasiz.",
+          "Codex jonli ovozi bilan Codex agentiga gapiring. Uni Sozlamalar → Ovoz boʻlimida yoqing.",
+          "Devin va GitHub Copilot “Boshqa provayderlar” ostida yangi provayderlardir.",
+          "Har bir agent va oʻzingiz uchun chat rangini tanlang. Agentlarda avatar ranglari ham koʻpaydi.",
+          "Agentlar chatga joylashtirgan API kaliti yoki parolingizni Omborga saqlashi mumkin.",
+          "Webhook muntazam vazifalari Composio, Svix, Clerk va Resend kabi Standard Webhooks soʻrovlarini qabul qiladi.",
+          "Ilovalar marketplaceʼidan Coinbase, Robinhood yoki RevenueCatʼni ulang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agentning har bir muntazam vazifasi oʻz tarmogʻida ishlaydi, shuning uchun muntazam vazifalar va chat endi bir-birini kutmaydi.",
+          "Agentlar toʻxtashdan oldin vazifaning koʻproq qismini bajaradi hamda yuborish, joylash, oʻchirish yoki toʻlovdan oldin tasdiqlash kartasi bilan soʻraydi.",
+          "Yon panel nishonchalari yumshoq koʻrinishga ega va mahkamlangan kanal oʻqilmaganlar sonini koʻrsatadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Uzun tarixga ega kanal yana tez ochiladi.",
+          "Linuxʼda kalitlar toʻplami oʻz kalitini saqlamaganda, OpenBot endi har bir qayta ishga tushishdan keyin qayta tizimga kirishni soʻramaydi.",
+          "Windowsʼda kanal rahbarlari yana xabarlarni yoʻnaltiradi va siz ushbu kompyuterda server yarata olasiz.",
+          "Eski OpenBot yangiroq versiya saqlagan maʼlumotlarni ochganda, u eng soʻnggi versiyani oʻrnatadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.60.0",
+    "date": "2026-11-03",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "WhatsAppʼdan agentlaringiz bilan gaplashing. Marketplace → Ilovalar → WhatsApp boʻlimida raqam bogʻlang. Alohida raqam xavfsizroq, chunki WhatsApp avtomatlashtirilgan deb hisoblagan raqamlarni bloklashi mumkin.",
+          "Kimdir Slackʼda yoki Telegram guruhida OpenBotʼni eslatganda ish jarayonini boshlang va natijasini oʻsha yerga qaytaring.",
+          "OpenBotʼdan arab tilida foydalaning. Tartib oʻngdan chapga aks etadi.",
+          "Server sozlamalari → Provayderlar boʻlimida modellarni oʻchirib qoʻying. Model tanlagichi eng yangi modellarni birinchi koʻrsatadi, eski modellar esa yigʻma ostida turadi.",
+          "Server sozlamalarida aʼzo, rol va agent kirish oʻzgarishlarining Audit jurnali mavjud.",
+          "Kompaniya kirishi: server egasi Aʼzolar → Kompaniya kirishi boʻlimida Microsoft Entra ID, Okta, Google Workspace yoki boshqa OpenID Connect provayderini ulashi mumkin. Shunda kompaniya elektron pochtasiga ega odamlar taklifsiz qoʻshiladi.",
+          "Kanal sozlamalarida kanalga rasm yoki belgi bering.",
+          "Kanal oʻz xotiralarini saqlashi mumkin va agent shaxsiy chatingizdan kanalga vazifa yuborishi mumkin.",
+          "Yon tarmoqlarda har bir xabarda “Javob berish” mavjud.",
+          "Ulangan serverning yuklab olish va yuklashlari oʻz jarayonini koʻrsatadi, muvaffaqiyatsiz yuklashda esa “Qayta urinish” tugmasi bor."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Chat xabarlari keng oynadan koʻproq foydalanadi.",
+          "Chatdan ochgan har bir faylingiz yondosh panelda oʻz varagʻini oladi.",
+          "4 000 belgidan oshgan matn joylashtirish pasted-text.txt biriktirmasiga aylanadi, shuning uchun xabar barcha matnni saqlab qoladi.",
+          "OpenBot shaxsiy foydalanish uchun bepul va ilk ishga tushishda bu haqda aytiladi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Kirish kodlari barcha mintaqalardagi foydalanuvchilarga yetib boradi.",
+          "Nosozlikdan keyin oq oyna oʻzi qayta yuklanadi.",
+          "Claude oʻz serveriga ulana olmaganda, chat qayta urinishlarni koʻrsatadi.",
+          "Zaxira modellarga ega agent yozishni boshlashidan oldin kredit balansi yoki kvota tugaganda keyingisiga oʻtadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.59.0",
+    "date": "2026-11-02",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Kimi yangi provayderdir. OpenBot Kimi Code CLIʼni yuklab oladi va siz Kimi Code hisobingiz bilan kirasiz.",
+          "Nous Researchʼning Hermes Agentʼidan oʻz xotiralaringiz, koʻnikmalaringiz va kirishlaringiz bilan provayder sifatida foydalaning.",
+          "Macʼda OpenBot menyu satrida belgisiga ega. Oynani yopganingizdan soʻng Dock belgisi yashirinadi va vazifalar ishlashda davom etadi.",
+          "Kimdir Discordʼda OpenBotʼni eslatganda ish jarayonini boshlang va natijasini javob, xabar yoki reaksiya sifatida qaytaring.",
+          "Yon panel jildlari uch darajagacha ichma-ich jildlarni saqlashi mumkin. Chat yoki jildni jild ichiga sudrang.",
+          "Model taqdim etganda “Yoʻq”, “Minimal” va “Ultra” fikrlash darajalarini tanlang.",
+          "Mahkamlangan agentlar va kanallar serverga ulangan har bir qurilmada bir xil qoladi.",
+          "Chatga SVG rasmlarni biriktiring. Agent SVG matnini oʻqiydi.",
+          "Bir nechta Notion hisobini ulang va Ilovalar boʻlimidan ClickUpʼni ulang.",
+          "Agent sizdan Omborga kirish maʼlumoti, karta yoki manzil qoʻshishni soʻrashi mumkin. Maxfiy maʼlumotni siz kiritasiz, agent esa faqat nomini oladi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Macʼda chiqish uchun ⌘Q ni bosib turing yoki ikki marta bosing. Tasodifiy bir marta bosish endi agentlaringizni toʻxtatmaydi.",
+          "Rejasida hali ochiq bosqichlar boʻlganda agent tez-tez oʻzi davom etadi.",
+          "Joylashtirilgan rasmlar xabar maydoni ustida eskiz sifatida, yuborilgan rasmlar esa toʻliq oʻlchamda koʻrinadi.",
+          "Rasmi yoʻq agentlar endi agent nima qilishini koʻrsatadigan yumshoq oʻyinchoq qiyofasini koʻrsatadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Slack ish maydoni boʻlgan kompyuter oʻchiq boʻlganda ham Slack eslatmalari va shaxsiy xabarlari yana OpenBotʼga yetib boradi.",
+          "Kompyuter uyqudan uygʻonganidan soʻng telefonlar va boshqa qurilmalar serverlaringizga darhol ulana oladi.",
+          "Bitta chatga yuklash endi boshqa chatlarda “Yuborish”ni bloklamaydi.",
+          "OpenBotʼdan nusxa olgan matningiz boshqa ilovalarga ilova ranglarisiz joylashtiriladi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.58.0",
+    "date": "2026-11-01",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "GitHubʼdan ish jarayonini boshlang: GitHub triggeri yangi muammolar, izohlar, pull requestʼlar, tekshiruvlar, muvaffaqiyatsiz tekshiruvlar yoki @openbotgit eslatmasida ishga tushadi.",
+          "Ish jarayonidan GitHubʼni oʻzgartiring: OpenBot GitHub App sifatida izoh qoldiring, yorliq qoʻying, masʼul tayinlang, koʻrib chiqing, yoping yoki muammo yarating.",
+          "Marketplaceʼda QA Tester, PR Shepherd va Chief of Staff kabi 17 ta yangi OpenBot agenti va ular uchun 15 ta yangi koʻnikma bor.",
+          "Foydalanish boʻlimi OpenCode Go oylik cheklovini uchinchi ustun sifatida koʻrsatadi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Ulangan server ancha tezroq ochiladi. Ilova ulanayotgan paytda oxirgi tashrifingizdagi agentlar va yon panel darhol koʻrinadi.",
+          "Vebda boshqa serverga oʻtish 2–3 soniya emas, taxminan 1 soniya oladi.",
+          "Dynamic Island yoqiq boʻlganda oyna taxminan 3 soniya tezroq ochiladi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Navbatda 32 tadan ortiq xabar kutayotganda ham navbatdagi xabarni koʻchira olasiz.",
+          "10 daqiqa davomida hech narsa yubormagan Pi bosqichi endi xabar bilan toʻxtaydi.",
+          "OpenCode yoki Pi oʻrnatilmagan boʻlsa ham maxsus provayder model tanlagichida koʻrinadi.",
+          "Model tanlagichidagi uzun model nomlari ikkinchi qatorga oʻtadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.57.0",
+    "date": "2026-10-31",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Suhbatni shoxobchalang: bosqichning oxirgi agent xabariga oʻng tugma bosing va “Shu yerdan shoxobchalash”ni tanlang. Oʻsha xabargacha boʻlgan suhbat bilan yangi tarmoq ochiladi.",
+          "Agent sozlamalarida agentning AGENTS.md faylini koʻrsatadigan “Koʻrsatmalar” sahifasi bor. Agent koʻrsatmalarini oʻzgartirganda, chat oʻzgarishni “Bekor qilish” bilan koʻrsatadi.",
+          "Marketplace openbot.run saytida joylashgan. Har bir agent va koʻnikmaning oʻz sahifasi bor va “Havoladan nusxa olish” uni ulashadi.",
+          "Agent oʻzining brauzer amali ochgan veb-sayt ogohlantirishi yoki tasdiqlashiga javob bera oladi.",
+          "Toʻxtatilgan yoki muvaffaqiyatsiz tugagan kanal vazifasida “Vazifani bekor qilish” tugmasi bor."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Xotiralar agent sozlamalari oynasida, har bir xotira uchun qisqa sarlavha va qidiruv maydoni bilan ochiladi.",
+          "Agentlar har bir provayderda har bir soʻrovda kamroq token yuboradi.",
+          "Har bir muntazam vazifa uni pauza qiluvchi yoki davom ettiruvchi tugmaga ega alohida karta sifatida koʻrinadi.",
+          "Sozlamalar › Bildirishnomalar har bir server uchun “Barchasi”, “Men kerak boʻlganda” va “Hech narsa” bitta boshqaruv sifatida bitta kartani koʻrsatadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Ilova ichidagi yangilanishlar Intel Mac kabi sekin Mac kompyuterlarida ham oʻrnatiladi.",
+          "Boʻsh turgan agent brauzer varagʻi ancha kam xotira sarflaydi.",
+          "OpenCode Go modelidagi agent Go foydalanish cheklovida zaxira modeliga oʻtadi.",
+          "Agent ochiq faylni oʻzgartirganda faylni oldindan koʻrish paneli yangilanadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.56.0",
+    "date": "2026-10-30",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agentlar bir bosqichda koʻplab brauzer amallarini bajaradi, masalan, qidiruv yozish, Enter bosish va natijalarni kutish. Brauzer vazifalari tezroq bitadi va kamroq token sarflaydi.",
+          "Keyinroq qayta oʻqish uchun agent xabariga oʻng tugma bosing va “Oʻqilmagan deb belgilash”ni tanlang.",
+          "Boshqa serveringiz boʻlganda, Mahalliy serverni uning menyusidan yashirishingiz mumkin. Uning agentlari, chatlari va fayllari kompyuteringizda qoladi.",
+          "Sozlamalar › Bildirishnomalar boʻlimida vazifa tugaganda chalinadigan tovushni tanlang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Siz oʻrnatgan CLI OpenBot nusxasi bilan bir xil yoki yangiroq boʻlsa, provayder undan foydalanadi.",
+          "Analitika javobingiz hisobingiz bilan boshqa qurilmalaringizga ham oʻtadi. Agar ushbu versiyadan oldin analitikani oʻchirgan boʻlsangiz, shu yerda oʻzgartirmaguningizcha u ushbu kompyuterda oʻchiq qoladi.",
+          "Koʻrsatmalar maydonini balandroq qilish uchun uning tutqichini torting."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Ichki brauzerda Cloudflare tekshiruvlari oʻtadi.",
+          "Har bir provayder CLI taxminan ikki barobar kam disk joyini egallaydi: OpenBot bitta versiyani saqlaydi.",
+          "Foydalanish chekloviga yetgan agentga yuborgan xabaringiz darhol provayderni qayta sinab koʻradi.",
+          "Yon panelda sudragan chatingiz kursor ostidagi boʻlimga tushadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.55.0",
+    "date": "2026-10-30",
+    "notices": [
+      "Ushbu versiyadan oldin ulagan Telegram guruhingizda OpenBotʼni guruhdan olib tashlab, guruhni qayta ulang yoki OpenBotʼni guruh admini qiling."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Sozlamalar › Bildirishnomalar bildirishnomalar uchun yagona joydir. Har bir server va agent uchun “Barcha faollik”, “Faqat men kerak boʻlganda” yoki “Hech narsa”ni tanlang. Tanlov kompyuteringizda, veb-mijozda va telefonlaringizda amal qiladi.",
+          "Ushbu kompyuterda koʻproq serverlar yarating. Har biri alohida ish maydonidir. Serverlar panelidagi plyus tugmasini, soʻngra “Boshqa variantlar › Ushbu kompyuterda yangi server”ni bosing.",
+          "Agent fayllarni oʻzgartira olmasligi uchun agentning Jildlar sahifasida jildlarni istisno qiling.",
+          "Diktovka va ovozli javoblar uchun Sozlamalar › Ovoz boʻlimida oʻzingizning OpenAI-mos ovoz serveringizni ulang.",
+          "Sozlamalar › Agentlar boʻlimi agentlar ishlatib qoldirgan fon jarayonlarini koʻrsatadi va “Toʻxtatish” ularni tugatadi.",
+          "Xabarni agentning joriy bosqichiga yuborish uchun xabar maydonida Tab bosing.",
+          "OpenAI API kaliti bilan ChatGPTʼga kiring va ⋯ menyusidan Claude hamda Codex kirishini uzing."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Kanalda bitta soʻrovga bir nechta agent javob berishi mumkin.",
+          "Vazifalar sahifasi ish stoli va vebda yana mavjud. U barcha agentlarning yon tarmoqlarini koʻrsatadi.",
+          "Marketplace Koʻnikmalar varagʻi avval sizning koʻnikmalaringizni, ularga ega agentlar va “Yangilash” tugmasi bilan koʻrsatadi.",
+          "Bosqichni ochiq reja bosqichlari bilan tugatgan agent koʻpi bilan 3 marta oʻzi davom etadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Gemini soatlab foydalanilganda endi kompyuter yoki server xotirasini toʻldirib yubormaydi.",
+          "Oʻz xostingizdagi server litsenziyangizda nechta foydalanuvchi boʻlsa, shuncha aʼzoni qabul qiladi.",
+          "Veb-ilovaga qaytganingizda u serveringizga darhol qayta ulanadi.",
+          "Tasvir ichida tasvir rejimi ulangan server brauzeri sahifasini koʻrsatadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.54.0",
+    "date": "2026-10-29",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "“Faqat ish maydoni” rejimiga ega agent siz qoʻshgan jildlardagi fayllarni oʻzgartirishi mumkin. Agent sozlamalarini, soʻngra “Jildlar”ni oching yoki jildni chatga tashlang.",
+          "OpenCode suhbatni toʻgʻri hajmda siqishi uchun maxsus provayderning har bir modeli kontekst oynasini belgilang.",
+          "Ctrl+F (macOSʼda ⌘F) ochiq yon tarmoqda qidiradi.",
+          "Toʻlov boʻlimidan yoki “Server qoʻshish”dan ish uchun tijorat litsenziyasini sotib oling: 1 foydalanuvchi uchun Starter yoki 2 dan 10 gacha foydalanuvchi uchun Team. Yangi litsenziya 2026-yil 1-dekabrgacha bepul."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Yangi server kamroq aʼzoga ruxsat beradi: Starter — 1, Standard — 5 va Pro — 10. Allaqachon mavjud serverlar oʻz cheklovlarini saqlab qoladi.",
+          "Agentning Slack, Discord yoki Telegramʼdagi xabari agentga xabar IDʼsini beradi, shunda u unga havola bera oladi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "macOS 27ʼda masofaviy ish stolini bogʻlash yana ishlaydi.",
+          "Brauzerdagi sahifa oʻqiy olmaydigan manzilni soʻraganda ham OpenBot ishlashda davom etadi.",
+          "Bitta MCP serveri ishga tushmaganda ham Gemini davom etadi. OpenBot qaysi serverni qoldirib ketganini sizga aytadi.",
+          "Birinchi foydalanish oʻqishi muvaffaqiyatsiz tugaganda ham yangi Gemini hisobi qoʻshilgan holda qoladi.",
+          "Navbatdagi xabarlari bor agentlar orasida almashganingizda chat barqaror qoladi.",
+          "Yon tarmoq agentning oʻz chatidagidek agent bosqichlarini koʻrsatadi.",
+          "Codex foydalanish cheklovi sababli zaxira modelga oʻtgan agent Codex cheklovni ertaroq tugatganda oʻz modeliga qaytadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.53.2",
+    "date": "2026-10-28",
+    "notices": [
+      "Windowsʼda agar OpenBot agentlaringiz joylashgan jildga oʻrnatilgan boʻlsa, u endi yangi jilddan ishlaydi. Agar vazifalar panelidagi belgi endi OpenBotʼni ochmasa, uni Boshlash menyusidan qayta mahkamlang."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agentlar endi chatlaringiz va yon tarmoqlaringizdan doimiy afzalliklar va faktlarni fonda saqlab boradi. Suhbat har bir oʻzgarishni koʻrsatadi.",
+          "Server sozlamalari → Umumiy → Xotirani koʻrib chiqish agentlar xotiralarini qanchalik tez-tez koʻrib chiqishini belgilaydi: har 10, 20 yoki 40 bosqichda yoxud Oʻchiq.",
+          "Xotira qidiruvi soʻzning boshqa shakllarini ham topadi, masalan, “closing” soʻzi “closes”ni ham topadi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agent standart sifatida 64 oʻrniga 256 ta xotirani saqlashi mumkin. Siz belgilagan cheklov oʻzgarishsiz qoladi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Windowsʼda OpenBot agentlaringiz joylashgan jildga oʻrnatilgan boʻlganda yangilanishlar yana ishlaydi. Agentlaringiz, Shared va Downloads oʻz joyida qoladi.",
+          "Windows oʻrnatuvchisi endi agentlaringiz yoki foydalanuvchi maʼlumotlaringiz joylashgan jildni tanlashga ruxsat bermaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.53.1",
+    "date": "2026-10-28",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": ["Foydalanish boʻlimi Gemini (Antigravity) bosqichlari uchun taxminiy narxni koʻrsatadi."]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Server sozlamalari → Saqlash endi mashina foydalanishi va ogohlantirishlarini koʻrsatmaydi, yon panel esa mashina kartasini koʻrsatmaydi.",
+          "Navbatdagi xabarlar “Yoʻnaltirish”ni faqat ishlayotgan bosqichga xabar qabul qila oladigan provayderlar uchun koʻrsatadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Faollik satri agent javobingizni, tasdiqlashingizni yoki brauzerda sizni kutayotganini aytadi.",
+          "Gemini sekin ishga tushganda ham model tanlagichi Gemini modellarini koʻrsatadi.",
+          "Hisobingizga kirilishidan oldin ilova ishga tushganda ham yon paneldagi agent chatlari oʻqilmagan javoblarini koʻrsatadi.",
+          "Guruh chati endi pauza qilingan rahbarni ishlayotgan deb koʻrsatmaydi.",
+          "macOSʼda Kompyuter boshqaruvi hoshiyasi endi OpenBot oynasi ustida koʻrinmaydi.",
+          "Markdown jadvaliga ega xabar agent jadvali bilan bir xil kenglikda boʻladi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.53.0",
+    "date": "2026-10-28",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Server sozlamalari → Saqlash server kompyuterining disk, xotira va protsessor foydalanishini koʻrsatadi. Ogohlantirish darajasini belgilang va ogohlantirishni kim olishini tanlang.",
+          "Yon tarmoq yuborish tugmasi yonida uning konteksti qanchalik toʻlganini koʻrsatadi. Tarmoq kontekstini hozir siqish uchun “Siqish”ni tanlang.",
+          "Yon tarmoqda, shuningdek ulangan server tarmogʻida va veb-ilovada rasm va fayllar yuboring.",
+          "Ushbu kompyuterda oʻqigan tarmogʻingiz telefoningizda ham oʻqilgan hisoblanadi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Sozlamalar → Mobile Connect telefonlaringizni kartalar sifatida koʻrsatadi. “Telefon qoʻshish” faqat sizga kerakli bitta QR kodni koʻrsatadi.",
+          "Agent chiqish faylini uning yoʻli bilan koʻrsatganda, OpenBot faylni javobga biriktiradi.",
+          "Vaqt mintaqasi roʻyxati va “Zaxira model qoʻshish” roʻyxatida qidiruv maydoni bor."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Maʼlumotlar bazasida avvalgi versiyadan qolgan buzilgan qator havolalari boʻlganda ham yangilanishdan keyin OpenBot ishga tushadi.",
+          "Agent yon tarmoqda savol berganda, tarmoq savol kartasini koʻrsatadi va javobingizni kutadi.",
+          "Windowsʼda Masofaviy ish stoli yana ishga tushadi.",
+          "macOSʼda Apple ilovalari va Xabarlar vositalari Avtomatlashtirish ruxsatini soʻrashi mumkin.",
+          "Windows va Intel Macʼlarda Geminiʼga kirish va Geminiʼning sekin ilk ishga tushishi ishlaydi.",
+          "Discordʼda agent yoʻnaltirilgan xabarning matni va fayllarini oladi.",
+          "Aʼzo oʻz natijasini oxirgi javobi sifatida takrorlaganda kanal endi barcha ishni toʻxtatib qoʻymaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.52.1",
+    "date": "2026-10-27",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "API kalitlarini Omborda saqlang. Ombor → Yangi element → API kaliti boʻlimida OPENAI_API_KEY kabi oʻzgaruvchi nomi bilan kalit qoʻshing. Har bir agent undan foydalana oladi va kalit chatga tushmaydi.",
+          "Oʻchirilgan provayderning yuklab olingan CLI vositasini olib tashlang. Sozlamalar → Provayderlar boʻlimida provayderni oching va “Yuklab olingan faylni oʻchirish”ni tanlang.",
+          "Marketplaceʼdagi Apple ilovalari bandi uni oʻrnatganingizda macOSʼdan Taqvim, Kontaktlar, Pochta, Qaydlar, Eslatmalar, Xabarlar va Safariʼga kirish ruxsatini soʻrashi mumkin."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Xavfsiz parol kartasi parolni ushbu kompyuterning yoki ulangan serverning Omboriga saqlashi mumkin.",
+          "Agent tarmoqda parol, kod yoki brauzer boshqaruvini soʻraganda, tarmoq endi kartani koʻrsatadi.",
+          "Yon tarmoqda yozib, yubormagan matningiz endi oʻsha tarmoqda saqlanib qoladi.",
+          "Fayl amali hech tugamaganda ham OpenBot endi yopiladi, shuning uchun u majburiy chiqishsiz yana ochiladi.",
+          "Codex yoki Pi bilan uzun kontekstni siqish endi oxirigacha ishlaydi.",
+          "Railwayʼni ulash yana ishlaydi.",
+          "Ishga tushishdagi birinchi urinish muvaffaqiyatsiz tugaganda OpenBot ushbu kompyuter serverini yana nashr etadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.52.0",
+    "date": "2026-10-27",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agentga bir nechta suhbat bering. Yangi tarmoq boshlash uchun chat sarlavhasidagi + tugmasini bosing. Har bir tarmoqning oʻz varagʻi bor va boshqa tarmoqlar bilan bir vaqtda ishlaydi.",
+          "Chatini yangi tarmoq bilan ochish uchun yon paneldagi agentga oʻng tugma bosing va “Yangi tarmoq”ni tanlang.",
+          "Chatga MP4 videolarni biriktiring. Chat ularni ijro etadi va agent asl faylni oladi.",
+          "Agent javobida koʻrsatgan rasm fayli endi javob ostida oldindan koʻrish sifatida koʻrinadi.",
+          "Sozlamalar → Umumiy → Til boʻlimida Nederlands (golland tili)ni tanlang.",
+          "Ilovalar katalogidan Obsidian, Trello, Render, Neon, Prisma, Netlify, Railway, Atlassian, Todoist va Hugging Faceʼni ulang.",
+          "Ulangan server egasi yoki admini Server sozlamalarida oʻsha serverning Omborini ochishi mumkin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Vazifalar endi tarmoqlardir. Mavjud vazifalaringiz tarmoqlar, yopilgan vazifalar esa arxivlangan tarmoqlar sifatida koʻrinadi.",
+          "Ulagichlar endi faqat Marketplaceʼda joylashgan. Slack, Discord, Telegram, GitHub, 1Password yoki Bitwardenʼni ulash uchun Marketplace → Ilovalar boʻlimini oching.",
+          "Agent ishlayotgan paytda yuborgan xabarlaringiz endi oʻz tartibida birgalikda bitta keyingi bosqichni boshlaydi.",
+          "Boshqa agentdan kelgan xabar endi joriy bosqichni yoʻnaltirishi mumkin."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Provayder CLI uchun yangilanish mavjud boʻlganda OpenBot yana ishga tushadi.",
+          "Navbatdagi xabarlari bor chat endi OpenBotʼni sekinlashtirmaydi.",
+          "macOSʼda “Faqat ish maydoni” ruxsatiga ega Pi, DeepSeek, Inception, OpenRouter va Cursor agentlari yana ishlaydi.",
+          "OpenBot qayta ishga tushgandan keyin Pi agenti OpenBot vositalarini saqlab qoladi.",
+          "Windowsʼda Muse agentlari yana bosqich boshlay oladi.",
+          "“Toʻliq kirish” rejimiga ega agent endi har bir Kompyuter boshqaruvi amalidan oldin soʻramaydi.",
+          "Slack, Discord va Telegram ushbu kompyuterda avval serverni qoʻlda nashr qilmasdan ham ulanadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.51.1",
+    "date": "2026-10-26",
+    "notices": [],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "API kalitini saqlaganingizda DeepSeek, Inception va OpenRouter endi Pi CLIʼni yuklab oladi.",
+          "Linuxʼda OpenBot AppImageʼni yopish endi nosozlik hisobotini koʻrsatmaydi.",
+          "LXCFSʼga ega Docker serverida Gemini yana ishga tushadi.",
+          "Serverda Claude agentlari ishga tushiradigan dasturlar endi serverning protsessor cheklovidan foydalanadi.",
+          "Umumiy serverdagi agentlar endi sizga chatni boshqa qurilmada ochishni aytmaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.51.0",
+    "date": "2026-10-26",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "OpenRouter API kaliti bilan OpenRouterʼni provayder sifatida qoʻshing va agent uchun u taqdim etadigan modellardan birini tanlang.",
+          "DeepSeek API kaliti bilan DeepSeekʼni provayder sifatida qoʻshing va agent uchun DeepSeek V4 Pro yoki DeepSeek V4.1 Flashʼni tanlang.",
+          "Macʼda Ilovalar katalogidan Apple ilovalarini ulang. Shunda agentlar Pochta, Taqvim, Kontaktlar, Eslatmalar, Qaydlar, Xabarlar va Safariʼdan foydalanishi mumkin.",
+          "Ilovalar katalogidan Supabaseʼni ulang. Agentlar SQL ishga tushirishi, sxemalar va jurnallarni oʻqishi hamda loyihalaringizni boshqarishi mumkin.",
+          "Agentlar ~/.agents/skills jildingizdagi koʻnikmalardan har bir provayder bilan foydalanadi. Koʻnikmani belgilash uchun xabar maydonida $ yozing.",
+          "Xabar maydoniga kursor turgan joyga rasm joylashtiring. U nomi va oʻlchami bilan kichik oldindan koʻrish sifatida koʻrinadi.",
+          "Chat rasm koʻruvchisida rasmni chimchilash, Ctrl yoki Command va aylantirish yoxud masshtab tugmalari bilan kattalashtiring.",
+          "Sahifalar ostidagi yangi “Yana” tugmasidan sahifalar paneliga sahifalarni mahkamlang.",
+          "Sozlamalar → Umumiy → “Tashqi havolalarni ochish” boʻlimida tashqi havolalarni ochadigan brauzerni tanlang.",
+          "Agent yaratish shaklida yangi agentning fikrlash darajasini tanlang.",
+          "Agent ishlayotgan paytda uning provayderi yoki hisobini oʻzgartiring. Oʻzgarish joriy bosqichdan keyin kuchga kiradi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Claude agentlari yana Claude Codeʼning oʻz prompt keshi vaqtidan foydalanadi. Keshni 1 soat saqlash uchun Server sozlamalari → Provayderlar boʻlimidagi Claude sahifasida “1 soat”ni tanlang.",
+          "OpenBot yangilanganda oʻzi oʻrnatgan provayder CLI vositalarini ham yangilaydi. Bildirishnoma faqat yangilanish muvaffaqiyatsiz tugaganda koʻrinadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Codex ilova serveri javob bermay qolganda OpenBot uni qayta ishga tushiradi. Avval har bir agent bosqichi va muntazam vazifa ishga tushishi muvaffaqiyatsiz tugar edi.",
+          "Windowsʼda Claude Code CLI npmʼdan kelganda ham Claude ishga tushadi.",
+          "Linux AppImage Arch Linux, Omarchy va libfuse2 boʻlmagan boshqa tizimlarda ishga tushadi.",
+          "Qorongʻi belgi uslubiga ega macOS 26ʼda ilova belgisi yana koʻzlarini koʻrsatadi.",
+          "Foydalanish boʻlimi OpenCode bosqichlari, jumladan OpenCode Go narxini koʻrsatadi.",
+          "Javobingiz yoki tasdiqlashingizni kutayotgan kanal yon paneldagi “Sizning javobingiz kutilmoqda” boʻlimiga oʻtadi.",
+          "Serverdagi agent qurishlari endi uning barcha protsessori va xotirasini egallab, ulanishingizni uzib qoʻymaydi.",
+          "Firecrawl kabi npx bilan ishga tushadigan plaginlar birinchi ishga tushishdayoq ulanadi.",
+          "Agentlar kanallarda kamroq token sarflaydi hamda MCP serverlari yoki koʻnikmalar oʻzgargandan keyin Claude va Codex agentlari suhbatlarini saqlab qoladi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.50.0",
+    "date": "2026-10-25",
+    "notices": ["Yangilangandan soʻng Gmail, Calendar yoki Drive kabi Google MCP serverlariga qayta kiring."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Sahifalar panelidagi “Ish jarayonlari” sahifasida ish jarayonini chizing. Agent, model, shart, tasdiqlash va chiqish bosqichlarini ulang hamda uni jadval boʻyicha yoki webhook orqali ishga tushiring.",
+          "Server sozlamalari → Ombor boʻlimida kirish maʼlumotlari, toʻlov kartalari va kontakt maʼlumotlarini saqlang. Agentlar ulardan foydalanadi, ammo parol yoki karta raqamini hech qachon koʻrmaydi.",
+          "Agent bosqichining izini uning bosqichlar qatoridan oching. Har bir fikr, vosita chaqiruvi va subagent bosqich narxi bilan bitta vaqt chizigʻida chiziq sifatida koʻrinadi.",
+          "Sozlamalar → Agentlar boʻlimida ushbu kompyuterdagi agentlar standart sozlamalarini belgilang.",
+          "Agent chatini alohida oynada ochish uchun uning yon panel menyusida “Yangi oynada ochish”ni tanlang.",
+          "Server sozlamalari → Provayderlar boʻlimidagi Claude sahifasida Anthropic API kalitini qoʻshing va tanlangan agentlarni unga bogʻlang.",
+          "Gemini qatoridagi “Hisob qoʻshish” bilan Geminiʼga bir nechta Google hisobini qoʻshing.",
+          "Grok agentini ishlayotgan paytda yoʻnaltiring: Yoʻnaltirish rejimidagi xabar uning joriy bosqichiga tushadi.",
+          "Ilovalar katalogidan Cloudflareʼni ulang.",
+          "Sozlamalar → Umumiy → Til boʻlimida soddalashtirilgan xitoy yoki koreys tilini tanlang.",
+          "Server diski deyarli toʻlganda yon panelda saqlash kartasi koʻrinadi.",
+          "Chatdagi agentlar orasidagi xabarning matnini oʻqish uchun uning ustiga bosing."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Claude agentlari standart sifatida prompt keshini 1 soat saqlaydi. Buni Server sozlamalari → Provayderlar boʻlimidagi Claude sahifasida oʻzgartiring.",
+          "Agentlar oʻzingizning CLAUDE.md yoki AGENTS.md faylingizdagi obraz, javob uslubi va topshirish qoidalariga amal qiladi.",
+          "Provayder bir daqiqa davomida hech narsa yubormasa, faollik satri kutayotganini aytadi. Kompyuterda internet boʻlmaganda bildirishnoma koʻrinadi.",
+          "“Agentlar ishlayotganda ularni yoʻnaltirish” Sozlamalar → Agentlar boʻlimiga koʻchirildi.",
+          "Juda keng oynada chat markazdagi ustunda turadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Google MCP serveriga kirish birinchi soatdan keyin ham ishlashda davom etadi.",
+          "Claude, ChatGPT va Muse agentlari kanallarda va yon panel oʻzgarishidan keyin tarifidan kamroq sarflaydi.",
+          "Zaxira modelga oʻtishga sozlangan agent endi provayderi haddan tashqari yuklangan yoki ishlamay qolganda ham oʻtadi.",
+          "Gemini foydalanishi agent ishlatayotgan model chekloviga amal qiladi va barcha tokenlarni sanaydi.",
+          "Tarix xulosasi juda uzun boʻlganda ham uzun kanal ishlashda davom etadi.",
+          "Bir nechta chatga ega OpenCode agenti OpenBot vositalarini saqlab qoladi.",
+          "Ikki yoki undan ortiq bildirishnoma ochiq boʻlganda, har biriga murojaat qilishingiz mumkin."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.49.0",
+    "date": "2026-10-24",
+    "notices": ["macOSʼda yangilangandan soʻng Geminiʼga qayta kiring."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Sozlamalar → Umumiy → Mavzu boʻlimida Tizim, Yorugʻ yoki Qorongʻi mavzuni tanlang. Qorongʻi standart boʻlib qoladi.",
+          "macOSʼda oyna ortidagi ish stolini koʻrish uchun Sozlamalar → Umumiy boʻlimida “Shaffof oyna”ni yoqing.",
+          "Agent sozlamalari → Kengaytirilgan boʻlimida agentga nomlangan brauzer profilini bering. Bitta profildagi agentlar kirish maʼlumotlarini baham koʻradi, shuning uchun turli agentlar bir saytda turli hisoblardan foydalanishi mumkin.",
+          "Agent bosqichining qadamlarini uning faollik satridan yoki javobi ustidagi “bosqichlar” qatoridan oching.",
+          "Vazifa API kaliti yoki token talab qilganda, agent xavfsiz shaklni koʻrsatadi. Kalit chatga tushmaydi.",
+          "Yon panelning yuqori satridagi oʻqlar bilan ochgan chatlaringiz orasida orqaga va oldinga oʻting.",
+          "Vizual javobni toʻliq ekranda koʻrsating. Sahifadagi tugma javobni xabar maydoniga joylashtirishi mumkin.",
+          "Agar kalit fayli nusxalangan yoki oshkor boʻlgan boʻlsa, Server sozlamalari → Umumiy → Server kaliti boʻlimida server kalitini oʻzgartiring.",
+          "Masofaviy qurilmalarni faqat Tailscale yoki ayni Wi-Fi orqali ulash uchun Mobile Connect sozlamalarida “Shaxsiy tarmoq”ni tanlang.",
+          "Ulangan serverda egasi yoki admini Bitwardenʼni ulashi, brauzer profillarini boshqarishi va har bir agent uchun “Bir vaqtdagi vazifalar”ni belgilashi mumkin.",
+          "Kompyuter quvvatga ulangan paytda muntazam vazifalar oʻz vaqtida ishlashi uchun macOS va Windowsʼda Sozlamalar → Umumiy boʻlimida “Ushbu kompyuterni uygʻoq saqlash”ni yoqing."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Brauzer profillari “Alohida brauzer seansi” tugmasini almashtiradi. Oʻz seansidan foydalangan agent uni “Faqat ushbu agent” sifatida saqlab qoladi.",
+          "Siz yuborgan xabar faqat yuborish muvaffaqiyatsiz tugagandagina holat koʻrsatadi.",
+          "Vazifalar, muntazam vazifalar, xotiralar va taklifnomalar kabi boʻsh sahifalar qanday ishlashini koʻrsatadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Yangi xabar kelganda uzun chat siz orqaga aylantirib ochgan eski xabarlarni saqlab qoladi.",
+          "Soatlik muntazam vazifa yarim tundan oʻtadigan ikki vaqt oraligʻida ham ishlashi mumkin.",
+          "Muvaffaqiyatsiz Codex vosita chaqiruvi endi har bir chatda ChatGPT xato bildirishnomasini koʻrsatmaydi.",
+          "Yangilanish oʻrnatilgandan soʻng OpenBot yuklab olingan yangilanish faylini oʻchiradi.",
+          "Tasdiqlash kartasidagi uzun oldindan koʻrishda “Barchasini koʻrsatish” tugmasi bor.",
+          "Kanalda brauzer bosqichi kartasidagi “Ochish” tugmasi sahifani soʻragan agentning chatida ochadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.48.2",
+    "date": "2026-10-23",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Ushbu kompyuterda server brauzeri uchun saytga kiring: brauzer sahifa menyusida “Ushbu kompyuterda kirish”ni tanlang.",
+          "Kirishlarini boshqa agentlardan alohida saqlash uchun agent sozlamalarida “Alohida brauzer seansi”ni yoqing.",
+          "Javob berish, nusxa olish, reaksiya bildirish yoki ovoz chiqarib oʻqitish uchun xabarga oʻng tugma bosing.",
+          "Butun yon panel boʻlimini uning menyusidan nusxalang.",
+          "Codex unga qayta tiklash krediti berganda, Sozlamalar → Provayderlar boʻlimidan Codex hisobining foydalanish cheklovlarini tiklang.",
+          "Linuxʼda ovozli soʻrovlar va ovoz chiqarib oʻqiladigan javoblar ishlaydi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Provayder xatosi agentni toʻxtatganda, zaxira modellar “Avtomatik” holatiga sozlangan boʻlsa, u keyingi zaxira modeliga oʻtadi.",
+          "Webhook muntazam vazifasi sozlashni uch bosqichda koʻrsatadi va “Sinov hodisasini yuborish” uni tekshiradi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent yuklanayotganda boshqa manzilga yoʻnaltiradigan sahifani ochganda macOSʼda OpenBot endi yopilib qolmaydi.",
+          "Hech narsa yuborishni toʻxtatgan OpenCode bosqichi 5 daqiqadan keyin xato bilan tugaydi.",
+          "Nomida boʻsh joy bor MCP serverlari Gemini va boshqa ACP agentlari bilan ishlaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.48.1",
+    "date": "2026-10-22",
+    "notices": [],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Rahbar agent bepul OpenCode modelidan foydalanganda kanallar yana xabarlarni yoʻnaltiradi. Bepul OpenCode modeli yozadigan agent profillari ham yana ishlaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.48.0",
+    "date": "2026-10-22",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Kanallar qaytdi. Yon paneldagi + menyusidan yarating. Oʻchirilgan yoki arxivlangan kanalni “Oʻchirilgan kanallar”dagi qator menyusidan tiklang.",
+          "Sozlamalar → Umumiy → Koʻrinish boʻlimida “Interfeys oʻlchami” boshqaruvi bor. Koʻrinish menyusidagi Kattalashtirish, Kichiklashtirish va Haqiqiy oʻlcham ham uni oʻzgartiradi.",
+          "Ovozli suhbatda agent oʻylayotganda yoki javobini oʻqiyotganda gapirib, uni toʻxtatishingiz mumkin.",
+          "Ulangan server egalari va adminlari agentning zaxira modellarini belgilashi mumkin.",
+          "Sozlamalar → Ovoz boʻlimida yuklab olingan har bir ovoz modeli uchun “Olib tashlash” tugmasi bor.",
+          "Server sozlamalari → Provayderlar → Maxsus boʻlimida saqlangan maxsus soʻnggi nuqtani tahrirlang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Vazifalar Muntazam vazifalar kabi asosiy oynada ochiladi.",
+          "Foydalanish varagʻi jami koʻrsatkichda kesh oʻqishlarisiz tokenlarni koʻrsatadi.",
+          "Agentning oʻz chatidagi muntazam vazifa ishga tushishi oʻz provayder seansini boshlaydi va kamroq token sarflaydi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Bir nechta variant tanlash imkonini beruvchi agent savoli belgilash katakchalari va “Javobni yuborish” tugmasini koʻrsatadi.",
+          "Bosqich ishlayotganda agent chatlari eng soʻnggi xabarda turadi.",
+          "OpenBot seansni davom ettirgandan soʻng Claude foydalanishi har bir bosqichni bir marta sanaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.47.1",
+    "date": "2026-10-21",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agentdan MCP serverini qoʻshishni soʻrang. Agent unga ulanadi va vositalarini koʻrsatadi. Har bir oʻzgarishni siz tasdiqlaysiz.",
+          "Server sozlamalaridagi “Rollar” egasi yoki adminga aʼzolar qaysi agentlardan foydalana olishini tanlash imkonini beradi.",
+          "Server sozlamalari → Import boʻlimida Hermes Agent profillaringizni import qiling.",
+          "Yondosh paneldagi faylda matn tanlang, soʻngra undan iqtibos keltiring yoki agentdan uni oʻzgartirishni soʻrang.",
+          "Sozlamalar → Ovoz boʻlimida yangi inglizcha diktovka modeli bor: Underdog Bark 3.0 Plus."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Sozlamalar → Provayderlar qidiruvga ega qisqa roʻyxat koʻrinishida. Har bir provayderning oʻz sahifasi bor."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot systemd yoki Docker kabi signal orqali toʻxtaganda agentlar provayder seanslarini saqlab qoladi.",
+          "Discordʼda agent avvalgi xabarlarning rasmlari va fayllarini oladi.",
+          "Vazifalar sahifasi siz oxirgi tanlagan agentni eslab qoladi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.47.0",
+    "date": "2026-10-21",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Chatga ZIP arxivlarini biriktiring. Agent ham yuklab olishingiz uchun ZIP arxivini qaytarib yuborishi mumkin.",
+          "Mercury modellari bilan Inceptionʼni provayder sifatida qoʻshing. Uni Inception API kaliti bilan ulang.",
+          "Codex modelining tezkor darajasidan foydalanish uchun model tanlagichida “Tezkor”ni yoqing.",
+          "Ulangan serverdagi koʻnikmaning SKILL.md faylini oʻqing."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agent ishlayotgan paytda uning modelini oʻzgartirishingiz mumkin. Yangi model keyingi bosqichdan boshlanadi.",
+          "OpenBot endi oʻzining OpenCode CLI sifatida OpenCode 2 ni oʻrnatadi. Tarmoqlaringiz oʻz seanslarini saqlab qoladi.",
+          "“Ushbu serverni nashr qilish” endi Server sozlamalari → Aʼzolar boʻlimida joylashgan."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Hyprland, Sway, i3 va LXQt kabi Linux ish stollarida Secret Service ishlaganda OpenBot kirishingiz va API kalitlaringizni saqlab qoladi.",
+          "Javob iqtibosi asl xabarning Markdown formatini koʻrsatadi.",
+          "Signal qayta ishga tushganda masofaviy seans ulangan holda qoladi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.46.0",
+    "date": "2026-10-20",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "OpenBot javoblarni ovoz chiqarib oʻqiy oladi. Sozlamalar → Ovoz → Ovozli javoblar boʻlimida “Javoblarni ovoz chiqarib oʻqish”ni yoqing va oʻnta ovozdan birini tanlang.",
+          "Har bir agent xabarida “Ovoz chiqarib oʻqish” tugmasi bor.",
+          "Yondosh panelning Ovoz boʻlimida agent bilan gaplashing. Gapiring va agent javobini ovoz chiqarib oʻqiydi. Bu masofaviy serverdagi agent bilan ham ishlaydi.",
+          "Ovoz boʻlimida gapirgan xabaringizda ovoz pleyeri bor. Yozuv ushbu kompyuterda qoladi.",
+          "Yon panel pastki qismidagi kartadan OpenBot hamjamiyatiga qoʻshiling."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Server sozlamalari → Umumiy → Agentlar boʻlimida “Har bir agent uchun xotiralar”ni belgilang. Ilova sozlamalari endi uni koʻrsatmaydi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Windows va Linuxʼda tizim patnisidagi belgi bilan “OpenBotʼni fonda ishlashda davom ettirish” ishlaydi.",
+          "“Tizimga kirganda OpenBotʼni ishga tushirish” kompyuterga kirganingizda OpenBotʼni ochadi.",
+          "Bir ishga tushishda hisob kirishingizni oʻqiy olmasa ham OpenBot uni saqlab qoladi.",
+          "ChatGPT agentining savoli siz javob bermaguningizcha ochiq qoladi.",
+          "OpenCode eski seansini oʻqiy olmaganda, OpenCode agenti yangi seansda davom etadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.45.0",
+    "date": "2026-10-20",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Sozlamalar → Toʻlov boʻlimida kompaniyada ishlash uchun litsenziya bor: EUR, USD yoki PLNʼda 5 dan 25 gacha foydalanuvchi. Undan kim foydalanayotganini koʻring va foydalanuvchilar sonini oʻzgartiring.",
+          "Chat Claude yoki Codex agenti ishga tushirgan subagentlarni koʻrsatadi. Vazifasi va bosqichlarini koʻrish uchun subagentni bosing.",
+          "Agent uzun vazifadan oldin rejasini koʻrsatishi mumkin. Agent sozlamalarida “Uzun vazifalardan oldin rejani koʻrsatish”ni yoqing.",
+          "Xabar maydonidagi kontekst koʻrsatkichida “Yangi chat” tugmasi bor.",
+          "Veb-mijozda va ulangan serverlarda yon savollar bering.",
+          "Bitta OpenBot serveri bir nechta Slack ish maydoni yoki Discord serverini ulashi mumkin va qaysi Discord rollari OpenBotʼdan foydalana olishini tanlashingiz mumkin."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Oʻqilmagan xabarlari bor chat “YANGI” ajratgichidan ochiladi.",
+          "Muntazam vazifa soʻraganingizda Claude agenti claude.ai bulutli vazifasini emas, OpenBotʼda muntazam vazifa yaratadi.",
+          "Cline model tanlagichi Clineʼning bepul modellarini koʻrsatadi va Cline agenti siz tanlagan modelda ishlaydi.",
+          "OpenCode agenti OpenBotʼga joylashtirgan kalitingizdan foydalanadi, muddati tugagan kalit esa “Kalitni yangilash” tugmasini koʻrsatadi.",
+          "Windowsʼda OpenBot oʻzingiz oʻrnatgan OpenCodeʼni topadi va muvaffaqiyatsiz provayder yuklab olishi sababini koʻrsatadi.",
+          "Bekor qilingan server tarifi uchun Sozlamalar → Toʻlov boʻlimidagi “Uzaytirish” yana ishlaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.44.3",
+    "date": "2026-10-19",
+    "notices": [],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Uzun chatning oʻng tomonidagi panel kunlarni emas, sizning xabarlaringizni koʻrsatadi. Xabarga va uning ostidagi javoblarga oʻtish uchun xabarni tanlang.",
+          "Uzun chat paneli koʻrinib turadi. Unga kursor olib borganingizda, sarlavhalarni oʻqish osonroq boʻlishi uchun sarlavhalar ortidagi chat xiralashtiriladi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Aylantirganingizda uzun chat paneli silliq ishlaydi.",
+          "Xabar maydoni + menyusidagi “Yon savol” yon savol oynasini ochadi.",
+          "OpenBotʼning oʻz koʻnikmalarini oʻz ichiga olgan agent shabloni yana oʻrnatiladi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.44.2",
+    "date": "2026-10-19",
+    "notices": [],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Agent javob yozayotgan paytda chatda yuqoriga aylantirishingiz mumkin. Avval javob oʻsgan sari chat har safar eng yangi matnga qaytib tushar edi.",
+          "Brauzer varagʻiga oʻng tugma bosish butun varaq menyusini koʻrsatadi.",
+          "Ulashilgan agent sahifalari hamda agent qoʻshish yoki nashr qilish oynalari koʻrsatmalardagi sarlavhalar, roʻyxatlar va havolalarni koʻrsatadi.",
+          "GitHub ulanmagan boʻlsa ham agent gh yordamida pull requestʼlar ochishi va izohlar yozishi mumkin."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.44.1",
+    "date": "2026-10-19",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Egalari va adminlar Server sozlamalari > Umumiy > Agentlar boʻlimida ulangan server uchun “Har bir agent uchun xotiralar”ni belgilashi mumkin."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Sozlamalar yana ochiladi. 0.44.0 versiyasida Sozlamalar boʻsh sahifani koʻrsatgan va ilova javob bermay qolgan edi.",
+          "Provayder CLI yangilanishi joriy bosqich tugashini kutadi, soʻngra oʻzi boshlanadi.",
+          "Claude agentini OpenCodeʼga oʻtkazib qaytarganingizdan keyin u yana javob beradi.",
+          "Tizimga kirayotgan provayder hisobining menyusida “Kirishni bekor qilish” mavjud.",
+          "Aʼzo rolini oʻzgartirish endi serverni va har bir ulangan aʼzoni uzib qoʻymaydi.",
+          "Rad etilgan bosqichdan keyin qayta ishga tushgan xabar endi oxirigacha ishlaydi va Claude agentlari yangi xabarlarni qabul qiladi.",
+          "OpenBotʼni Finder yoki Dockʼdan ochganingizda ham Claude agentlari qobiq PATHʼingizdagi Homebrew kabi vositalarni ishga tushira oladi.",
+          "Elektr uzilishi sozlamalar faylini boʻsh qoldirganida ham OpenBot ishga tushadi va 100 MB dan katta mahalliy fayl havolasi fayl panelini ochadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.44.0",
+    "date": "2026-10-18",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agentlar interaktiv bloklar bilan soʻrashi mumkin: tugmalar, javob chiplari, tanlash uchun roʻyxat yoki qisqa shakl. Ularga chatda javob bering yoki savolni oʻtkazib yuborgandek oʻtkazib yuboring.",
+          "Sahifalar panelidagi “Vazifalar” sahifasi barcha agentlarning vazifalarini nimaga muhtojligiga qarab koʻrsatadi. Vazifa yozing, agentni tanlang va yuboring.",
+          "Sozlamalar > Profil boʻlimi ushbu kompyuterning oʻtgan yildagi faolligini koʻrsatadi. “Ulashish” oxirgi olti oyingiz tasvirini yaratadi.",
+          "Istalgan vaqtda agentdan brauzer varagʻi boshqaruvini oling va “Tayyor” tugmasi bilan qaytarib bering.",
+          "Qoʻshimcha varaq amallari uchun brauzer varagʻiga oʻng tugma bosing hamda yopilgan varaqni eski joyida qayta oching."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Toʻliq brauzer koʻrinishi yuqori qatorida barcha varaqlarni koʻrsatadi. Xabar maydoni sahifa ustida suzib turadi, shuning uchun varaq agenti bilan gaplashishingiz mumkin.",
+          "Agentlar endi MCP serverining OAuth tokenini olmaydi. Tokenni har bir chaqiruvga OpenBot qoʻshadi.",
+          "Yangi HTTP MCP serverida “Saqlash” avval uni sinab koʻradi va server soʻraganda tizimga kiradi.",
+          "Uzun xabar tarixiga ega agentlar navbatdagi ishni tezroq boshlaydi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Bosqichi xato bilan tugaganidan keyin xabar endi “ishlamoqda” holatida qolib ketmaydi, shuning uchun keyingi xabarlar boshlanadi.",
+          "Server taklifnoma havolasini qayta ochish endi serverning har bir aʼzosini uzib qoʻymaydi.",
+          "Sozlamalar, ulagichlar va muntazam vazifalar endi biror narsa yuklanmaganda yoki saqlanmaganda sizga xabar beradi va “Qayta urinish” tugmasiga ega."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.43.0",
+    "date": "2026-10-17",
+    "notices": [
+      "Vercel va boshqa OAuth MCP serverlariga qayta kiring. Shundan keyin kirish tokeni muddati tugaganda ham ular tizimga kirilgan holda qoladi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Hozir foydalanmayotgan agentingizni yashiring va keyinroq tiklang. Uning tarmogʻi, fayllari va sozlamalari saqlanib qoladi.",
+          "Xabar maydonidagi “+” menyusidan agentga yon savol bering. Javob yondosh panelda koʻrinadi va chatga tushmaydi.",
+          "Yangi xabarda chat xabaridan tanlangan matnni iqtibos qiling va asl xabarga oʻtish uchun javobdagi iqtibosni bosing.",
+          "Jadval sahifasida “Oy” koʻrinishi mavjud.",
+          "Claude agentining kontekst qalqib chiquvchi oynasi uning kontekstini nima toʻldirayotganini koʻrsatadi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agent sozlamalarida bitta “Ruxsatlar” sozlamasi bilan agent nima qila olishini belgilang: “Faqat ish maydoni”, “Avval soʻrash” yoki “Toʻliq kirish”. U Turbo rejimi va Avtomatik tasdiqlash oʻrnini bosadi. Agent avval qila olgan imkoniyatlarini saqlab qoladi.",
+          "OpenBot tezroq ochiladi, uzun chatlar esa kamroq yuklama bilan uzatiladi, aylantiriladi va qidiriladi.",
+          "OpenBot faqat foydalanilayotgan provayder CLI versiyasini va bitta eski versiyani saqlaydi. Saqlash sahifasidagi “Tozalash” eski versiyalarni darhol oʻchiradi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Windowsʼda serveri ishga tushishi 30 soniyadan koʻp vaqt olganda ham Gemini ulanadi.",
+          "Codex kontekstni siqayotgan paytda yuborgan xabaringiz navbatda kutadi.",
+          "Model oʻzgargandan yoki MCP ishga tushish xatosidan keyin OpenCode va Muse agentlari endi har bir xabarda xato bermaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.42.0",
+    "date": "2026-10-16",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Sahifalar panelidagi “Yordam” tugmasi eng yangi reliz eslatmalarini, toʻliq oʻzgarishlar jurnalini, qoʻllanmalarni va “Fikr-mulohaza yuborish”ni ochadi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Oyna chap tomonidagi yangi sahifalar paneli Agentlar, Muntazam vazifalar, Jadval, Foydalanish, Marketplace va Sozlamalarni ochadi. U har bir provayderning tarif cheklovlarini halqalar sifatida koʻrsatadi.",
+          "Sozlamalar endi qidiruvga ega sahifadir. Server sozlamalarini server menyusidan oching.",
+          "Server menyusi endi serverlarni almashtirishning standart usulidir. Agar avval serverlar panelini tanlagan boʻlsangiz, u saqlanib qoladi.",
+          "Chat sarlavhasidagi bitta panel tugmasi Brauzer, Fayllar, Vazifalar va Agent sozlamalari varaqlari bilan yondosh panelni ochadi.",
+          "“Chiqish” endi Sozlamalar > Profil boʻlimida joylashgan. Yangilanish bildirishnomasi yon panel pastida koʻrinadi.",
+          "Muntazam vazifalar taqvimi endi “Jadval” deb nomlanadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": ["Chat tarixi uzun boʻlganda ham xabar yuborish va navbat oʻzgarishlari tez ishlaydi."]
+      }
+    ]
+  },
+  {
+    "version": "0.41.0",
+    "date": "2026-10-16",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agent chati bilan bir vaqtda vazifalar ustida ham ishlay oladi. Chat menyusida “Yangi vazifa” bilan boshlang yoki navbatdagi xabarda “Vazifa sifatida ishga tushirish”ni tanlang.",
+          "Har bir vazifaning oʻz suhbati, jarayoni, toʻxtatish tugmasi va natijasi bor. Yopilgan vazifalar “Avvalgi vazifalar” ostida saqlanadi.",
+          "Agent sozlamalari > Kengaytirilgan > “Bir vaqtdagi vazifalar” boʻlimida agentning bir vaqtda nechta vazifasi ishlashini belgilang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Chat sarlavhasida kompyuter, masofaviy boshqaruv, fayllar, agent sozlamalari va vazifalar uchun bitta menyu mavjud."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Maʼlumotlar bazasi katta boʻlganda toza toʻxtashdan keyin OpenBot tezroq ishga tushadi.",
+          "Suhbatni har safar oʻqiganingizda maʼlumotlar bazasi endi kattalashmaydi. OpenBot faylni kichraytirayotgani sababli ushbu yangilanishdan keyingi birinchi ishga tushish uzoqroq vaqt olishi mumkin.",
+          "Katta chatlar tezroq ochiladi va endi OpenBotʼni toʻxtatib qoʻymaydi.",
+          "Juda uzun xabarlarga ega agentlar masofaviy qurilmadan qayta ulanishlarsiz ochiladi.",
+          "Xostingdagi server siz uni faol oynada oʻqiyotganingizda yoniq qoladi va server ishga tushayotganda ilova kutib turadi.",
+          "Tizimga kirganingizdan keyin Muse “Ulangan” holatini koʻrsatadi.",
+          "Xabar maydonidagi raqamli roʻyxatlar raqamlarini tartib bilan saqlab qoladi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.40.0",
+    "date": "2026-10-15",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Zaxira modellar: agent modeli foydalanish chekloviga yetganda, xabarni boshqa ulangan modelga yuboring yoki agent oʻzi almashtirsin. Tartibni Agent sozlamalari > Zaxira modellar boʻlimida belgilang.",
+          "Muntazam vazifa siz tanlagan sana va vaqtda bir marta ishlashi mumkin.",
+          "Muntazam vazifa har bir javobni Slack, Discord yoki Telegram joyiga yuborishi mumkin. Uni muntazam vazifa muharriridagi “Javoblarni yuborish joyi”da tanlang.",
+          "Server sozlamalari > Umumiy boʻlimida server vaqt mintaqasini belgilang. Agentlar undan yangi muntazam vazifalar uchun foydalanadi.",
+          "Sozlamalar > Ulagichlar boʻlimida ulangan serverda 1Passwordʼni ulang.",
+          "Sozlamalar > Dynamic Island har bir serverning faolligini yashirishi mumkin.",
+          "Agentlar brauzerda shakllarni tezroq toʻldiradi."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agentni oʻchirganingizdan keyin “Bekor qilish” 8 soniya davomida koʻrinadi.",
+          "Model tanlagichi faqat tayyor provayderlarni koʻrsatadi. Boshqasini ulash uchun + ni tanlang.",
+          "Xostingdagi server adminlari uni qayta ishga tushirishi mumkin."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Slack, Discord va Telegramʼdagi agentlar provayder xatosi yoki qayta ishga tushishdan keyin endi javob berishdan toʻxtab qolmaydi.",
+          "Pauza qilingan, oʻchirilgan yoki oʻzgartirilgan muntazam vazifa endi eski ishga tushishini boshlamaydi.",
+          "OpenBotʼni Finder yoki Dockʼdan ochganingizda ham Node talab qiladigan maxsus agentlar ishga tushadi.",
+          "Windowsʼda Gemini endi diskni toʻldirib yubormaydi.",
+          "Muvaffaqiyatsiz provayder CLI yangilanishi kirishingizni saqlab qoladi va qisqa sababni koʻrsatadi.",
+          "Eski tarix oʻchirilganda katta chatlar endi ilovani bir soniyaga toʻxtatib qoʻymaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.39.1",
+    "date": "2026-10-14",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Codex, Claude va Grok bir nechta hisobga ega boʻlishi mumkin. Sozlamalar > Provayderlar boʻlimida hisob qoʻshing va model tanlagichida har bir agentning hisobini tanlang.",
+          "Foydalanish menyusi har bir hisobning cheklovlarini koʻrsatadi.",
+          "Agentlar ekranni tasvirga olishi mumkin: bitta ekran, bitta oyna yoki biror soha. Turbo agent uchun tasdiqlamasa, har bir tasvirga olishni avval siz tasdiqlaysiz.",
+          "Vercel Marketplace > Ilovalar boʻlimida joylashgan."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Nusxa olish, Reaksiya va Javob berish endi har bir xabar ostida bitta qatorda joylashgan.",
+          "Slack, Discord va Telegramʼdagi agentlar oddiy savollarga oʻzi javob beradi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.39.0",
+    "date": "2026-10-14",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Server sozlamalari > Koʻchirish agentlarni, ularning koʻnikmalari, muntazam vazifalari va xotiralarini hamda server sozlamalarini boshqa serverga, shu jumladan kompyuterlar orasida koʻchiradi.",
+          "Slack, Discord va Telegram endi Marketplace › Ilovalar boʻlimida koʻrinadi.",
+          "Server ulanish bildirishnomasida server nima uchun oflayn ekanini va qaytgunicha har bir bosqichni koʻrsatadigan “Tafsilotlar” tugmasi bor."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Ulangan serverda yangi versiya boʻlganda, oyna yangilanish bosqichlarini koʻrsatadi va bir bosishda yangilanish boshlanadi.",
+          "Xostingdagi serverni qayta ishga tushirganingizda, oyna server yana onlayn boʻlgunicha har bir bosqichni koʻrsatadi.",
+          "Provayder qatoridagi “Ulash” siz turgan joy uchun eng oson kirish usulidan foydalanadi.",
+          "Muntazam vazifa tuvalida har bir bogʻlanish keyingi kartaga kiradigan joyda oʻq bilan tugaydi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Boshqa kompyuterdagi server qayta ishga tushgandan keyin ilova yana ulanadi.",
+          "Boshqa kompyuterdagi serverni tanlash darhol ulanadi.",
+          "Yangilanishlarni sekin oʻqiyotgan telefon yoki boshqa kompyuter ulangan holda qoladi.",
+          "Muddati tugagan ChatGPT kirishi endi qayta kirishingizni soʻraydi.",
+          "OpenCode modeli bosqichni javobsiz tugatganda, chat buni bildiradi.",
+          "Koʻproq interfeys matni siz tanlagan tilda koʻrinadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.38.2",
+    "date": "2026-10-13",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Italyancha interfeys. Sozlamalar > Umumiy > Til boʻlimida Italianoʼni tanlang.",
+          "Agent ishni tugatganda, xato bilan toʻxtaganda yoki maʼlumot kiritishingiz kerak boʻlganda server oʻz aʼzolariga iPhone bildirishnomalarini yuboradi.",
+          "Agentlar istalgan chat yoki muntazam vazifadan oʻz tashabbusi bilan ulangan Slack, Discord yoki Telegram joyiga xabar yuborishi mumkin.",
+          "Brauzerni kutayotgan Gemini kirishini bekor qilishingiz mumkin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agentlar sizning nomingizdan xabar yuborishdan oldin qoralamani koʻrsatadi va faqat tasdiqlaganingizdan keyin yuboradi.",
+          "Toʻxtashni aytganingizda, agent ish topshirgan har bir jamoadoshini ham toʻxtatadi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Gemini kirish, kvota va xato xabarlari aniqroq boʻldi, seansini yoʻqotgan Gemini chati esa yangisini boshlaydi.",
+          "Taklifnoma sahifasidagi “OpenBotʼni ochish” endi Windowsʼda OpenBotʼni ochadi.",
+          "Server ishga tushganda yoki qayta ulanganda agentlar oʻz yon panel boʻlimlarida koʻrinadi.",
+          "Chatni ochish yoki unga yozish endi navbatdagi xabar uchun “Oʻqish holati xatosi”ni koʻrsatmaydi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.38.1",
+    "date": "2026-10-13",
+    "notices": [
+      "Birga ishlaydigan agentlarni bitta yon panel boʻlimiga joylashtiring. Kanallar endi qoʻllab-quvvatlanmaydi, OpenBot ularni arxivlaydi va yashiradi. Kanal tarixingiz hozircha kompyuteringizda qoladi. Keyingi reliz kanallar va ularning maʼlumotlarini olib tashlaydi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Slack, Discord yoki Telegramʼdagi xabar uxlab yotgan xostingdagi serverni uygʻotadi. Server ishga tushgach unga javob beradi.",
+          "Muntazam vazifalar tuvali veb-ilovada va ulangan serverlarda mavjud.",
+          "Diktovka oʻz API kalitingiz bilan ElevenLabs Scribe v2 Realtimeʼdan foydalanishi mumkin. Uni Sozlamalar > Ovoz boʻlimida tanlang.",
+          "Doimiy Mobile Connect havolasi siz uni bekor qilmaguningizcha har foydalanganingizda telefonni tizimga kiritadi.",
+          "Slack, Discord yoki Telegramʼdagi agentlar ish maydoni haqidagi qisqa faktlarni saqlashi va kanal yoki tarmoqning avvalgi xabarlarini oʻqishi mumkin.",
+          "Xostingdagi server egasi uni server menyusidan qayta ishga tushirishi mumkin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Ish stoli bildirishnomalari agent javobining boshlanishini, uning savolini yoki tasdiqlanadigan buyruqni koʻrsatadi. Faqat oʻzgarmas matnni koʻrsatish uchun Sozlamalar > Bildirishnomalar boʻlimida “Xabar oldindan koʻrishini koʻrsatish”ni oʻchiring.",
+          "Bitta hisobda 50 tagacha xostingdagi server boʻlishi mumkin."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Claude fon subagentlari agent bosqichi tugagandan keyin ham ishlashda davom etadi va ulardan keyingi agent javobi chatda koʻrinadi.",
+          "OpenBot Electron 44.7.0 dan foydalanadi, bu macOSʼda ilova boʻsh turgandagi kam uchraydigan nosozliklarni toʻxtatishi mumkin.",
+          "Hisob seanslari xostingdagi serverni “Ish stoli” deb emas, oʻz nomi bilan koʻrsatadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.38.0",
+    "date": "2026-10-12",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Ulangan serverda provayderlar, MCP serverlari va Marketplace ilovalari uchun kirish sahifalari oʻzingizning kompyuteringiz brauzerida ochiladi. Xost har bir ruxsatni saqlab qoladi.",
+          "Ulangan serverda Server sozlamalari > Ulagichlar xostning GitHub, Slack, Discord va Telegram ulanishlarini koʻrsatadi. Ularni kompyuteringizdan ulashingiz va uzishingiz mumkin.",
+          "URL MCP serveri kirish ilovasidan, yaʼni provayderida roʻyxatdan oʻtkazgan OAuth ilovangizdan foydalanishi mumkin."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": ["Diktovka qilingan soʻzlar qoralamangiz oxirida, aynan joylashadigan yerida koʻrinadi."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent koʻproq veb-saytlar ochganda ham ichki brauzer siz tanlagan veb-saytni saqlab qoladi.",
+          "Masofaviy brauzerning jonli koʻrinishiga joylashtirilgan matn sahifaga oʻtadi.",
+          "Uzoq vaqt ochiq turgan masofaviy ulanish endi signalizatsiya xizmatini toʻlib-toshirmaydi.",
+          "Server yangilanishni tayyorlayotganda “Yuklab olinmoqda · 0%” emas, harakatlanuvchi satrni koʻrsatadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.37.0",
+    "date": "2026-10-11",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Sozlamalar > Ovoz diktovka modellarini koʻrsatadi. Whisper large-v3 turboʼni yuklab olishingiz va, masalan, venger tili kabi aniq diktovka tilini belgilashingiz mumkin.",
+          "Rejalashtirilgan muntazam vazifa OpenBot yopiq boʻlgan paytda oʻtkazib yuborilgan vaqtni tashlab ketishi yoki OpenBot ochilganda bir marta ishlashi mumkin.",
+          "Brauzer orqali kirish tugallanmaganda, kod bilan kirishingiz mumkin. Grok, Cursor, Cline va Muse ham kodni qabul qiladi.",
+          "Telefon ilovasini oʻz xostingizdagi yoki Docker serveriga ulash uchun unda openbot mobile-connect buyrugʻini ishga tushiring."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Nemis, ispan, fransuz, yapon, Braziliya portugal, rus va turk tillari endi barcha interfeys matnini tarjima qiladi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Tugallangan agent javoblari endi taxminan 220 belgidan keyin uzilib qolmaydi.",
+          "Foydalanish limiti tugagan agent boshqa provayder modeliga oʻta oladi.",
+          "Agentlar fonda ishlayotgan paytda chat kiritish maydoni fokusni saqlab qoladi.",
+          "Xabar maydoni ustidagi foydalanish cheklovi bildirishnomasini yopishingiz mumkin."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.36.0",
+    "date": "2026-10-10",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "OpenBot endi polyak tilida ham mavjud. Sozlamalar > Umumiy > Til boʻlimida Polskiʼni tanlang.",
+          "Analitika yoqilgan boʻlsa, OpenBot xotira va protsessor sarfining kunlik bitta qisqacha hisobotini yuboradi. U jarayon nomlari, buyruq satrlari yoki yoʻllarni yubormaydi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": ["Braziliya portugal tilidagi butun interfeys tarjima qilindi."]
+      }
+    ]
+  },
+  {
+    "version": "0.35.2",
+    "date": "2026-10-10",
+    "notices": [],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Muse Spark 1.3 kabi Muse modellaridagi agentlar yana javob beradi.",
+          "Asosiy oyna kattalashtirilganda ham agent avatari Dynamic Island ichida qoladi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.35.1",
+    "date": "2026-10-10",
+    "notices": [],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Foydalanish qalqib chiquvchi oynasi provayderning 5 soatlik va haftalik cheklovlari kabi har bir cheklovini va har biri qachon yangilanishini koʻrsatadi.",
+          "Muvaffaqiyatsiz ulanish sababni va qisqa xato kodini koʻrsatadi. Muammo haqida xabar berganingizda koddan nusxa oling."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Server yangilanish yoki qayta ishga tushishdan keyin qaytganda veb-ilova oʻzi qayta ulanadi. Sahifani qayta yuklashingiz shart emas.",
+          "Xostingdagi server endi “Juda koʻp faol masofaviy ulanishlar.” xatosi bilan “Ishga tushirilmoqda” holatida qolib ketmaydi.",
+          "Masofaviy ulanishini butunlay yoʻqotgan server xato haqida xabar beradi, bulutli server esa oʻzi qayta ulanadi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.35.0",
+    "date": "2026-10-10",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "macOSʼda Dynamic Islandʼdan agentga javob bering, savoliga javob qaytaring yoki ishini toʻxtating.",
+          "Faylni oldindan koʻrish paneli kodni ranglaydi, uzun qatorlarni koʻchira oladi va “Nusxa olish” tugmasiga ega.",
+          "Qaysi agent xotiralari doim promptda boʻlishini tanlang. Agentlar boshqa saqlangan xotiralardan qidirishi mumkin.",
+          "Ilovalar katalogidan Cobrainʼni qoʻshing. Agentlar Cobrain xotirangizdagi qaydlarni yuklashi, qidirishi va saqlashi mumkin.",
+          "Yangilanishdan keyin reliz eslatmalarini koʻring. Ularni Sozlamalar > Yangilanishlar boʻlimida qayta oching."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Ovozli kiritish yangi nutq modelidan foydalanadi va gapirayotganingizda soʻzlarni koʻrsatadi. Birinchi yozuv taxminan 670 MB yuklab oladi. Yapon, xitoy va koreys tillarida diktovka endi mavjud emas.",
+          "Agentlar kamroq kontekstdan foydalanadi. Xabar maydoni yonidagi halqa agent qancha kontekst ishlatayotganini koʻrsatadi.",
+          "Agent sozlamalari yuqorisida yuz, ism, unvon va koʻrsatmalarni koʻrsatadi. Rasm yoki rangni oʻzgartirish uchun yuzga bosing.",
+          "Mahalliy skriptlar endi xabarlar yuborishi hamda savollar va tasdiqlashlarga javob berishi mumkin. Mahalliy skriptlarga allaqachon ruxsat bergan agentlar ushbu oʻzgarishni oladi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Grok CLI qayta ishga tushgandan keyin Grok agentlari yana javob beradi.",
+          "Plus yoki Pro tarifidagi Codex agenti foydalanish cheklovi yangilanishini kutadi. Avval navbatdagi har bir xabar muvaffaqiyatsiz tugar edi.",
+          "Kompyuteri oflayn yoki yoʻqolgan boʻlsa ham server egasi uni hisobdan olib tashlashi mumkin.",
+          "Masofaviy ish stoliga joylashtirish endi oʻzingizning almashuv buferingizni joylashtiradi.",
+          "Nomlari faqat harf kattaligi bilan farq qiladigan ikkita biriktirma endi ikkalasi ham yetib boradi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.34.1",
+    "date": "2026-10-09",
+    "notices": [],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Yon panel endi “Mobil qurilmalar uchun OpenBot”ni koʻrsatadi. iPhone va Android oʻrnatish bosqichlari uchun “Qanday oʻrnatiladi”ni oching."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Xabar maydoni yana chatning pastki qismida qoladi. Avval qisqa suhbatda u yuqoriga koʻtarilib ketar edi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.34.0",
+    "date": "2026-10-09",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Muntazam vazifalaringizni tuvalda koʻring. Keyingi ishga tushishlari, oʻtgan ishga tushishlari va natijalarini koʻrish uchun Muntazam vazifalarda agentni oching.",
+          "Muntazam vazifada agentlarni bogʻlang. Har bir agent oʻz javobini oqimdagi keyingi agentga uzatishi mumkin.",
+          "Agentdan muntazam vazifa tuvalini tahrirlashni soʻrang. Muntazam vazifalar va ularning bogʻlanishlarini qoʻshish yoki oʻzgartirish uchun chat panelidan foydalaning.",
+          "OpenBotʼdan rus, ispan yoki nemis tillarida foydalaning. Interfeys tilini Sozlamalarda tanlang."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Qayta ishga tushishdan keyin ulangan serverlarni tezroq oching. Serverlarga tezkor ulanish Sozlamalar > Umumiy boʻlimida standart sifatida yoqilgan.",
+          "Bildirishnomalarni oʻzining Sozlamalar varagʻida boshqaring. Ish stoli bildirishnomalari, tovushlar va sinov bildirishnomasi bir joyda."
+        ]
+      }
+    ]
+  }
+]

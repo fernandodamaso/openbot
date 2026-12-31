@@ -574,6 +574,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "للقراءة فقط",
   "connector.whatsapp.senderMentions": "الإشارات فقط",
   "connector.whatsapp.senderEveryMessage": "كل رسالة",
+  "connector.whatsapp.everyMessageDetail":
+    "يقرأ الوكيل كل رسالة ويرد على الطلبات. لا يرد على التحيات والشكر والمحادثات بين الأشخاص. اذكر الرقم لتحصل على رد دائمًا.",
   "connector.whatsapp.addContact": "إضافة جهة اتصال",
   "connector.whatsapp.addGroup": "إضافة مجموعة",
   "connector.whatsapp.contactTitle": "إضافة جهة اتصال",

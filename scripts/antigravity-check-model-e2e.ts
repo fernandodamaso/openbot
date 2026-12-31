@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { AGENT_PROVIDERS, SIGNED_OUT_CHANNEL_MEMBER_ID } from "@openbot/contracts/ipc";
 import { ContextResetBusyError } from "@openbot/contracts/team-protocol/context-reset-v1";
 import { Effect } from "effect";
+import { readJsonLines } from "./complete-lines";
 import { isProcessAlive } from "./dev-automation/registry-files";
+import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import {
   idleAgentBrowser,
   installFakeAgent,
@@ -86,6 +88,7 @@ const report: {
   live: boolean;
   cases: CaseReport[];
   addedAccount?: AccountCaseReport;
+  taskAccount?: { refused: string; ranOn: string | null };
   followUps: { name: string; model: string | null; effort: string | null; pending: number }[];
   error?: string;
 } = {
@@ -97,11 +100,16 @@ const report: {
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-check-model-"));
 const executable = join(root, "bin", "antigravity");
 const logPath = join(root, "agent.jsonl");
+const codexExecutable = join(root, "bin", "codex");
+const codexLog = join(root, "codex.jsonl");
 
 if (!live) {
   process.env.HOME = join(root, "home");
   process.env.GEMINI_HOME = join(root, "home", ".gemini");
   process.env.OPENBOT_ANTIGRAVITY_PATH = executable;
+  process.env.OPENBOT_CODEX_PATH = codexExecutable;
+  process.env.CODEX_HOME = join(root, "codex-home");
+  mkdirSync(process.env.CODEX_HOME, { recursive: true });
   mkdirSync(process.env.HOME, { recursive: true });
 }
 
@@ -296,6 +304,91 @@ async function runFollowUpCase(entry: (typeof FOLLOW_UP_CASES)[number]): Promise
   }
 }
 
+async function runTaskAccountCase(): Promise<void> {
+  const folder = join(root, "task-account");
+  const home = join(folder, "home");
+  const accountModels = join(folder, "account-models");
+  mkdirSync(home, { recursive: true });
+  writeFileSync(accountModels, [NEON, HELIUM].join(","));
+  const sentBefore = (await readJsonl<Prompt>(logPath)).length;
+  await installFakeAgent(executable, "antigravity-check-model", {
+    FAKE_LOG: logPath,
+    FAKE_MODELS: HELIUM,
+    FAKE_ACCOUNT_MODELS_FILE: accountModels,
+  });
+  await writeFile(codexExecutable, fakeCodexProgram({ logPath: codexLog, callMark: "CODEX-CALL" }), { mode: 0o755 });
+  const accounts = new ProviderAccountStore(join(folder, "accounts.json"), join(folder, "provider-accounts"));
+  await runCauseEffect(accounts.load());
+  const account = await runCauseEffect(accounts.create("antigravity"));
+  assert.ok(account);
+  const database = new OpenBotDatabase(join(folder, "user-data"));
+  const store = new AgentStore(join(folder, "user-data"), home, database);
+  const agents = new AgentService({
+    store,
+    mailbox: new MailboxStore(join(folder, "user-data"), store.sharedRoot, store.database),
+    browser: idleAgentBrowser,
+    providerAccounts: accounts,
+    preferredProvider: "codex",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "antigravity" && provider !== "codex"),
+  });
+  try {
+    await runCauseEffect(agents.initialize());
+    await waitForProvider(
+      "the account to list the model",
+      () =>
+        agents
+          .getStatus()
+          .providers?.find((row) => row.id === "antigravity")
+          ?.accounts?.find((row) => row.id === account.id)
+          ?.models?.some((model) => model.id === NEON),
+      30_000,
+    );
+    const caller = await runCauseEffect(
+      agents.createAgent({
+        name: "Caller",
+        description: "Caller",
+        avatarSeed: "caller",
+        avatarHue: null,
+        initialMessage: "Hello.",
+        provider: "codex",
+        model: "gpt-6-luna",
+      }),
+    );
+    const startTask = async (providerAccountId?: string) => {
+      const answers = () =>
+        readJsonLines<unknown>(codexLog)
+          .map((entry) => JSON.stringify(entry))
+          .filter((line) => line.includes("contentItems"));
+      const answered = answers().length;
+      const call = { __tool: "start_task", title: "Plan", brief: "Hello.", provider: "antigravity", model: NEON };
+      const text = `CODEX-CALL <<ARGS${JSON.stringify({ ...call, ...(providerAccountId ? { providerAccountId } : {}) })}ARGS>>`;
+      await runCauseEffect(agents.sendMessage({ agentId: caller.id, text }));
+      return waitForProvider("the answer of start_task", () => answers()[answered], 30_000);
+    };
+    const refused = await startTask();
+    assert.ok(refused.includes(`antigravity (${account.id})`), `start_task names the Gemini account: ${refused}`);
+    assert.equal(agents.listTasks(caller.id).tasks.length, 0, "OpenBot does not choose a Gemini account by itself");
+    await startTask(account.id);
+    const prompt = await waitForProvider(
+      "the task to run",
+      async () =>
+        (await readJsonl<Prompt>(logPath))
+          .slice(sentBefore)
+          .find(({ event, kind }) => event === "prompt" && kind === "chat"),
+      30_000,
+    );
+    assert.deepEqual(
+      { model: prompt.model, addedAccount: prompt.addedAccount },
+      { model: NEON, addedAccount: true },
+      "the task runs on the named Gemini account",
+    );
+    report.taskAccount = { refused, ranOn: prompt.model };
+  } finally {
+    await runCauseEffect(agents.stop()).catch(() => {});
+    database.close();
+  }
+}
+
 async function runAccountCase(): Promise<void> {
   const folder = join(root, "added-account");
   const home = join(folder, "home");
@@ -450,6 +543,7 @@ async function runAccountCase(): Promise<void> {
 
 try {
   if (!live) for (const entry of FOLLOW_UP_CASES) await runFollowUpCase(entry);
+  if (!live) await runTaskAccountCase();
   if (!live) await runAccountCase();
   for (const entry of live ? CASES.slice(0, 1) : CASES) await runCase(entry);
   report.passed = true;

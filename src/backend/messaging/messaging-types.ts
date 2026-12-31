@@ -22,6 +22,7 @@ export interface MessagingPlace {
   name: string;
   kind: "channel" | "private" | "thread" | "chat";
   readOnly?: true;
+  everyMessage?: true;
 }
 
 export interface MessagingPlaces {

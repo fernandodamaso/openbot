@@ -9,12 +9,13 @@ function screenPhrase(text: string): string {
   return text
     .trim()
     .replace(/^[\p{P}\s]+|[\p{P}\s]+$/gu, "")
+    .replace(/['‘’ʻʼ]/gu, "")
     .toLowerCase();
 }
 
 export function screenStopCommand(text: string, localWord: string): boolean {
   const phrase = screenPhrase(text);
-  return phrase === "stop" || phrase === localWord.toLowerCase();
+  return phrase === "stop" || phrase === screenPhrase(localWord);
 }
 
 export function screenEndCommand(text: string, localEnd: string): boolean {

@@ -71,6 +71,7 @@ export const exportHistory = Effect.fn("InstanceTransfer.exportHistory")(functio
   prefix: string,
   agentKeys: ReadonlyMap<string, string>,
   entries: TransferZipEntry[],
+  warnings: string[],
 ): Effect.fn.Return<{ index: string | null; bytes: number }, ArchiveOperationError> {
   const threads = agents.readTransferHistory(agentId);
   if (threads.length === 0) return { index: null, bytes: 0 };
@@ -90,14 +91,10 @@ export const exportHistory = Effect.fn("InstanceTransfer.exportHistory")(functio
       fileIds,
       entries,
     );
-    const parts: string[] = [];
-    for (let start = 0; start < messages.length; start += PART_MESSAGES) {
-      const name = `${folder}/chat-${threadIndex + 1}-${parts.length + 1}.json`;
-      const part = jsonPart(messages.slice(start, start + PART_MESSAGES));
-      bytes += part.bytes;
-      parts.push(name);
-      entries.push({ name, read: part.read });
-    }
+    const written = messageParts(messages, `${folder}/chat-${threadIndex + 1}-`, entries);
+    bytes += written.bytes;
+    if (written.leftOut)
+      warnings.push(sourceText("error.import.transferMessagesTooLarge", { name: chatName(owner, thread) }));
     indexThreads.push({
       main: thread.main,
       title: thread.title,
@@ -106,7 +103,7 @@ export const exportHistory = Effect.fn("InstanceTransfer.exportHistory")(functio
       archived: thread.archived,
       listed: thread.listed,
       routineKey: thread.routineId,
-      parts,
+      parts: written.parts,
       ...(thread.preview ? { preview: thread.preview } : {}),
       ...(thread.model ? { model: withoutAccount(thread.model) } : {}),
     });
@@ -143,10 +140,9 @@ export const importHistory = Effect.fn("InstanceTransfer.importHistory")(functio
   },
   warnings: string[],
 ) {
-  const folder = `${input.prefix}history/`;
-  const index = decodeIndex((yield* readEntriesEffect(archive, [input.index], PART_MAX_BYTES))[input.index], folder);
+  const index = yield* readIndex(archive, input.index, input.prefix);
   if (!index) {
-    warnings.push(sourceText("error.import.transferHistorySkipped", { name: input.agentName }));
+    warnings.unshift(sourceText("error.import.transferHistorySkipped", { name: input.agentName }));
     return;
   }
   const directory = join(input.scratch, randomUUID());
@@ -161,11 +157,16 @@ export const importHistory = Effect.fn("InstanceTransfer.importHistory")(functio
           const result = yield* Effect.result(
             Effect.gen(function* () {
               const messages: ConversationMessage[] = [];
-              for (const part of thread.parts) {
-                const bytes = (yield* readEntriesEffect(archive, [part], PART_MAX_BYTES))[part];
-                messages.push(...decodePart(bytes).map(keepAvailableFiles));
+              let complete = true;
+              for (const name of thread.parts) {
+                const part = yield* readPart(archive, name, isConversationMessage);
+                if (!part.complete) complete = false;
+                messages.push(...part.messages.map(keepAvailableFiles));
               }
-              if (messages.length === 0) return;
+              if (messages.length === 0) {
+                if (complete) return;
+                return yield* archiveFailure(new Error(sourceText("error.import.entryDamaged")));
+              }
               const { modelKept } = yield* agents
                 .importTransferHistory(
                   {
@@ -179,6 +180,7 @@ export const importHistory = Effect.fn("InstanceTransfer.importHistory")(functio
                   input.readerId,
                 )
                 .pipe(Effect.mapError((failure) => archiveFailure(failure.cause)));
+              if (!complete) warnings.unshift(messagesMissing(chatName(input.agentName, thread)));
               if (thread.model && !modelKept)
                 warnings.push(
                   sourceText("error.import.transferThreadModelMissing", {
@@ -192,11 +194,47 @@ export const importHistory = Effect.fn("InstanceTransfer.importHistory")(functio
           if (Result.isFailure(result)) failed += 1;
         }
         if (failed > 0)
-          warnings.push(sourceText("error.import.transferChatsSkipped", { name: input.agentName, count: failed }));
+          warnings.unshift(sourceText("error.import.transferChatsSkipped", { name: input.agentName, count: failed }));
       }),
     () => archiveCall(() => rm(directory, { recursive: true, force: true })).pipe(Effect.ignore),
   );
 });
+
+export const missingHistory = Effect.fn("InstanceTransfer.missingHistory")(function* (
+  archive: ArchiveFile,
+  agents: readonly { name: string; index: string | undefined; prefix: string }[],
+  channels: readonly { name: string; messages?: readonly string[] | undefined }[],
+): Effect.fn.Return<string[]> {
+  const warnings: string[] = [];
+  const isMissing = (part: string) => (archive.entries.get(part)?.size ?? Number.POSITIVE_INFINITY) > PART_MAX_BYTES;
+  for (const { name, index: path, prefix } of agents) {
+    if (!path) continue;
+    const index = yield* readIndex(archive, path, prefix);
+    if (!index) {
+      warnings.push(sourceText("error.import.transferHistorySkipped", { name }));
+      continue;
+    }
+    const damaged = index.threads.filter((thread) => thread.parts.some(isMissing));
+    const lost = damaged.filter((thread) => thread.parts.every(isMissing));
+    for (const thread of damaged) if (!lost.includes(thread)) warnings.push(messagesMissing(chatName(name, thread)));
+    if (lost.length > 0) warnings.push(sourceText("error.import.transferChatsSkipped", { name, count: lost.length }));
+  }
+  for (const { name, messages = [] } of channels)
+    if (messages.some(isMissing)) warnings.push(channelLoss(name, messages.every(isMissing)));
+  return warnings;
+});
+
+function messagesMissing(name: string): string {
+  return sourceText("error.import.transferMessagesMissing", { name });
+}
+
+function channelLoss(name: string, all: boolean): string {
+  return all ? sourceText("error.import.transferHistorySkipped", { name }) : messagesMissing(name);
+}
+
+function chatName(agentName: string, thread: { main: boolean; title: string }): string {
+  return thread.main ? agentName : `${agentName} (${thread.title})`;
+}
 
 const addMessageFiles = Effect.fn("InstanceTransfer.addMessageFiles")(function* (
   resolveFile: TransferHistoryAgents["resolveTransferFile"],
@@ -270,12 +308,31 @@ function availableMessageFiles(files: ReadonlyMap<string, HistoryFile>, name: st
   };
 }
 
-function decodeIndex(
-  bytes: Uint8Array | undefined,
-  folder: string,
-): { threads: IndexThread[]; files: IndexFile[] } | null {
-  return parsed(bytes, (value) => decodeIndexValue(value, folder), null);
-}
+const readFile = Effect.fn("InstanceTransfer.readFile")(function* (
+  archive: ArchiveFile,
+  name: string,
+): Effect.fn.Return<Uint8Array | undefined> {
+  const files = yield* readEntriesEffect(archive, [name], PART_MAX_BYTES).pipe(Effect.orElseSucceed(() => null));
+  return files?.[name];
+});
+
+const readIndex = Effect.fn("InstanceTransfer.readIndex")(function* (
+  archive: ArchiveFile,
+  path: string,
+  prefix: string,
+): Effect.fn.Return<{ threads: IndexThread[]; files: IndexFile[] } | null> {
+  return parsed(yield* readFile(archive, path), (value) => decodeIndexValue(value, `${prefix}history/`), null);
+});
+
+const readPart = Effect.fn("InstanceTransfer.readPart")(function* <T>(
+  archive: ArchiveFile,
+  name: string,
+  isMessage: (value: unknown) => value is T,
+): Effect.fn.Return<{ messages: T[]; complete: boolean }> {
+  const values = parsed(yield* readFile(archive, name), (value) => (Array.isArray(value) ? value : null), null);
+  const messages = values?.filter(isMessage) ?? [];
+  return { messages, complete: values?.length === messages.length };
+});
 
 function isInFolder(path: unknown, folder: string): path is string {
   return typeof path === "string" && path.startsWith(folder) && !path.includes("..");
@@ -324,10 +381,6 @@ function decodeIndexValue(value: unknown, folder: string): { threads: IndexThrea
   return { threads: threads.filter((thread, number) => !thread.main || number === main), files };
 }
 
-function decodePart(bytes: Uint8Array | undefined): ConversationMessage[] {
-  return parsed(bytes, (value) => (Array.isArray(value) ? value.filter(isConversationMessage) : []), []);
-}
-
 function parsed<T>(bytes: Uint8Array | undefined, decode: (value: unknown) => T, fallback: T): T {
   if (!bytes) return fallback;
   try {
@@ -374,6 +427,7 @@ export const exportChannelMessages = Effect.fn("InstanceTransfer.exportChannelMe
   prefix: string,
   agentKeys: ReadonlyMap<string, string>,
   entries: TransferZipEntry[],
+  warnings: string[],
 ): Effect.fn.Return<{ parts: string[]; files: IndexFile[]; bytes: number }> {
   const messages = channels.store.messages(channelId).flatMap((entry): ChannelMessage[] => {
     if (entry.author.kind === "agent") {
@@ -395,22 +449,36 @@ export const exportChannelMessages = Effect.fn("InstanceTransfer.exportChannelMe
     fileIds,
     entries,
   );
-  const parts: string[] = [];
-  for (let start = 0; start < messages.length; start += PART_MESSAGES) {
-    const name = `${prefix}messages-${parts.length + 1}.json`;
-    const part = jsonPart(messages.slice(start, start + PART_MESSAGES));
-    bytes += part.bytes;
-    parts.push(name);
-    entries.push({ name, read: part.read });
-  }
-  return { parts, files, bytes };
+  const written = messageParts(messages, `${prefix}messages-`, entries);
+  if (written.leftOut) warnings.push(sourceText("error.import.transferMessagesTooLarge", { name: owner }));
+  return { parts: written.parts, files, bytes: bytes + written.bytes };
 });
 
-function jsonPart(value: readonly unknown[]): { bytes: number; read: () => Promise<Uint8Array> } {
-  return {
-    bytes: Buffer.byteLength(JSON.stringify(value)),
-    read: () => Promise.resolve(new TextEncoder().encode(JSON.stringify(value))),
-  };
+function messageParts(
+  messages: readonly unknown[],
+  prefix: string,
+  entries: TransferZipEntry[],
+): { parts: string[]; bytes: number; leftOut: boolean } {
+  const groups: { messages: unknown[]; bytes: number }[] = [];
+  let leftOut = false;
+  for (const message of messages) {
+    const bytes = Buffer.byteLength(JSON.stringify(message)) + 1;
+    if (bytes + 1 > PART_MAX_BYTES) {
+      leftOut = true;
+      continue;
+    }
+    const group = groups.at(-1);
+    if (group && group.messages.length < PART_MESSAGES && group.bytes + bytes <= PART_MAX_BYTES) {
+      group.messages.push(message);
+      group.bytes += bytes;
+    } else groups.push({ messages: [message], bytes: bytes + 1 });
+  }
+  const parts = groups.map((group, number) => {
+    const name = `${prefix}${number + 1}.json`;
+    entries.push({ name, read: () => Promise.resolve(new TextEncoder().encode(JSON.stringify(group.messages))) });
+    return name;
+  });
+  return { parts, bytes: groups.reduce((total, group) => total + group.bytes, 0), leftOut };
 }
 
 export const importChannelMessages = Effect.fn("InstanceTransfer.importChannelMessages")(function* (
@@ -448,53 +516,54 @@ const importChannelParts = Effect.fn("InstanceTransfer.importChannelParts")(func
     return threadId;
   };
   const ids = new Map<string, string>();
-  for (const part of input.parts) {
-    if (!part.startsWith(input.prefix) || part.includes("..")) continue;
-    const bytes = (yield* readEntriesEffect(archive, [part], PART_MAX_BYTES))[part];
-    const batch = parsed(bytes, (value) => (Array.isArray(value) ? value.filter(isChannelMessage) : []), []).flatMap(
-      (entry): ChannelMessage[] => {
-        let author = entry.author;
-        if (author.kind === "agent") {
-          const agentId = input.agentIds.get(author.id);
-          if (!agentId) return [];
-          author = { ...author, id: agentId };
-        } else if (author.kind === "member" && author.id === input.exporter)
-          author = { kind: "member", ...input.actor };
-        const id = randomUUID();
-        ids.set(entry.id, id);
-        const {
-          delivery: _delivery,
-          reaction: _reaction,
-          reactions: _reactions,
-          exchange: _exchange,
-          ...message
-        } = keepAvailableFiles(entry.message);
-        const senderAgentId = message.senderAgentId ? input.agentIds.get(message.senderAgentId) : undefined;
-        const replyTo = message.replyToMessageId ? ids.get(message.replyToMessageId) : undefined;
-        const {
-          senderAgentId: _sender,
-          replyToMessageId: _reply,
-          ...rest
-        } = withRoutineCopies(message, input.routineIds, input.runIds);
-        return [
-          {
+  let complete = true;
+  let empty = true;
+  for (const name of input.parts) {
+    if (!name.startsWith(input.prefix) || name.includes("..")) continue;
+    const part = yield* readPart(archive, name, isChannelMessage);
+    if (!part.complete) complete = false;
+    if (part.messages.length > 0) empty = false;
+    const batch = part.messages.flatMap((entry): ChannelMessage[] => {
+      let author = entry.author;
+      if (author.kind === "agent") {
+        const agentId = input.agentIds.get(author.id);
+        if (!agentId) return [];
+        author = { ...author, id: agentId };
+      } else if (author.kind === "member" && author.id === input.exporter) author = { kind: "member", ...input.actor };
+      const id = randomUUID();
+      ids.set(entry.id, id);
+      const {
+        delivery: _delivery,
+        reaction: _reaction,
+        reactions: _reactions,
+        exchange: _exchange,
+        ...message
+      } = keepAvailableFiles(entry.message);
+      const senderAgentId = message.senderAgentId ? input.agentIds.get(message.senderAgentId) : undefined;
+      const replyTo = message.replyToMessageId ? ids.get(message.replyToMessageId) : undefined;
+      const {
+        senderAgentId: _sender,
+        replyToMessageId: _reply,
+        ...rest
+      } = withRoutineCopies(message, input.routineIds, input.runIds);
+      return [
+        {
+          id,
+          channelId: input.channelId,
+          sequence: 0,
+          author,
+          taskId: null,
+          superseded: entry.superseded,
+          message: {
+            ...rest,
             id,
-            channelId: input.channelId,
-            sequence: 0,
-            author,
-            taskId: null,
-            superseded: entry.superseded,
-            message: {
-              ...rest,
-              id,
-              status: rest.status === "streaming" ? "interrupted" : rest.status,
-              ...(senderAgentId ? { senderAgentId } : {}),
-              ...(replyTo ? { replyToMessageId: replyTo } : {}),
-            },
+            status: rest.status === "streaming" ? "interrupted" : rest.status,
+            ...(senderAgentId ? { senderAgentId } : {}),
+            ...(replyTo ? { replyToMessageId: replyTo } : {}),
           },
-        ];
-      },
-    );
+        },
+      ];
+    });
     if (batch.length === 0) continue;
     const staged: string[] = [];
     yield* Effect.gen(function* () {
@@ -520,6 +589,7 @@ const importChannelParts = Effect.fn("InstanceTransfer.importChannelParts")(func
       });
     }).pipe(Effect.onError(() => channels.mailbox.discardStagedGeneratedAttachments(staged).pipe(Effect.ignore)));
   }
+  if (!complete) input.warnings.unshift(channelLoss(input.channelName, empty));
 });
 
 function withMessageFiles(

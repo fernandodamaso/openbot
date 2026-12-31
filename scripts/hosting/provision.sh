@@ -50,6 +50,7 @@ install_hosting "$SOURCE"
 finish_swap
 install_memory_guard "$SOURCE" || echo "The memory guard is not installed." >&2
 keep_tmp_on_disk || echo "The next boot still puts /tmp in the memory." >&2
+limit_dev_shm || echo "The /dev/shm memory limit is not set." >&2
 
 install -d -o "$SERVICE_USER" -g "$(id -gn "$SERVICE_USER")" -m 0700 /srv/openbot-hosted
 printf 'OPENBOT_AUTH_API_URL=%s\n' "${AUTH_API_URL%/}" >"$INSTALL/hosted/openbot.env"

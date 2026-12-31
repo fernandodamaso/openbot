@@ -499,6 +499,12 @@ export function createRemoteApiApp(
     if (mediaType !== "application/json") return mcpResponse(415);
     const token = BEARER_PATTERN.exec(request.headers.get("authorization") ?? "")?.[1];
     if (!token || !MCP_RELAY_TOKEN_PATTERN.test(token)) return mcpResponse(401);
+    const waitStartedAt = performance.now();
+    if (!handoff.isOld()) {
+      const wait = await runtime.runPromise(signal.awaitMcpRoute(routeId), { signal: request.signal });
+      if (wait === "too_many") return mcpResponse(429);
+    }
+    const replyTimeout = MCP_RELAY_HOST_TIMEOUT_MS - (performance.now() - waitStartedAt);
     let address = clientAddress(request, remoteAddress);
     const body = await readBoundedStream(request.body, MCP_RELAY_REQUEST_BYTES_LIMIT);
     if (!body) return mcpResponse(413);
@@ -517,7 +523,9 @@ export function createRemoteApiApp(
       if (kept === "keep") signal.wakeWebhookRoute(routeId, address);
       return mcpResponse(503);
     }
-    const answer = await runtime.runPromise(signal.relayMcp(routeId, token, body), { signal: request.signal });
+    const answer = await runtime.runPromise(signal.relayMcp(routeId, token, body, replyTimeout), {
+      signal: request.signal,
+    });
     return mcpResponse(answer.status, answer.body);
   };
   const releaseSlackWorkspace = (workspace: { appId: string; teamId: string }, removedAt: number): Promise<boolean> => {
@@ -1010,7 +1018,7 @@ export function createRemoteApiApp(
           pong(ws: ServerWebSocket<RemoteWsData>) {
             if (ws.data.kind === "signal") signal.heard(ws.data.id);
           },
-          close(ws: ServerWebSocket<RemoteWsData>) {
+          close(ws: ServerWebSocket<RemoteWsData>, code: number) {
             const data = ws.data;
             if (data.kind === "team-relay") {
               signal.teamRelays.disconnect(data.id);
@@ -1020,7 +1028,7 @@ export function createRemoteApiApp(
             if (!socket) return;
             data.socket = null;
             try {
-              const effect = signal.disconnectSyncOrEffect(socket);
+              const effect = signal.disconnectSyncOrEffect(socket, code);
               if (effect) {
                 void runtime.runPromise(effect).catch((error) => {
                   console.error(
@@ -1315,8 +1323,21 @@ const MCP_FORWARD_LIMITS: ForwardLimits = {
   answerBytes: MCP_RELAY_RESPONSE_BYTES_LIMIT,
 };
 const MCP_RETRY_AFTER_SECONDS = "30";
+const MCP_ERRORS: Partial<Record<number, { code: string; message: string }>> = {
+  503: {
+    code: "host_offline",
+    message: "OpenBot is not connected. Make sure that it is open and signed in, then try again.",
+  },
+  504: {
+    code: "result_unknown",
+    message:
+      "OpenBot did not confirm this request, but it can be done already. Check the result before you send it again.",
+  },
+};
 
-function mcpResponse(status: number, body: Uint8Array<ArrayBuffer> | null = null): Response {
+function mcpResponse(status: number, reply: Uint8Array<ArrayBuffer> | null = null): Response {
+  const error = MCP_ERRORS[status];
+  const body = reply ?? (error ? JSON.stringify({ error }) : null);
   const headers = new Headers({ "Cache-Control": "no-store" });
   if (body) headers.set("Content-Type", "application/json");
   if (status === 401) headers.set("WWW-Authenticate", "Bearer");

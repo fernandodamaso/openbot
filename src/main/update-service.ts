@@ -59,7 +59,7 @@ export type UpdateAdapter = {
   on(event: "update-not-available", listener: (info: UpdateInfo) => void): unknown;
   on(event: "download-progress", listener: (progress: ProgressInfo) => void): unknown;
   on(event: "update-downloaded", listener: (info: DownloadedUpdateInfo) => void): unknown;
-  on(event: "error", listener: (error: Error) => void): unknown;
+  on(event: "error", listener: (error: Error, message?: string) => void): unknown;
   quitAndInstall: (isSilent?: boolean, isForceRunAfter?: boolean) => void;
   temporarySpaceBlocker?: () => Effect.Effect<UpdateWaitingForSpace["cause"] | undefined>;
   isUserWithinRollout?: (info: UpdateInfo) => boolean | Promise<boolean>;
@@ -271,6 +271,7 @@ interface UpdateServiceOptions {
   handoverPath?: string | undefined;
   installRecordPath?: string | undefined;
   notInstalledUpdate?: NotInstalledUpdate | null | undefined;
+  serverInstaller?: boolean;
   openDownloadPage?: (() => Effect.Effect<void, UpdateOperationFailure>) | undefined;
   updaterCacheDirectory?: string | undefined;
   installedAutomatically?: boolean;
@@ -299,6 +300,8 @@ const DEFAULT_PHASE_TIMEOUTS: Record<UpdateBusyPhase, number> = {
 };
 
 const DOWNLOAD_FINISH_TIMEOUT_MS = 300_000;
+
+const CHECK_ERROR_PREFIX = "Cannot check for updates";
 
 export function supportsInstalledUpdates(
   platform: NodeJS.Platform,
@@ -432,7 +435,12 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
         const early = this.#earlyAccess && percentage !== null && percentage > 0;
         const within = early || (percentage !== 0 && (await stagedRollout(info)));
         this.#offer = { version: info.version, releasedAt: releaseTime(info.releaseDate), inRollout: within };
-        if (percentage !== 0 && info.version === this.#requestedVersion) return true;
+        const failed = this.#options.notInstalledUpdate;
+        const skipsStage =
+          info.version === this.#requestedVersion ||
+          info.version === failed?.version ||
+          (Boolean(failed) && !this.#options.serverInstaller);
+        if (percentage !== 0 && skipsStage) return true;
         if (!within && percentage !== null && percentage > 0) this.#rolloutMiss = info.version;
         return within;
       };
@@ -449,8 +457,13 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
       this.#keepDownloadedFile(info.downloadedFile);
       this.#markReady(info.version);
     });
-    this.#updater.on("error", (error: Error) => {
-      if (this.#operation === "install" && this.#installHandedOver && this.#isInstallLive()) {
+    this.#updater.on("error", (error: Error, message?: string) => {
+      if (
+        this.#operation === "install" &&
+        this.#installHandedOver &&
+        this.#isInstallLive() &&
+        !message?.startsWith(CHECK_ERROR_PREFIX)
+      ) {
         this.#installGeneration += 1;
         this.#activeInstall = null;
         this.#installerRefused = true;
@@ -1042,8 +1055,9 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
               ),
             );
           }
-          const { installRecordPath } = this.#options;
-          if (recordsInstallAttempts(this.#options.platform) && installRecordPath && this.#downloadedVersion) {
+          const { installRecordPath, serverInstaller } = this.#options;
+          const recordsInstall = serverInstaller || recordsInstallAttempts(this.#options.platform);
+          if (recordsInstall && installRecordPath && this.#downloadedVersion) {
             yield* writeUpdateInstallRecord(
               installRecordPath,
               this.#options.currentVersion,
@@ -1056,8 +1070,6 @@ export class UpdateService extends EventEmitter<UpdateServiceEvents> {
             );
           }
           yield* updateIO(() => this.#options.beforeInstall({ staged: this.#options.stageInstall !== undefined }));
-          if (this.#installGeneration !== generation) return;
-          if (this.#checkRequest) yield* Deferred.await(this.#checkRequest).pipe(Effect.catch(() => Effect.void));
           if (this.#installGeneration !== generation) return;
           this.#installHandedOver = true;
           yield* updateSync(() => this.#updater.quitAndInstall(silent, true)).pipe(

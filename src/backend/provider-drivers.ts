@@ -454,14 +454,14 @@ const antigravityArgv = (env: Readonly<Record<string, string | undefined>>): rea
 
 const ANTIGRAVITY_SHARED_PROCESS_VARIABLE = "OPENBOT_GEMINI_SHARED_PROCESS";
 const ANTIGRAVITY_SHARED_PROCESS_SINCE = "1.6.1";
-const SWITCHED_OFF = new Set(["0", "false", "no", "off"]);
+const SWITCHED_ON = new Set(["1", "true", "yes", "on"]);
 
 function antigravitySharesProcess(version: string, context: ProviderClientContext): boolean {
   const variables = { ...process.env, ...context.providerEnvironment?.("antigravity") };
   const setting = variables[ANTIGRAVITY_SHARED_PROCESS_VARIABLE]?.trim().toLowerCase() ?? "";
   return (
     process.platform !== "win32" &&
-    !SWITCHED_OFF.has(setting) &&
+    SWITCHED_ON.has(setting) &&
     isVersion(version) &&
     compareReleases(version, ANTIGRAVITY_SHARED_PROCESS_SINCE) >= 0
   );
@@ -873,6 +873,7 @@ function piKeyProvider(provider: "pi" | KeyOnlyProviderId, context: ProviderClie
     customEndpoints,
     hostedEndpoint: (endpointId: string) =>
       customEndpoints().some((endpoint) => endpoint.id === endpointId && !isLocalModelServer(endpoint.baseUrl)),
+    localModel: localModelCheck(customEndpoints, LOCAL_SERVER_MODEL),
   };
 }
 
@@ -901,6 +902,15 @@ function isLocalModelServer(baseUrl: string): boolean {
 
 const LOCAL_SERVER_MODEL = /(?:^|[/:])(?:lmstudio|lm-studio|ollama)[/:]/iu;
 const LOCAL_SERVER_CLOUD_MODEL = /[:-]cloud$/iu;
+
+function localModelCheck(endpoints: CustomProviderSource, localServerModel: RegExp) {
+  return (modelId: string | null): boolean => {
+    const model = modelId ?? "";
+    if (LOCAL_SERVER_CLOUD_MODEL.test(model)) return false;
+    const endpoint = customProviderOfModel(model, endpoints());
+    return endpoint ? isLocalModelServer(endpoint.baseUrl) : localServerModel.test(model);
+  };
+}
 
 export function mayWorkOffline(
   context: Pick<ProviderClientContext, "customProviders" | "providerEnvironment">,
@@ -1337,10 +1347,7 @@ export const BUILT_IN_PROVIDER_DRIVERS: readonly BuiltInProviderDriver[] = [
               }
             : null;
         },
-        localModel: (modelId) => {
-          const endpoint = customProviderOfModel(modelId, openCodeEndpoints(context)());
-          return endpoint ? isLocalModelServer(endpoint.baseUrl) : OPENCODE_LOCAL_SERVER_MODEL.test(modelId ?? "");
-        },
+        localModel: localModelCheck(openCodeEndpoints(context), OPENCODE_LOCAL_SERVER_MODEL),
         modelReadsOnlyText: (modelId, cwd) => {
           const endpoint = customProviderOfModel(modelId, openCodeEndpoints(context)());
           if (endpoint) {

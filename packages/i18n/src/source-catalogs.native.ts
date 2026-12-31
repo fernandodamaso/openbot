@@ -66,6 +66,10 @@ export function sourceTranslation(locale: TranslatedLocale): PartialTranslation<
       const catalog: typeof import("./messages/tr/source") = require("./messages/tr/source");
       return catalog.source;
     }
+    case "uz": {
+      const catalog: typeof import("./messages/uz/source") = require("./messages/uz/source");
+      return catalog.source;
+    }
     case "zh": {
       const catalog: typeof import("./messages/zh/source") = require("./messages/zh/source");
       return catalog.source;

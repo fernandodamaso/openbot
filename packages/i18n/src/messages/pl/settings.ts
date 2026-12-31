@@ -594,6 +594,10 @@ export const messages = {
     "Wybierz, czy przytrzymywać klawisz podczas mówienia, czy nacisnąć raz, aby rozpocząć i zakończyć.",
   "settings.wisper.mode.hold": "Przytrzymaj, aby mówić",
   "settings.wisper.mode.toggle": "Naciśnij, aby przełączyć",
+  "settings.wisper.inputDevice.title": "Mikrofon",
+  "settings.wisper.inputDevice.description": "Wybierz mikrofon, z którego nagrywa Wisper.",
+  "settings.wisper.inputDevice.systemDefault": "Domyślny",
+  "settings.wisper.inputDevice.unavailable": "Niedostępny mikrofon",
   "settings.wisper.keepMicWarm.title": "Utrzymuj mikrofon w gotowości",
   "settings.wisper.keepMicWarm.description":
     "Utrzymuje nagrywanie dźwięku z krótkim buforem wyprzedzającym, aby początek pierwszego słowa nie był ucinany.",

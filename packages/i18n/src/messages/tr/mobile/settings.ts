@@ -716,6 +716,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "Mesaj gönder: {name}",
   "mobile.settings.shortcuts.card.messagePrompt": "Mesaj: {name}",
   "mobile.settings.shortcuts.card.talk": "Sesli konuş: {name}",
+  "mobile.settings.shortcuts.card.dictate": "Dikte et: {name}",
   "mobile.settings.shortcuts.changeAgent": "Ajanı değiştir",
   "mobile.settings.shortcuts.chooseAgent": "Kestirmelerin kullandığı ajanı seç.",
   "mobile.settings.shortcuts.unavailable": "Ajan kullanılamıyor",
@@ -724,6 +725,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "Ajanla konuş",
   "mobile.settings.shortcuts.talk.detail": "Sesli konuşma başlatır: {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Sesli konuşma başlatır",
+  "mobile.settings.shortcuts.dictate.title": "Ajana dikte et",
+  "mobile.settings.shortcuts.dictate.detail": "{name} için bir mesaj kaydeder. Göndermek için yeniden basın.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Bir mesaj kaydeder. Göndermek için yeniden basın.",
   "mobile.settings.shortcuts.message.title": "Mesaj gönder",
   "mobile.settings.shortcuts.message.detail": "Uygulamayı açmadan gönderir: {name}",
   "mobile.settings.shortcuts.message.detailAny": "Uygulamayı açmadan mesaj gönderir",
@@ -734,6 +738,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Tüm ajanlar, ses ve mesaj düğmeleriyle",
   "mobile.settings.shortcuts.talk.description":
     "OpenBot Ayarlar > Kestirmeler bölümünde seçtiğin ajanla sesli konuşma başlatır.",
+  "mobile.settings.shortcuts.dictate.description":
+    "OpenBot Ayarlar > Kestirmeler bölümünde seçtiğiniz ajan için bir mesaj kaydeder. Durdurup göndermek için yeniden çalıştırın.",
   "mobile.settings.shortcuts.message.description":
     "OpenBot Ayarlar > Kestirmeler bölümünde seçtiğin ajana mesaj gönderir. Uygulama açılmaz.",
   "mobile.settings.shortcuts.open.description":
@@ -757,6 +763,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "Sohbeti aç",
   "mobile.settings.shortcuts.voice.failed": "OpenBot sesli konuşmayı başlatamadı.",
   "mobile.settings.shortcuts.voice.noVoice": "Sesli konuşmayı OpenBot Ayarlar > Ses bölümünde ayarlayın.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot dikteyi başlatamadı.",
+  "mobile.settings.shortcuts.dictate.inCall": "Önce sesli konuşmayı bitirin, sonra dikte edin.",
   "mobile.settings.invite.title": "Arkadaşlarını davet et",
   "mobile.settings.invite.heading": "Bir bilet. Bir arkadaş.",
   "mobile.settings.invite.subtitle": "Davetini paylaşmak için koçanı çizgi boyunca kopar.",

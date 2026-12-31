@@ -23,6 +23,7 @@ import {
   AudioWaveform,
   List,
   MessageSquareText,
+  Mic,
   Send,
   Smartphone,
   Sparkles,
@@ -319,6 +320,13 @@ function ShortcutList() {
       Icon: AudioWaveform,
     },
     {
+      title: names.t("mobile.settings.shortcuts.dictate.title"),
+      detail: name
+        ? t("mobile.settings.shortcuts.dictate.detail", { name })
+        : t("mobile.settings.shortcuts.dictate.detailAny"),
+      Icon: Mic,
+    },
+    {
       title: names.t("mobile.settings.shortcuts.message.title"),
       detail: name
         ? t("mobile.settings.shortcuts.message.detail", { name })
@@ -366,7 +374,10 @@ function ShortcutPlaces() {
       <SettingsRow
         leading={<Smartphone size={ICON_SIZE} color={muted} />}
         supportingText={t("mobile.settings.shortcuts.actionButton.detail", {
-          shortcut: systemNamesText().t("mobile.settings.shortcuts.talk.title"),
+          shortcut: [
+            systemNamesText().t("mobile.settings.shortcuts.talk.title"),
+            systemNamesText().t("mobile.settings.shortcuts.dictate.title"),
+          ].join(" / "),
         })}
       >
         <Typography.Paragraph>{t("mobile.settings.shortcuts.actionButton.title")}</Typography.Paragraph>

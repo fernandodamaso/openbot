@@ -171,6 +171,10 @@ export const messages = {
   },
   "error.import.transferPartSkipped":
     "Sommige delen van het bestand konden niet worden geïmporteerd. De andere delen staan op deze server, dus importeer het bestand niet opnieuw.",
+  "error.import.transferMessagesMissing":
+    "{name}: sommige berichten ontbreken in het bestand of zijn niet leesbaar. De andere berichten worden geïmporteerd. Verwijder het origineel nog niet.",
+  "error.import.transferMessagesTooLarge":
+    "{name}: sommige berichten zijn te groot om over te zetten en staan daarom niet in het bestand.",
   "error.import.transferStalled":
     "Het uploaden is gestopt omdat de server niet reageerde. Controleer de verbinding en probeer het opnieuw.",
   "error.import.transferDiskFull":

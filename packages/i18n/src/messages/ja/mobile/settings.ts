@@ -711,6 +711,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "{name} にメッセージ",
   "mobile.settings.shortcuts.card.messagePrompt": "{name} へのメッセージ",
   "mobile.settings.shortcuts.card.talk": "{name} と話す",
+  "mobile.settings.shortcuts.card.dictate": "{name} に音声入力",
   "mobile.settings.shortcuts.changeAgent": "エージェントを変更",
   "mobile.settings.shortcuts.chooseAgent": "ショートカットが使うエージェントを選んでください。",
   "mobile.settings.shortcuts.unavailable": "エージェントを使用できません",
@@ -719,6 +720,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "エージェントと話す",
   "mobile.settings.shortcuts.talk.detail": "{name} との音声会話を始めます",
   "mobile.settings.shortcuts.talk.detailAny": "音声会話を始めます",
+  "mobile.settings.shortcuts.dictate.title": "エージェントに音声入力",
+  "mobile.settings.shortcuts.dictate.detail": "{name} へのメッセージを録音します。もう一度押すと送信します。",
+  "mobile.settings.shortcuts.dictate.detailAny": "メッセージを録音します。もう一度押すと送信します。",
   "mobile.settings.shortcuts.message.title": "メッセージを送信",
   "mobile.settings.shortcuts.message.detail": "アプリを開かずに {name} に送信します",
   "mobile.settings.shortcuts.message.detailAny": "アプリを開かずにメッセージを送信します",
@@ -729,6 +733,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "すべてのエージェント（音声とメッセージのボタン付き）",
   "mobile.settings.shortcuts.talk.description":
     "OpenBot の設定 > ショートカットで選んだエージェントと音声会話を始めます。",
+  "mobile.settings.shortcuts.dictate.description":
+    "OpenBot の設定 > ショートカットで選んだエージェントへのメッセージを録音します。もう一度実行すると停止して送信します。",
   "mobile.settings.shortcuts.message.description":
     "OpenBot の設定 > ショートカットで選んだエージェントにメッセージを送信します。アプリは開きません。",
   "mobile.settings.shortcuts.open.description":
@@ -753,6 +759,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "チャットを開く",
   "mobile.settings.shortcuts.voice.failed": "OpenBot は音声会話を開始できませんでした。",
   "mobile.settings.shortcuts.voice.noVoice": "OpenBot の設定 > 音声で音声会話を設定してください。",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot は音声入力を開始できませんでした。",
+  "mobile.settings.shortcuts.dictate.inCall": "先に音声会話を終了してから、音声入力してください。",
   "mobile.settings.invite.title": "友だちを招待",
   "mobile.settings.invite.heading": "チケット1枚で、友だち1人。",
   "mobile.settings.invite.subtitle": "線に沿って半券を切り取ると、招待を共有できます。",

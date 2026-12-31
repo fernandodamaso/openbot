@@ -34,6 +34,7 @@ import {
 } from "../workspace-paths";
 import type { ConversationRuntime } from "./conversation-runtime";
 import { type AgentLibraryFolders, placeInLibraryFolder } from "./library-folder-tools";
+import { LOST_BACKSLASHES_REASON, lostBackslashes } from "./lost-backslashes";
 import { type OpenBotToolResponse, openBotToolResult } from "./openbot-tool-result";
 import { ToolOperationFailed, toToolOperationFailed } from "./tool-operation";
 import { effectiveAgentFolders } from "./workspace-sandbox";
@@ -505,7 +506,7 @@ export class AttachmentGateway {
       }
     }
     if (lostBackslashes(value)) {
-      reasons.unshift("the path lost its backslashes; write it with forward slashes, such as C:/Users/…");
+      reasons.unshift(LOST_BACKSLASHES_REASON);
     }
     return yield* attachmentFailure(new SourceRefused(scope, [...new Set(reasons)].join("; ")));
   });
@@ -571,10 +572,6 @@ function refusedFilesError(paths: readonly string[], results: readonly OpenedSou
 function quotedFileName(path: string): string {
   const name = lostBackslashes(path) ? "" : path.trim().split(/[\\/]/u).at(-1);
   return name ? ` ${JSON.stringify(name)}` : "";
-}
-
-function lostBackslashes(path: string): boolean {
-  return /^[a-z]:(?![\\/])/iu.test(path) || [...path].some((character) => character.charCodeAt(0) < 0x20);
 }
 
 function sourceFailureReason(error: unknown): string {

@@ -56,7 +56,7 @@ const profileFields = {
     .describe(`${AVATAR_HUES.join("/")} or null.`),
 };
 
-const providerAccountId = z.string().refine(isProviderAccountId, "Use an account id from list_models.");
+export const providerAccountId = z.string().refine(isProviderAccountId, "Use an account id from list_models.");
 
 export const createAgentToolSchema = z
   .object({

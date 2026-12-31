@@ -83,6 +83,7 @@ import {
   CUSTOM_PROVIDER_HARNESS_ROUTES,
 } from "@openbot/contracts/team-protocol/custom-provider-harness-v1";
 import { CUSTOM_PROVIDER_UNREADABLE_CAPABILITY } from "@openbot/contracts/team-protocol/custom-provider-unreadable-v1";
+import { DEFAULT_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/default-model-v1";
 import { LIVE_VOICE_ACCOUNT_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-account-v1";
 import { MISTRAL_CODE_SIGN_IN_CAPABILITY } from "@openbot/contracts/team-protocol/mistral-code-sign-in-v1";
 import { MODEL_VISIBILITY_CAPABILITY } from "@openbot/contracts/team-protocol/model-visibility-v1";
@@ -150,6 +151,7 @@ import {
   getHostBackgroundCompaction,
   getHostCacheExpiryCompaction,
   getHostContextCompactionSizes,
+  getHostDefaultModel,
   getHostModelVisibility,
   getHostPromptCacheTtl,
   getHostPromptSuggestions,
@@ -158,6 +160,7 @@ import {
   getProviderApiKeyState,
   getProviderRuntimes,
   getProviderUse,
+  type HostDefaultModel,
   type HostProviderDefault,
   listCustomAgents,
   listCustomProviders,
@@ -442,6 +445,17 @@ function compactWindowAdmin(request: TeamApiRequest, has: (capability: string) =
   };
 }
 
+const withoutEffort = (saved: HostProviderDefault): HostDefaultModel => ({ ...saved, effort: null });
+
+export function readHostDefaultModel(
+  request: TeamApiRequest,
+  capabilities: readonly string[],
+): Promise<HostDefaultModel> {
+  return capabilities.includes(DEFAULT_MODEL_CAPABILITY)
+    ? runTeamRequest(getHostDefaultModel(request))
+    : runTeamRequest(getHostProviderDefault(request)).then(withoutEffort);
+}
+
 export function createProviderAdmin(request: TeamApiRequest, capabilities: readonly string[]) {
   const has = (capability: string) => capabilities.includes(capability);
   const runtimeRoutes = has(PROVIDERS_V8_CAPABILITY)
@@ -696,9 +710,9 @@ export function createProviderAdmin(request: TeamApiRequest, capabilities: reado
       : null,
     defaultProvider: has(PROVIDER_DEFAULT_CAPABILITY)
       ? {
-          read: (): Promise<HostProviderDefault> => runTeamRequest(getHostProviderDefault(request)),
-          set: (provider: AgentProviderId): Promise<HostProviderDefault> =>
-            runTeamRequest(setHostProviderDefault(request, provider, null)),
+          read: () => readHostDefaultModel(request, capabilities),
+          set: (provider: AgentProviderId): Promise<HostDefaultModel> =>
+            runTeamRequest(setHostProviderDefault(request, provider, null)).then(withoutEffort),
         }
       : null,
   };

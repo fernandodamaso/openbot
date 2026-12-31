@@ -500,6 +500,7 @@ export const messages = {
     "Cursor เชื่อมต่อเซิร์ฟเวอร์ด้วยการลงชื่อเข้าใช้ของคุณไม่ได้ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วลงชื่อเข้าใช้ Cursor อีกครั้ง",
   "error.provider.copilotAccountRefused":
     "GitHub ไม่อนุญาตให้บัญชีนี้ใช้ Copilot CLI การลงชื่อเข้าใช้อีกครั้งไม่ช่วยแก้ปัญหา ขอให้ผู้ดูแลระบบองค์กร GitHub ของคุณเปิดนโยบาย Copilot CLI หรือตรวจสอบแผน Copilot ของคุณ",
+  "error.provider.cursorCommandNoResult": "Cursor ไม่ได้ส่งผลลัพธ์ของคำสั่งนี้กลับมา คำสั่งนี้อาจไม่ได้ทำงาน",
   "error.provider.cursorNoModels":
     "Cursor ไม่ได้ส่งรายการโมเดลมา เลือก “เชื่อมต่อ” เพื่อลงชื่อเข้าใช้ Cursor อีกครั้ง หากข้อความนี้ยังอยู่ ให้ตรวจสอบว่าแพ็กเกจ Cursor ของคุณมีโมเดล",
   "error.provider.geminiNoModels":
@@ -599,6 +600,8 @@ export const messages = {
     "โมเดลไม่ยอมรับแชทนี้ เพราะประวัติที่บันทึกไว้มีข้อความว่าง OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.duplicateToolResult":
     "โมเดลไม่ยอมรับแชทนี้ เพราะประวัติที่บันทึกไว้มีผลลัพธ์สองรายการสำหรับการเรียกเครื่องมือครั้งเดียว OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
+  "error.provider.incompleteToolCall":
+    "โมเดลไม่ยอมรับแชทนี้ เพราะประวัติที่บันทึกไว้มีการเรียกเครื่องมือที่ไม่สมบูรณ์ OpenBot เริ่มเซสชัน {provider} ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.codexHistoryItemMissing":
     "Codex ทำแชทนี้ต่อไม่ได้ เพราะรายการหนึ่งในประวัติที่บันทึกไว้หายไป OpenBot เริ่มเซสชัน Codex ใหม่พร้อมประวัติแชท ลองอีกครั้ง",
   "error.provider.codexHistoryStepIncomplete":

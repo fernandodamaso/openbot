@@ -31,16 +31,43 @@ const ASKS = {
   SECRET: form({ password: { type: "string", title: "Password", format: "password" } }),
   CONSENT: form({}),
   RECONNECT: null,
+  SHARED: null,
+  ROUTINE: null,
+  LEFT: null,
 };
+const SHARED_CARD = ["SHARED", "ROUTINE", "LEFT"];
+const reconnect = {
+  serverName: "codex_apps", mode: "url", message: "Reconnect Mail on ChatGPT.", elicitationId: "codex_apps_auth_call",
+  url: "https://chatgpt.com/apps/mail/connector_mail",
+  _meta: { _codex_apps: { connector_auth_failure: { is_auth_failure: true, connector_id: "connector_mail",
+    connector_name: "Mail", install_url: "https://chatgpt.com/apps/mail/connector_mail", auth_reason: "reauthentication_required" } } },
+};
+const askReconnect = (threadId, turnId, id) => {
+  replies.set(id, []);
+  const reply = new Promise((done) => replied.set(id, done));
+  write({ id, method: "mcpServer/elicitation/request", params: { threadId, turnId, ...reconnect } });
+  return reply;
+};
+async function runSharedCard(threadId, turnId, kind) {
+  const ids = [1, 2, 3].map((call) => "ask-" + kind + "-" + call);
+  const first = [askReconnect(threadId, turnId, ids[0]), askReconnect(threadId, turnId, ids[1])];
+  if (kind === "LEFT") {
+    await step(100);
+    write({ method: "serverRequest/resolved", params: { threadId, requestId: ids[0] } });
+  }
+  await Promise.race([Promise.all(kind === "LEFT" ? [first[1]] : first), step(${REPLY_DEADLINE_MS})]);
+  if (kind === "ROUTINE") await Promise.race([askReconnect(threadId, turnId, ids[2]), step(${ANSWER_LIMIT_MS} / 2)]);
+  const text = JSON.stringify(ids.map((id) => replies.get(id) || []));
+  write({ method: "item/completed", params: { threadId, turnId, item: { type: "agentMessage", id: "reply-" + turnId, text } } });
+  write({ method: "turn/completed", params: { threadId, turn: { id: turnId, status: "completed" } } });
+}
 async function runTurn(threadId, turnId, kind) {
+  if (SHARED_CARD.includes(kind)) return runSharedCard(threadId, turnId, kind);
   const id = "ask-" + kind;
   replies.set(id, []);
   const firstReply = new Promise((done) => replied.set(id, done));
   const request = kind === "RECONNECT"
-    ? { serverName: "codex_apps", mode: "url", message: "Reconnect Mail on ChatGPT.", elicitationId: "codex_apps_auth_call",
-        url: "https://chatgpt.com/apps/mail/connector_mail",
-        _meta: { _codex_apps: { connector_auth_failure: { is_auth_failure: true, connector_id: "connector_mail",
-          connector_name: "Mail", install_url: "https://chatgpt.com/apps/mail/connector_mail", auth_reason: "reauthentication_required" } } } }
+    ? reconnect
     : { serverName: "mail", mode: "form", message: "Change the labels of 1 thread?", requestedSchema: ASKS[kind],
         ...(kind === "CONSENT" ? { _meta: { codex_approval_kind: "mcp_tool_call" } } : {}) };
   write({ id, method: "mcpServer/elicitation/request", params: { threadId, turnId, ...request } });
@@ -120,6 +147,7 @@ const closedPrompts: string[] = [];
 const runningTurns: string[] = [];
 let answerFirstCard = false;
 let choiceAfterLimit = false;
+let routineRun = false;
 
 const registry = new AttentionRegistry({
   conversation: {
@@ -142,7 +170,7 @@ const registry = new AttentionRegistry({
   routines: {
     markNeedsAttention: () => {},
     markRunningForTurn: (turnId) => runningTurns.push(String(turnId)),
-    runsTurn: () => false,
+    runsTurn: () => routineRun,
   },
   workspaceSandboxed: () => false,
   lateAnswerTarget: () => ({}),
@@ -250,7 +278,26 @@ try {
     assert.equal(waiting.status, "answered", `${kind}: a choice after the limit was lost.`);
     assert.deepEqual(waiting.replies, [{ action: "accept", content, _meta: null }]);
   }
+
+  const accepted = [{ action: "accept", content: null, _meta: null }];
+  const shared = await run("SHARED");
+  assert.equal(shared.cards, 1, "Two equal sign-in requests showed more than one card.");
+  assert.equal(shared.status, "answered");
+  assert.deepEqual(shared.replies, [accepted, accepted, []], "One answer did not reach both calls.");
+
+  const left = await run("LEFT");
+  assert.equal(left.cards, 1);
+  assert.equal(left.status, "answered", "The card closed when Codex ended one of its two calls.");
+  assert.deepEqual(left.replies, [[], accepted, []]);
   choiceAfterLimit = false;
+
+  routineRun = true;
+  const routine = await run("ROUTINE");
+  routineRun = false;
+  const cancelled = [{ action: "cancel", content: null, _meta: null }];
+  assert.equal(routine.cards, 1, "A sign-in that nobody answered showed a second card in the same run.");
+  assert.equal(routine.status, "expired", "The sign-in card of a routine run stayed open after the limit.");
+  assert.deepEqual(routine.replies, [cancelled, cancelled, cancelled]);
 
   answerFirstCard = true;
   const answered = await run("ANSWER");

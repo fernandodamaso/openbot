@@ -32,10 +32,10 @@ function taskkillFailure(cause: unknown): TaskkillFailure {
   return { code: isNumber(code) || isString(code) ? code : null };
 }
 
-function taskkillCommand(pid: number) {
+export function taskkillCommand(...pids: readonly number[]) {
   return {
     command: win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe"),
-    args: ["/pid", String(pid), "/T", "/F"],
+    args: [...pids.flatMap((pid) => ["/pid", String(pid)]), "/T", "/F"],
   };
 }
 

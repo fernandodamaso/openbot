@@ -89,7 +89,7 @@ const CLAUDE_AUTH_ENV_KEYS = [
 const IGNORED_FILE =
   /(^|\/)(bun\.lock|package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$|\.(generated|gen|min)\.[^/]+$|\.(map|snap|png|jpe?g|gif|webp|ico|woff2?|ttf|eot|otf|mp[34]|wav|mov|pdf|zip|tar|gz|wasm|sqlite3?|db)$/i;
 const RELEASE_NOTE = /^(apps\/mobile\/)?changelog\.d\/(?!README\.md$)[^/]+\.md$/;
-const TRANSLATION = /^packages\/i18n\/src\/messages\/(?!en\/)[a-z]{2}(-[A-Za-z]+)?\/.+\.ts$/;
+const TRANSLATION = /^packages\/i18n\/src\/messages\/(?!en\/)([a-z]{2}(?:-[A-Za-z]+)?)\/.+\.ts$/;
 const MESSAGE_LINE = String.raw`^[[:space:]]*"([^"\\]|\\.)*"(:([[:space:]]*"([^"\\]|\\.)*",)?|,)[[:space:]]*$`;
 
 const RESOLUTION_SCHEMA = {
@@ -600,10 +600,19 @@ function fenceLength(text: string): number {
   return Math.max(3, longest + 1);
 }
 
+function translationLocale(file: string): string | null {
+  return TRANSLATION.exec(file)?.[1] ?? null;
+}
+
 function reviewFiles(range: string[], openFiles: Set<string>): string[] {
   const files = git(["diff", "--no-renames", "--name-only", "-z", ...range])
     .split("\0")
     .filter(Boolean);
+  const openLocales = new Set<string>();
+  for (const file of openFiles) {
+    const locale = translationLocale(file);
+    if (locale) openLocales.add(locale);
+  }
   const structuralChanges = new Set<string>();
   if (files.some((file) => TRANSLATION.test(file))) {
     const stats = git([
@@ -620,7 +629,8 @@ function reviewFiles(range: string[], openFiles: Set<string>): string[] {
   }
   return files.filter((file) => {
     if (openFiles.has(file)) return true;
-    if (TRANSLATION.test(file)) return structuralChanges.has(file);
+    const locale = translationLocale(file);
+    if (locale) return openLocales.has(locale) || structuralChanges.has(file);
     return (
       !IGNORED_FILE.test(file) &&
       !RELEASE_NOTE.test(file) &&

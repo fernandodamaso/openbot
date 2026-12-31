@@ -16,6 +16,9 @@ import {
   type RoutineRunConversationEventStatus,
   TURN_END_REASONS,
   type UsageTokens,
+  WISPER_IDLE_BEHAVIORS,
+  WISPER_MODES,
+  WISPER_OVERLAY_STYLES,
   WORKFLOW_RUN_SOURCES,
 } from "@openbot/contracts/ipc";
 import { isBoolean, isDynamicRecord, isFunction, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
@@ -64,6 +67,7 @@ import {
   type GlideSessionReport,
 } from "./glide-analytics";
 import type { WebhookDeliveryReport } from "./host-events-service";
+import type { PermissionResetReport } from "./ipc/computer-use-handlers";
 import {
   isProfileFrame,
   isProfileStack,
@@ -87,6 +91,7 @@ import {
 } from "./resource-summary";
 import { UNCLEAN_EXIT_ENUMS, type UncleanExitProperties } from "./run-marker";
 import { SERVICE_STEP_PROPERTY_NAMES, SERVICE_STEPS, START_KINDS, type StartupProperties } from "./startup-timing";
+import { WISPER_SESSION_OUTCOMES, WISPER_TALK_KEY_KINDS, type WisperSessionReport } from "./wisper";
 
 const OPENPANEL_API_URL = "https://analytics.openbot.run/api";
 const OPENPANEL_CLIENT_ID = "6c989975-87ef-4f0c-857e-ab449a65b5c2";
@@ -314,6 +319,8 @@ type HostEventName =
   | "system_remote_connect"
   | "system_glide_session"
   | "system_glide_request"
+  | "system_wisper_session"
+  | "system_permission_reset"
   | "system_telemetry_disabled"
   | "hosted_site_action";
 const LINKED_ONLY_EVENTS: ReadonlySet<HostEventName> = new Set([
@@ -631,6 +638,18 @@ const HOST_ALLOWLIST = {
     "approval",
     "approval_via",
   ],
+  system_wisper_session: [
+    "outcome",
+    "mode",
+    "talk_key_kind",
+    "overlay_style",
+    "idle_behavior",
+    "custom_microphone",
+    "press_enter",
+    "duration_ms",
+    "word_count",
+  ],
+  system_permission_reset: ["permission", "source", "macos27", "result"],
   system_telemetry_disabled: [],
   hosted_site_action: ["action", "entry_point", "result", "failure_code"],
 } as const satisfies Record<HostEventName, readonly string[]>;
@@ -1237,6 +1256,31 @@ export class HostAnalytics {
       display_switched: report.displaySwitched,
       ...optionalProperty("approval", report.approval ?? null),
       ...optionalProperty("approval_via", report.approvalVia ?? null),
+    });
+  }
+
+  handleWisperSession(report: WisperSessionReport): void {
+    if (!this.#client) return;
+    this.#track("system_wisper_session", {
+      outcome: report.outcome,
+      mode: report.mode,
+      talk_key_kind: report.talkKeyKind,
+      overlay_style: report.overlayStyle,
+      idle_behavior: report.idleBehavior,
+      custom_microphone: report.customMicrophone,
+      press_enter: report.pressEnter,
+      duration_ms: Math.max(0, Math.round(report.durationMs)),
+      ...optionalProperty("word_count", report.wordCount ?? null),
+    });
+  }
+
+  handlePermissionReset(report: PermissionResetReport): void {
+    if (!this.#client) return;
+    this.#track("system_permission_reset", {
+      permission: report.permission,
+      source: report.source,
+      macos27: report.macos27,
+      result: report.result,
     });
   }
 
@@ -1859,6 +1903,22 @@ function sanitizeHostProperty(name: HostEventName, key: string, value: unknown):
     if (key === "action_count" || key === "streamed_action_count" || key === "edit_count")
       return boundedCount(value, 1_000);
     if (key === "recovery_count" || key === "repair_count" || key === "barge_in_count") return boundedCount(value, 20);
+  }
+  if (name === "system_wisper_session") {
+    if (key === "outcome") return isOneOf(WISPER_SESSION_OUTCOMES, value) ? value : undefined;
+    if (key === "mode") return isOneOf(WISPER_MODES, value) ? value : undefined;
+    if (key === "talk_key_kind") return isOneOf(WISPER_TALK_KEY_KINDS, value) ? value : undefined;
+    if (key === "overlay_style") return isOneOf(WISPER_OVERLAY_STYLES, value) ? value : undefined;
+    if (key === "idle_behavior") return isOneOf(WISPER_IDLE_BEHAVIORS, value) ? value : undefined;
+    if (key === "custom_microphone" || key === "press_enter") return isBoolean(value) ? value : undefined;
+    if (key === "duration_ms") return boundedCount(value, 5 * 60 * 1_000);
+    if (key === "word_count") return boundedCount(value, 10_000);
+  }
+  if (name === "system_permission_reset") {
+    if (key === "permission") return isOneOf(["accessibility", "screen-recording"] as const, value) ? value : undefined;
+    if (key === "source") return isOneOf(["help", "settings"] as const, value) ? value : undefined;
+    if (key === "macos27") return isBoolean(value) ? value : undefined;
+    if (key === "result") return isOneOf(["succeeded", "failed"] as const, value) ? value : undefined;
   }
   if (name === "system_credit_media") {
     if (

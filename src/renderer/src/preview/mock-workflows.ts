@@ -11,6 +11,7 @@ import {
   WORKFLOW_AUTO_VERSION_INTERVAL_MS,
   WORKFLOW_BUILDER_AGENT_ID,
   WORKFLOW_CONCURRENCY_DEFAULT_LIMIT,
+  WORKFLOW_CONCURRENCY_LIMIT_MAX,
   WORKFLOW_FORMAT,
   WORKFLOW_MAX_VERSIONS,
   WORKFLOW_MEDIA_MODELS,
@@ -226,8 +227,12 @@ export function mockWorkflows(
     });
   const pausedIds = new Set<string>();
   const concurrencies = new Map<string, WorkflowConcurrency>();
+  const defaultConcurrency = (graph: WorkflowGraph): WorkflowConcurrency =>
+    graph.nodes.some((node) => node.kind === "trigger" && node.fields.trigger === "github")
+      ? { mode: "parallel", limit: WORKFLOW_CONCURRENCY_LIMIT_MAX }
+      : { mode: "queue" };
   const summaryOf = (id: string, title: string, graph: WorkflowGraph, updatedAt: string): WorkflowSummary => {
-    const concurrency = concurrencies.get(id);
+    const concurrency = concurrencies.get(id) ?? defaultConcurrency(graph);
     return {
       id,
       title,
@@ -235,7 +240,7 @@ export function mockWorkflows(
       updatedAt,
       lastRun: null,
       ...(pausedIds.has(id) ? { paused: true } : {}),
-      ...(concurrency && concurrency.mode !== "skip" ? { concurrency } : {}),
+      ...(concurrency.mode === "skip" ? {} : { concurrency }),
     };
   };
   const put = (id: string, title: string, graph: WorkflowGraph, revision: number, updatedAt = stamp()) => {
@@ -601,8 +606,7 @@ export function mockWorkflows(
         input.mode === "parallel"
           ? { mode: "parallel", limit: input.limit ?? WORKFLOW_CONCURRENCY_DEFAULT_LIMIT }
           : { mode: input.mode };
-      if (nextConcurrency.mode === "skip") concurrencies.delete(input.workflowId);
-      else concurrencies.set(input.workflowId, nextConcurrency);
+      concurrencies.set(input.workflowId, nextConcurrency);
       const next = put(input.workflowId, detail.summary.title, detail.graph, detail.revision);
       emit(input.workflowId);
       return structuredClone(next.summary);

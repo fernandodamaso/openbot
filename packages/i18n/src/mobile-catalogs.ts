@@ -16,6 +16,7 @@ import { ptMobile } from "./messages/pt/mobile";
 import { ruMobile } from "./messages/ru/mobile";
 import { thMobile } from "./messages/th/mobile";
 import { trMobile } from "./messages/tr/mobile";
+import { uzMobile } from "./messages/uz/mobile";
 import { zhMobile } from "./messages/zh/mobile";
 import { zhHantMobile } from "./messages/zh-Hant/mobile";
 
@@ -36,6 +37,7 @@ const catalogs = {
   ru: ruMobile,
   th: thMobile,
   tr: trMobile,
+  uz: uzMobile,
   zh: zhMobile,
   "zh-Hant": zhHantMobile,
 } as const;

@@ -1,0 +1,118 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/webClient";
+
+export const messages = {
+  "webClient.loading": "OpenBot yuklanmoqda…",
+  "webClient.loadingLine.wake": "Agentlar uygʻotilmoqda…",
+  "webClient.loadingLine.coffee": "Agentlarga qahva quyilmoqda…",
+  "webClient.loadingLine.tokens": "Tokenlar barmoqlarda sanalmoqda…",
+  "webClient.loadingLine.prompts": "Promptlar chigalligi yechilmoqda…",
+  "webClient.loadingLine.sleepy": "Uyqusiraganidan muloyim soʻralmoqda…",
+  "webClient.loadingLine.almost": "Deyarli tayyor. Ehtimol.",
+  "webClient.slowLoad.title": "OpenBot odatdagidan uzoqroq yuklanmoqda",
+  "webClient.slowLoad.body": "Internet aloqangizni tekshiring, soʻng sahifani qayta yuklang.",
+  "webClient.slowLoad.reload": "Sahifani qayta yuklash",
+  "webClient.oldBrowser.title": "Bu brauzer OpenBot uchun juda eski",
+  "webClient.oldBrowser.body":
+    "Brauzeringizni yoki qurilmangizni yangilang, soʻng bu sahifani qayta oching. Agar yangilanish boʻlmasa, OpenBot dan yangiroq qurilmada foydalaning.",
+  "webClient.login.failed": "Kirib boʻlmadi.",
+  "webClient.login.requestFailed": "Hisob soʻrovi bajarilmadi.",
+  "webClient.login.sessionFailed": "Bu seansni tekshirib boʻlmadi.",
+  "webClient.login.wait": "Yana kod soʻrashdan oldin kuting.",
+  "webClient.login.accountInvalid": "Hisob javobi yaroqsiz.",
+  "webClient.login.responseInvalid": "Kirish javobi yaroqsiz.",
+  "webClient.phoneApp.title": "OpenBot ilovasidan foydalaning",
+  "webClient.phoneApp.description":
+    "Telefonda OpenBot ilovada eng yaxshi ishlaydi. Xuddi shu elektron pochta bilan kiring.",
+  "webClient.phoneApp.ios": "iPhone uchun yuklab olish",
+  "webClient.phoneApp.android": "Android uchun yuklab olish",
+  "webClient.phoneApp.continue": "Brauzerda davom etish",
+  "webClient.extension.title": "OpenBot kengaytmasiga ruxsat berilsinmi?",
+  "webClient.extension.description":
+    "Shunda bu brauzerdagi OpenBot kengaytmasi {email} dan foydalanishi mumkin: serverlaringiz, agentlaringiz va chatlaringiz. Uni hisobingizdagi qurilmalar roʻyxatida tugatishingiz mumkin.",
+  "webClient.extension.allow": "Ruxsat berish",
+  "webClient.extension.failed": "Kengaytma tizimga kirmadi. Kengaytmadan qayta urinib koʻring.",
+  "webClient.extension.done": "Bu varaqni yopib, kengaytmaga qaytishingiz mumkin.",
+  "webClient.notice.connecting": "Serveringizga ulanilmoqda",
+  "webClient.notice.findingHosts": "Serverlaringiz izlanmoqda",
+  "webClient.notice.hostsFailed": "Serverlaringizni yuklab boʻlmadi",
+  "webClient.notice.connectComputer": "Server ulash",
+  "webClient.connect.description":
+    "Bu brauzerdan agentlaringiz bilan chat qilish uchun kompyuteringizda OpenBot ni ishga tushiring. Taklifnoma bilan serverga ham qoʻshilishingiz mumkin.",
+  "webClient.connect.descriptionHosted":
+    "Bu brauzerdan agentlaringiz bilan chat qilish uchun bulutli server yarating. Shuningdek, kompyuteringizda OpenBot ni ishga tushirishingiz yoki taklifnoma bilan serverga qoʻshilishingiz mumkin.",
+  "webClient.connect.stepInstall": "Kompyuteringizda OpenBot ni oʻrnating va oching.",
+  "webClient.connect.stepSignIn": "Elektron pochtangiz bilan kiring.",
+  "webClient.connect.stepRemote":
+    "OpenBot da Server sozlamalari > Aʼzolar boʻlimini oching va “Bu serverni nashr qilish” ni yoqing.",
+  "webClient.notice.download": "OpenBot ni yuklab olish",
+  "webClient.notice.createServer": "Bulutli server yaratish",
+  "webClient.notice.join": "Taklifnoma bilan qoʻshilish",
+  "webClient.notice.refreshHosts": "Serverlarni yangilash",
+  "webClient.otherTab.title": "{name} boshqa varaqda ochiq",
+  "webClient.otherTab.description": "OpenBot bir vaqtning oʻzida serverdan faqat bitta varaqda foydalanishi mumkin.",
+  "webClient.otherTab.useHere": "Bu yerda foydalanish",
+  "webClient.identityChanged.title": "{name} ning identifikatori yangilandi",
+  "webClient.identityChanged.description":
+    "Bu brauzer {name} uchun boshqa identifikatorni biladi. Server egasi uni qayta sozlaganda bu normal holat. Yangi identifikatorga ishonishdan oldin server egasidan soʻrang.",
+  "webClient.identityChanged.code": "Yangi identifikator kodi: {code}",
+  "webClient.identityChanged.trust": "Yangi identifikatorga ishonish",
+  "webClient.agent.modelsFailed": "Server modellarini yuklab boʻlmadi.",
+  "webClient.agent.refreshFailed":
+    "Agent yaratildi, ammo ish maydonini yangilab boʻlmadi. Qayta urinishdan oldin sahifani qayta yuklang.",
+  "webClient.agent.unconfirmed":
+    "Natija tasdiqlanmadi. Qayta urinishdan oldin bu oynani yoping va serverni tekshiring.",
+  "webClient.error.usageOffline": "Sarfni koʻrish uchun serveringizga ulaning.",
+  "webClient.error.desktopOnly": "Bu amal kompyuter ilovasida mavjud.",
+  "webClient.voice.notSetUp":
+    "Bu serverda nutqni tanib olish sozlanmagan. Uning egasi yoki maʼmuri Server sozlamalari → Agentlar → Nutqni tanib olish boʻlimida model tanlashi mumkin.",
+  "webClient.voice.notUnderstood":
+    "OpenBot bu yozuvni tushuna olmadi. Yana gapiring. Agar bu takrorlanaversa, server egasi yoki maʼmuri Server sozlamalari → Agentlar → Nutqni tanib olish boʻlimida boshqa model tanlashi mumkin.",
+  "webClient.voice.liveTimedOut":
+    "GPT jonli ovozi oʻz vaqtida ishga tushmadi. Internet aloqasini tekshiring va qayta urinib koʻring.",
+  "webClient.voice.liveUnavailable":
+    "OpenAI jonli ovozni ishga tushira olmadi. Sababi bu serverdagi ChatGPT hisobi yoki OpenAI dagi muammo boʻlishi mumkin. Keyinroq qayta urinib koʻring yoki bu serverda boshqa ChatGPT hisobidan foydalaning.",
+  "webClient.settings.preferences.title": "Afzalliklar",
+  "webClient.settings.preferences.description": "Bu brauzerda OpenBot tili va tovushlarini tanlang.",
+  "webClient.error.checkConversation": "Qayta yuborishdan oldin suhbatni tekshiring.",
+  "webClient.error.hostReported": "Server xato haqida xabar berdi. Suhbat va server holatini tekshiring.",
+  "webClient.error.requestFailed": "Soʻrov bajarilmadi.",
+  "webClient.error.accessEnded": "Bu serverga kirish tugadi.",
+  "webClient.error.hostsFailed": "Serverlaringizni yuklab boʻlmadi.",
+  "webClient.error.enterInvitation": "Taklifnoma havolasini kiriting.",
+  "webClient.error.invitationOffline": "Taklifnoma qabul qilindi, ammo server oflayn. Qayta urinib koʻring.",
+  "webClient.error.otherConversation": "Server boshqa suhbatni qaytardi.",
+  "webClient.error.messageTooLong": "Xabar juda uzun.",
+  "webClient.error.deliveryUnconfirmed":
+    "Xabar yetkazilgani tasdiqlanmadi. Qayta yuborishdan oldin yangilang va suhbatni tekshiring.",
+  "webClient.error.sidebarLayout": "Bu server yon panel tartibini oʻzgartirishni qoʻllab-quvvatlamaydi.",
+  "webClient.error.deleteOffline": "Agentni oʻchirishdan oldin serveringizga ulaning.",
+  "webClient.error.attachmentLimit": "Bitta xabarda koʻpi bilan {limit} ta biriktirma boʻlishi mumkin.",
+  "webClient.error.linkBlocked": "Bu havolani ochib boʻlmaydi.",
+  "webClient.error.fileTransfer": "Fayl uzatish bajarilmadi.",
+  "webClient.error.noLocks":
+    "Bu brauzer server ulanishini himoya qila olmaydi. Zamonaviy kompyuter brauzeridan foydalaning.",
+  "webClient.error.otherTab": "Bu server boshqa varaqda ochiq. Qayta urinishdan oldin oʻsha ulanishni yoping.",
+  "webClient.error.connectionClosed": "Brauzer ulanishi yopilgan.",
+  "webClient.error.hostChanged": "Tanlangan server oʻzgardi.",
+  "webClient.error.requestIncomplete": "Server bu soʻrovni yakunlay olmadi. Qayta urinishdan oldin yangilang.",
+  "webClient.error.viewEnded": "Brauzer koʻrinishi tugadi.",
+  "webClient.error.viewChanged": "Brauzer koʻrinishi oʻzgardi.",
+  "webClient.error.connectionChanging": "Server ulanishi oʻzgarmoqda.",
+  "webClient.error.identityChanged": "Server identifikatori oʻzgardi. Ulanish rad etildi.",
+  "webClient.error.connectionUnavailable": "Server ulanishi mavjud emas.",
+  "webClient.error.incompatible":
+    "Bu server OpenBot veb-versiyasi bilan mos emas. Serverni yangilang va bu sahifani qayta yuklang.",
+  "webClient.error.sendUnconfirmed": "Xabar yetkazilgani tasdiqlanmadi. Qayta yuborishdan oldin yangilang.",
+  "webClient.error.fileType": "Bu fayl turini biriktirish uchun serverni yangilang.",
+  "webClient.error.uploadCancelled": "Biriktirmani yuklash bekor qilindi.",
+  "webClient.error.duplication": "Bu server agentdan nusxa olishni qoʻllab-quvvatlamaydi.",
+  "webClient.error.connectServerFirst": "Avval bu serverga ulaning.",
+  "webClient.error.agentInstallNotAllowed":
+    "Bu yerda faqat ega yoki maʼmur agent qoʻsha oladi, shuningdek serverda OpenBot ning yangi versiyasi ishlashi kerak.",
+  "webClient.error.linkDesktopOnly": "Bu havola faqat kompyuter ilovasida ochiladi.",
+  "webClient.error.saveEndpointOffline": "Nuqtani saqlash uchun serveringizga ulaning.",
+  "webClient.error.removeEndpointOffline": "Nuqtani oʻchirish uchun serveringizga ulaning.",
+  "webClient.error.hostNotConnected": "Server ulanmagan.",
+  "webClient.error.memberNotFound": "Aʼzo topilmadi.",
+} as const satisfies PartialTranslation<typeof source>;

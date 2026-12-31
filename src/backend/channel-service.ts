@@ -44,7 +44,13 @@ import {
   type UpdateChannelMemoryInput,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
-import { isFixedSourceText, matchingSourceKeys, type SourceMessages, sourceText } from "@openbot/i18n/source";
+import {
+  isFixedSourceText,
+  matchingSourceKeys,
+  type SourceMessages,
+  sourceText,
+  sourceTextValues,
+} from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { CauseCode } from "@openbot/telemetry";
 import { Deferred, Effect, Exit, Fiber, Result, Schema, Scope } from "effect";
@@ -63,6 +69,7 @@ import {
   historyMessagePart,
   isMemberThinking,
   isTaskAnswer,
+  refusedContext,
   sameRequest,
   separateRequestTasks,
 } from "./channel-history";
@@ -3414,6 +3421,13 @@ export class ChannelService {
     }
   }
 
+  contextRemoved(sessionId: string): void {
+    for (const contexts of this.#acceptedContexts.values())
+      for (const [agentId, accepted] of contexts)
+        if (accepted.sessionId === sessionId)
+          contexts.set(agentId, { sessionId, channelFacts: null, channelMemories: null });
+  }
+
   accepted(deliveryId: string, sessionId: string, turnId: string): Effect.Effect<void, ChannelOperationError> {
     return Effect.gen({ self: this }, function* () {
       const assignment = yield* channelSync(() => this.store.assignmentForDelivery(deliveryId));
@@ -3963,6 +3977,9 @@ export class ChannelService {
         !resultAfterFailure && assignment.deliveryId
           ? this.mailbox.getDelivery(assignment.deliveryId)?.delivery.error
           : null;
+      const refused =
+        state === "failed" &&
+        sourceTextValues(deliveryError ?? "", "error.provider.claudeSafetyBlockedThreadAdvice") !== null;
       const updated: ChannelTask[] = [];
       if (task.revision === assignment.taskRevision && task.state === "running") {
         const nextState =
@@ -3999,7 +4016,15 @@ export class ChannelService {
       if (task.revision === assignment.taskRevision) updated.push(...releasedParent(tasks, task, state));
       yield* channelSync(() =>
         this.store.update(this.store.get(channelId), {
-          assignments: [{ ...assignment, state, pendingRevision: null, pendingOutcome: null }],
+          assignments: [
+            {
+              ...assignment,
+              state,
+              pendingRevision: null,
+              pendingOutcome: null,
+              ...(refused ? { refusedMessageIds: this.#unansweredMessages(task, assignment) } : {}),
+            },
+          ],
           tasks: updated,
         }),
       );
@@ -4009,6 +4034,18 @@ export class ChannelService {
       this.#reportFailure(updated.find((item) => item.id === task.id));
       yield* this.#releaseHeldAgents([assignment.agentId]);
     });
+  }
+
+  #unansweredMessages(task: ChannelTask, assignment: ChannelAssignment): string[] {
+    const answered = this.store
+      .agentAssignments(assignment.channelId, assignment.agentId)
+      .findLast((item) => item.taskId === task.id && item.state === "completed")?.requestMessageId;
+    const unanswered = task.sourceMessageIds.slice(answered ? task.sourceMessageIds.lastIndexOf(answered) + 1 : 0);
+    const handoffs = this.store
+      .messagesMentioning(assignment.channelId, 0, [task.instruction])
+      .filter(({ author, message }) => author.kind === "agent" && message.text.endsWith(`: ${task.instruction}`))
+      .map((message) => message.id);
+    return [...new Set([...unanswered, assignment.requestMessageId ?? task.requestMessageId, ...handoffs])];
   }
 
   readonly #manage = Effect.fn("ChannelService.manage")(function* (
@@ -4435,12 +4472,21 @@ export class ChannelService {
         historyVisibility(tasks, task, args, (messageId) => this.store.message(channelId, messageId)),
       );
       if ("error" in visible) return yield* channelFailure(new Error(visible.error));
+      const refused = yield* channelSync(() =>
+        refusedContext(
+          this.store,
+          channelId,
+          this.hooks.agents().find((item) => item.id === agentId),
+          task.id,
+        ),
+      );
+      const accept = (message: ChannelMessage) => visible.accept(message) && !refused.hides(message);
+      const shownTasks = tasks.filter((item) => !refused.taskIds.has(item.id));
       if (isString(args.attachmentId)) {
         const attachmentId = args.attachmentId;
         if (
           !(yield* channelSync(() => this.store.messagesMentioning(channelId, reset, [attachmentId]))).some(
-            (entry) =>
-              visible.accept(entry) && entry.message.attachments?.some((attachment) => attachment.id === attachmentId),
+            (entry) => accept(entry) && entry.message.attachments?.some((attachment) => attachment.id === attachmentId),
           )
         )
           return yield* channelFailure(new Error("Attachment not found in this channel."));
@@ -4451,7 +4497,7 @@ export class ChannelService {
       if (isString(args.messageId)) {
         const messageId = args.messageId;
         const message = yield* channelSync(() => this.store.message(channelId, messageId));
-        if (!message || message.sequence <= reset || isMemberThinking(message) || !visible.accept(message))
+        if (!message || message.sequence <= reset || isMemberThinking(message) || !accept(message))
           return yield* channelFailure(new Error("Message not found in this channel."));
         const offset =
           typeof args.offset === "number" && Number.isSafeInteger(args.offset) && args.offset >= 0 ? args.offset : 0;
@@ -4468,13 +4514,13 @@ export class ChannelService {
             channelId,
             reset,
             beforeSequence,
-            (message) => !isMemberThinking(message) && visible.accept(message),
+            (message) => !isMemberThinking(message) && accept(message),
           ),
         );
         const latest = yield* channelSync(() => this.store.messages(channelId, undefined, 1));
         return boundedHistoryPage({
           channel,
-          tasks,
+          tasks: shownTasks,
           messages: scanned.messages,
           olderCursor: scanned.olderCursor,
           throughSequence: latest[0]?.sequence ?? 0,
@@ -4484,7 +4530,8 @@ export class ChannelService {
       const shown = page.messages.filter((message) => message.sequence > reset);
       return boundedHistoryPage({
         ...page,
-        messages: shown.filter((message) => !isMemberThinking(message)),
+        tasks: page.tasks.filter((item) => !refused.taskIds.has(item.id)),
+        messages: shown.filter((message) => !isMemberThinking(message) && !refused.hides(message)),
         olderCursor: shown.length < page.messages.length ? null : page.olderCursor,
       });
     }

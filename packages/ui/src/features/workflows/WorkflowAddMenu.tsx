@@ -1,32 +1,12 @@
 import type { WorkflowNodeKind, WorkflowOutputTarget, WorkflowTriggerType } from "@openbot/contracts/ipc";
 import type { AppTextKey, AppTranslate } from "@openbot/i18n";
-import {
-  Bot,
-  Button,
-  buttonVariants,
-  DropdownMenu,
-  File,
-  Film,
-  Image,
-  Input,
-  MessageSquareText,
-  Plus,
-  Popover,
-  Search,
-  Send,
-  Shapes,
-  Sparkles,
-  Split,
-  StickyNote,
-  Type,
-  UserCheck,
-  Zap,
-} from "@openbot/ui";
+import { Button, buttonVariants, DropdownMenu, Film, Input, Plus, Popover, Search } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { For, Show } from "solid-js";
 import { useText } from "../../text";
 import { PickerActions, type PickerGroup, PickerHeading, type PickerOption, PickerRow } from "./WorkflowPicker";
 import type { PortRef, WfnFields, WfnPortType } from "./workflow-board";
+import { KIND_ICON, KIND_LABEL } from "./workflow-kinds";
 import type { WorkflowFeatures } from "./workflow-model";
 import {
   HOST_TARGETS,
@@ -48,35 +28,20 @@ export interface AddItem {
   tag?: AppTextKey;
 }
 
-export const KIND_LABEL = {
-  trigger: "workflow.trigger.title",
-  prompt: "workflow.prompt.title",
-  asset: "workflow.asset.title",
-  llm: "workflow.llm.title",
-  agent: "workflow.agent.title",
-  image: "workflow.image.title",
-  condition: "workflow.condition.title",
-  approval: "workflow.approval.title",
-  output: "workflow.output.title",
-  text: "workflow.text.title",
-  note: "workflow.canvas.kind.note",
-  shape: "workflow.shape.title",
-} satisfies Record<WorkflowNodeKind, AppTextKey>;
-
-const item = (kind: WorkflowNodeKind, icon: () => JSX.Element): AddItem => ({
+const item = (kind: WorkflowNodeKind): AddItem => ({
   key: kind,
   kind,
   label: KIND_LABEL[kind],
-  icon,
+  icon: KIND_ICON[kind],
 });
 
 const ITEM = {
-  trigger: item("trigger", () => <Zap />),
-  prompt: item("prompt", () => <MessageSquareText />),
-  asset: item("asset", () => <File />),
-  llm: item("llm", () => <Sparkles />),
-  agent: item("agent", () => <Bot />),
-  image: item("image", () => <Image />),
+  trigger: item("trigger"),
+  prompt: item("prompt"),
+  asset: item("asset"),
+  llm: item("llm"),
+  agent: item("agent"),
+  image: item("image"),
   video: {
     key: "video",
     kind: "image",
@@ -84,12 +49,12 @@ const ITEM = {
     icon: () => <Film />,
     fields: { media: "video" },
   },
-  condition: item("condition", () => <Split />),
-  approval: item("approval", () => <UserCheck />),
-  output: item("output", () => <Send />),
-  text: item("text", () => <Type />),
-  note: item("note", () => <StickyNote />),
-  shape: item("shape", () => <Shapes />),
+  condition: item("condition"),
+  approval: item("approval"),
+  output: item("output"),
+  text: item("text"),
+  note: item("note"),
+  shape: item("shape"),
 } satisfies Record<WorkflowNodeKind | "video", AddItem>;
 
 const triggerItem = (choice: NodeTypeChoice<WorkflowTriggerType>): AddItem => ({

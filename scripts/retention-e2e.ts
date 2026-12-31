@@ -34,6 +34,7 @@ const userData = join(root, "user-data");
 const home = join(root, "home");
 mkdirSync(home, { recursive: true });
 mkdirSync(userData, { recursive: true });
+process.env.CLAUDE_CONFIG_DIR = join(root, "claude-config");
 
 const report: { passed: boolean; steps: E2eStep[] } = { passed: false, steps: [] };
 
@@ -243,6 +244,17 @@ try {
     const recent = thread(agent.id, "Recent", null, 5);
     const due = thread(agent.id, "Due", 17, 40);
     const file = await send(agent.id, due.threadId, "THREAD-DUE-TEXT", 40, "due.txt", { taskId: due.taskId });
+    const session = randomUUID();
+    const transcript = join(root, "claude-config", "projects", "-agents-threads", `${session}.jsonl`);
+    mkdirSync(resolve(transcript, ".."), { recursive: true });
+    writeFileSync(transcript, "{}\n");
+    app.database.bindProviderSession({
+      threadId: due.threadId,
+      provider: "claude",
+      externalSessionId: session,
+      model: "model",
+      effort: "medium",
+    });
     const late = thread(agent.id, "Archived late", 3, 90);
     say(agent.id, late.threadId, "LATE", 90);
     const active = thread(agent.id, "Archived early, last message is new", 17, 40);
@@ -261,6 +273,8 @@ try {
     assert.ok(app.threads.task(active.taskId), "The last message counts.");
     assert.ok(app.threads.task(pinned.taskId), "A thread with a pin stays.");
     assertGone("THREAD-DUE-TEXT");
+    await new Promise((done) => setTimeout(done, 500));
+    assert.ok(existsSync(transcript), "The provider's own copy of the thread stays.");
     assert.ok(stored(file.file.id) && existsSync(file.path), "The file stays in the Library.");
     const [kept] = app.mailbox.listStoredFiles([file.file.id]);
     assert.equal(kept?.agentId, agent.id);

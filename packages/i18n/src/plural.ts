@@ -53,6 +53,7 @@ const BUILT_IN_RULES: Readonly<Record<string, PluralRule>> = {
   pt: (value) => romancePlural(value, true),
   ru: (value) => slavicPlural(value, true),
   tr: english,
+  uz: english,
   zh: invariant,
 };
 

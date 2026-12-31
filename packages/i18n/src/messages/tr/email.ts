@@ -31,6 +31,7 @@ export const messages = {
   "email.place.drafts": "Taslaklar",
   "email.place.sent": "Gönderilen",
   "email.place.archive": "Arşiv",
+  "email.place.junk": "Spam",
   "email.place.folder": "Klasör",
   "email.place.tag": "Etiket",
 

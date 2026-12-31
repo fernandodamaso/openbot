@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdir, mkdtemp, open, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, open, readdir, readFile, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, join, resolve } from "node:path";
+import { basename, extname, join, resolve } from "node:path";
 import { attachmentReferences, serializeAttachmentReference } from "@openbot/contracts/attachment-references";
 import { redactText } from "@openbot/logging";
 import { AttachmentFiles, type StoredAttachment } from "../src/backend/attachment-files";
@@ -26,7 +26,9 @@ const storedNames = [
   ["a\u{E0068}\u{E0069}b.md", "ab.md"],
   ["invoice\u202Egpj.md", "invoicegpj.md"],
   ['a<b>c|d?e*f:g"h.md', "a-b-c-d-e-f-g-h.md"],
-  ["x$(id)`y`'z'%20.md", "x-(id)-y-z-20.md"],
+  ["$Hero.png", "$Hero.png", "-Hero.png"],
+  ["!$Gate.png", "!$Gate.png", "!-Gate.png"],
+  ["x$(id)`y`'z'%20.md", "x$(id)`y`'z'%20.md", "x-(id)-y-z-20.md"],
   ["report[1].md", "report-1-.md"],
   ["Screenshot 3.45.12\u202FPM.md", "Screenshot 3.45.12 PM.md"],
   ["Price\u00A0list.md", "Price list.md"],
@@ -35,6 +37,7 @@ const storedNames = [
   ["notes.md..", "notes.md"],
   [`${"🏝️".repeat(80)}.md`, `${"🏝️".repeat(33)}.md`],
 ] as const;
+const sentNames = ["$Hero.png", "-Hero.png", "$Hero.png"];
 
 async function aliases(directory: string, a: string, b: string) {
   await mkdir(directory);
@@ -80,8 +83,8 @@ async function verifyFile(
   await checkBytes(resolved.path);
 }
 
-function manifestEntry({ id, name, size, kind, mimeType, previewKind, sha256 }: StoredAttachment) {
-  return { id, name, relativePath: name, size, kind, mimeType, previewKind, sha256 };
+function manifestEntry({ id, name, path, size, kind, mimeType, previewKind, sha256 }: StoredAttachment) {
+  return { id, name, relativePath: basename(path), size, kind, mimeType, previewKind, sha256 };
 }
 
 async function checkFolder(path: string, expected: string[]) {
@@ -142,7 +145,7 @@ async function transfer(root: string) {
   const folder = files.transferRoot(transferId);
   const index = ".openbot-transfer.json";
   await checkFolder(join(sharedRoot, "Transfers"), [transferId]);
-  await checkFolder(folder, [...filenames, index]);
+  await checkFolder(folder, [...committed.map(({ path }) => basename(path)), index]);
   const manifest = JSON.parse(await readFile(join(folder, index), "utf8"));
   assert.deepEqual(manifest, {
     ...metadata,
@@ -160,7 +163,7 @@ async function checkStoredNames(root: string) {
   const bytes = Buffer.from("# Source\n");
   await writeFile(path, bytes);
   const checked = [];
-  for (const [given, expected] of storedNames) {
+  for (const [given, expected, onDisk = expected] of storedNames) {
     const [draft] = await runCauseEffect(files.prepareDrafts([], [{ name: given, mimeType: "text/markdown", bytes }]));
     const handle = await open(path, "r");
     const [generated] = await runCauseEffect(files.stageGenerated({ sources: [{ path: given, handle }] })).finally(() =>
@@ -169,7 +172,7 @@ async function checkStoredNames(root: string) {
     assert.ok(draft && generated);
     for (const stored of [draft, generated]) {
       assert.equal(stored.name, expected);
-      assert.equal(basename(stored.path), expected);
+      assert.equal(basename(stored.path), onDisk);
       assert.equal(attachmentReferences(serializeAttachmentReference(stored.name, stored.id))[0]?.name, expected);
     }
     assert.ok(await runCauseEffect(files.resolveDraft(draft)));
@@ -177,10 +180,101 @@ async function checkStoredNames(root: string) {
     const exported = await runCauseEffect(files.exportAttachment(generated));
     assert.ok(exported);
     const archiveName = basename(exported.relativePath);
-    assert.ok(archiveName.endsWith(".md") && Buffer.byteLength(archiveName) <= 255);
-    checked.push({ given, stored: expected, archiveNameBytes: Buffer.byteLength(archiveName) });
+    assert.ok(archiveName.endsWith(extname(given.replace(/\.+$/u, ""))) && Buffer.byteLength(archiveName) <= 255);
+    assert.ok(!/[$`'%]/u.test(archiveName));
+    checked.push({ given, stored: expected, onDisk, archiveNameBytes: Buffer.byteLength(archiveName) });
   }
+  const drafts = await runCauseEffect(
+    files.prepareDrafts(
+      [],
+      sentNames.map((name) => ({ name, mimeType: "image/png", bytes: Buffer.from(name) })),
+    ),
+  );
+  const sent = await runCauseEffect(
+    files.commitMessageTransfer("names", { kind: "user" }, ["recipient"], "names", new Date().toISOString(), drafts),
+  );
+  assert.deepEqual(
+    sent.map(({ name }) => name),
+    ["$Hero.png", "-Hero.png", "$Hero-2.png"],
+  );
+  assert.deepEqual(
+    sent.map(({ path }) => basename(path)),
+    ["-Hero.png", "-Hero-2.png", "-Hero-2-2.png"],
+  );
+  for (const [position, stored] of sent.entries()) {
+    assert.ok(await runCauseEffect(files.resolveTransfer(stored)));
+    assert.equal(await readFile(stored.path, "utf8"), sentNames[position]);
+  }
+  await checkNamesOfStoredCopies(root);
   return checked;
+}
+
+async function checkNamesOfStoredCopies(root: string) {
+  const sharedRoot = join(root, "copies-shared");
+  const elsewhere = join(root, "copies-elsewhere");
+  await mkdir(sharedRoot);
+  await mkdir(elsewhere);
+  await symlink(elsewhere, join(sharedRoot, "Transfers"), "junction");
+  const files = new AttachmentFiles({ sharedRoot, userDataPath: join(root, "copies-data") });
+  await runCauseEffect(files.initialize());
+  const attach = async (...paths: string[]) => {
+    const sources = await Promise.all(
+      paths.map(async (path) => ({ path: await realpath(path), handle: await open(path, "r") })),
+    );
+    return runCauseEffect(files.stageGenerated({ sources })).finally(() =>
+      Promise.all(sources.map(({ handle }) => handle.close())),
+    );
+  };
+  const send = (id: string, sources: Parameters<AttachmentFiles["commitMessageTransfer"]>[5]) =>
+    runCauseEffect(files.commitMessageTransfer(id, { kind: "user" }, ["r"], id, new Date().toISOString(), sources));
+  const shown = (stored: StoredAttachment[]) => stored.map(({ name }) => name);
+
+  const own = join(root, "-Own.png");
+  await writeFile(own, "own");
+  const given = ["$Hero.png", "it's 100%.png", `$${"n".repeat(300)}.png`, "app.asar"];
+  const drafts = await runCauseEffect(
+    files.prepareDrafts(
+      [],
+      given.map((name) => ({ name: name.slice(-250), mimeType: "text/plain", bytes: Buffer.from(name) })),
+    ),
+  );
+  const sent = await send("sent", drafts);
+  const paths = sent.map(({ path }) => path);
+  assert.equal(basename(paths[0] ?? ""), "-Hero.png");
+  assert.equal(basename(paths[3] ?? ""), "app.asar_");
+  const replied = await attach(...paths);
+  const repliedAgain = await attach(...replied.map(({ path }) => path));
+  const forwarded = await send("forwarded", paths);
+  for (const copies of [replied, repliedAgain, forwarded]) {
+    assert.deepEqual(shown(copies), shown(sent));
+    assert.equal(basename(copies[3]?.path ?? ""), "app.asar_");
+    for (const [position, stored] of copies.entries()) {
+      assert.equal(stored.sha256, sent[position]?.sha256);
+      assert.ok(await runCauseEffect(files.resolveTransfer(stored)));
+    }
+  }
+  const [hero = "", second = ""] = paths;
+  assert.deepEqual(shown(await attach(hero, own, hero)), ["$Hero.png", "-Own.png", "$Hero-2.png"]);
+  assert.deepEqual(shown(await send("mixed", [hero, own])), ["$Hero.png", "-Own.png"]);
+
+  const index = join(files.transferRoot("sent"), ".openbot-transfer.json");
+  const saved = JSON.parse(await readFile(index, "utf8"));
+  saved.attachments[0].name = "../../a/b<c>\u202E$Hero.png";
+  saved.attachments[1].relativePath = "other.png";
+  const changed = JSON.stringify(saved);
+  await writeFile(index, changed);
+  assert.deepEqual(shown(await attach(hero, second)), ["b-c-$Hero.png", basename(second)]);
+  saved.attachments[1].name = 7;
+  const tooLarge = changed.padEnd(300_000);
+  for (const damaged of ["{", "null", "[]", '{"attachments":[null]}', JSON.stringify(saved), tooLarge]) {
+    await writeFile(index, damaged);
+    assert.deepEqual(shown(await attach(hero)), ["-Hero.png"]);
+  }
+  const noIndex = join(files.transferRoot("no-index"), "-Hero.png");
+  await mkdir(files.transferRoot("no-index"));
+  await writeFile(noIndex, "no index");
+  assert.deepEqual(shown(await attach(noIndex)), ["-Hero.png"]);
+  assert.deepEqual(shown(await send("from-no-index", [noIndex])), ["-Hero.png"]);
 }
 
 await mkdir(directory, { recursive: true });

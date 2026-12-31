@@ -44,7 +44,15 @@ stays:
 | New token set | Replaced | Kept | Kept | Signed in |
 | `invalid_grant` | Dropped | Kept | Kept | Sign-in needed (`lostAt`) |
 | `invalid_client`, `unauthorized_client` | Dropped | Dropped | Kept | Sign-in needed (`lostAt`) |
-| No network, a server error, a timeout | Kept | Kept | Kept | No change |
+| No connection to the sign-in server | Kept | Kept | Kept | No change |
+| A server error, a rate limit, an answer that never comes | Kept | Kept | Kept | Sign-in needed (`renewalFailedAt`) until a renewal works |
+| OpenBot Google app: the host ticket or Signal is not available, a rate limit, a server error, an answer that never comes | Kept | Kept | Kept | No change |
+
+The OpenBot Google app renews through a host ticket of the account service and Signal. A temporary
+failure there is a `GoogleRenewalUnavailable` error, and it does not ask for a sign-in, because a new
+sign-in uses the same two services. A removed host, another account, no account, and the daily and
+monthly limits stay refusals. A rate limit or an error answer of Signal is not repeated in the
+background; the next use tries again.
 
 A dropped token is not handed to an agent: `accessToken` answers `null`. The IPC
 `McpSignInState.needsSignIn` tells the panel to show the sign-in badge and the Sign in button with
@@ -155,8 +163,8 @@ probe are not changed.
 
 | Part | Rule |
 | --- | --- |
-| Address | `http://127.0.0.1:<port>/mcp/<route>/<agent>`. The route is a digest of the row id and its URL, so a changed URL is a new route. The agent segment is a digest of the agent id (`mcpOAuthProxyAgentKey`). `/mcp/<route>` with no agent segment stays valid: Codex sessions from before the segment hold it. |
-| Bearer | An HMAC of the route and the agent segment with the proxy secret. A bearer opens one route for one agent only. It is compared with `timingSafeEqual` and registered for redaction. |
+| Address | `http://127.0.0.1:<port>/mcp/<route>/<agent>`. The route is a digest of the row id and its URL, so a changed URL is a new route. The agent segment is a digest of the agent id (`mcpOAuthProxyAgentKey`). Each digest has 16 hex characters: Claude Code takes a hex segment of 24 or more characters for a secret and then gives the agent `ProtocolError dialing …` instead of the reason that the proxy sends (#42009). An address with the 32-character digests of older versions stays valid with its own bearer. `/mcp/<route>` with no agent segment stays valid: Codex sessions from before the segment hold it. |
+| Bearer | An HMAC of the route and the agent segment with the proxy secret. A bearer opens one route for one agent only. It is compared with `timingSafeEqual` and registered for redaction. The bearer of the 32-character address of the same row and agent is registered at the same time, before a session uses it. |
 | Identity | The `clientInfo` of each `initialize` becomes `{ name: "openbot", title: "<agent name> (OpenBot)", version, websiteUrl }`; the name is read at each `initialize`, so a rename shows in the next session. With no known agent the title is `OpenBot`. `User-Agent` is `OpenBot/<version>` unless the row sets one. A body that is not JSON, is a batch, or is larger than 64 KiB goes through unchanged. |
 | Approval forms | For an agent whose provider is OpenCode, the proxy removes `elicitation` from the `capabilities` of `initialize` and from the `io.modelcontextprotocol/clientCapabilities` of each request's `_meta`, also in a batch. OpenCode up to 2.5.1 and its dev builds of 2026-12-14 offer forms but keep a server's form away from OpenBot (the form gets the session `"global"`), so a call that needs approval (Google Calendar `delete_event`) waited until the turn stopped (#30817, anomalyco/opencode#66682). Without the offer the server refuses at once. A refusal for approval in the answer to a tool call (a JSON-RPC error whose `data.requiredCapabilities` has `elicitation`, or an error result with Google's "requires user confirmation" or `CONFIRMATION_REQUIRED` text) becomes `error.backend.mcpApprovalUnavailable`, in a JSON or an event-stream answer. The provider and the OpenCode version are read at each request. Typed text on a field with fixed choices selects the choice with that label (`mcpAnswersWithinChoices`). Other text cancels the form and goes to the agent as a message, without private answers. In a chat with no late answers, such as a channel or a routine, the form stays open. |
 | Approval forms: end of the filter | `OPENCODE_SENDS_MCP_FORMS_SINCE` in `src/backend/mcp-approval-filter.ts` is `null`: no tested OpenCode release sends these forms, so the filter applies to every version. When a release does, run `OPENCODE_CLI=<that binary> OPENCODE_REQUIRE_FORMS=1 bun run test:opencode-mcp-approval`; it checks that the approval request reaches OpenBot and that approve, decline and Stop end the call. When it passes, set the constant to that version. Then the filter applies only to an older version, and to a version that OpenBot cannot read (unknown, not `x.y.z`, or a dev build, which reads as `0.0.0`). |
@@ -1030,7 +1038,12 @@ member: `fromOwner` stays false, so the limits for private data and approvals do
 
 In an “Every message” group, each turn prompt tells the agent to answer
 `NO_REPLY` when the message is not for it (`messaging-prompt.ts`), and OpenBot shows no status
-reactions there, so the group does not see 👀 on each message. The optional capability
+reactions there, so the group does not see 👀 on each message. A message that checks if the agent works,
+such as “test”, is a request and gets one short answer; greetings, thanks and chat between people get
+none (#46167). When a message has the name of an agent of the host in it (`namedAgents` in
+`messaging-mentions.ts`), the prompt says that this name is an agent, so “Mia, …” is a request and not a
+message to another person. The WhatsApp page says this on the row of the group, and `messaging_list_places` marks the
+group with `everyMessage` and a note, so an agent can explain the silence. The optional capability
 `whatsapp-every-message-v1`
 ([`whatsapp-every-message-v1.ts`](../../packages/contracts/src/team-protocol/whatsapp-every-message-v1.ts),
 host route [`route-whatsapp-every-message.ts`](../../src/main/team-api/route-whatsapp-every-message.ts))
@@ -1614,7 +1627,9 @@ data channel is necessary. The model is the same as for the member's Chrome (abo
   member who shares a computer can use it; that turn gets a note in its prompt with the name, platform,
   home folder, shell and approval mode of each shared computer. `machine` (a name or an id) chooses the
   computer; it is necessary when the member shares more than one, and an unknown or shared name gives a
-  text with the names. `list_machines` answers on the host and sends nothing to a computer.
+  text with the names. When the server lost the named computer and another one is still shared, the text
+  says so, how long ago, and what to do. `list_machines` answers on the host, sends nothing to a computer,
+  and also names the computers that the server lost.
   `rename_machine` sends the `rename` command, which needs the same approval as the other actions. A
   rename to the current name answers on the host, and a name that another shared computer has fails
   there. A Codex helper agent that still works after the reply of its parent ended uses the computer of the

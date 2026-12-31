@@ -13,6 +13,7 @@ import {
   type UpdateAgentDefaultsInput,
   withAgentVoiceChange,
 } from "@openbot/contracts/ipc";
+import { AGENT_PENDING_RUNTIME_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { Alert, AlertContent, AlertDescription, ItemGroup, SettingsSection } from "@openbot/ui";
 import type { RoleAgent } from "@openbot/ui/features/servers/ServerRoles";
@@ -431,9 +432,12 @@ export function createServerAgentsSection(
     if (!read || agents.length === 0) return;
     const serverId = props.server.id;
     const model = agentModelTargetName(target, read);
-    const before = agents.flatMap((agent) => restoreAgentModel(agent) ?? []);
     const targets = new Map(agents.map((agent) => [agent.id, bulkTargetFor(agent, target, read)]));
+    const before = agents.flatMap(
+      (agent) => restoreAgentModel(agent, targets.get(agent.id)?.providerAccountId !== undefined) ?? [],
+    );
     const changes = [...targets].map(([agentId, next]) => ({ agentId, ...next }));
+    const pooled = read.status.providers?.some((row) => row.id === target.provider && row.accountPool);
     showModelChanges(serverId, changes);
     queueModelWrites(async ({ listAgents, updateAgent }) => {
       const { changed, errors } = await sendAgentModelChanges(changes, (change) => updateAgent(change, serverId));
@@ -444,7 +448,11 @@ export function createServerAgentsSection(
         saved
           ?.filter((agent) => {
             const next = targets.get(agent.id);
-            return next !== undefined && changed.includes(agent.id) && usesTarget(agent, next);
+            return (
+              next !== undefined &&
+              changed.includes(agent.id) &&
+              usesTarget(agent, pooled ? { ...next, providerAccountId: undefined } : next)
+            );
           })
           .map((agent) => [agent.id, agentRuntimeKey(agent)]),
       );
@@ -591,6 +599,10 @@ export function createServerAgentsSection(
               agents={state.profiles}
               catalog={read()}
               accountChoice={serverCanAdminister(props.server, PROVIDER_ACCOUNTS_CAPABILITY)}
+              bulkAccountChoice={
+                serverCanAdminister(props.server, PROVIDER_ACCOUNTS_CAPABILITY) &&
+                serverCanAdminister(props.server, AGENT_PENDING_RUNTIME_CAPABILITY)
+              }
               disabled={Boolean(busy())}
               menuMount={host.menuMount()}
               onAgentChange={changeAgentModel}

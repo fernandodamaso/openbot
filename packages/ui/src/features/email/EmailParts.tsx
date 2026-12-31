@@ -256,11 +256,13 @@ export function SideRow(props: {
   dropTarget?: string | undefined;
   order?: EmailOrderItem | undefined;
   tooltip?: string | undefined;
+  expanded?: boolean | undefined;
   onClick: () => void;
 }) {
   const dropTarget = untrack(() => props.dropTarget);
   const handlers = rowHandlers(props.view, dropTarget, () => props.order);
   const currentPage = () => (props.current ? "page" : undefined);
+  const expanded = () => (props.expanded === undefined ? undefined : props.expanded ? "true" : "false");
   const draggable = () => (props.order !== undefined && props.view.canReorder() ? "true" : undefined);
   const orderMark = () => (props.order === undefined ? undefined : props.view.orderMark(props.order));
   return (
@@ -270,6 +272,7 @@ export function SideRow(props: {
         type="button"
         class="email-side-row"
         aria-current={currentPage()}
+        aria-expanded={expanded()}
         data-drop={dropMark(props.view, dropTarget)}
         data-order-drop={orderMark()}
         data-ordering={isOrdering(props.view, props.order) ? "" : undefined}

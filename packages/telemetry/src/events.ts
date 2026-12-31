@@ -90,8 +90,8 @@ const decodeFailureProperties = Schema.decodeUnknownOption(FailureProperties);
 const decodeReport = Schema.decodeUnknownOption(Report);
 
 export const ANALYTICS_GENERATIONS = {
-  desktop_host: 35,
-  desktop: 20,
+  desktop_host: 36,
+  desktop: 21,
   web: 8,
   mobile: 10,
 } as const satisfies Record<Report["surface"], number>;
@@ -212,6 +212,9 @@ const STRUCTURED_CAUSES: Readonly<Record<string, CauseCode>> = {
   ABORT_ERR: "cancelled",
 };
 
+const GATEWAY_BUDGET_SPENT =
+  /\bRequest rejected \(429\).*\b(?:ExceededBudget|over budget|budget has been exceeded)\b/iu;
+
 export function classifyFailure(error: unknown): CauseCode {
   const record = isDynamicRecord(error) ? error : undefined;
   for (const key of [record?.codexErrorInfo, record?.code]) {
@@ -237,6 +240,7 @@ export function classifyFailure(error: unknown): CauseCode {
     return "authentication";
   if (/\bError 402, Message: |\bprepayment credits are depleted\b/iu.test(message)) return "billing";
   if (/\b(?:QUOTA_EXHAUSTED|quota (?:pool )?exhausted)\b/iu.test(message)) return "usage_limit";
+  if (GATEWAY_BUDGET_SPENT.test(message)) return "usage_limit";
   if (
     /\b(?:rate[ _-]?limit(?:ed|ing|_error|_exceeded)?|too many requests|RESOURCE_EXHAUSTED|resource has been exhausted)\b/iu.test(
       message,
@@ -292,7 +296,9 @@ export function classifyFailure(error: unknown): CauseCode {
     return "model_not_found";
   if (/\b(?:empty response|no visible content|reasoning_only)\b/iu.test(message)) return "empty_answer";
   if (/\b(?:turn|request|operation) (?:was )?cancell?ed\b/iu.test(message)) return "cancelled";
-  const status = /\b(?:API Error|status(?: code)?|HTTP(?:\/[\d.]+)?)\W{0,4}([1-4]\d\d)\b/iu.exec(message)?.[1];
+  const status = /\b(?:API Error(?:: Request rejected)?|status(?: code)?|HTTP(?:\/[\d.]+)?)\W{0,4}([1-4]\d\d)\b/iu.exec(
+    message,
+  )?.[1];
   const statusCause = status === undefined ? null : httpStatusCause(Number(status));
   if (statusCause) return statusCause;
   if (/\b(?:invalid[ _]request(?:_error)?|bad request|INVALID_ARGUMENT)\b/iu.test(message)) return "invalid_request";

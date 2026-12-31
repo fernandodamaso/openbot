@@ -393,6 +393,7 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
       { titleKey: "settings.wisper.enable.title", descriptionKey: "settings.wisper.enable.description" },
       { titleKey: "settings.wisper.talkKey.title", descriptionKey: "settings.wisper.talkKey.description" },
       { titleKey: "settings.wisper.mode.title", descriptionKey: "settings.wisper.mode.description" },
+      { titleKey: "settings.wisper.inputDevice.title", descriptionKey: "settings.wisper.inputDevice.description" },
       { titleKey: "settings.wisper.keepMicWarm.title", descriptionKey: "settings.wisper.keepMicWarm.description" },
       {
         titleKey: "settings.wisper.permissions.title",
@@ -400,6 +401,8 @@ export const navItems: ReadonlyArray<SettingsNavItem> = [
         macOS: true,
       },
       { titleKey: "settings.wisper.model.title", descriptionKey: "settings.wisper.model.description" },
+      { titleKey: "settings.voice.languages.title", descriptionKey: "settings.voice.languages.description" },
+      { titleKey: "settings.voice.language.section", descriptionKey: "settings.voice.language.description" },
       { titleKey: "settings.wisper.overlayStyle.title", descriptionKey: "settings.wisper.overlayStyle.description" },
       { titleKey: "settings.wisper.idleBehavior.title", descriptionKey: "settings.wisper.idleBehavior.description" },
       { titleKey: "settings.wisper.doneHold.title", descriptionKey: "settings.wisper.doneHold.description" },

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { McpSignInState } from "@openbot/contracts/ipc";
 import { OUTLOOK_CALENDAR_MCP_URL } from "@openbot/contracts/outlook-mcp";
 import { Effect, Result } from "effect";
@@ -25,17 +26,34 @@ let incoming = true;
 let parentId = "<quote@example.test>";
 let recipient = "kim@example.test";
 let copy: "cc" | "bcc" | undefined;
+let sentTo: Partial<Record<"to" | "cc" | "bcc", string>> = { to: "kim@example.test" };
+let requestReplyTo: string | null = null;
+let movedTo: string | null = null;
+let unreadable: string | null = null;
+let labels: string[] | null = null;
+let searched: string[] = [];
+const MOVED_UID = 44;
 let lookups = 0;
 const original = ImapFlow.prototype.connect;
 ImapFlow.prototype.connect = async function () {
   let selected = "";
   Object.assign(this, {
     usable: true,
+    capabilities: new Map(labels ? [["X-GM-EXT-1", true]] : []),
+    noop: async () => {},
     logout: async () => {},
     close: () => {},
     list: async () => [
       { path: "INBOX", flags: new Set() },
       { path: "Out", specialUse: "\\Sent", flags: new Set() },
+      { path: "Archive", specialUse: "\\Archive", delimiter: "/", flags: new Set() },
+      { path: "Archive/2026", delimiter: "/", flags: new Set() },
+      { path: "Bin", specialUse: "\\Trash", flags: new Set() },
+      { path: "Deleted Messages", flags: new Set() },
+      { path: "Out/Clients", delimiter: "/", flags: new Set() },
+      { path: "Clients", flags: new Set() },
+      { path: "Projects", flags: new Set() },
+      ...(labels ? [{ path: "All", specialUse: "\\All", flags: new Set() }] : []),
     ],
     getMailboxLock: async (folder: string) => {
       selected = folder;
@@ -43,8 +61,14 @@ ImapFlow.prototype.connect = async function () {
       return { release: () => {} };
     },
     search: async (query: unknown, options: unknown) => {
-      assert.equal(selected, "Out");
       assert.deepEqual(options, { uid: true });
+      if (isDeepStrictEqual(query, { header: { "message-id": "<different@example.test>" } })) return [];
+      if (isDeepStrictEqual(query, { header: { "message-id": mail.messageId } })) {
+        searched.push(selected);
+        if (selected === unreadable) return false;
+        return selected === movedTo || (selected === "All" && labels) ? [MOVED_UID] : [];
+      }
+      assert.equal(selected, "Out");
       if (query && typeof query === "object" && "header" in query) {
         assert.deepEqual(query, { header: { "message-id": "<quote@example.test>" } });
         return [7];
@@ -57,13 +81,19 @@ ImapFlow.prototype.connect = async function () {
       if (sent === "none") return [];
       return [sent === "earlier" ? 9 : 11];
     },
-    fetchAll: async (uids: number[], fields: { flags?: boolean; headers?: string[] }, options: unknown) => {
+    fetchAll: async (
+      uids: number[],
+      fields: { flags?: boolean; headers?: string[]; labels?: boolean },
+      options: unknown,
+    ) => {
       assert.deepEqual(options, { uid: true });
       assert.equal(uids.length, 1);
       const uid = uids[0];
       const out = selected === "Out";
-      assert.equal(selected, out ? "Out" : "INBOX");
-      if (!out && (!incoming || uid !== mail.uid)) return [];
+      const moved = selected === movedTo || selected === "All";
+      if (fields.labels) return [{ uid, labels: new Set(labels) }];
+      if (!moved) assert.equal(selected, out ? "Out" : "INBOX");
+      if (!out && (moved ? uid !== MOVED_UID : !incoming || uid !== mail.uid)) return [];
       if (out && uid === 7)
         return [
           {
@@ -100,8 +130,17 @@ ImapFlow.prototype.connect = async function () {
       const from = out ? { name: "Me", address } : { name: "Kim", address: "kim@example.test" };
       const date = new Date(Date.UTC(2027, 0, 4, out ? Number(uid) : 10));
       const text = out ? "Here is the quote." : "Can you send a quote?";
+      const recipients = out ? Object.entries(sentTo).map(([field, value]) => `${field}: ${value}`) : [];
       const source = Buffer.from(
-        [`From: ${from.name} <${from.address}>`, `Message-ID: ${messageId}`, "Subject: Quote", "", text].join("\r\n"),
+        [
+          `From: ${from.name} <${from.address}>`,
+          ...recipients,
+          ...(!out && requestReplyTo ? [`Reply-To: ${requestReplyTo}`] : []),
+          `Message-ID: ${messageId}`,
+          "Subject: Quote",
+          "",
+          text,
+        ].join("\r\n"),
       );
       return [{ uid, flags, source, envelope: { messageId, subject: "Quote", from: [from], date } }];
     },
@@ -189,6 +228,93 @@ try {
   assert.deepEqual(await Effect.runPromise(service.checkFollowUp(mail)), { kind: "answered" });
   assert.equal(lookups, priorChecks + 3);
   pass("A new reply ends the follow-up. Earlier mail and cached message text do not prevent a fresh check");
+  const checkAgain = async (setup: () => void, ref = mail) => {
+    sentTo = { to: "kim@example.test" };
+    requestReplyTo = movedTo = unreadable = labels = null;
+    searched = [];
+    setup();
+    const fresh = mailbox(true);
+    const result = await Effect.runPromise(Effect.result(fresh.checkFollowUp(ref)));
+    await fresh.dispose();
+    return Result.isSuccess(result) ? result.success : null;
+  };
+  const other = "colleague@other.test";
+  for (const [recipients, kind] of [
+    [{ to: other }, "pending"],
+    [{ to: other, cc: "Kim <KIM@example.test>" }, "answered"],
+    [{ to: other, bcc: "kim@example.test" }, "answered"],
+    [{}, "answered"],
+  ] as const)
+    assert.equal(
+      (
+        await checkAgain(() => {
+          sentTo = recipients;
+        })
+      )?.kind,
+      kind,
+      JSON.stringify(recipients),
+    );
+  const viaReplyTo = await checkAgain(() => {
+    requestReplyTo = "orders@example.test";
+    sentTo = { to: "orders@example.test" };
+  });
+  assert.equal(viaReplyTo?.kind, "answered");
+  assert.deepEqual(searched, []);
+  pass("A forward to somebody else is not a reply. Cc, Bcc, Reply-To and a copy with no recipients count (#46474)");
+  sent = "none";
+  incoming = false;
+  const inProjects = () => {
+    movedTo = "Projects";
+  };
+  assert.deepEqual(await checkAgain(inProjects), { ...pending, movedTo: { folderPath: "Projects", uid: MOVED_UID } });
+  assert.deepEqual(searched, ["Bin", "Archive", "INBOX", "Out/Clients", "Clients", "Projects"]);
+  assert.equal((await checkAgain(inProjects, { ...mail, folderPath: "Projects", uid: MOVED_UID }))?.kind, "pending");
+  assert.deepEqual(searched, []);
+  assert.equal((await checkAgain(inProjects, { ...mail, folderPath: "Renamed" }))?.kind, "pending");
+  assert.equal(
+    (
+      await checkAgain(() => {
+        inProjects();
+        unreadable = "Clients";
+      })
+    )?.kind,
+    "pending",
+  );
+  assert.equal(
+    await checkAgain(() => {
+      unreadable = "Clients";
+    }),
+    null,
+  );
+  for (const folder of ["Bin", "Archive", "Archive/2026", "Deleted Messages"])
+    assert.deepEqual(
+      await checkAgain(() => {
+        movedTo = folder;
+      }),
+      { kind: "missing" },
+      folder,
+    );
+  for (const [arrival, kind] of [
+    [{ labels: ["Clients"] }, "pending"],
+    [{ labels: ["Projects"] }, "missing"],
+    [{}, "missing"],
+  ] as const) {
+    const checked = await checkAgain(
+      () => {
+        inProjects();
+        labels = ["Projects"];
+      },
+      { ...mail, ...arrival },
+    );
+    assert.equal(checked?.kind, kind, JSON.stringify(arrival));
+    assert.deepEqual(searched, ["Bin", "Archive", "All", "INBOX", ...(kind === "pending" ? ["Projects"] : [])]);
+  }
+  sent = "answered";
+  assert.equal((await checkAgain(inProjects))?.kind, "answered");
+  await checkAgain(() => {});
+  incoming = true;
+  pass("A moved request is found by its Message-ID. Trash and Archive close it, an unreadable folder is a failure");
+  pass("In Gmail, only a label that the email did not have on arrival is a move, so an archive still closes it");
   sent = "unavailable";
   assert.ok(Result.isFailure(await Effect.runPromise(Effect.result(service.checkFollowUp(mail)))));
   sent = "none";

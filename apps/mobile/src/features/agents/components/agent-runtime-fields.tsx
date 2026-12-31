@@ -16,8 +16,8 @@ import { planLimitWindowKind, spentUsageWindow } from "@openbot/team-client/plan
 import { useQuery } from "@tanstack/react-query";
 import { type Href, router } from "expo-router";
 import { Typography } from "heroui-native";
-import { useEffect, useState } from "react";
-import { Platform } from "react-native";
+import { type ReactNode, useEffect, useState } from "react";
+import { Platform, View } from "react-native";
 import { useUniwind } from "uniwind";
 import { type AgentHostFieldsProps, AgentSpeedField } from "@/features/agents/components/agent-host-fields";
 import {
@@ -28,6 +28,7 @@ import {
   withAccountModels,
 } from "@/features/agents/model/agent-model-picker";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
+import { ProviderMark } from "@/features/servers/components/provider-mark";
 import {
   PLAN_LIMIT_RESET_FORMAT,
   planLimitResetDate,
@@ -99,6 +100,12 @@ export function useProviderAccountName() {
     providerAccountName(t, account, index, accounts);
 }
 
+export interface HostDefaultFields {
+  emptyLabel: string | null;
+  footer?: string;
+  action?: ReactNode;
+}
+
 export function AgentRuntimeFields({
   serverId,
   available,
@@ -107,7 +114,7 @@ export function AgentRuntimeFields({
   foreignProvider,
   model,
   reasoningEffort,
-  hostDefault = false,
+  hostDefault,
   title,
   accounts = [],
   accountId = "",
@@ -126,7 +133,7 @@ export function AgentRuntimeFields({
   foreignProvider?: ForeignProviderId | undefined;
   model?: string;
   reasoningEffort?: AgentReasoningEffort;
-  hostDefault?: boolean;
+  hostDefault?: HostDefaultFields;
   title?: string;
   accounts?: readonly ProviderAccountStatus[];
   accountId?: string;
@@ -183,58 +190,67 @@ export function AgentRuntimeFields({
   };
   return (
     <>
-      <SettingsSection title={title} footer={[workspaceOnlyNote, spentLimit].filter(Boolean).join(" ") || undefined}>
+      <SettingsSection
+        title={title}
+        titleAction={hostDefault?.action}
+        footer={[hostDefault?.footer, workspaceOnlyNote, spentLimit].filter(Boolean).join(" ") || undefined}
+      >
         <SettingsRow
           trailing={
-            <SettingsPicker<string>
-              value={customSelected ? CUSTOM_PROVIDER_CHOICE : (provider ?? "")}
-              options={
-                foreignProvider !== undefined
-                  ? [
-                      {
-                        value: "",
-                        label: t("mobile.agent.runtime.updateToUse", { name: providerDisplayName(foreignProvider) }),
-                      },
-                    ]
-                  : [
-                      ...(hostDefault ? [{ value: "", label: t("mobile.agent.runtime.hostDefault") }] : []),
-                      ...(!customSelected && !providerChoices.some((value) => value === provider) && showsModel
-                        ? [
-                            {
-                              value: provider ?? "",
-                              label: provider ? agentProviderName(provider) : t("mobile.agent.runtime.unavailable"),
-                            },
-                          ]
-                        : []),
-                      ...providerChoices.map((value) => ({ value, label: agentProviderName(value) })),
-                      ...(hasCustomChoice
-                        ? [{ value: CUSTOM_PROVIDER_CHOICE, label: t("mobile.agent.runtime.customProvider") }]
-                        : []),
-                    ]
-              }
-              enabled={foreignProvider === undefined && available && !saving && Boolean(models.data?.length)}
-              dark={theme === "dark"}
-              label={t("mobile.agent.runtime.provider")}
-              onChange={(value) => {
-                if (hostDefault && value === "") {
-                  onChange({ provider: undefined, model: undefined, reasoningEffort: undefined });
-                  return;
+            <View className="flex-row items-center gap-2">
+              {hostDefault && provider && !customSelected ? <ProviderMark provider={provider} size={17} /> : null}
+              <SettingsPicker<string>
+                value={customSelected ? CUSTOM_PROVIDER_CHOICE : (provider ?? "")}
+                options={
+                  foreignProvider !== undefined
+                    ? [
+                        {
+                          value: "",
+                          label: t("mobile.agent.runtime.updateToUse", { name: providerDisplayName(foreignProvider) }),
+                        },
+                      ]
+                    : [
+                        ...(hostDefault && hostDefault.emptyLabel !== null
+                          ? [{ value: "", label: hostDefault.emptyLabel }]
+                          : []),
+                        ...(!customSelected && !providerChoices.some((value) => value === provider) && showsModel
+                          ? [
+                              {
+                                value: provider ?? "",
+                                label: provider ? agentProviderName(provider) : t("mobile.agent.runtime.unavailable"),
+                              },
+                            ]
+                          : []),
+                        ...providerChoices.map((value) => ({ value, label: agentProviderName(value) })),
+                        ...(hasCustomChoice
+                          ? [{ value: CUSTOM_PROVIDER_CHOICE, label: t("mobile.agent.runtime.customProvider") }]
+                          : []),
+                      ]
                 }
-                const next = models.data?.find(
-                  (option) =>
-                    option.listing !== "kept" &&
-                    (value === CUSTOM_PROVIDER_CHOICE
-                      ? isCustom(option)
-                      : option.provider === value && !isCustom(option)),
-                );
-                if (next)
-                  onChange({
-                    ...(next.provider === provider ? {} : { provider: next.provider }),
-                    model: next.id,
-                    reasoningEffort: fixedModelSettings(next) ? undefined : next.defaultReasoningEffort,
-                  });
-              }}
-            />
+                enabled={foreignProvider === undefined && available && !saving && Boolean(models.data?.length)}
+                dark={theme === "dark"}
+                label={t("mobile.agent.runtime.provider")}
+                onChange={(value) => {
+                  if (hostDefault && value === "") {
+                    onChange({ provider: undefined, model: undefined, reasoningEffort: undefined });
+                    return;
+                  }
+                  const next = models.data?.find(
+                    (option) =>
+                      option.listing !== "kept" &&
+                      (value === CUSTOM_PROVIDER_CHOICE
+                        ? isCustom(option)
+                        : option.provider === value && !isCustom(option)),
+                  );
+                  if (next)
+                    onChange({
+                      ...(next.provider === provider ? {} : { provider: next.provider }),
+                      model: next.id,
+                      reasoningEffort: fixedModelSettings(next) ? undefined : next.defaultReasoningEffort,
+                    });
+                }}
+              />
+            </View>
           }
         >
           <Typography.Paragraph>{t("mobile.agent.runtime.provider")}</Typography.Paragraph>

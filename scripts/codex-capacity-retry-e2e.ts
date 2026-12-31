@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -33,6 +34,7 @@ const TIMEOUT = sourceText("error.backend.providerRetryingTimeout", { attempts: 
 const RATE_LIMITED = sourceText("error.backend.providerRetryingRateLimited", { attempts: "3" });
 const SERVER_ERROR = sourceText("error.backend.providerRetryingServerError", { attempts: "3" });
 const SIGN_IN = sourceText("error.backend.providerRetryingSignIn", { attempts: "3" });
+const PERSON = { id: "member-e2e", name: "Owner" };
 const SECRET = `sk-proj-${"a1B2c3D4".repeat(5)}`;
 const PROVIDER = agentProviderName("codex");
 const RECOVERED = sourceText("status.provider.retryRecovered", { provider: PROVIDER });
@@ -207,15 +209,26 @@ interface RerouteReport {
   passed: boolean;
 }
 
+interface BackgroundReport {
+  name: string;
+  threadProgress: (string | null)[];
+  noticesInBackground: string[];
+  failuresInBackground: number;
+  noticesWithMainChat: string[];
+  passed: boolean;
+}
+
 const report: {
   notice: string;
   cases: CaseReport[];
+  background: BackgroundReport[];
   reroutes: RerouteReport[];
   passed: boolean;
   error?: string;
 } = {
   notice: NOTICE,
   cases: [],
+  background: [],
   reroutes: [],
   passed: false,
 };
@@ -240,6 +253,7 @@ const agents = new AgentService({
   browser,
   preferredProvider: "codex",
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+  turnSilenceNoticeMs: 1_000,
 });
 const errorEvents: { agentId: string | null; code: string; message: string; link: string | null }[] = [];
 const outputAndNotices: { agentId: string; entry: string }[] = [];
@@ -460,6 +474,114 @@ try {
       causes: ["timeout"],
     },
   ];
+
+  for (const entry of [
+    { name: "connection resets", retries: thrice(reset), notice: NETWORK, status: "network" },
+    { name: "model at capacity", retries: thrice(capacity), notice: NOTICE, status: "capacity" },
+  ] as const) {
+    const quiet = JSON.stringify({ retries: [], release: true });
+    await writeFile(controlPath, quiet);
+    const agent = await runCauseEffect(
+      agents.createAgent({
+        name: `Background ${entry.name}`,
+        description: "Retries in several places at once.",
+        avatarSeed: `background-${entry.status}`,
+        avatarHue: null,
+        initialMessage: "First message.",
+      }),
+    );
+    const mainEnded = (count: number) =>
+      agents.listQueue(agent.id).deliveries.filter((item) => item.status === "completed").length === count;
+    await waitFor("the first message to end", () => mainEnded(1));
+    const channelId = randomUUID();
+    await runCauseEffect(
+      agents.channels.command(
+        {
+          type: "save",
+          operationId: randomUUID(),
+          channelId,
+          draft: {
+            name: `background-${entry.status}`,
+            title: `Background ${entry.status}`,
+            instructions: "",
+            members: [{ agentId: agent.id }],
+            leadAgentId: agent.id,
+          },
+        },
+        PERSON,
+      ),
+    );
+    const routine = agents.createRoutine({
+      agentId: agent.id,
+      name: "Check",
+      instruction: "Check the page.",
+      active: true,
+      timezone: "UTC",
+      schedule: { kind: "daily", time: "03:00" },
+    });
+    const firstLogLine = logLines.length;
+    const retryLines = () =>
+      logLines.slice(firstLogLine).filter((line) => line.includes("A provider retries a request.")).length;
+    const notices = () => errorEvents.filter((event) => event.agentId === agent.id).map(({ message }) => message);
+    const failures = () => warningCauses.filter((item) => item.agentId === agent.id).length;
+    await writeFile(controlPath, JSON.stringify({ retries: entry.retries, release: null }));
+
+    await runCauseEffect(agents.startTask({ agentId: agent.id, text: "Read the page." }));
+    await waitFor("the side thread to retry", () => retryLines() === 3);
+    await runCauseEffect(agents.testRoutine({ agentId: agent.id, routineId: routine.id }));
+    await waitFor("the routine to retry", () => retryLines() === 6);
+    await runCauseEffect(
+      agents.channels.command(
+        {
+          type: "send",
+          operationId: randomUUID(),
+          channelId,
+          text: "Read the page.",
+          recipientAgentId: agent.id,
+          replyToMessageId: null,
+          attachmentDraftIds: [],
+        },
+        PERSON,
+      ),
+    );
+    await waitFor("the channel to retry", () => retryLines() === 9);
+    const channelWaits = () =>
+      agents.channels.taskWaits(channelId, agents.channels.store.tasks(channelId)).map(({ reason }) => reason);
+    if (entry.status === "capacity")
+      await waitFor("the channel to say that the provider is silent", () => channelWaits().includes("service-silent"));
+    const background: BackgroundReport = {
+      name: entry.name,
+      threadProgress: agents.listTasks(agent.id).tasks.map(({ progress }) => progress),
+      noticesInBackground: notices(),
+      failuresInBackground: failures(),
+      noticesWithMainChat: [],
+      passed: false,
+    };
+    report.background.push(background);
+    assert.deepEqual(
+      background.noticesInBackground,
+      [],
+      `${entry.name}: background work put a notice in the main chat`,
+    );
+    assert.equal(background.failuresInBackground, 3, `${entry.name}: the diagnostics lost a background retry`);
+    const counts = { provider: PROVIDER, attempt: 4, maxAttempts: 5 };
+    const shown = sourceText(
+      entry.status === "network" ? "status.provider.retryUnreachable" : "status.provider.retryServerError",
+      counts,
+    );
+    assert.deepEqual(background.threadProgress, [shown, shown], `${entry.name}: a thread does not show the retry`);
+
+    await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Second message." }));
+    await waitFor("the main chat to retry", () => retryLines() === 12);
+    background.noticesWithMainChat = notices();
+    assert.deepEqual(background.noticesWithMainChat, [entry.notice], `${entry.name}: the main chat lost its notice`);
+    await writeFile(controlPath, JSON.stringify({ retries: entry.retries, release: true }));
+    await waitFor("the second message to end", () => mainEnded(2));
+    await waitFor("the threads to end", () =>
+      agents.listTasks(agent.id).tasks.every(({ activeTurnId, outcome }) => activeTurnId === null && outcome !== null),
+    );
+    background.passed = true;
+  }
 
   for (const [index, entry] of cases.entries()) {
     await writeFile(controlPath, JSON.stringify({ retries: entry.retries, release: null }));

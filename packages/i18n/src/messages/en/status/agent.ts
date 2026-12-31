@@ -189,6 +189,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.newAgentFolders": "Make the agent {agent} and let it change files in {folders}.",
   "status.agent.feedbackPreparing": "Preparing your feedback…",
   "status.agent.feedbackSending": "Sending your feedback to the OpenBot team…",
+  "status.agent.workflowCreate": "Create the workflow {title} with the listed steps.",
+  "status.agent.workflowChange": "Change the workflow {title} as listed.",
   "status.agent.workflowDelete": "Delete the workflow {title} with its runs and versions. Its open steps stop.",
   "status.agent.deleteAgents": "Delete {agents} with their chats and files. You cannot undo this.",
   "status.agent.deleteAgentsWithProviderHistory":
@@ -273,6 +275,8 @@ export const messages = defineMessages("status.agent", {
   "status.agent.meetGuestBlocked":
     "Google Meet did not let {guest} ask to join. Google can block guests that it thinks are automated.",
   "status.agent.meetRefused": "Google Meet refused the guest and did not say why. Select Reconnect to try again.",
+  "status.agent.meetRecorded":
+    "Google Meet is recording or transcribing this call, so the agent cannot join. Ask the host to stop the recording or transcription, then select Reconnect.",
   "status.agent.meetAdmitTimeout": "Nobody admitted {guest} in 3 minutes.",
   "status.agent.meetModel": "Google Meet transcription model — {modelId}",
   "status.agent.meetModelFallback": "The selected speech model is unavailable. This call now uses local Parakeet.",

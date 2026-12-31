@@ -141,6 +141,9 @@ export const messages = {
     other: "共享文件夹中有 {count} 个文件在这里已经存在，因此保持原样。",
   },
   "error.import.transferPartSkipped": "文件的部分内容无法导入。其他部分已在此服务器上，请不要再次导入该文件。",
+  "error.import.transferMessagesMissing":
+    "{name}：文件中缺少部分消息，或部分消息无法读取。其他消息会导入。请先不要删除原始内容。",
+  "error.import.transferMessagesTooLarge": "{name}：部分消息太大，无法传输，因此不在文件中。",
   "error.import.transferStalled": "服务器没有响应，上传已停止。检查网络连接，然后重试。",
   "error.import.transferDiskFull": "服务器上的可用磁盘空间不足，无法保存传输文件。请释放服务器上的空间，然后重试。",
   "error.import.transferQuotaReached": "服务器已达到存储上限，无法保存传输文件。请释放服务器上的空间，然后重试。",

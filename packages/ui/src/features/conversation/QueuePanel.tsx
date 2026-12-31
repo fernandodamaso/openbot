@@ -83,7 +83,9 @@ export function QueuePanel(props: QueuePanelProps) {
         ? "queue.item.steerFallback.routineRun"
         : props.wait?.cause === "agent"
           ? "queue.item.steerFallback.agentRequest"
-          : "queue.item.steerFallback.steerFailed",
+          : props.wait?.cause === "report"
+            ? "queue.item.steerFallback.agentReport"
+            : "queue.item.steerFallback.steerFailed",
     );
   const notSteered = (delivery: QueueDelivery) =>
     delivery.status === "queued" &&

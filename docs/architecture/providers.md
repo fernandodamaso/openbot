@@ -784,9 +784,11 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   that is not a daemon holds the session while it runs, also with no output, until Antigravity reports
   its end, a Stop, or 4 hours after it started (#23225). Its wake in the agent's own chat waits as long.
   When memory is low, `releaseQuietBackgroundThreads` closes a held session that did not change for
-  10 minutes. On a Mac desktop only critical memory pressure does this (`src/main/desktop-memory.ts`), not a
-  macOS memory warning, which can last for hours. There, the next message of a Claude chat also tells the
-  agent which background work stopped (`lostBackgroundWorkNote`).
+  10 minutes. On a Mac or Windows desktop only critical memory pressure does this
+  (`src/main/desktop-memory.ts`), not a macOS memory warning, which can last for hours. On Windows, critical
+  is less than 400 MiB of free memory, and it ends at 1000 MiB, or after 30 seconds above 400 MiB. On both,
+  the next message of a Claude chat also tells the agent which background work stopped
+  (`lostBackgroundWorkNote`).
   When Antigravity loads a session again, it can tell the agent that a server restart stopped its
   subagents and background tasks, also when nothing ran (#15853). So when OpenBot stops a session
   with no turn and no held work, the next prompt to that session starts with a note
@@ -943,6 +945,11 @@ The process launcher closes the readers in the process that owns them. An earlie
 still applies. If a command expires or is cancelled before the launcher is ready, OpenBot removes
 it from the queue. The direct fallback cannot start it later. `bun run test:process-launcher` checks
 both launch paths and the last Pi response when another process holds the pipes open.
+
+While the process launcher has programs, OpenBot asks it for an answer every 10 s. After six checks
+with no answer, OpenBot stops these programs and that launcher, and the next program starts in a new
+one. Each message from the launcher counts as an answer. A late check starts the count again, so
+sleep or a stall of the main process does not look like a silent launcher.
 
 ### Work that a restart stops
 
@@ -1307,7 +1314,12 @@ damage that keeps the fingerprint, or that occurs after the start, passes it. Wh
 fails `--version` or the initialize step (not a timeout), `noteManagedStartFailure` records it, and the next
 `repairDamagedCopies` compares the files with their hashes, one time for each failure. When they
 differ, it deletes the fingerprint record and downloads the copy again, with the same limits as for a missing file.
-This also applies while an older installed CLI runs in its place. It does not apply when the user chose the
+A chat that has its own process (Gemini) can crash while the main connection works. `DrainScheduler` then calls
+`noteChatStartCrash` at the first crash, which records the failure and sends a status event, so the repair can
+end before the message starts again. A longer download lets that message fail, and the next one works. A stop at
+low memory and a Windows file block are not recorded.
+
+The repair also applies while an older installed CLI runs in its place. It does not apply when the user chose the
 installed CLI, or when the installed CLI is not older. An intact copy that fails to start is not
 downloaded. The pinned Codex has no hash for each file, so a failed `--version` shows its damage. When no
 release that can replace the copy is known, OpenBot looks for one first and keeps the repair attempt for
@@ -2433,13 +2445,20 @@ and so does a chat whose folder does not exist.
 
 #### One process for the Gemini chats
 
-On macOS and Linux with CLI 1.6.1 or later, the chats of one Gemini client share its main process
+Each Gemini chat has its own process. v0.98.0 shared one process by default, and reopened chats lost OpenBot's tools
+(#46393). In one process, the CLI keeps the name of an MCP server only for the first chat. A later or reopened chat has
+a new token, so the CLI names its server `openbot_<hash>` (checked with 1.6.1, 1.6.5 and 1.6.6). The instructions and
+the earlier calls of the chat still say `openbot`, and the CLI refuses the call with "tool tool_call is not enabled for
+server openbot". `callsBridgeTool` also knows only the name `openbot`. Do not share by default again before the names
+stay the same, also for the user's MCP servers and for chats with different tool lists.
+
+`OPENBOT_GEMINI_SHARED_PROCESS=1` in the Environment section of the Gemini page turns the shared process on, with this
+fault. On macOS and Linux with CLI 1.6.1 or later, the chats of one Gemini client then share its main process
 (`antigravitySharesProcess`, `sharesSessionProcess`). Each account and each agent with an own process has its own
 client, so they do not share with others. Up to 1.4.4, the CLI kept about 100 MB for each closed chat, so each chat
 had its own process (#3944). With 1.6.5 on Linux, 15 idle chats use about 310 MB in one process and 1,890 MB in 16
 processes. 15 chats that work at the same time use 395 MB and 2,350 MB. A turn then starts about 10 ms later, and the
-answer streams at the same speed. `OPENBOT_GEMINI_SHARED_PROCESS=0` in the Environment section of the Gemini page
-gives each chat its own process again. Windows was not measured and keeps one process for each chat.
+answer streams at the same speed. Windows was not measured and always has one process for each chat.
 
 - While the CLI connects a chat to its MCP servers, it starts no turn in the other chats, for up to 10 s when a server
   does not answer. A turn that already runs continues. So a chat shares only when each of its MCP servers connected in

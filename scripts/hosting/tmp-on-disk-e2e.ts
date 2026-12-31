@@ -88,6 +88,8 @@ async function runSteps(expect: Expect): Promise<void> {
   expect("first check: exit code", String(first.code), "0");
   expect("first check: masks tmp.mount", await maskTarget(), "/dev/null");
   expect("first check: /tmp does not change before the boot", await tmpFileSystem(), "tmpfs");
+  expect("first check: /tmp tmpfs is capped before the boot", await mountWithinCap("/tmp", 10, 1024, 128), "true");
+  expect("first check: /dev/shm tmpfs is capped", await mountWithinCap("/dev/shm", 25, 2048, 256), "true");
   expect("first check: the files in /tmp stay", (await ssh(`cat ${MARKER}`)).stdout.trim(), "kept");
   const second = await hourlyCheck();
   expect("second check: exit code", String(second.code), "0");
@@ -114,6 +116,20 @@ async function runSteps(expect: Expect): Promise<void> {
   const third = await hourlyCheck();
   expect("check after the boot: exit code", String(third.code), "0");
   expect("check after the boot: changes nothing", String(third.stdout.includes("/tmp")), "false");
+  expect("check after the boot: /dev/shm tmpfs is capped", await mountWithinCap("/dev/shm", 25, 2048, 256), "true");
+}
+
+async function mountWithinCap(mountPoint: string, percent: number, maxMib: number, minMib: number): Promise<string> {
+  const [size = 0, memKib = 0] = (
+    await sshOk(
+      `findmnt -b -n -o SIZE --target ${mountPoint}; sed -n 's/^MemTotal:[[:space:]]*\\([0-9][0-9]*\\) kB$/\\1/p' /proc/meminfo`,
+    )
+  )
+    .trim()
+    .split("\n")
+    .map(Number);
+  const capMib = Math.max(minMib, Math.min(maxMib, Math.floor((memKib * percent) / 100 / 1024)));
+  return String(size > 0 && size <= capMib * 1024 * 1024);
 }
 
 function hourlyCheck(): Promise<CommandResult> {

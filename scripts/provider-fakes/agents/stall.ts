@@ -253,6 +253,16 @@ serveFakeAcpAgent(
         }, compactMs);
         return;
       }
+      if (text === "/compact") {
+        setTimeout(() => {
+          peer.update(sessionId, {
+            sessionUpdate: "session_info_update",
+            _meta: { "opencode/compaction": { status: "completed", messageId: "msg-compaction", reason: "manual" } },
+          });
+          peer.reply(request, { stopReason: "end_turn" });
+        }, compactMs);
+        return;
+      }
       if (text === "compact-fail-hang") {
         grokCompaction(peer, sessionId, "auto_compact_started");
         setTimeout(() => grokCompaction(peer, sessionId, "auto_compact_failed"), compactMs);

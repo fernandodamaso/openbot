@@ -1,8 +1,9 @@
 import { agentNotificationLevelMap } from "@openbot/contracts/ipc";
+import { matchingSourceKeys } from "@openbot/i18n/source";
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import { type ReactNode, useState } from "react";
-import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { showFailureAlert, showWarningAlert } from "@/features/analytics/failure-reports";
 import { NOTIFICATION_LEVEL_KEYS } from "@/features/push-notifications/components/server-notification-settings";
 import { SettingsGroupRow, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
@@ -120,14 +121,27 @@ export function AgentNewChatSection({
   );
 }
 
+const COMPACT_REFUSALS = new Set<string>([
+  "error.agent.waitBeforeCompactContext",
+  "error.agent.stopBeforeCompactContext",
+  "error.agent.compactProviderUnavailable",
+  "error.agent.compactContextUnavailable",
+]);
+
+function compactRefused(error: unknown): boolean {
+  return error instanceof Error && matchingSourceKeys(error.message).some((key) => COMPACT_REFUSALS.has(key));
+}
+
 export function AgentCompactSection({
   agent,
   taskId,
   compacting = false,
+  busy,
 }: {
   agent: MobileAgent;
   taskId?: string;
   compacting?: boolean;
+  busy: "working" | "queued" | undefined;
 }) {
   const { t } = useText();
   const { compactContext } = useMobileWorkspaceActions();
@@ -135,6 +149,14 @@ export function AgentCompactSection({
   const [started, setStarted] = useState(false);
 
   function compact(): void {
+    if (busy) {
+      showWarningAlert(
+        "agent",
+        t("mobile.agent.compact.failed"),
+        t(busy === "working" ? "error.agent.compactWhileWorking" : "error.agent.stopBeforeCompactContext"),
+      );
+      return;
+    }
     setRequesting(true);
     setStarted(false);
     compactContext(agent.id, agent.serverId, taskId)
@@ -144,12 +166,10 @@ export function AgentCompactSection({
       })
       .catch((cause: unknown) => {
         const text = currentText();
-        showFailureAlert(
-          cause,
-          "agent",
-          text.t("mobile.agent.compact.failed"),
-          text.errorMessage(cause, text.t("mobile.agent.compact.failedBody")),
-        );
+        const title = text.t("mobile.agent.compact.failed");
+        const message = text.errorMessage(cause, text.t("mobile.agent.compact.failedBody"));
+        if (compactRefused(cause)) showWarningAlert("agent", title, message);
+        else showFailureAlert(cause, "agent", title, message);
       })
       .finally(() => setRequesting(false));
   }

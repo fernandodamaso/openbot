@@ -146,7 +146,9 @@ and after 5 minutes in all cases (`REMOTE_REQUEST_MAX_WAIT_MILLISECONDS`). A sen
 channel sends no bytes for 60 s (`CHANNEL_STALL_MS`), as on the web and mobile peer
 (`CHANNEL_DRAIN_IDLE_MS`), so a host keeps a slow client. A connection on a TURN relay restarts ICE 60 s, 3 minutes
 and 9 minutes after it found the relay, to find a direct path; these restarts stop while 3 or fewer
-of the 10 restarts are left. A failed attempt is retried after 0.5, 1.2, 2.7 and 4.8 s, each with
+of the 10 restarts are left. The desktop client's WebRTC page does the same for its TURN connections.
+A failed search keeps the relay, and a direct path that loses packets is not replaced. A failed
+attempt is retried after 0.5, 1.2, 2.7 and 4.8 s, each with
 up to 20 % more, then the recovery waits 15 s before the next 5 attempts (`REMOTE_RETRY_DELAYS_MS`,
 `REMOTE_RETRY_COOLDOWN_MS`). Each next wait is two times longer, up to 5 minutes
 (`REMOTE_RETRY_COOLDOWN_MAX_MS`). A connection, a refresh, a return to the app and a network change

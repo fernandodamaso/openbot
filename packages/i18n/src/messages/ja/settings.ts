@@ -551,6 +551,10 @@ export const messages = {
   "settings.wisper.mode.description": "話している間キーを押し続けるか、1回押して開始・停止するかを選びます。",
   "settings.wisper.mode.hold": "長押しで話す",
   "settings.wisper.mode.toggle": "押して切り替え",
+  "settings.wisper.inputDevice.title": "マイク",
+  "settings.wisper.inputDevice.description": "Wisperが録音に使用するマイクを選択します。",
+  "settings.wisper.inputDevice.systemDefault": "システムデフォルト",
+  "settings.wisper.inputDevice.unavailable": "利用できないマイク",
   "settings.wisper.keepMicWarm.title": "マイクを待機状態に保つ",
   "settings.wisper.keepMicWarm.description":
     "短いプリロールバッファで音声入力を待機させ、話し始めが途切れないようにします。",

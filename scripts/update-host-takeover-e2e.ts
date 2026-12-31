@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { UpdateStatus } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -42,16 +43,21 @@ class ProbeUpdater implements UpdateAdapter {
   readonly checks: Deferred<UpdateCheckOutcome | null>[] = [];
   readonly downloads: { token: Token; ended: Promise<void> }[] = [];
   requestRuns = true;
+  installs = 0;
   #checkStarted: Deferred<void> = Promise.withResolvers();
   #downloadStarted: Deferred<void> = Promise.withResolvers();
 
-  on(event: string, listener: (value: ProgressInfo & UpdateInfo & Error) => void): this {
+  on(event: string, listener: (value: ProgressInfo & UpdateInfo & Error, message?: string) => void): this {
     this.#events.on(event, listener);
     return this;
   }
 
   emit(event: "download-progress" | "update-downloaded", value: Partial<ProgressInfo> | Partial<UpdateInfo>): void {
     this.#events.emit(event, value);
+  }
+
+  emitError(error: Error, message: string): void {
+    this.#events.emit("error", error, message);
   }
 
   checkForUpdates(): Promise<UpdateCheckOutcome | null> {
@@ -79,7 +85,7 @@ class ProbeUpdater implements UpdateAdapter {
   }
 
   quitAndInstall(): void {
-    throw new Error("The takeover check installs nothing.");
+    this.installs += 1;
   }
 
   async nextCheck(): Promise<Deferred<UpdateCheckOutcome | null>> {
@@ -262,6 +268,36 @@ const record = (name: string, status: UpdateStatus) => steps.push({ name, status
   record("Retry starts again after a request that hangs", hungService.getStatus());
   await Effect.runPromise(hungService.stop());
   globalThis.setTimeout = startTimer;
+}
+
+{
+  const updater = new ProbeUpdater();
+  const service = newService(updater);
+  const checked = Effect.runPromise(service.checkForUpdates());
+  (await updater.nextCheck()).resolve(available(TENANT_RELEASE));
+  await checked;
+  await updater.nextDownload();
+  updater.emit("update-downloaded", { version: TENANT_RELEASE });
+  assert.equal(service.getStatus().phase, "ready");
+  const hourlyCheck = Effect.runPromise(service.checkForUpdates());
+  const unanswered = await updater.nextCheck();
+  const installed = Effect.runPromise(service.installUpdate()).then(() => "installed" as const);
+  assert.equal(await Promise.race([installed, sleep(5_000, "waiting" as const)]), "installed");
+  assert.equal(updater.installs, 1, "an update check with no answer does not hold the installer");
+  record("the installer starts while an update check gets no answer", service.getStatus());
+
+  const offline = new Error("net::ERR_TIMED_OUT");
+  updater.emitError(offline, `Cannot check for updates: ${offline.message}`);
+  unanswered.reject(offline);
+  await hourlyCheck;
+  assert.equal(service.getStatus().phase, "installing", "a late check error is not an install error");
+  record("a late check error does not stop the install", service.getStatus());
+
+  const refused = new Error("spawn EBUSY");
+  updater.emitError(refused, refused.message);
+  assert.equal(service.getStatus().errorCode, "install_failed");
+  record("an installer that does not start is still an install error", service.getStatus());
+  await Effect.runPromise(service.stop());
 }
 
 await mkdir(OUT, { recursive: true });

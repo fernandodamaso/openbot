@@ -421,6 +421,7 @@
     "./features/workflows/WorkflowCanvas": "./src/features/workflows/WorkflowCanvas.tsx",
     "./features/workflows/WorkflowTabs": "./src/features/workflows/WorkflowTabs.tsx",
     "./features/workflows/WorkflowAddMenu": "./src/features/workflows/WorkflowAddMenu.tsx",
+    "./features/workflows/workflow-kinds": "./src/features/workflows/workflow-kinds.tsx",
     "./features/workflows/WorkflowDeleteUndoToast": "./src/features/workflows/WorkflowDeleteUndoToast.tsx",
     "./features/workflows/workflow-start": "./src/features/workflows/workflow-start.tsx",
     "./features/workflows/workflow-history": "./src/features/workflows/workflow-history.ts",

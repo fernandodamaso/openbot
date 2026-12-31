@@ -63,6 +63,9 @@ function start(request: Extract<ProcessLauncherRequest, { kind: "spawn" }>, send
 function accept(message: unknown, send: Send): void {
   if (!isProcessLauncherRequest(message)) return;
   switch (message.kind) {
+    case "ping":
+      send({ kind: "pong", id: message.id });
+      return;
     case "spawn":
       start(message, send);
       return;

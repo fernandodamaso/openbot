@@ -3,9 +3,14 @@ import { EventEmitter } from "node:events";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
+import { Effect } from "effect";
 import { utilityProcess } from "electron";
 import { type LaunchedProcess, type ProcessLaunchOptions, releaseProcessOutput } from "../backend/process-launch";
+import { launchedProcessOutput } from "../backend/process-launch-output";
+import { taskkillCommand } from "../backend/windows-process-tree";
 import {
+  PROCESS_LAUNCHER_CHECK_MS,
+  PROCESS_LAUNCHER_SILENT_CHECKS,
   PROCESS_LAUNCHER_START_DEADLINE_MS,
   type ProcessLauncherEvent,
   type ProcessLauncherRequest,
@@ -14,6 +19,7 @@ import {
 const logger = createOpenBotLogger("process-launcher");
 
 const MAX_FAILED_HOST_STARTS = 3;
+const SILENT_PROGRAMS_STOP_MS = 15_000;
 
 export interface ProcessLauncherHost {
   send(request: ProcessLauncherRequest): void;
@@ -184,17 +190,21 @@ interface PendingLaunch {
 
 export class ProcessLauncher {
   readonly #startHost: () => ProcessLauncherHost;
+  readonly #checkMs: number;
   #host: ProcessLauncherHost | null = null;
   #ready = false;
   #startDeadline: ReturnType<typeof setTimeout> | undefined;
+  #checks: ReturnType<typeof setInterval> | undefined;
+  #silentChecks = 0;
   readonly #pending = new Set<PendingLaunch>();
   readonly #children = new Map<number, LauncherChild>();
   #nextId = 1;
   #failedStarts = 0;
   #disposed = false;
 
-  constructor(startHost: () => ProcessLauncherHost = forkProcessLauncherHost) {
+  constructor(startHost: () => ProcessLauncherHost = forkProcessLauncherHost, checkMs = PROCESS_LAUNCHER_CHECK_MS) {
     this.#startHost = startHost;
+    this.#checkMs = checkMs;
   }
 
   readonly launch = (options: ProcessLaunchOptions): LaunchedProcess => {
@@ -245,11 +255,54 @@ export class ProcessLauncher {
     return host;
   }
 
+  #watchHost(host: ProcessLauncherHost): void {
+    let checkedAt = Date.now();
+    this.#silentChecks = 0;
+    this.#checks = setInterval(() => {
+      const now = Date.now();
+      const late = now - checkedAt > 2 * this.#checkMs;
+      checkedAt = now;
+      this.#silentChecks = late || this.#children.size === 0 ? 0 : this.#silentChecks + 1;
+      if (this.#silentChecks > PROCESS_LAUNCHER_SILENT_CHECKS) this.#replaceSilentHost(host);
+      else if (this.#children.size > 0) host.send({ kind: "ping", id: 0 });
+    }, this.#checkMs);
+    this.#checks.unref();
+  }
+
+  #replaceSilentHost(host: ProcessLauncherHost): void {
+    const children = [...this.#children.values()];
+    logger.warn("The process launcher did not answer. The next program starts in a new one.", {
+      programs: children.length,
+    });
+    this.#children.clear();
+    this.#release();
+    const end = () => {
+      host.kill();
+      for (const child of children) child.closed(null, "SIGKILL");
+    };
+    const pids = children.flatMap(({ pid, exitCode, signalCode }) =>
+      pid === undefined || exitCode !== null || signalCode !== null ? [] : [pid],
+    );
+    if (process.platform !== "win32" || pids.length === 0) {
+      end();
+      return;
+    }
+    Effect.runFork(
+      launchedProcessOutput(this.launch, {
+        ...taskkillCommand(...pids),
+        env: process.env,
+        timeoutMs: SILENT_PROGRAMS_STOP_MS,
+      }).pipe(Effect.ignore, Effect.andThen(Effect.sync(end))),
+    );
+  }
+
   #accept(host: ProcessLauncherHost, event: ProcessLauncherEvent): void {
+    this.#silentChecks = 0;
     if (event.kind === "ready") {
       clearTimeout(this.#startDeadline);
       this.#ready = true;
       this.#failedStarts = 0;
+      this.#watchHost(host);
       for (const launch of this.#pending) this.#spawnInHost(host, launch);
       this.#pending.clear();
       return;
@@ -314,6 +367,7 @@ export class ProcessLauncher {
 
   #release(): void {
     clearTimeout(this.#startDeadline);
+    clearInterval(this.#checks);
     this.#host = null;
     this.#ready = false;
     for (const launch of this.#pending) spawnDirectly(launch.child, launch.options);

@@ -1354,12 +1354,15 @@ the driver stops waiting, but it cannot cancel the launch: the app can be open a
 error still says `aborted` and names a missing handler, so an agent could launch the app again and open it
 twice. When the driver runs as administrator, a helper process starts the app. The driver ends the helper
 after 12 s and says `the standard-user launch helper did not finish within 12s`, but an app that the helper
-started stays open. `withUnfinishedLaunchLead` (`src/main/cua-driver-structured-text.ts`) puts text before
-both driver messages: the result is unknown, call `list_windows` before another launch, and leave a Windows
+started stays open. The driver reads only the first line of the helper, and expects the process ID there
+(#46284, drivers 0.73.7 to 0.90.0). If that line is different or missing, the driver says `the standard-user
+launch helper exited with code 0x0 without a result`, also when the app is open, and `kill_app` then refuses
+that app. `withUnfinishedLaunchLead` (`src/main/cua-driver-structured-text.ts`) puts text before
+these three driver messages: the result is unknown, call `list_windows` before another launch, and leave a Windows
 prompt to the user. The answer stays an error, and a `launch_app` answer gets `code: "effect_unconfirmed"`
 and `retryable: false`. When the tap changed a bare
 `.exe` name to another target, it sends the first call again only when the driver started nothing
-(`launchStartedNothing`), so not after these two messages. Other launch errors do not change. The text
+(`launchStartedNothing`), so not after these messages. Other launch errors do not change. The text
 starts with the advice, because the finish check reads only the first 240 characters of a result. An agent
 on a shared computer gets the text from the OpenBot on that computer. Remove the text when the pinned driver
 reports an unknown result itself. `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
@@ -1477,6 +1480,27 @@ step needs. The tap does not change a call that has its own `observe`, or a step
 that finds or checks an element. When the tap is wrong, the agent gets one more picture. A read that the agent asks for does not change. When a
 pinned driver takes only a picture here, the rewrite can go. Check it with
 `bun scripts/computer-use-locked-screen-e2e.ts`.
+
+### Windows clicks on elements of an older accessibility tree
+
+The driver reads LibreOffice windows, and floating windows that are layered, never active and tool
+windows, through MSAA, not UI Automation. It reports `degraded_reason: msaa_fallback_partial` for such a
+read. A background click on an element of that read raises the window, moves the real pointer, sends the
+click with `SendInput`, and puts the pointer and the windows back (`click_raised` in the driver, 0.73.7 to
+0.90.0, #46114). In Wine, with another window in front, drivers 0.84.1 to 0.88.0 often clicked that
+other window. The answer still said that the click was sent in the background.
+
+So on Windows the tap keeps the IDs of the snapshots with that reason. The driver numbers all snapshots
+with one counter. The tap does not send a background `click` on an `element_token` of such a snapshot,
+and refuses the complete `run_steps` list when one step is such a click. The answer starts with
+`background_unavailable`, says that nothing was sent, and tells the agent what to do when nobody uses
+the screen or the user agrees: call `bring_to_front`, then send the click with
+`delivery_mode: "foreground"`. `bring_to_front` comes first, because the driver gives the front back to the user's
+window after a foreground click. LibreOffice then closes its open menu, and a click on an item of it
+does nothing. Foreground clicks, clicks by position and other actions do not change. The tap does not
+see a step that names its element by role or name, or a click in `run_script`.
+`bun scripts/computer-use-locked-screen-e2e.ts` checks the answers. Remove the refusal when the pinned
+driver refuses such a click or sends it without the pointer.
 
 ### Pictures while Windows is locked
 
@@ -1933,6 +1957,13 @@ resuming a thread with Computer Use, OpenBot registers `computer_use` in the Cod
 configuration through `config/batchWrite`. The new entry contains only a placeholder command
 (`openbot-mcp`) and `enabled = false`. The write uses the user layer's version, and an existing entry is left unchanged.
 OpenBot does not save the driver socket, environment, or credentials in that entry.
+
+All Codex chats of an account share this file, and Codex merges it again with the settings of each
+open chat before a model request. An entry with both a `command` and a `url` stops the chat with
+"failed to load workspace requirements: invalid data". So the form of an entry depends only on the
+saved type of the server, never on the agent: a local server is always a `command`, and Codex starts
+it without OpenBot's paging relay. The form still changes when the user changes the saved type. A
+chat does not carry OpenBot's turned-off entries of servers that it does not use.
 
 The thread configuration enables the running driver and supplies its current command, arguments,
 and environment. It also carries the saved per-tool settings, including `set_value.approval_mode`.

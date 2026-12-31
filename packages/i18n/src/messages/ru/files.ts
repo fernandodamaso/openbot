@@ -34,6 +34,12 @@ export const messages = {
     many: "{count} файлов",
     other: "{count} файла",
   },
+  "files.countMore": {
+    one: "{count}+ файл",
+    few: "{count}+ файла",
+    many: "{count}+ файлов",
+    other: "{count}+ файла",
+  },
   "files.chatCount": {
     one: "{count} чат",
     few: "{count} чата",
@@ -177,6 +183,7 @@ export const messages = {
   "files.storage.allFiles": "Все файлы",
   "files.storage.allFilesOn": "{host}: все файлы",
   "files.storage.allFilesDescription": "Файлы каждого агента и каждого чата",
+  "files.storage.leftOut": "Некоторые файлы не показаны. Этот список показывает до {limit} файлов.",
   "files.storage.openBotOn": "OpenBot на {host}",
   "files.storage.measuring": "Измерение…",
   "files.storage.measureAgain": "Измерить снова",

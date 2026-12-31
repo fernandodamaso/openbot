@@ -1604,6 +1604,159 @@ async function callAgentTool(service: Service, agentId: string, name: string, ar
 
 const CODEX_MODEL = "gpt-6-luna";
 
+async function startTaskFromCodex(service: Service, agentId: string, brief: string, args: DynamicRecord) {
+  const answers = () =>
+    readJsonLines<unknown>(codexLog)
+      .map((entry) => JSON.stringify(entry))
+      .filter((line) => line.includes("contentItems"));
+  const answered = answers().length;
+  const call = JSON.stringify({ __tool: "start_task", title: brief, brief, ...args });
+  await runCauseEffect(service.agents.sendMessage({ agentId, text: `CODEX-CALL <<ARGS${call}ARGS>>` }));
+  return waitFor("the answer of start_task", () => answers()[answered]);
+}
+
+async function codexCaller(service: Service, firstMessage: string) {
+  await waitFor("Codex to list its model", () => service.agents.listModels().some(({ id }) => id === CODEX_MODEL));
+  const caller = await runCauseEffect(
+    service.agents.createAgent({
+      name: "Caller",
+      description: "Caller",
+      avatarSeed: "caller",
+      avatarHue: null,
+      initialMessage: firstMessage,
+      provider: "codex",
+      model: CODEX_MODEL,
+    }),
+  );
+  return caller.id;
+}
+
+async function startTaskOnNamedAccount() {
+  const version = "2.1.354";
+  const newer = [OPUS, HAIKU];
+  const cases = [
+    { name: "task-older-list", state: "does not list the model", own: [OLDER_OPUS, HAIKU], signsOut: false },
+    { name: "task-signed-out", state: "is signed out", own: newer, signsOut: true },
+  ];
+  await writeFile(
+    codexExecutable,
+    fakeCodexProgram({
+      logPath: codexLog,
+      callMark: "CODEX-CALL",
+      models: [{ model: CODEX_MODEL, displayName: "Luna" }],
+    }),
+    { mode: 0o755 },
+  );
+  for (const { name, state, own, signsOut } of cases) {
+    writeSignIn(`rt-${name}`);
+    serveAccounts({ [version]: { own, added: newer } });
+    const idleRelease = { afterMs: Number.MAX_SAFE_INTEGER, checkMs: 100 };
+    const service = await openService(name, null, {}, idleRelease, ["claude", "codex"]);
+    const { agents } = service;
+    try {
+      const added = await service.addPlanAccount();
+      await runCauseEffect(agents.initialize());
+      await waitFor("the added account to connect", () => service.account(added)?.state === "connected");
+      if (!own.includes(OPUS))
+        await waitFor("the added account to list the model", () =>
+          service.account(added)?.models?.some(({ id }) => id === OPUS),
+        );
+      const agentId = await codexCaller(service, `CODEX-FIRST-${name}`);
+      if (signsOut) {
+        await rm(join(claudeHome, ".credentials.json"), { force: true });
+        await restart(service);
+        await waitFor(
+          "only the added account to be connected",
+          () =>
+            service.account(DEFAULT_PROVIDER_ACCOUNT_ID)?.state === "signed-out" &&
+            service.account(added)?.state === "connected",
+        );
+      }
+      const startTask = (brief: string, args: DynamicRecord) => startTaskFromCodex(service, agentId, brief, args);
+      const request = { provider: "claude", model: OPUS, reasoningEffort: "high" };
+      const unnamed = await startTask(`TASK-UNNAMED-${name}`, request);
+      pass(
+        `start_task names the connected account that has the model when the default account ${state}`,
+        unnamed.includes(`claude (${added})`) && agents.listTasks(agentId).tasks.length === 0,
+        unnamed,
+      );
+      const unlisted = await startTask(`TASK-UNLISTED-${name}`, { ...request, model: "claude-opus-0-0" });
+      pass(
+        `start_task names no account for a model that no account has when the default account ${state}`,
+        unlisted.includes("claude-opus-0-0") && !unlisted.includes(added),
+        unlisted,
+      );
+      const unknown = await startTask(`TASK-UNKNOWN-${name}`, { ...request, providerAccountId: "a0000000000000000" });
+      pass(
+        `start_task refuses an account that is not there when the default account ${state}`,
+        unknown.includes(sourceText("error.provider.accountNotFound", { provider: "Claude" })),
+        unknown,
+      );
+      const malformed = await startTask(`TASK-MALFORMED-${name}`, { ...request, providerAccountId: "not an id" });
+      pass(
+        `start_task says how to get an account id when the default account ${state}`,
+        malformed.includes("Use an account id from list_models."),
+        malformed,
+      );
+      const refused = await startTask(`TASK-DEFAULT-${name}`, {
+        ...request,
+        providerAccountId: DEFAULT_PROVIDER_ACCOUNT_ID,
+      });
+      pass(
+        `start_task keeps to the named default account and names the other one when it ${state}`,
+        refused.includes(`claude (${added})`) && agents.listTasks(agentId).tasks.length === 0,
+        refused,
+      );
+      await runCauseEffect(agents.setProviderAccountPool("claude", true, [added]));
+      const leftOut = await startTask(`TASK-LEFT-OUT-${name}`, request);
+      pass(
+        `start_task does not name an account that the pool leaves out when the default account ${state}`,
+        leftOut.includes('"success":false') && !leftOut.includes(added),
+        leftOut,
+      );
+      await runCauseEffect(agents.setProviderAccountPool("claude", false, []));
+      const brief = `TASK-NAMED-${name}`;
+      const named = await startTask(brief, { ...request, providerAccountId: added });
+      const turn = await waitFor("the task to run", () => turnsWith(brief).at(-1)).catch(() => null);
+      pass(
+        `start_task runs the task on the named account when the default account ${state}`,
+        turn?.model === OPUS && turn.account === "added",
+        { named, turn },
+      );
+    } finally {
+      await service.close();
+      await rm(servedFile, { force: true });
+    }
+  }
+  writeSignIn("");
+  serveAccounts({ [version]: { own: newer, added: newer } });
+  const idleRelease = { afterMs: Number.MAX_SAFE_INTEGER, checkMs: 100 };
+  const service = await openService("task-key-account", KEY, {}, idleRelease, ["claude", "codex"]);
+  try {
+    const added = await service.addPlanAccount();
+    await runCauseEffect(service.agents.initialize());
+    await runCauseEffect(service.agents.signOutProvider("claude"));
+    await waitFor(
+      "the default account to use the key and the added account to connect",
+      () =>
+        service.account(DEFAULT_PROVIDER_ACCOUNT_ID)?.usesApiKey === true &&
+        service.account(DEFAULT_PROVIDER_ACCOUNT_ID)?.state === "connected" &&
+        service.account(added)?.state === "connected",
+    );
+    const agentId = await codexCaller(service, "CODEX-FIRST-task-key-account");
+    const request = { provider: "claude", model: OPUS, reasoningEffort: "ultra" };
+    const refused = await startTaskFromCodex(service, agentId, "TASK-EFFORT", request);
+    pass(
+      "start_task names no other account for an effort that the model of an API key account does not have",
+      refused.includes("ultra") && !refused.includes(added),
+      refused,
+    );
+  } finally {
+    await service.close();
+    await rm(servedFile, { force: true });
+  }
+}
+
 async function programReplacedOutsideOpenBot() {
   const version = "2.1.354";
   const older = [OLDER_OPUS, OLDER_SONNET, HAIKU];
@@ -2264,6 +2417,7 @@ try {
   await plansWithTheirOwnList();
   await addedAccountModels();
   await threadModelOnPoolAccount();
+  await startTaskOnNamedAccount();
   await programReplacedOutsideOpenBot();
   await signInChangesWhileStopped();
   report.passed = true;

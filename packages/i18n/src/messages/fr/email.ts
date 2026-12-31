@@ -31,6 +31,7 @@ export const messages = {
   "email.place.drafts": "Brouillons",
   "email.place.sent": "Envoyés",
   "email.place.archive": "Archives",
+  "email.place.junk": "Indésirables",
   "email.place.folder": "Dossier",
   "email.place.tag": "Étiquette",
 

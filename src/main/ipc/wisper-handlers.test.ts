@@ -17,6 +17,7 @@ function register() {
   const controller = {
     overlayRendererId: 2,
     configure: vi.fn((config) => (config ? ("on" as const) : ("off" as const))),
+    fnKeyDown: vi.fn(() => true),
     overlayReady: vi.fn(),
     paste: vi.fn(async () => ({ ok: true as const })),
     dismissed: vi.fn(),
@@ -45,6 +46,7 @@ const validConfig = {
   idleBehavior: "hide" as const,
   doneHoldMs: 2000 as const,
   keepMicWarm: true,
+  microphoneId: null,
   pressEnter: false,
   keepInClipboard: false,
 };
@@ -85,6 +87,25 @@ describe("wisper IPC", () => {
   it("rejects malformed payloads", () => {
     const { call } = register();
     expect(() => call("configure", main, { invalid: true })).toThrow();
+    expect(() => call("configure", main, { ...validConfig, microphoneId: "" })).toThrow();
+    expect(() => call("configure", main, { ...validConfig, microphoneId: 123 })).toThrow();
+    expect(call("configure", main, { ...validConfig, microphoneId: "mic-1" })).toBe("on");
+    expect(
+      call("configure", main, {
+        ...validConfig,
+        talkKey: { ctrl: false, alt: false, shift: false, meta: false, code: "Fn" },
+      }),
+    ).toBe("on");
+    expect(() =>
+      call("configure", main, {
+        ...validConfig,
+        talkKey: { ctrl: false, alt: false, shift: false, meta: true, code: "Fn" },
+      }),
+    ).toThrow();
+    expect(() => call("fnKeyDown", overlay, undefined)).toThrow();
+    expect(call("fnKeyDown", main, undefined)).toBe(true);
+    expect(() => call("dismissed", overlay, { id: 1, outcome: "other" })).toThrow();
+    call("dismissed", overlay, { id: 2, outcome: "failed" });
     expect(() => call("paste", overlay, { id: 0, text: "hello" })).toThrow();
     expect(() => call("dismissed", overlay, -1)).toThrow();
   });

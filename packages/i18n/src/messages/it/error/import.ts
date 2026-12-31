@@ -162,6 +162,10 @@ export const messages = {
   },
   "error.import.transferPartSkipped":
     "Alcune parti del file non sono state importate. Le altre parti sono su questo server, quindi non importare di nuovo il file.",
+  "error.import.transferMessagesMissing":
+    "{name}: alcuni messaggi mancano nel file o non sono leggibili. Gli altri messaggi vengono importati. Non eliminare ancora l’originale.",
+  "error.import.transferMessagesTooLarge":
+    "{name}: alcuni messaggi sono troppo grandi per il trasferimento, quindi non sono nel file.",
   "error.import.transferStalled":
     "Il caricamento si è interrotto perché il server non ha risposto. Controlla la connessione e riprova.",
   "error.import.transferDiskFull":

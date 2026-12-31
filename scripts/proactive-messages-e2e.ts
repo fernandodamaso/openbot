@@ -11,7 +11,7 @@ import {
 import { Effect } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import { HOUR, iso, MINUTE } from "../src/backend/follow-ups/policy";
-import type { ComposeInput, ReviewResult } from "../src/backend/follow-ups/review";
+import type { ComposeInput, ReviewInput, ReviewResult } from "../src/backend/follow-ups/review";
 import { type FollowUpPost, FollowUps, type FollowUpsOptions } from "../src/backend/follow-ups/service";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
@@ -52,6 +52,7 @@ const composed: ComposeInput[] = [];
 let now = Date.parse("2027-01-04T07:00:00.000Z");
 let serial = 0;
 let busy = false;
+let working: string | null = null;
 let sharing = false;
 
 const options: FollowUpsOptions = {
@@ -134,7 +135,7 @@ function say(member: string, text: string, target = service) {
     activeTurnId: null,
     eventType: "message.created",
   });
-  target.completed("ada", [message]);
+  target.completed("ada", database.readConversationMessages("ada", "main-ada", [message.id]));
 }
 async function fire(advance = 0, target = service) {
   now += advance;
@@ -525,6 +526,216 @@ try {
   assert.ok(offers(active, "I will call the client today at 18:00."));
   assert.ok(!offers(active, "I will call the client today at 22:00."));
   pass("After fifteen reviews the agent can still promise a check-in during alert hours");
+  for (const primary of [false, true]) {
+    const kind = primary ? "The primary agent" : "An agent";
+    const day = primary ? "2027-01-06" : "2027-01-05";
+    const at = (time: string) => Date.parse(`${day}T${time}:00.000Z`);
+    const reviews: number[] = [];
+    const answer = (evidence: string, source: number, items: ReviewInput["open"] = []): ReviewResult => {
+      reviews.push(now);
+      const [item] = items;
+      if (item && evidence === sent)
+        return { items: [], resolved: [{ id: item.id, source, evidence, outcome: "done" }] };
+      return {
+        items: [
+          {
+            source,
+            evidence,
+            title: "Send the quote",
+            reason: "The client waits for it.",
+            topic: "commitment",
+            due: `${day}T11:00`,
+            dateQuote: "11:00 today",
+            replaces: null,
+            draft: null,
+          },
+        ],
+        resolved: [],
+      };
+    };
+    const sent = "I already sent the quote to the client.";
+    let current = "";
+    const host = new FollowUps({
+      ...options,
+      spare: (_id, besideWork) => besideWork === true || !busy,
+      chatTexts: () => (working ? [{ sender: current, text: working }] : []),
+      review: (input) =>
+        Effect.sync(() => {
+          const source = input.sources.findIndex(({ text }) => text === promise || text === sent);
+          const found = input.sources[source];
+          return found ? answer(found.text, source, input.open) : { items: [], resolved: [] };
+        }),
+      assistance: {
+        describe: () => ({ model: "test", remainingPercent: null }),
+        available: () => true,
+        measured: () => null,
+        generate: (request) =>
+          Effect.sync(() => {
+            assert.ok(request.start());
+            const found = request.prompt.includes(sent) ? sent : promise;
+            const at = request.prompt.lastIndexOf(found);
+            const source = at < 0 ? undefined : /"source":(\d+)[^{]*$/u.exec(request.prompt.slice(0, at))?.[1];
+            const [open] = host.list(current).items;
+            const items = open ? [{ ...open, id: "t1" }] : [];
+            return JSON.stringify(source ? answer(found, Number(source), items) : { items: [], resolved: [] });
+          }),
+      },
+    });
+    host.subscribe((id, event, posts) => events.push({ member: id, event, posts }));
+    const until = async (time: string) => {
+      while (now < at(time)) await fire(MINUTE, host);
+    };
+    const alerts = (member: string) => of(member).filter(({ event }) => event.alert).length;
+    const start = async (member: string, earlier: string[] = []) => {
+      now = at("08:00");
+      reviews.length = 0;
+      const { revision, settings } = host.list(member);
+      host.change(member, { kind: "settings", revision, settings: { ...settings, enabled: true }, recent: false });
+      if (primary) {
+        const before = await runCauseEffect(host.assistance(member));
+        const [choice] = before.choices;
+        assert.ok(choice);
+        const { agentId, selection } = choice;
+        await runCauseEffect(
+          host.assistance(member, {
+            kind: "settings",
+            revision: before.revision,
+            settings: { ...before.settings, agentId, selection, allowUnpriced: true, contact: true },
+          }),
+        );
+      }
+      for (const text of earlier) say(member, text, host);
+      say(member, promise, host);
+      busy = true;
+    };
+    const posts = proactive().length;
+
+    const long = `long-turn-${day}`;
+    current = long;
+    working = primary
+      ? "Cancel that subscription page and build a different one."
+      : "I finished this mockup. Build the landing page and deploy it when finished.";
+    await start(long);
+    await until("09:59");
+    assert.deepEqual(reviews, []);
+    assert.equal(host.list(long).pending, 1);
+    await until("10:29");
+    assert.deepEqual(reviews, [at("10:00")]);
+    assert.equal(host.list(long).items.length, 1);
+    assert.equal(alerts(long), 0);
+    await until("11:05");
+    assert.equal(alerts(long), 1);
+    assert.equal(proactive().length, posts);
+    working = null;
+    pass(`${kind} in one long turn gets the check before the deadline and gives one private alert`);
+
+    const pause = `pause-${day}`;
+    await start(pause);
+    await until("08:30");
+    host.turnEnded("ada");
+    await fire(0, host);
+    assert.deepEqual(reviews, []);
+    now += MINUTE / 4;
+    busy = false;
+    host.turnEnded("ada");
+    await fire(0, host);
+    assert.deepEqual(reviews, [now]);
+    assert.equal(host.list(pause).pending, 0);
+    busy = true;
+    pass(`${kind} checks a waiting message at the end of a turn, not at the next minute`);
+
+    for (const [name, work, alertAt] of [
+      ["change", "Move the quote to tomorrow.", "10:50"],
+      ["not-sent", "I did not send the quote yet, please draft it.", "10:50"],
+      ["half", "I finished half of the quote.", "10:50"],
+      ["finished", sent, "10:50"],
+      ["other-item", "I sent the logo. Build the landing page.", "10:30"],
+      ["chinese", "我需要你把首页的标题改大一点，然后把数据库迁移到新的服务器", "10:30"],
+      ["japanese", "ログインページのデザインを修正してください", "10:30"],
+    ] as const) {
+      const other = `${name}-${day}`;
+      current = other;
+      working = work;
+      await start(other);
+      await until(alertAt === "10:50" ? "10:49" : "10:29");
+      assert.equal(alerts(other), 0, name);
+      await until(alertAt);
+      assert.equal(alerts(other), 1, name);
+      working = null;
+      busy = false;
+      host.turnEnded("ada");
+      await fire(MINUTE, host);
+    }
+    pass(`${kind} alerts later when its work names the plan, and at the usual time for other work in any language`);
+
+    const backlog = `backlog-${day}`;
+    current = backlog;
+    await start(
+      backlog,
+      Array.from({ length: 26 }, (_, index) => `I need a specification for project P-${100 + index}.`),
+    );
+    await until("10:29");
+    assert.equal(host.list(backlog).items.length, 1);
+    await until("11:05");
+    assert.equal(alerts(backlog), 1);
+    pass(`${kind} finds a deadline behind 26 other waiting messages`);
+
+    const quiet = `quiet-${day}`;
+    await start(quiet);
+    const muted = host.list(quiet);
+    host.change(quiet, {
+      kind: "settings",
+      revision: muted.revision,
+      settings: { ...muted.settings, alerts: false },
+      recent: false,
+    });
+    await until("11:05");
+    assert.deepEqual(reviews, []);
+    pass(`${kind} runs no check beside its work when alerts are off`);
+    busy = false;
+    host.turnEnded("ada");
+    await fire(MINUTE, host);
+
+    if (!primary) {
+      const corrected = `corrected-${day}`;
+      await start(corrected);
+      busy = false;
+      host.turnEnded("ada");
+      await fire(MINUTE, host);
+      assert.equal(reviews.length, 1);
+      busy = true;
+      say(corrected, sent, host);
+      await until("09:59");
+      assert.equal(reviews.length, 1);
+      assert.equal(host.list(corrected).items[0]?.state, "open");
+      await until("11:05");
+      assert.equal(host.list(corrected).items[0]?.state, "done");
+      assert.equal(alerts(corrected), 0);
+      pass("A message that finishes the plan is read before the deadline while the agent works, so no alert comes");
+    }
+
+    const finishing = `finishing-${day}`;
+    current = finishing;
+    await start(finishing);
+    busy = false;
+    host.turnEnded("ada");
+    await fire(MINUTE, host);
+    assert.equal(host.list(finishing).items.length, 1);
+    busy = true;
+    working = sent;
+    await until("10:48");
+    assert.equal(alerts(finishing), 0);
+    working = null;
+    busy = false;
+    say(finishing, sent, host);
+    host.turnEnded("ada");
+    await until("11:05");
+    assert.equal(host.list(finishing).items[0]?.state, "done");
+    assert.equal(alerts(finishing), 0);
+    pass(`${kind} holds the alert while a message that can finish the plan runs, and reads it when the turn ends`);
+  }
+  busy = false;
+
   writeFileSync(
     join(output, "report.json"),
     `${JSON.stringify({ passed: true, checks, message: message.text, composed: composed.length, turn: turn.text }, null, 2)}\n`,

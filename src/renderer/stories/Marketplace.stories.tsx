@@ -52,6 +52,8 @@ const plugin = (slug: string) => (nav: MarketplaceNavigation) => nav.go({ kind: 
 
 export const PluginKey = at(plugin("resend"), { held: { resend: "connected" } });
 
+export const PluginKeyMissing = at(plugin("resend"), { held: { resend: "keyMissing" } });
+
 export const PluginSignInNeeded = at(plugin("notion"), { held: { notion: "signInNeeded" } });
 
 export const PluginAccounts = at(plugin("notion"), {

@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot her zamankinden uzun sürüyor",
   "webClient.slowLoad.body": "İnternet bağlantınızı kontrol edin, ardından sayfayı yeniden yükleyin.",
   "webClient.slowLoad.reload": "Yeniden yükle",
+  "webClient.oldBrowser.title": "Bu tarayıcı OpenBot için çok eski",
+  "webClient.oldBrowser.body":
+    "Tarayıcınızı veya cihazınızı güncelleyin, ardından bu sayfayı yeniden açın. Güncelleme yoksa OpenBot’u daha yeni bir cihazda kullanın.",
   "webClient.login.failed": "Oturum açılamadı.",
   "webClient.login.requestFailed": "Hesap isteği tamamlanamadı.",
   "webClient.login.sessionFailed": "Bu oturum kontrol edilemedi.",

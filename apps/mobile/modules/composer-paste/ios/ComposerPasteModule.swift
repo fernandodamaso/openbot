@@ -9,6 +9,7 @@ private typealias KeyCommandsFunction = @convention(c) (AnyObject, Selector) -> 
 private typealias AttributedMarkFunction = @convention(c) (AnyObject, Selector, NSAttributedString?, NSRange) -> Void
 private typealias MarkFunction = @convention(c) (AnyObject, Selector, NSString?, NSRange) -> Void
 private typealias UnmarkFunction = @convention(c) (AnyObject, Selector) -> Void
+private typealias FocusFunction = @convention(c) (AnyObject, Selector) -> Bool
 
 /// Wraps the chat composer field. The React Native field pastes text only, so a paste of photos,
 /// videos or other files in it is copied to temporary files and sent to JavaScript.
@@ -254,7 +255,22 @@ private enum ComposerPaste {
       method_setImplementation(method, imp_implementationWithBlock(replacement))
     }
     if #available(iOS 17.0, *) { reportInlinePredictions(field) }
+    if #available(iOS 18.0, *) { pasteStickers(field) }
   }()
+
+  @available(iOS 18.0, *)
+  private static func pasteStickers(_ field: AnyClass) {
+    let focus = #selector(UIResponder.becomeFirstResponder)
+    guard let method = ownMethod(field, focus) else { return }
+    let original = unsafeBitCast(method_getImplementation(method), to: FocusFunction.self)
+    let replacement: @convention(block) (UITextView) -> Bool = { view in
+      MainActor.assumeIsolated {
+        if view.composerPasteTarget != nil { view.supportsAdaptiveImageGlyph = false }
+      }
+      return original(view, focus)
+    }
+    method_setImplementation(method, imp_implementationWithBlock(replacement))
+  }
 
   private static func reportInlinePredictions(_ field: AnyClass) {
     let attributedMark = #selector(UITextInput.setAttributedMarkedText(_:selectedRange:))

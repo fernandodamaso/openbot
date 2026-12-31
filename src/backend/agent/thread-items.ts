@@ -187,6 +187,10 @@ function isDuplicateToolResult(message: string): boolean {
   return /\bDuplicate function_call_output\b/i.test(message);
 }
 
+function isIncompleteToolCall(message: string): boolean {
+  return /\bMissing namespace for function_call\b/i.test(message);
+}
+
 export function isCodexCompactionError(provider: AgentProvider, message: string): boolean {
   return provider === "codex" && message.startsWith("Error running remote compact task:");
 }
@@ -434,6 +438,8 @@ export function refusedSessionFailure(
     return sourceText("error.provider.blankHistoryText", { provider: agentProviderName(provider) });
   if (isDuplicateToolResult(message))
     return sourceText("error.provider.duplicateToolResult", { provider: agentProviderName(provider) });
+  if (isIncompleteToolCall(message))
+    return sourceText("error.provider.incompleteToolCall", { provider: agentProviderName(provider) });
   if (isCodexUnstoredItem(provider, message)) return sourceText("error.provider.codexHistoryItemMissing");
   if (isCodexUnmatchedToolOutput(provider, message)) return sourceText("error.provider.codexHistoryStepIncomplete");
   if (isCodexBareBadRequest(provider, message))
@@ -516,6 +522,7 @@ export function continuesInNewSession(provider: AgentProvider, refusedFailure: s
     refusedFailure === sourceText("error.provider.antigravitySessionRejected") ||
     refusedFailure === sourceText("error.provider.claudeContextFull") ||
     refusedFailure === sourceText("error.provider.duplicateToolResult", { provider: agentProviderName(provider) }) ||
+    refusedFailure === sourceText("error.provider.incompleteToolCall", { provider: agentProviderName(provider) }) ||
     ((runsOnPiClient(provider) || provider === "antigravity") &&
       refusedFailure === sourceText("error.provider.requestTooLarge", { provider: agentProviderName(provider) }))
   );

@@ -549,7 +549,9 @@ export function createEmailView(
   const siblingsOf = (item: EmailOrderItem): string[] =>
     item.kind === "tag"
       ? tags().map((tag) => tag.id)
-      : childrenOf(item.accountId, item.parent).map((entry) => entry.folder.path);
+      : childrenOf(item.accountId, item.parent)
+          .filter((entry) => !entry.group)
+          .map((entry) => entry.folder.path);
   const orderId = (item: EmailOrderItem) => (item.kind === "tag" ? item.tagId : item.path);
   const indexOf = (item: EmailOrderItem) => siblingsOf(item).indexOf(orderId(item));
   const reorder = (item: EmailOrderItem, index: number) => {
@@ -560,9 +562,9 @@ export function createEmailView(
     else {
       const group = new Set(siblings);
       let position = 0;
-      const paths = tree(item.accountId).map((entry) =>
-        group.has(entry.folder.path) ? (next[position++] ?? entry.folder.path) : entry.folder.path,
-      );
+      const paths = tree(item.accountId)
+        .filter((entry) => !entry.group)
+        .map((entry) => (group.has(entry.folder.path) ? (next[position++] ?? entry.folder.path) : entry.folder.path));
       model.reorderFolders(item.accountId, paths);
     }
     setState((draft) => {
@@ -620,6 +622,7 @@ export function createEmailView(
     tags,
     tagsOf,
     account,
+    scope,
     scopeAccount,
     scopeAccounts,
     allInboxes,

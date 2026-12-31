@@ -158,8 +158,9 @@ route ID and the secret together. Workflow routes count toward `WEBHOOK_ROUTES_L
 delete, write the route ID to `projection_webhook_route_revocations` in the same transaction.
 `HostEventsService` checks the signature, then gives a request for a `workflow` owner to
 `Workflows.receiveWebhook`. The receipt is in `workflow_webhook_receipts` for 7 days, without the
-body. A body of more than 64,000 characters gets 413 and no receipt. A workflow with an open run
-answers 202 `ignored` with the reason `busy`, as a schedule skips an occurrence. The body, marked as
+body. A body of more than 64,000 characters gets 413 and no receipt. While a run is
+open, the request waits in `workflow_trigger_queue` by default. With the rule "Skip the new event", the
+workflow answers 202 `ignored` with the reason `busy`. The body, marked as
 data, is the trigger's output. Workflow triggers have no test event.
 
 ### Workflow GitHub triggers
@@ -214,8 +215,9 @@ reply in an existing conversation) to `Workflows.receiveDiscord` before it goes 
 trigger matches the connection, the channel (empty: any), the author's roles (empty: any) and a
 text filter (`discord-matching.ts`). A matched mention starts one run for each trigger, with source
 `discord` (schema v50) and the idempotency key `discord:<node>:<message>`, and does not start an
-agent conversation. A workflow with an open run skips the mention; when all matched triggers skip
-it, OpenBot adds the failed reaction to the message.
+agent conversation. While a run is open, the mention waits in line by default. With the rule "Skip the
+new event" the workflow skips it; when all matched triggers skip it, OpenBot adds the failed reaction
+to the message.
 
 The run payload is the mention, marked as data. A Discord output reads the channel and message ID
 from it: a reply and a reaction act on that message; a post goes to a chosen channel. Each post or
@@ -236,8 +238,9 @@ with no text does not take the direct chat from the Orchestrator. A host with
 direct-chat note under the text filter. A matched message
 starts one run for each trigger, with source `telegram` (schema v52) and the idempotency key
 `telegram:<node>:<connection>:<message>`, because a Telegram message ID is unique only in its chat. It
-does not start an agent conversation. A workflow with an open run
-skips the message; when all matched triggers skip it, OpenBot adds the failed reaction to it.
+does not start an agent conversation. While a run is open, the
+message waits in line by default. With the rule "Skip the new event" the workflow skips it; when all
+matched triggers skip it, OpenBot adds the failed reaction to it.
 
 The run payload is the message, marked as data, with its chat, thread key and message ID. A Telegram
 output reads them from it only in a run that a Telegram message started: a reply and a reaction act
@@ -340,7 +343,9 @@ owner or admin changes a Slack node (`route-workflows.ts`).
   an administrator armed verification for that routine within the last 5 minutes via
   `POST /v1/admin/events/routines/notion-verify` (gated on `events-v1` and advertised to clients via the
   optional `notionVerify: true` field on `POST /v1/admin/events/status`, because protocol 10 capability
-  lists are at their 256-name limit). When armed, the host
+  lists are at their 256-name limit). Notion signs the real handshake with the token that it delivers, so
+  Signal relays it as a signed request. While verification is armed, the host accepts such a body when its
+  signature matches the token in it. When armed, the host
   registers the token for redaction, saves it encrypted as the routine's signing secret, stops accepting
   further handshakes, and returns the token on admin polls until verification is cancelled, the secret
   changes, or 5 minutes pass after capture. Signed Notion

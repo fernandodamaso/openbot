@@ -45,6 +45,7 @@ import { runCauseEffect } from "./effect-boundary";
 
 import {
   GoogleBrokerRefused,
+  GoogleRenewalUnavailable,
   type GoogleSignIn,
   grantableScope,
   isGoogleSignInApp,
@@ -210,7 +211,15 @@ export const mcpOAuthRecordSchema = z.object({
 
 export type McpOAuthRecord = z.infer<typeof mcpOAuthRecordSchema>;
 type McpOAuthApp = NonNullable<McpOAuthRecord["app"]>;
-type McpRefreshOutcome = "refreshed" | "lost" | "kept" | "answered" | "unusable" | "unreached" | "pending";
+type McpRefreshOutcome =
+  | "refreshed"
+  | "lost"
+  | "kept"
+  | "answered"
+  | "unusable"
+  | "unreached"
+  | "unavailable"
+  | "pending";
 const KEPT: McpRefreshOutcome = "kept";
 const UNREACHED: McpRefreshOutcome = "unreached";
 const PENDING: McpRefreshOutcome = "pending";
@@ -385,7 +394,7 @@ export class McpOAuth implements McpOAuthAuthority {
       origin: URL.parse(mcpOAuthServerUrl(key))?.origin ?? "unknown",
       outcome,
     });
-    if (outcome === "unreached") return null;
+    if (outcome === "unreached" || outcome === "unavailable") return null;
     if (outcome === "pending")
       yield* Effect.forkIn(this.#recordUnlessUnreached(key, rejected, exchange, generation), this.#scope);
     else yield* this.#recordRenewalFailure(key, rejected);
@@ -400,7 +409,7 @@ export class McpOAuth implements McpOAuthAuthority {
     generation: number,
   ) {
     const outcome = yield* Fiber.join(exchange);
-    if (outcome === "unreached" || outcome === "refreshed") return;
+    if (outcome === "unreached" || outcome === "unavailable" || outcome === "refreshed") return;
     if ((this.#generations.get(key) ?? 0) !== generation) {
       this.#options.logger?.warn("A failed MCP token renewal was not saved, because the sign-in changed.");
       return;
@@ -520,10 +529,11 @@ export class McpOAuth implements McpOAuthAuthority {
     const running = this.#refreshing.get(key);
     if (running && running.refreshToken === refreshToken) return running.exchange;
     const controller = new AbortController();
+    const unanswered = this.#usesOwnGoogleApp(key) ? UNREACHED : KEPT;
     const operation = this.#provider(key, null)
       .refresh(failsFastWhenUnreached(this.#fetch(key, controller.signal)))
       .pipe(
-        Effect.timeoutOrElse({ duration: MCP_TOKEN_EXCHANGE_TIMEOUT_MS, orElse: () => Effect.succeed(KEPT) }),
+        Effect.timeoutOrElse({ duration: MCP_TOKEN_EXCHANGE_TIMEOUT_MS, orElse: () => Effect.succeed(unanswered) }),
         Effect.catch((error) => Effect.succeed(signInServerUnreached(error) ? UNREACHED : KEPT)),
         Effect.ensuring(Effect.sync(() => controller.abort())),
       );
@@ -952,6 +962,11 @@ export class McpOAuth implements McpOAuthAuthority {
     if (record.app && !this.#isOwnGoogleApp(mcpOAuthServerUrl(key), record.app)) return;
     yield* this.#storedRecords.clear(key);
   }).bind(this);
+
+  #usesOwnGoogleApp(key: string): boolean {
+    const app = this.#options.storage.read(key)?.app;
+    return app !== undefined && this.#isOwnGoogleApp(mcpOAuthServerUrl(key), app);
+  }
 
   #isOwnGoogleApp(server: string, app: McpOAuthApp): boolean {
     return isGoogleSignInApp(server, app) && app.clientId === this.#options.googleSignIn?.clientId;
@@ -1777,6 +1792,7 @@ class McpOAuthClientProvider implements OAuthClientProvider {
     const cause = result.failure.cause;
     const clientRefused = cause instanceof InvalidClientError || cause instanceof UnauthorizedClientError;
     if (!clientRefused && !(cause instanceof InvalidGrantError)) {
+      if (cause instanceof GoogleRenewalUnavailable) return cause.repeats ? "unreached" : "unavailable";
       if (signInServerUnreached(cause)) return "unreached";
       if (!refreshCanPass(cause)) return "unusable";
       const refused = answerStatus >= 400 && answerStatus < 500;

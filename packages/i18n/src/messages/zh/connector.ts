@@ -469,6 +469,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "只读",
   "connector.whatsapp.senderMentions": "仅提及",
   "connector.whatsapp.senderEveryMessage": "每条消息",
+  "connector.whatsapp.everyMessageDetail":
+    "助手会阅读每条消息，请求会得到回复。问候、感谢和人与人之间的聊天不会得到回复。提及这个号码，就一定会得到回复。",
   "connector.whatsapp.addContact": "添加联系人",
   "connector.whatsapp.addGroup": "添加群组",
   "connector.whatsapp.contactTitle": "添加联系人",

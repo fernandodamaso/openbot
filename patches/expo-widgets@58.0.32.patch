@@ -375,6 +375,46 @@ index 4c474bb2730376c8e182159c096a6031da4864de..4b186fc81764bffc5bb4dd1461c90255
      /**
       * The minimal content shown when the Dynamic Island is in its smallest form.
       */
+diff --git a/ios/LiveActivity.swift b/ios/LiveActivity.swift
+index b80655d974acbdd764b7b476fdc9a56b6aa4dcca..a98403a0317a2fffe653cb03ab5497f445b13b63 100644
+--- a/ios/LiveActivity.swift
++++ b/ios/LiveActivity.swift
+@@ -1,6 +1,13 @@
+ import ExpoModulesCore
+ import ActivityKit
+ 
++func liveActivityRelevance(_ props: String?) -> Double {
++  guard let data = props?.data(using: .utf8),
++    let values = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
++  else { return 0 }
++  return values["relevanceScore"] as? Double ?? 0
++}
++
+ final class LiveActivity: SharedObject {
+   let id: String
+   let name: String
+@@ -18,7 +25,7 @@ final class LiveActivity: SharedObject {
+     }
+ 
+     let newState = LiveActivityAttributes.ContentState(name: name, props: props)
+-    await activity.update(ActivityContent(state: newState, staleDate: staleDate))
++    await activity.update(ActivityContent(state: newState, staleDate: staleDate, relevanceScore: liveActivityRelevance(props)))
+   }
+ 
+   func end(dismissalPolicy: LiveActivityDismissalPolicy?, afterDate: Date?, props: String?, contentDate: Date?) async throws {
+diff --git a/ios/LiveActivityFactory.swift b/ios/LiveActivityFactory.swift
+index 29e4f1566d188665e301d32bc1ad85640f83e68c..51639b768c9abc1aa7eba584cb212f675fe292db 100644
+--- a/ios/LiveActivityFactory.swift
++++ b/ios/LiveActivityFactory.swift
+@@ -23,7 +23,7 @@ final class LiveActivityFactory: SharedObject {
+       let initialState = LiveActivityAttributes.ContentState(name: name, props: props)
+       let activity = try Activity.request(
+         attributes: LiveActivityAttributes(url: url?.absoluteString),
+-        content: .init(state: initialState, staleDate: staleDate),
++        content: .init(state: initialState, staleDate: staleDate, relevanceScore: liveActivityRelevance(props)),
+         pushType: LiveActivityFactory.pushNotificationsEnabled ? .token : nil
+       )
+ 
 diff --git a/ios/Widgets/Buttons.swift b/ios/Widgets/Buttons.swift
 index 55fb9b3d5fa04d38ab8c2a8b3de7f7656afc401e..91a16a66f90087b1cb0e9a5f283fee8bb229088b 100644
 --- a/ios/Widgets/Buttons.swift
@@ -441,6 +481,27 @@ index 55fb9b3d5fa04d38ab8c2a8b3de7f7656afc401e..91a16a66f90087b1cb0e9a5f283fee8b
      }
    }
  }
+diff --git a/ios/Widgets/ChildView.swift b/ios/Widgets/ChildView.swift
+index 0d107a67f85635fafc02013b0a97205b7146c731..3bda06c126be831b9cc7f7b5e7880b4cee81cb4b 100644
+--- a/ios/Widgets/ChildView.swift
++++ b/ios/Widgets/ChildView.swift
+@@ -1,6 +1,16 @@
+ import SwiftUI
+ import ExpoModulesCore
+ 
++extension ExpoSwiftUI.ChildIdentity: @retroactive Encodable {
++  public func encode(to encoder: Encoder) throws {
++    var container = encoder.singleValueContainer()
++    switch self {
++    case .object(let id): try container.encode(UInt(bitPattern: id))
++    case .string(let id): try container.encode(id)
++    }
++  }
++}
++
+ private final class FallbackIdentity {}
+ 
+ struct WidgetsChildView<Content: View>: ExpoSwiftUI.StringIdentityChild {
 diff --git a/ios/Widgets/Utils.swift b/ios/Widgets/Utils.swift
 index 76b2199c2d3f879463fed5d2bd49038b0428a2e7..70b6475fdb00eda1f25b986f242965cbd16b3e24 100644
 --- a/ios/Widgets/Utils.swift

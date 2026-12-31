@@ -661,6 +661,18 @@ export class HostEventsService implements HostEventsApi {
     return null;
   }
 
+  #isSignedNotionVerification(input: WebhookIngressDelivery): boolean {
+    if (!this.#waitingNotionVerification(input.routeId)) return false;
+    const token = decodeNotionVerificationToken(input.body);
+    if (token === null) return false;
+    try {
+      verifyNotionWebhookSignature(token, input, input.signature);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   readonly rotateWorkflowSecret = Effect.fn("HostEvents.rotateWorkflowSecret")(function* (
     this: HostEventsService,
     input: WorkflowTriggerInput,
@@ -889,7 +901,10 @@ export class HostEventsService implements HostEventsApi {
     const route = yield* eventStep(() => this.#options.routines.routes.find(input.routeId));
     if (!route) return refused(404, "unknown_route");
     const ownerKind = route.owner.kind;
-    if (input.format === NOTION_WEBHOOK_FORMAT && input.signature === NOTION_VERIFY_SIGNATURE) {
+    if (
+      input.format === NOTION_WEBHOOK_FORMAT &&
+      (input.signature === NOTION_VERIFY_SIGNATURE || this.#isSignedNotionVerification(input))
+    ) {
       return yield* this.#completeNotionVerification(route, input.body);
     }
     const secret = yield* Effect.result(

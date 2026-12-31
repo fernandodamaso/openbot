@@ -1296,7 +1296,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.answerEveryMessage": "Her mesaja yanıt ver",
   "mobile.server.connectors.whatsapp.answerMentionsOnly": "Yalnızca bahsetmelere yanıt ver",
   "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Her mesaj: ajan bu gruptaki her mesajı okur ve yalnızca mesaj kendisine olduğunda yanıt verir.",
+    "Her mesaj: ajan bu gruptaki her mesajı okur ve istekleri yanıtlar. Selamlaşmalar, teşekkürler ve kişiler arasındaki sohbetler yanıtlanmaz. Her zaman yanıt almak için numarayı etiketleyin.",
   "mobile.server.connectors.whatsapp.addContact": "Kişi ekle",
   "mobile.server.connectors.whatsapp.addGroup": "Grup ekle",
   "mobile.server.connectors.whatsapp.contactTitle": "Bir kişi ekleyin",

@@ -20,6 +20,7 @@ import { mcpServerConfig } from "./mcp-e2e-support";
 import { installFakeAgent, readJsonl, runTurn, startThread, stopClients, type TurnResult } from "./provider-fakes/host";
 
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-mcp-load-failure-e2e");
+const CHATS_THAT_STAY_OPEN = 4;
 
 interface LogEntry {
   method: string;
@@ -767,7 +768,7 @@ try {
       }
     }
   };
-  const checkTwoChats = async () => {
+  const checkSwitchedChats = async () => {
     const waiting = new Set<ServerResponse>();
     const server = createServer((request, response) => {
       request.resume();
@@ -788,9 +789,9 @@ try {
     const address = server.address();
     assert.ok(address && typeof address === "object");
     try {
-      const executable = join(root, "agy-silent-two", "bin", "antigravity");
-      const workspace = join(root, "silent-two");
-      const log = join(root, "silent-two.jsonl");
+      const executable = join(root, "agy-silent-switched", "bin", "antigravity");
+      const workspace = join(root, "silent-switched");
+      const log = join(root, "silent-switched.jsonl");
       await mkdir(workspace, { recursive: true });
       await installFakeAgent(executable, "antigravity-mcp-load-failure", { FAKE_LOG: log, FAKE_VERSION: "1.5.31" });
       const drops: McpServerDrop[] = [];
@@ -811,25 +812,30 @@ try {
         const turn = await runTurn(client, thread, { text: "Reply with OK only.", timeoutMs: 30_000 });
         assert.equal(turn.reply, "OK", "Each chat answers.");
       };
-      const chats = [await startThread(client, { cwd: workspace }), await startThread(client, { cwd: workspace })];
+      const chats: string[] = [];
+      while (chats.length <= CHATS_THAT_STAY_OPEN) chats.push(await startThread(client, { cwd: workspace }));
       for (const chat of chats) await say(chat);
       await tested;
       for (const chat of [...chats, ...chats]) await say(chat);
       repair();
       await answered;
-      for (const chat of chats) await say(chat);
+      for (const chat of chats.slice(0, 2)) await say(chat);
       const requests = await readJsonl<SilentEntry>(log);
-      report.silent = { ...report.silent, "two-chats": { requests, drops } };
-      return { drops, opens: requests.filter((entry) => chats.includes(entry.sessionId) && entry.names) };
+      report.silent = { ...report.silent, "switched-chats": { requests, drops } };
+      return {
+        drops,
+        chats: chats.length,
+        opens: requests.filter((entry) => chats.includes(entry.sessionId) && entry.names),
+      };
     } finally {
       server.closeAllConnections();
       server.close();
     }
   };
-  const [leftOut, working, twoChats] = await Promise.all([
+  const [leftOut, working, switched] = await Promise.all([
     checkSilentServer("left-out", "Reply with OK only."),
     checkSilentServer("working", "start the dev server"),
-    checkTwoChats(),
+    checkSwitchedChats(),
   ]);
   assert.deepEqual(
     leftOut.prompts.map((entry) => entry.waits),
@@ -862,16 +868,23 @@ try {
     "A process that still runs a command of the agent stays.",
   );
   assert.deepEqual(working.drops, [], "No server is left out while a command of the agent runs.");
-  const givenAgain = twoChats.opens.map((entry) => entry.names?.includes("silent"));
-  assert.ok(givenAgain.length >= 6, "A switch between two chats opens a session again.");
-  assert.deepEqual(givenAgain.slice(0, 2), [true, true], "The first start of each chat gets the server.");
+  const givenAgain = switched.opens.map((entry) => entry.names?.includes("silent"));
+  assert.ok(
+    givenAgain.length >= switched.chats * 3,
+    "A switch between more chats than stay open opens a session again.",
+  );
   assert.deepEqual(
-    givenAgain.slice(2, -1).filter(Boolean),
+    givenAgain.slice(0, switched.chats).filter((given) => !given),
+    [],
+    "The first start of each chat gets the server.",
+  );
+  assert.deepEqual(
+    givenAgain.slice(switched.chats, -1).filter(Boolean),
     [],
     "No switch between chats gets the server again while it does not answer.",
   );
   assert.equal(givenAgain.at(-1), true, "The server comes back after it answers.");
-  assert.deepEqual([...new Set(twoChats.drops.map((drop) => drop.name))], ["silent"], "The report names the server.");
+  assert.deepEqual([...new Set(switched.drops.map((drop) => drop.name))], ["silent"], "The report names the server.");
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

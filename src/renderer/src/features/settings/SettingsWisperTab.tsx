@@ -1,7 +1,9 @@
 import {
   type AppInfo,
   isLocalVoiceModelId,
+  isVoiceModelId,
   type MacPermissionId,
+  VOICE_MODELS,
   type VoiceModelId,
   WISPER_DONE_HOLD_MS,
   WISPER_IDLE_BEHAVIORS,
@@ -16,12 +18,14 @@ import type { AppTextKey } from "@openbot/i18n";
 import {
   Button,
   ChevronsUpDown,
+  Download,
   Item,
   ItemActions,
   ItemContent,
   ItemDescription,
   ItemGroup,
   ItemTitle,
+  RefreshCw,
   SettingsSection,
   SwitchField,
 } from "@openbot/ui";
@@ -30,8 +34,14 @@ import { TalkKeyRecorder } from "@openbot/ui/features/settings/TalkKeyRecorder";
 import { useText } from "@openbot/ui/text";
 import { prefersReducedMotion } from "@openbot/ui/utils";
 import type { JSX } from "@solidjs/web";
-import { createSignal, createUniqueId, onSettled, Show } from "solid-js";
-import { defaultScopeTalkKey, setVoiceTalkKey, useVoiceTalkKey } from "../conversation/voice-talk-key";
+import { createMemo, createSignal, createUniqueId, onSettled, Show } from "solid-js";
+import { desktopAnalytics } from "../../analytics";
+import {
+  defaultScopeTalkKey,
+  setVoiceTalkKey,
+  useVoiceTalkKey,
+  watchDesktopFnKey,
+} from "../conversation/voice-talk-key";
 import { wisperShortcutStatus } from "../wisper/WisperHost";
 import { type WisperDoneStyle, WisperPill, type WisperPillHandle, type WisperPillPhase } from "../wisper/WisperPill";
 import {
@@ -41,10 +51,17 @@ import {
   wisperRecordingTalkKey,
 } from "../wisper/wisper-preference";
 import type { SettingsVoiceStore } from "./settings-voice-store";
+import { PreferredLanguagesRow, VoiceLanguageRow } from "./VoiceLanguageRow";
 import { VoiceLanguagesDialog } from "./VoiceLanguagesDialog";
 import { VoiceModelSheet } from "./VoiceModelPicker";
+import { type ModelDownload, ModelDownloadToasts } from "./VoiceModelRow";
 import { modelFullName } from "./voice-model-catalog";
-import { MacVoicePermissions, SettingsSelect, useListenModelState } from "./voice-settings-shared";
+import {
+  MacVoicePermissions,
+  SettingsSelect,
+  talkKeyAnalyticsKind,
+  useVoiceLanguageState,
+} from "./voice-settings-shared";
 
 const MODE_CHOICES: string[] = [...WISPER_MODES];
 const TOGGLE_ONLY_CHOICES: string[] = ["toggle"];
@@ -52,6 +69,26 @@ const STYLE_CHOICES: string[] = [...WISPER_OVERLAY_STYLES];
 const IDLE_CHOICES: string[] = [...WISPER_IDLE_BEHAVIORS];
 const DONE_HOLD_CHOICES: string[] = WISPER_DONE_HOLD_MS.map(String);
 const WISPER_MAC_PERMISSIONS: readonly MacPermissionId[] = ["accessibility"];
+const SYSTEM_DEFAULT_MICROPHONE = "default";
+
+interface AudioInputDevice {
+  id: string;
+  label: string;
+}
+
+function listAudioInputs(devices: readonly MediaDeviceInfo[]): AudioInputDevice[] {
+  const seen = new Set<string>();
+  const inputs: AudioInputDevice[] = [];
+  for (const device of devices) {
+    if (device.kind !== "audioinput") continue;
+    const id = device.deviceId;
+    const label = device.label.trim();
+    if (!id || id === "default" || id === "communications" || !label || seen.has(id)) continue;
+    seen.add(id);
+    inputs.push({ id, label });
+  }
+  return inputs;
+}
 
 const MODE_LABEL = {
   hold: "settings.wisper.mode.hold",
@@ -160,20 +197,81 @@ function WisperOverlayPreview(props: { overlayStyle: WisperOverlayStyle }): JSX.
   );
 }
 
-function WisperModelSection(props: { store: SettingsVoiceStore }): JSX.Element {
-  const { t, format } = useText();
+function WisperModelSection(props: { store: SettingsVoiceStore; selectMount?: HTMLElement | undefined }): JSX.Element {
+  const { t, format, errorMessage } = useText();
   const modelTitleId = createUniqueId();
   const modelButtonId = createUniqueId();
-  const [panel, setPanel] = createSignal<"models" | "languages" | null>(null);
+  const [panel, setPanel] = createSignal<"models" | "languages" | "sheet-languages" | null>(null);
 
-  const { settings, preferredLanguages, chosenLanguages, canBeAutomatic, listenModels, listenState, activeListen } =
-    useListenModelState(
-      () => props.store,
-      () => format.locale,
-    );
+  const {
+    settings,
+    activeModel,
+    serverDictates,
+    preferredLanguages,
+    chosenLanguages,
+    canBeAutomatic,
+    listenModels,
+    listenState,
+    activeListen,
+    shownLanguage,
+    modelLanguages,
+    allowAutomaticLanguage,
+    languageDescription,
+    languageLocked,
+    chooseLanguage,
+    tinyAsrControls,
+  } = useVoiceLanguageState(() => props.store);
   const activeModelName = () => {
     const model = activeListen();
     return model ? modelFullName(model) : "";
+  };
+  const localModelId = () => {
+    if (serverDictates()) return null;
+    const model = activeModel();
+    return model?.kind === "local" ? model.id : null;
+  };
+  const localStatus = () => {
+    const id = localModelId();
+    return id ? (props.store.state.statuses[id] ?? null) : null;
+  };
+  const localPhase = () => localStatus()?.phase ?? null;
+  const missingModelId = () => (localPhase() === "missing" ? localModelId() : null);
+  const errorModelId = () => (localPhase() === "error" ? localModelId() : null);
+  const downloadingModelId = () => (localPhase() === "downloading" ? localModelId() : null);
+  const readyModelId = () => (localPhase() === "ready" ? localModelId() : null);
+  const languagesOpen = () => panel() === "languages" || panel() === "sheet-languages";
+  const localStatusText = () => {
+    const status = localStatus();
+    if (!status) return null;
+    if (status.phase === "downloading") return t("settings.voice.model.downloadingShort");
+    if (status.phase === "error") return errorMessage(status.message, t("settings.voice.model.failed"));
+    if (status.phase === "missing") {
+      const bytes = activeListen()?.bytes;
+      return typeof bytes === "number" ? t("settings.voice.model.size", { size: format.fileSize(bytes) }) : null;
+    }
+    return null;
+  };
+  const languagesDescription = () =>
+    t(
+      !serverDictates() && settings()?.modelId === "tinyasr"
+        ? "settings.voice.languages.tinyasrDescription"
+        : "settings.voice.languages.description",
+    );
+  const downloads = createMemo((): ModelDownload[] =>
+    VOICE_MODELS.flatMap((model) => {
+      const status = props.store.state.statuses[model.id];
+      return model.kind === "local" && status
+        ? [{ id: model.id, name: model.name, progress: status.progress ?? 0, ready: status.phase === "ready" }]
+        : [];
+    }),
+  );
+  const running = createMemo(() =>
+    VOICE_MODELS.filter((model) => props.store.state.statuses[model.id]?.phase === "downloading").map(
+      (model): string => model.id,
+    ),
+  );
+  const cancelDownload = (id: string) => {
+    if (isVoiceModelId(id)) props.store.cancel(id);
   };
 
   return (
@@ -184,26 +282,97 @@ function WisperModelSection(props: { store: SettingsVoiceStore }): JSX.Element {
             <ItemContent>
               <ItemTitle id={modelTitleId}>{t("settings.wisper.model.title")}</ItemTitle>
               <ItemDescription>{t("settings.wisper.model.description")}</ItemDescription>
+              <Show when={localStatusText()}>
+                {(text) => <ItemDescription aria-live="polite">{text()}</ItemDescription>}
+              </Show>
             </ItemContent>
             <ItemActions>
-              <Button
-                id={modelButtonId}
-                class="read-aloud-model-button"
-                variant="outline"
-                size="sm"
-                type="button"
-                aria-haspopup="dialog"
-                aria-labelledby={`${modelTitleId} ${modelButtonId}`}
-                disabled={!settings()}
-                onClick={() => setPanel("models")}
-              >
-                <span class="ui-select-value">{activeModelName()}</span>
-                <span class="ui-select-trigger-icon">
-                  <ChevronsUpDown aria-hidden="true" />
-                </span>
-              </Button>
+              <div class="settings-voice-model-actions">
+                <Show when={missingModelId()}>
+                  {(id) => (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      type="button"
+                      aria-label={t("settings.voice.model.downloadLabel", { name: activeModelName() })}
+                      onClick={() => props.store.download(id())}
+                    >
+                      <Download aria-hidden="true" />
+                      {t("common.download")}
+                    </Button>
+                  )}
+                </Show>
+                <Show when={errorModelId()}>
+                  {(id) => (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      type="button"
+                      aria-label={t("settings.voice.model.retryLabel", { name: activeModelName() })}
+                      onClick={() => props.store.download(id())}
+                    >
+                      <RefreshCw aria-hidden="true" />
+                      {t("common.tryAgain")}
+                    </Button>
+                  )}
+                </Show>
+                <Show when={downloadingModelId()}>
+                  {(id) => (
+                    <Button variant="ghost" size="sm" type="button" onClick={() => props.store.cancel(id())}>
+                      {t("common.cancel")}
+                    </Button>
+                  )}
+                </Show>
+                <Show when={readyModelId()}>
+                  {(id) => (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      type="button"
+                      aria-label={t("server.settings.voiceModel.removeLabel", { name: activeModelName() })}
+                      onClick={() => props.store.remove(id())}
+                    >
+                      {t("common.remove")}
+                    </Button>
+                  )}
+                </Show>
+                <Button
+                  id={modelButtonId}
+                  class="read-aloud-model-button"
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  aria-haspopup="dialog"
+                  aria-labelledby={`${modelTitleId} ${modelButtonId}`}
+                  disabled={!settings()}
+                  onClick={() => setPanel("models")}
+                >
+                  <span class="ui-select-value">{activeModelName()}</span>
+                  <span class="ui-select-trigger-icon">
+                    <ChevronsUpDown aria-hidden="true" />
+                  </span>
+                </Button>
+              </div>
             </ItemActions>
           </Item>
+          <PreferredLanguagesRow
+            languages={chosenLanguages()}
+            description={languagesDescription()}
+            disabled={!settings()}
+            onEdit={() => setPanel("languages")}
+          />
+          <VoiceLanguageRow
+            value={shownLanguage()}
+            languages={modelLanguages()}
+            allowAutomatic={allowAutomaticLanguage()}
+            description={languageDescription()}
+            disabled={languageLocked()}
+            mount={props.selectMount}
+            onChoose={(language) => {
+              chooseLanguage(language);
+              desktopAnalytics.track("wisper_settings_action", { setting: "language" });
+            }}
+          />
         </ItemGroup>
       </SettingsSection>
       <Show when={panel() === "models"}>
@@ -214,6 +383,7 @@ function WisperModelSection(props: { store: SettingsVoiceStore }): JSX.Element {
           state={listenState}
           onUse={(id) => {
             props.store.useModel(id);
+            desktopAnalytics.track("wisper_settings_action", { setting: "model" });
             setPanel(null);
           }}
           onDownload={(id) => {
@@ -225,18 +395,26 @@ function WisperModelSection(props: { store: SettingsVoiceStore }): JSX.Element {
           onRemove={(id) => {
             if (isLocalVoiceModelId(id)) props.store.remove(id);
           }}
-          onEditLanguages={() => setPanel("languages")}
+          onEditLanguages={() => setPanel("sheet-languages")}
           onClose={() => setPanel(null)}
         />
       </Show>
-      <Show when={panel() === "languages"}>
+      <Show when={languagesOpen()}>
         <VoiceLanguagesDialog
           chosen={chosenLanguages()}
           canBeAutomatic={canBeAutomatic()}
-          onChange={(next) => props.store.setPreferredLanguages(next)}
-          onClose={() => setPanel("models")}
+          tinyAsr={tinyAsrControls()}
+          onChange={(next) => {
+            props.store.setPreferredLanguages(next);
+            desktopAnalytics.track("wisper_settings_action", {
+              setting: "preferred_languages",
+              language_count: next.length,
+            });
+          }}
+          onClose={() => setPanel(panel() === "sheet-languages" ? "models" : null)}
         />
       </Show>
+      <ModelDownloadToasts downloads={downloads()} running={running()} onCancel={cancelDownload} />
     </>
   );
 }
@@ -249,8 +427,49 @@ export function SettingsWisperTab(props: {
   const { t, format } = useText();
   const preferences = wisperPreferences;
   const mac = () => props.platform === "darwin";
+  const watchFnKey = () => (mac() ? watchDesktopFnKey : undefined);
   const linux = () => props.platform === "linux";
   const talkKey = useVoiceTalkKey(() => props.platform, "wisper");
+  const [microphones, setMicrophones] = createSignal<readonly AudioInputDevice[]>([]);
+  let disposed = false;
+
+  function loadMicrophones(): void {
+    const devicesApi = navigator.mediaDevices;
+    if (!devicesApi?.enumerateDevices) return;
+    void devicesApi
+      .enumerateDevices()
+      .then((devices) => {
+        if (!disposed) setMicrophones(listAudioInputs(devices));
+      })
+      .catch(() => undefined);
+  }
+
+  onSettled(() => {
+    loadMicrophones();
+    const devicesApi = navigator.mediaDevices;
+    devicesApi?.addEventListener("devicechange", loadMicrophones);
+    window.addEventListener("focus", loadMicrophones);
+    return () => {
+      disposed = true;
+      devicesApi?.removeEventListener("devicechange", loadMicrophones);
+      window.removeEventListener("focus", loadMicrophones);
+    };
+  });
+
+  const modeValue = () => (linux() ? "toggle" : preferences().mode);
+  const modeChoices = () => (linux() ? TOGGLE_ONLY_CHOICES : MODE_CHOICES);
+  const microphoneValue = () => preferences().microphoneId ?? SYSTEM_DEFAULT_MICROPHONE;
+  const microphoneChoices = createMemo(() => {
+    const ids = microphones().map((device) => device.id);
+    const saved = preferences().microphoneId;
+    if (saved && !ids.includes(saved)) ids.push(saved);
+    return [SYSTEM_DEFAULT_MICROPHONE, ...ids];
+  });
+  const microphoneText = (value: string) => {
+    if (value === SYSTEM_DEFAULT_MICROPHONE) return t("settings.wisper.inputDevice.systemDefault");
+    return microphones().find((device) => device.id === value)?.label ?? t("settings.wisper.inputDevice.unavailable");
+  };
+
   const talkKeyError = () => {
     if (!preferences().enabled || wisperRecordingTalkKey() || wisperShortcutStatus() !== "taken") return undefined;
     const binding = talkKey();
@@ -264,7 +483,10 @@ export function SettingsWisperTab(props: {
           <SwitchField
             data-settings-row="settings.wisper.enable.title"
             checked={preferences().enabled}
-            onChange={(enabled) => changeWisperPreferences({ enabled })}
+            onChange={(enabled) => {
+              changeWisperPreferences({ enabled });
+              desktopAnalytics.track("wisper_settings_action", { setting: "enabled", on: enabled });
+            }}
             label={t("settings.wisper.enable.title")}
             description={t("settings.wisper.enable.description")}
           />
@@ -278,8 +500,15 @@ export function SettingsWisperTab(props: {
                 binding={talkKey()}
                 defaultKey={defaultScopeTalkKey(talkKey().platform, "wisper")}
                 error={talkKeyError()}
-                onChange={(key) => setVoiceTalkKey(key, talkKey().platform, "wisper")}
+                onChange={(key) => {
+                  setVoiceTalkKey(key, talkKey().platform, "wisper");
+                  desktopAnalytics.track("wisper_settings_action", {
+                    setting: "talk_key",
+                    talk_key_kind: talkKeyAnalyticsKind(key),
+                  });
+                }}
                 onRecordingChange={setWisperRecordingTalkKey}
+                watchFnKey={watchFnKey()}
               />
             </ItemActions>
           </Item>
@@ -290,19 +519,49 @@ export function SettingsWisperTab(props: {
             </ItemContent>
             <ItemActions>
               <SettingsSelect
-                value={linux() ? "toggle" : preferences().mode}
-                choices={linux() ? TOGGLE_ONLY_CHOICES : MODE_CHOICES}
+                value={modeValue()}
+                choices={modeChoices()}
                 text={(value) => t(MODE_LABEL[wisperMode(value)])}
                 label={t("settings.wisper.mode.title")}
                 mount={props.selectMount}
-                onChange={(value) => changeWisperPreferences({ mode: wisperMode(value) })}
+                onChange={(value) => {
+                  const mode = wisperMode(value);
+                  changeWisperPreferences({ mode });
+                  desktopAnalytics.track("wisper_settings_action", { setting: "mode", mode });
+                }}
+              />
+            </ItemActions>
+          </Item>
+          <Item data-settings-row="settings.wisper.inputDevice.title" class="settings-modal-row">
+            <ItemContent>
+              <ItemTitle>{t("settings.wisper.inputDevice.title")}</ItemTitle>
+              <ItemDescription>{t("settings.wisper.inputDevice.description")}</ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <SettingsSelect
+                value={microphoneValue()}
+                choices={microphoneChoices()}
+                text={microphoneText}
+                label={t("settings.wisper.inputDevice.title")}
+                mount={props.selectMount}
+                onChange={(value) => {
+                  const microphoneId = value === SYSTEM_DEFAULT_MICROPHONE ? null : value;
+                  changeWisperPreferences({ microphoneId });
+                  desktopAnalytics.track("wisper_settings_action", {
+                    setting: "microphone",
+                    custom_microphone: microphoneId !== null,
+                  });
+                }}
               />
             </ItemActions>
           </Item>
           <SwitchField
             data-settings-row="settings.wisper.keepMicWarm.title"
             checked={preferences().keepMicWarm}
-            onChange={(keepMicWarm) => changeWisperPreferences({ keepMicWarm })}
+            onChange={(keepMicWarm) => {
+              changeWisperPreferences({ keepMicWarm });
+              desktopAnalytics.track("wisper_settings_action", { setting: "keep_mic_warm", on: keepMicWarm });
+            }}
             label={t("settings.wisper.keepMicWarm.title")}
             description={t("settings.wisper.keepMicWarm.description")}
           />
@@ -316,10 +575,20 @@ export function SettingsWisperTab(props: {
           microphoneTitleKey="settings.wisper.microphone.title"
           microphoneDescriptionKey="settings.wisper.microphone.description"
           permissionIds={WISPER_MAC_PERMISSIONS}
+          onOpenPermission={(permission) => {
+            if (permission === "microphone") {
+              desktopAnalytics.track("wisper_settings_action", { setting: "microphone_permission" });
+            } else {
+              desktopAnalytics.track("computer_use_action", { action: "permission_opened", permission });
+            }
+          }}
+          onMicrophoneAccess={(access) => {
+            if (access === "granted") loadMicrophones();
+          }}
         />
       </Show>
 
-      <WisperModelSection store={props.store} />
+      <WisperModelSection store={props.store} selectMount={props.selectMount} />
 
       <SettingsSection title={t("settings.wisper.overlay.section")}>
         <ItemGroup class="settings-modal-card">
@@ -336,7 +605,14 @@ export function SettingsWisperTab(props: {
                 text={(value) => t(STYLE_LABEL[wisperOverlayStyle(value)])}
                 label={t("settings.wisper.overlayStyle.title")}
                 mount={props.selectMount}
-                onChange={(value) => changeWisperPreferences({ overlayStyle: wisperOverlayStyle(value) })}
+                onChange={(value) => {
+                  const overlayStyle = wisperOverlayStyle(value);
+                  changeWisperPreferences({ overlayStyle });
+                  desktopAnalytics.track("wisper_settings_action", {
+                    setting: "overlay_style",
+                    overlay_style: overlayStyle,
+                  });
+                }}
               />
             </ItemActions>
           </Item>
@@ -352,7 +628,14 @@ export function SettingsWisperTab(props: {
                 text={(value) => t(IDLE_LABEL[wisperIdleBehavior(value)])}
                 label={t("settings.wisper.idleBehavior.title")}
                 mount={props.selectMount}
-                onChange={(value) => changeWisperPreferences({ idleBehavior: wisperIdleBehavior(value) })}
+                onChange={(value) => {
+                  const idleBehavior = wisperIdleBehavior(value);
+                  changeWisperPreferences({ idleBehavior });
+                  desktopAnalytics.track("wisper_settings_action", {
+                    setting: "idle_behavior",
+                    idle_behavior: idleBehavior,
+                  });
+                }}
               />
             </ItemActions>
           </Item>
@@ -372,21 +655,34 @@ export function SettingsWisperTab(props: {
                 }
                 label={t("settings.wisper.doneHold.title")}
                 mount={props.selectMount}
-                onChange={(value) => changeWisperPreferences({ doneHoldMs: wisperDoneHoldMs(value) })}
+                onChange={(value) => {
+                  const doneHoldMs = wisperDoneHoldMs(value);
+                  changeWisperPreferences({ doneHoldMs });
+                  desktopAnalytics.track("wisper_settings_action", {
+                    setting: "done_hold_ms",
+                    done_hold_ms: doneHoldMs,
+                  });
+                }}
               />
             </ItemActions>
           </Item>
           <SwitchField
             data-settings-row="settings.wisper.pressEnter.title"
             checked={preferences().pressEnter}
-            onChange={(pressEnter) => changeWisperPreferences({ pressEnter })}
+            onChange={(pressEnter) => {
+              changeWisperPreferences({ pressEnter });
+              desktopAnalytics.track("wisper_settings_action", { setting: "press_enter", on: pressEnter });
+            }}
             label={t("settings.wisper.pressEnter.title")}
             description={t("settings.wisper.pressEnter.description")}
           />
           <SwitchField
             data-settings-row="settings.wisper.keepInClipboard.title"
             checked={preferences().keepInClipboard}
-            onChange={(keepInClipboard) => changeWisperPreferences({ keepInClipboard })}
+            onChange={(keepInClipboard) => {
+              changeWisperPreferences({ keepInClipboard });
+              desktopAnalytics.track("wisper_settings_action", { setting: "keep_in_clipboard", on: keepInClipboard });
+            }}
             label={t("settings.wisper.keepInClipboard.title")}
             description={t("settings.wisper.keepInClipboard.description")}
           />

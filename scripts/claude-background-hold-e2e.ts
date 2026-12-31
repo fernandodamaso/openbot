@@ -17,7 +17,7 @@ import type { LeftProgramAtQuit } from "../src/backend/agent/restart-stops";
 import type { BackgroundMoveCause, QuietBackgroundRelease } from "../src/backend/agent-client";
 import { lowMemoryStopText } from "../src/backend/host-memory";
 import type { AppServerNotification } from "../src/backend/protocol";
-import { DesktopMemory } from "../src/main/desktop-memory";
+import { DesktopMemory, windowsPressure } from "../src/main/desktop-memory";
 import { readJsonLines } from "./complete-lines";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
 import { claudeProgram } from "./provider-fakes/claude-program";
@@ -852,6 +852,50 @@ try {
     assert.deepEqual(memoryErrors, []);
     assert.equal(lowMemoryStopText(memory, "Claude"), null, "The shortage ends after a minute.");
   });
+
+  const MIB = 1024 * 1024;
+  const sampleWindows = async (freeMib: number, secondsLater = 5) => {
+    pressure = windowsPressure(freeMib * MIB);
+    clock += secondsLater * 1_000;
+    await Effect.runPromise(memory.tick());
+  };
+  for (const { name, recover } of [
+    {
+      name: "30 seconds above the critical limit",
+      recover: [
+        [500, 25],
+        [500, 5],
+      ],
+    },
+    { name: "enough free memory", recover: [[1_000, 5]] },
+  ] as const) {
+    await sampleWindows(200);
+    const noticesBefore = notices.length;
+    const sent = await runCauseEffect(
+      agents.sendMessage({ agentId: agent.id, text: "Go on, without background work." }),
+    );
+    const waitingId = sent.deliveries[0]?.id;
+    assert.ok(waitingId, "No delivery for the message on Windows.");
+    await waitFor("the low-memory notice on Windows", () => notices.length > noticesBefore);
+    step(`Windows with 200 MiB free holds a message until ${name} (#46367)`, () => {
+      assert.equal(notices.at(-1), sourceText("error.agent.lowMemoryComputer"));
+      assert.equal(mailbox.getDelivery(waitingId)?.delivery.status, "queued");
+    });
+    for (const [freeMib, secondsLater] of recover) {
+      assert.equal(mailbox.getDelivery(waitingId)?.delivery.status, "queued");
+      await sampleWindows(freeMib, secondsLater);
+    }
+    await waitFor(
+      "the waiting message on Windows to end",
+      () => mailbox.getDelivery(waitingId)?.delivery.status === "completed" && idle(agent.id),
+    );
+    step(`the message starts by itself after ${name} (#46367)`, () => assert.equal(memory.level(), "ok"));
+  }
+  await sampleWindows(500);
+  step("Windows with 500 MiB free holds nothing without a shortage before it (#46367)", () =>
+    assert.equal(memory.level(), "ok"),
+  );
+  await sampleWindows(4_000, 61);
 
   process.env.OPENBOT_CLAUDE_PATH = claudeExecutable;
   const restartData = join(root, "restart-data");

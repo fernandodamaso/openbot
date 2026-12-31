@@ -103,6 +103,7 @@ const CAROL = person("Carol Client", "carol@client.test");
 interface StoredMessage {
   accountId: string;
   threadId: string;
+  serverThread?: string;
   ref: EmailMessageRef;
   message: EmailMessage;
   tags: string[];
@@ -195,6 +196,7 @@ const live: {
   mailboxErrors: Map<string, EmailErrorCode>;
   listRecovers: boolean;
   unsearchable: Set<string>;
+  conversationFails: boolean;
 } = {
   enabled: true,
   mailboxErrors: new Map(),
@@ -208,6 +210,7 @@ const live: {
   sentCopy: undefined,
   staleTotals: false,
   requestedByAdministrator: true,
+  conversationFails: false,
 };
 const sendsWithoutAsking = new Set<string>();
 
@@ -412,6 +415,23 @@ const mail: AgentEmail = {
     const found = input.refs.map((ref) => findStored(input.accountId, ref));
     if (found.some((entry) => entry === undefined)) return Effect.fail(missing());
     return Effect.succeed({ messages: found.flatMap((entry) => (entry ? [entry.message] : [])) });
+  },
+  conversationRefs: (input) => {
+    if (live.conversationFails) return Effect.fail({ code: "server", message: sourceText("error.email.server") });
+    return Effect.sync(() => {
+      const given = new Set(input.refs.flatMap((ref) => findStored(input.accountId, ref) ?? []));
+      const conversations = new Set([...given].map((entry) => entry.serverThread ?? entry.threadId));
+      const folders = new Set(input.refs.map((ref) => ref.folderPath));
+      const joined = store.filter(
+        (entry) =>
+          !given.has(entry) &&
+          entry.accountId === input.accountId &&
+          folders.has(entry.ref.folderPath) &&
+          conversations.has(entry.serverThread ?? entry.threadId),
+      );
+      const refs = joined.map((entry) => entry.ref);
+      return { joined: refs, unlisted: refs, separate: [] };
+    });
   },
   apply: (change) =>
     Effect.sync(() => {
@@ -2188,6 +2208,60 @@ try {
     assert.equal(send.kind, "result");
     return result.text;
   });
+
+  await step(
+    "email_update archive moves the whole server conversation, keeps each id on its own messages, and says when it cannot look it up",
+    async () => {
+      const split = ["t-split-first", "t-split-second"].map((threadId, index) => {
+        const entry = addMessage(BILLING.id, threadId, {
+          from: index === 0 ? CAROL : BOB,
+          subject: index === 0 ? "Quarterly split report" : "Quarterly split report follow-up",
+          text: "Numbers.",
+        });
+        entry.serverThread = "server-split";
+        return entry;
+      });
+      const lone = addMessage(BILLING.id, "t-split-lone", { from: CAROL, subject: "Quarterly lone report", text: "x" });
+      const listed = found(
+        (await call("email_find", { mailbox: BILLING.address, query: "Quarterly split report" })).json,
+      );
+      const first = listed.threads.find((thread) => thread.subject === "Quarterly split report");
+      const second = listed.threads.find((thread) => thread.subject === "Quarterly split report follow-up");
+      assert.ok(first && second, JSON.stringify(listed));
+      const archived = await call("email_update", { ids: [first.id], action: "archive" });
+      assert.deepEqual(archived.json, {
+        done: 1,
+        conversations: [{ id: first.id, alsoArchived: 1, otherIds: [second.id] }],
+      });
+      assert.deepEqual(
+        split.map((entry) => entry.ref.folderPath),
+        ["Archive", "Archive"],
+      );
+      const left = found((await call("email_find", { mailbox: BILLING.address, query: "Quarterly split" })).json);
+      assert.deepEqual(left.threads, []);
+      const recipients: string[][] = [];
+      for (const id of [first.id, second.id]) {
+        const read = await call("email_read", { ids: [id] });
+        assert.ok(read.ok && !read.text.includes('"error"'), read.text);
+        const reply = await plan({ replyTo: id, text: "Thanks." });
+        assert.equal(reply.kind, "confirm");
+        if (reply.kind === "confirm") recipients.push(reply.letter.to);
+      }
+      assert.deepEqual(recipients, [[CAROL.address], [BOB.address]]);
+      const loneListed = found((await call("email_find", { mailbox: BILLING.address, query: "Quarterly lone" })).json);
+      const loneId = loneListed.threads[0]?.id;
+      assert.ok(loneId);
+      live.conversationFails = true;
+      const unchecked = await call("email_update", { ids: [loneId], action: "archive" });
+      live.conversationFails = false;
+      const answer = z
+        .object({ done: z.literal(1), unverified: z.array(z.string()), note: z.string() })
+        .parse(unchecked.json);
+      assert.deepEqual(answer.unverified, [loneId]);
+      assert.equal(lone.ref.folderPath, "Archive");
+      return { archived: archived.json, recipients, unchecked: answer };
+    },
+  );
 
   await step("email_read and email_update accept the first id of a list with 4,500 conversations", async () => {
     const size = 4_500;

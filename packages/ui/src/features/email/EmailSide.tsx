@@ -6,6 +6,7 @@ import {
   Button,
   CheckCheck,
   ChevronRight,
+  CircleAlert,
   ConfirmDialog,
   DropdownMenu,
   FilePen,
@@ -35,9 +36,11 @@ import { EmailRulesDialog, emailRuleCount } from "./EmailRules";
 import {
   EMAIL_KEYS,
   EMAIL_PLACE_NAMES,
+  EMAIL_SYSTEM_PLACES,
   type EmailPlace,
   type EmailSystemPlace,
   FOLDER_ICONS,
+  hasJunkFolder,
   senderName,
   TAG_COLORS,
 } from "./email-model";
@@ -235,6 +238,90 @@ function folderBranchId(folder: EmailFolder) {
   return `email-folder-${folder.accountId}-${encodeURIComponent(folder.path)}`;
 }
 
+function FolderToggle(props: { view: EmailViewState; folder: EmailFolder }) {
+  const { t } = useText();
+  return (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon-xs"
+      class="email-folder-toggle"
+      aria-label={t("email.folders.children", { name: props.folder.name })}
+      aria-expanded={props.view.isCollapsed(props.folder.accountId, props.folder.path) ? "false" : "true"}
+      aria-controls={folderBranchId(props.folder)}
+      onClick={() => props.view.toggleCollapsed(props.folder.accountId, props.folder.path)}
+    >
+      <ChevronRight aria-hidden="true" />
+    </Button>
+  );
+}
+
+function FolderChildren(props: { view: EmailViewState; folder: EmailFolder; depth: number; children?: JSX.Element }) {
+  const collapsed = () => props.view.isCollapsed(props.folder.accountId, props.folder.path);
+  return (
+    <div
+      class="email-collapse"
+      id={folderBranchId(props.folder)}
+      data-open={collapsed() ? undefined : ""}
+      inert={collapsed()}
+    >
+      <div>
+        <ul class="email-side-list">
+          <FolderEntries
+            view={props.view}
+            accountId={props.folder.accountId}
+            parent={props.folder.path}
+            depth={props.depth}
+          />
+          {props.children}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+function FolderEntries(props: { view: EmailViewState; accountId: string; parent: string | null; depth: number }) {
+  return (
+    <For each={props.view.childrenOf(props.accountId, props.parent)} keyed={(entry) => entry.folder.path}>
+      {(entry) => (
+        <Show
+          when={entry().group}
+          fallback={
+            <FolderBranch view={props.view} folder={entry().folder} parent={entry().parent} depth={props.depth} />
+          }
+        >
+          <FolderGroup view={props.view} folder={entry().folder} depth={props.depth} />
+        </Show>
+      )}
+    </For>
+  );
+}
+
+function FolderGroup(props: { view: EmailViewState; folder: EmailFolder; depth: number }) {
+  const collapsed = () => props.view.isCollapsed(props.folder.accountId, props.folder.path);
+  return (
+    <li>
+      <div
+        class="email-folder-row"
+        style={{ "--email-depth": String(props.depth) }}
+        data-branch=""
+        data-collapsed={collapsed() ? "" : undefined}
+      >
+        <SideRow
+          view={props.view}
+          icon={<FolderMark icon={props.folder.icon} />}
+          name={props.folder.name}
+          current={false}
+          expanded={!collapsed()}
+          onClick={() => props.view.toggleCollapsed(props.folder.accountId, props.folder.path)}
+        />
+        <FolderToggle view={props.view} folder={props.folder} />
+      </div>
+      <FolderChildren view={props.view} folder={props.folder} depth={props.depth + 1} />
+    </li>
+  );
+}
+
 function FolderBranch(props: { view: EmailViewState; folder: EmailFolder; parent: string | null; depth: number }) {
   const { t } = useText();
   const place = () => ({ kind: "folder" as const, accountId: props.folder.accountId, path: props.folder.path });
@@ -280,18 +367,7 @@ function FolderBranch(props: { view: EmailViewState; folder: EmailFolder; parent
               onClick={() => props.view.setPlace(place())}
             />
             <Show when={branched()}>
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                class="email-folder-toggle"
-                aria-label={t("email.folders.children", { name: props.folder.name })}
-                aria-expanded={collapsed() ? "false" : "true"}
-                aria-controls={folderBranchId(props.folder)}
-                onClick={() => props.view.toggleCollapsed(props.folder.accountId, props.folder.path)}
-              >
-                <ChevronRight aria-hidden="true" />
-              </Button>
+              <FolderToggle view={props.view} folder={props.folder} />
             </Show>
             <span class="email-folder-actions">
               <MoreMenu
@@ -303,32 +379,13 @@ function FolderBranch(props: { view: EmailViewState; folder: EmailFolder; parent
         </SideMenu>
       </Show>
       <Show when={branched()}>
-        <div
-          class="email-collapse"
-          id={folderBranchId(props.folder)}
-          data-open={collapsed() ? undefined : ""}
-          inert={collapsed()}
-        >
-          <div>
-            <ul class="email-side-list">
-              <For each={children()} keyed={(entry) => entry.folder.path}>
-                {(entry) => (
-                  <FolderBranch
-                    view={props.view}
-                    folder={entry().folder}
-                    parent={entry().parent}
-                    depth={props.depth + 1}
-                  />
-                )}
-              </For>
-              <Show when={adding()}>
-                <li>
-                  <FolderNameRow view={props.view} name={t("email.folders.new")} depth={props.depth + 1} />
-                </li>
-              </Show>
-            </ul>
-          </div>
-        </div>
+        <FolderChildren view={props.view} folder={props.folder} depth={props.depth + 1}>
+          <Show when={adding()}>
+            <li>
+              <FolderNameRow view={props.view} name={t("email.folders.new")} depth={props.depth + 1} />
+            </li>
+          </Show>
+        </FolderChildren>
       </Show>
     </li>
   );
@@ -401,9 +458,7 @@ function FolderSection(props: { view: EmailViewState; account: EmailAccount; tit
       }
     >
       <ul class="email-side-list">
-        <For each={props.view.childrenOf(props.account.id, null)} keyed={(entry) => entry.folder.path}>
-          {(entry) => <FolderBranch view={props.view} folder={entry().folder} parent={null} depth={0} />}
-        </For>
+        <FolderEntries view={props.view} accountId={props.account.id} parent={null} depth={0} />
         <Show when={namingNewIn(props.view, props.account.id, null)}>
           <li>
             <FolderNameRow view={props.view} name={t("email.folders.new")} depth={0} />
@@ -568,9 +623,8 @@ const PLACE_ICONS: Record<EmailSystemPlace, () => JSX.Element> = {
   drafts: () => <FilePen aria-hidden="true" />,
   sent: () => <Send aria-hidden="true" />,
   archive: () => <Archive aria-hidden="true" />,
+  junk: () => <CircleAlert aria-hidden="true" />,
 };
-
-const SIDE_PLACES: EmailSystemPlace[] = ["inbox", "unread", "starred", "drafts", "sent", "archive"];
 
 const READABLE_PLACES: ReadonlySet<EmailSystemPlace> = new Set(["inbox", "unread"]);
 
@@ -614,7 +668,12 @@ export function EmailSide(props: {
     if (place === "drafts") return view.draftCount();
     return place === "inbox" || place === "unread" ? view.inboxUnread() : undefined;
   };
-  const sidePlaces = () => SIDE_PLACES.filter((place) => place !== "drafts" || view.model.drafts);
+  const sidePlaces = () =>
+    EMAIL_SYSTEM_PLACES.filter((place) => {
+      if (place === "drafts") return view.model.drafts;
+      if (place === "junk") return hasJunkFolder(view.data.overview, view.scope());
+      return true;
+    });
   const [rulesOpen, setRulesOpen] = createSignal(false);
   return (
     <nav id="email-side" class="email-side" aria-label={t("email.side.label")}>

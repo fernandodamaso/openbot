@@ -218,6 +218,16 @@ try {
         : [],
     );
 
+  for (const text of ["LARGE-BODY-400", "LARGE-BODY-413"]) {
+    const label = `a request body over the size limit (${text})`;
+    expectAnswer(label, await runCase(text), "completed", [], "Done.", 2);
+    const sessions = promptEntries()
+      .filter((entry) => entry.text.includes(text))
+      .map((entry) => entry.sessionFile);
+    if (new Set(sessions).size !== 2)
+      report.failures.push(`${label}: the retry used sessions ${JSON.stringify(sessions)}.`);
+  }
+
   const tooLarge = sourceText("error.provider.requestTooLarge", { provider: DISPLAY_NAME });
   for (const [text, status, expectedErrors, lastAnswer] of [
     ["TOO-LONG-AFTER-STEP", "completed", [], "Done."],

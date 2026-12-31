@@ -1,8 +1,10 @@
-import { createMotion, GooFilter, LIQUID_OPEN, LIQUID_PAD, SLIDE_END, SNAPPY, stagedCurve } from "@openbot/ui/liquid";
+import { createMotion, GooFilter, LIQUID_PAD, SLIDE_END, type SpringConfig, stagedCurve } from "@openbot/ui/liquid";
 import { clamp, prefersReducedMotion } from "@openbot/ui/utils";
 import { createEffect, createUniqueId, onSettled } from "solid-js";
 
 const ROOT = 8;
+const WISPER_OPEN: SpringConfig = { stiffness: 520, damping: 42 };
+const WISPER_CLOSE: SpringConfig = { stiffness: 520, damping: 44 };
 
 function placeBottomLiquid(
   element: HTMLElement,
@@ -54,7 +56,7 @@ export function WisperDrip(props: {
   let center = 180;
 
   const motion = createMotion(render);
-  const open = motion.spring(0, LIQUID_OPEN);
+  const open = motion.spring(0, WISPER_OPEN);
 
   function render(): void {
     if (!face) return;
@@ -118,7 +120,7 @@ export function WisperDrip(props: {
       (1 - clamp((away - 0.45) / 0.3, 0, 1)) * (closing !== undefined ? clamp(progress / 0.2, 0, 1) : 1),
     );
     shape.style.opacity = String(clamp((away - 0.15) / 0.3, 0, 1));
-    face.style.opacity = String(clamp((scale - 0.72) / 0.28, 0, 1));
+    face.style.opacity = String(clamp((scale - 0.5) / 0.38, 0, 1));
     face.style.transform = `translateY(${(gap - rise).toFixed(2)}px) scale(${scale.toFixed(4)})`;
   }
 
@@ -175,7 +177,7 @@ export function WisperDrip(props: {
       face.style.boxShadow = "none";
       liquid.hidden = false;
       if (!wasReversing) open.velocity = 0;
-      open.to(closing !== undefined ? 0 : 1, undefined, closing !== undefined ? SNAPPY : LIQUID_OPEN);
+      open.to(closing !== undefined ? 0 : 1, undefined, closing !== undefined ? WISPER_CLOSE : WISPER_OPEN);
       render();
       if (open.value !== open.target) motion.kick();
     },

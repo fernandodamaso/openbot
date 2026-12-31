@@ -25,6 +25,11 @@ const newsletter = `</script><script>parent.document.title="unsafe"</script><for
     <img width="42" src="cid:test"><img width="42" src="cid:test">
     <div style="position:absolute;left:9999px;width:1px;height:1px"></div>
   </td></tr></table>`;
+const darkModeMail = `<style>h2,p{color:#202124}@media ( prefers-color-scheme : dark ){p{color:#e8eaed!important}.light{display:none}}</style>
+  <style media="(prefers-color-scheme: dark)">h2{color:#ffffff}</style>
+  <style>:root,body{color-scheme:light dark}b{color:light-dark(#202124,#e8eaed)}</style>
+  <style>i{color:#e8eaed}@media screen and (prefers-color-scheme:light){i{color:#202124}}</style>
+  <h2>Invoice</h2><p>Ready (prefers-color-scheme: dark)</p><b>Total</b><i>Due</i><span class="light">Logo</span>`;
 const lessCommonPictures = {
   "srcset only": `<p>Hello</p><img alt="Logo" srcset="${site}/first.png 1x, ${site}/second.png 2x">`,
   "picture source only": `<p>Hello</p><picture><source srcset="${site}/first.png"><img alt="Logo"></picture>`,
@@ -126,7 +131,23 @@ try {
     assert.deepEqual(requests, [`${site}/first.png`], name);
   }
   assert.deepEqual(errors, []);
+  const darkPage = await browser.newPage({
+    viewport: { width: 320, height: 640 },
+    isMobile: true,
+    colorScheme: "dark",
+  });
+  await darkPage.setContent(emailReaderDocument(darkModeMail, "Message").replace("<head>", `<head>${bridge}`));
+  await darkPage.waitForFunction(() => window.readerEvents.some((value) => /^size:[1-9]\d*:0$/u.test(value)));
+  const darkFrame = darkPage.frameLocator("iframe");
+  const darkModeColors = await darkFrame
+    .locator("h2,p,b,i")
+    .evaluateAll((elements) => elements.map((element) => getComputedStyle(element).color));
+  await darkPage.screenshot({ path: resolve(out, "dark-mode.png") });
+  assert.deepEqual(darkModeColors, Array(4).fill("rgb(32, 33, 36)"));
+  assert.equal(await darkFrame.locator(".light").isVisible(), true);
+  assert.equal(await darkFrame.locator("p").innerText(), "Ready (prefers-color-scheme: dark)");
   const report = {
+    darkModeColors,
     sizes: finalEvents.filter((value) => value.startsWith("size:")),
     cachedSizes: cachedEvents.filter((value) => value.startsWith("size:")),
     requests,

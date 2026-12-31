@@ -135,6 +135,10 @@ export function plushRestFrame(geometry: PlushGeometry): PlushFrame {
   return rest(geometry).frame;
 }
 
+export function plushRestEyes(geometry: PlushGeometry): PlushEyeSample[] {
+  return rest(geometry).source.eyes;
+}
+
 function* transitionFrames(
   from: PlushGeometry,
   to: PlushGeometry,

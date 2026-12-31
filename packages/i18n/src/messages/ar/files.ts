@@ -36,6 +36,14 @@ export const messages = {
     many: "{count} ملفًا",
     other: "{count} ملف",
   },
+  "files.countMore": {
+    zero: "{count}+ ملف",
+    one: "{count}+ ملف",
+    two: "{count}+ ملف",
+    few: "{count}+ ملفات",
+    many: "{count}+ ملفًا",
+    other: "{count}+ ملف",
+  },
   "files.chatCount": {
     zero: "لا دردشات",
     one: "دردشة واحدة",
@@ -206,6 +214,7 @@ export const messages = {
   "files.storage.allFiles": "كل الملفات",
   "files.storage.allFilesOn": "كل الملفات على {host}",
   "files.storage.allFilesDescription": "ملفات كل الوكلاء والدردشات",
+  "files.storage.leftOut": "بعض الملفات لا تظهر هنا. تعرض هذه القائمة حتى {limit} ملف.",
   "files.storage.openBotOn": "OpenBot على {host}",
   "files.storage.measuring": "جارٍ القياس…",
   "files.storage.measureAgain": "إعادة القياس",

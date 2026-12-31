@@ -1521,20 +1521,22 @@ async function freeMonthlyCredits() {
   );
   const { database, credits, deliver, session, state, analytics, creditEvents } = await harness();
   database.exec("UPDATE billing_d1_capture SET enabled = 1 WHERE id = 1");
-  const start = Date.now();
+  const today = new Date();
+  const dayInEachMonth = (months: number) =>
+    Date.UTC(
+      today.getUTCFullYear(),
+      today.getUTCMonth() + months,
+      Math.min(today.getUTCDate(), 28),
+      today.getUTCHours(),
+      today.getUTCMinutes(),
+    );
+  const start = dayInEachMonth(0);
   let clock = start;
   const d1 = sqliteD1(database);
   const grants = new CreditGrants({ database: d1, billing: d1, now: () => clock, analytics });
   const spending = new CreditSpending({ database: d1, billing: d1, now: () => clock });
   const teamEnd = start + 20 * DAY_MS;
-  const today = new Date(start);
-  const yearEnd = Date.UTC(
-    today.getUTCFullYear(),
-    today.getUTCMonth() + 10,
-    Math.min(today.getUTCDate(), 28),
-    today.getUTCHours(),
-    today.getUTCMinutes(),
-  );
+  const yearEnd = dayInEachMonth(10);
   const seat = (owner: string, number: number, email: string) =>
     database
       .prepare("INSERT OR REPLACE INTO license_seats(owner_user_id, seat, email, created_at) VALUES (?, ?, ?, 1)")

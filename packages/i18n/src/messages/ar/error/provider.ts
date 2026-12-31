@@ -537,6 +537,7 @@ export const messages = {
     "تعذّر على Cursor الاتصال بخادمه باستخدام تسجيل دخولك. تحقّق من اتصالك بالإنترنت، ثم سجّل الدخول إلى Cursor مرة أخرى.",
   "error.provider.copilotAccountRefused":
     "لا يسمح GitHub لهذا الحساب باستخدام Copilot CLI. لن يفيد تسجيل الدخول مرة أخرى. اطلب من مسؤول مؤسستك على GitHub تفعيل سياسة Copilot CLI، أو تحقّق من خطة Copilot الخاصة بك.",
+  "error.provider.cursorCommandNoResult": "لم يُرجع Cursor أي نتيجة لهذا الأمر. ربما لم يُنفَّذ.",
   "error.provider.cursorNoModels":
     "لم يرسل Cursor قائمة النماذج. اختر «اتصال» لتسجيل الدخول إلى Cursor مرة أخرى. إذا بقيت هذه الرسالة، فتحقق من أن خطة Cursor تتضمن نماذج.",
   "error.provider.geminiNoModels":
@@ -642,6 +643,8 @@ export const messages = {
     "لم يقبل النموذج هذه الدردشة، لأن سجلها المحفوظ يحتوي على رسالة فارغة. بدأ OpenBot جلسة {provider} جديدة بسجل الدردشة. أعد المحاولة.",
   "error.provider.duplicateToolResult":
     "لم يقبل النموذج هذه الدردشة، لأن سجلها المحفوظ يحتوي على نتيجتين لاستدعاء أداة واحد. بدأ OpenBot جلسة {provider} جديدة بسجل الدردشة. أعد المحاولة.",
+  "error.provider.incompleteToolCall":
+    "لم يقبل النموذج هذه الدردشة، لأن سجلها المحفوظ يحتوي على استدعاء أداة غير مكتمل. بدأ OpenBot جلسة {provider} جديدة بسجل الدردشة. أعد المحاولة.",
   "error.provider.codexHistoryItemMissing":
     "لم يتمكن Codex من متابعة هذه الدردشة، لأن عنصرًا في سجله المحفوظ مفقود. بدأ OpenBot جلسة Codex جديدة بسجل الدردشة. أعد المحاولة.",
   "error.provider.codexHistoryStepIncomplete":

@@ -12,6 +12,7 @@
     "./approval-command": "./src/approval-command.ts",
     "./approval-tool": "./src/approval-tool.ts",
     "./skill-edits-approval": "./src/skill-edits-approval.ts",
+    "./workflow-change-approval": "./src/workflow-change-approval.ts",
     "./host-key-handover": "./src/host-key-handover.ts",
     "./remote-directory": "./src/remote-directory.ts",
     "./listed-owner-transfers": "./src/listed-owner-transfers.ts",
@@ -90,6 +91,7 @@
     "./crm-decoding": "./src/crm-decoding.ts",
     "./email-decoding": "./src/email-decoding.ts",
     "./email-host-calls": "./src/email-host-calls.ts",
+    "./email-list-refresh": "./src/email-list-refresh.ts",
     "./email-senders": "./src/email-senders.ts",
     "./email-server-draft": "./src/email-server-draft.ts",
     "./email-tag-order": "./src/email-tag-order.ts"

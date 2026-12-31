@@ -1089,6 +1089,7 @@ import {
   WHATSAPP_FAILURE_NOTICES_CODECS,
   WHATSAPP_FAILURE_NOTICES_ROUTES,
   WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
 } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import {
   WHATSAPP_READ_ONLY_CAPABILITY,
@@ -3194,7 +3195,7 @@ const fakeAgents: TeamApiAgents = {
     if (input.taskId === "task-busy")
       return agentFailure(
         "compact task context",
-        new ContextCompactRefusedError(sourceText("error.agent.waitBeforeCompactContext")),
+        new ContextCompactRefusedError(sourceText("error.agent.stopBeforeCompactContext")),
       );
     return Effect.void;
   },
@@ -3657,14 +3658,16 @@ const mailbox: TeamApiMailbox = {
   resolveAttachment: (id) =>
     Effect.succeed(
       id === "att-1"
-        ? { path: attachmentPath, mimeType: "text/plain", name: "report one.txt" }
+        ? { path: attachmentPath, mimeType: "text/plain", name: "$report's one.txt" }
         : id === "att-picture"
           ? { path: pictureAttachmentPath, mimeType: "image/png", name: "picture.png" }
           : id === "att-large-webp"
             ? { path: pictureAttachmentPath, mimeType: "image/webp", name: "large.webp" }
             : id === "att-video" || id === "att-video-no-picture"
               ? { path: attachmentPath, mimeType: "video/mp4", name: "clip.mp4" }
-              : null,
+              : id === "att-asar"
+                ? { path: attachmentPath, mimeType: "application/octet-stream", name: "app.asar" }
+                : null,
     ),
 };
 
@@ -11889,7 +11892,7 @@ try {
     });
     check(
       "a refused compaction gets 409 with the host's sentence",
-      errorIs(busy, 409, sourceText("error.agent.waitBeforeCompactContext")),
+      errorIs(busy, 409, sourceText("error.agent.stopBeforeCompactContext")),
       summary(busy),
     );
     const missing = await call("POST", CONTEXT_COMPACT_ROUTES.compact, {
@@ -22627,13 +22630,17 @@ try {
     const { list, update } = WHATSAPP_FAILURE_NOTICES_ROUTES;
     const v10 = { capabilities: [WHATSAPP_FAILURE_NOTICES_CAPABILITY], protocol: TEAM_PROTOCOL_V10 };
     const admin = { ...v10, token: adaToken };
+    const adminUz = {
+      ...admin,
+      capabilities: [WHATSAPP_FAILURE_NOTICES_CAPABILITY, WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY],
+    };
     const notices = { privateGroups: true, language: "pt" };
     const input = { workspaceId: WHATSAPP_NUMBER, failureNotices: notices };
     const listCodec = WHATSAPP_FAILURE_NOTICES_CODECS.get(list);
     const updateCodec = WHATSAPP_FAILURE_NOTICES_CODECS.get(update);
     assert(listCodec && updateCodec);
-    const read = async () => {
-      const reply = await call("POST", list, { ...admin, json: {} });
+    const read = async (caller = admin) => {
+      const reply = await call("POST", list, { ...caller, json: {} });
       assert.equal(reply.status, 200);
       return decodeHostWhatsAppFailureNotices(listCodec.response(reply.status, reply.body));
     };
@@ -22648,6 +22655,8 @@ try {
         !JSON.stringify(older.body).includes(WHATSAPP_FAILURE_NOTICES_CAPABILITY) &&
         JSON.stringify(compatibility.body).includes(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) &&
         !JSON.stringify(older.body).includes(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY) &&
+        JSON.stringify(compatibility.body).includes(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY) &&
+        !JSON.stringify(older.body).includes(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY) &&
         errorIs(unsupported, 400, sourceText("error.team.connectorsUnsupported")) &&
         errorIs(memberList, 403, sourceText("error.team.adminRequired")) &&
         errorIs(memberUpdate, 403, sourceText("error.team.adminRequired")),
@@ -22670,16 +22679,25 @@ try {
     const { reply: overview, plain } = await releasedWhatsAppOverview();
     assert.ok(!JSON.stringify(overview.body).includes("failureNotices"));
     assert.ok(!JSON.stringify(overview.body).includes("noticeLanguageForAll"));
+    assert.ok(!JSON.stringify(overview.body).includes("noticeLanguageUz"));
     const settings = await read();
     const merged = withWhatsAppSettings(plain, null, null, null, null, settings);
     assert.deepEqual(merged.accounts[0]?.failureNotices, notices);
-    for (const language of ["id", "system"]) {
+    const uzWithoutCapability = await call("POST", update, {
+      ...admin,
+      json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language: "uz" } }),
+    });
+    assert.equal(uzWithoutCapability.status, 400);
+    for (const language of ["id", "uz", "system"]) {
+      const caller = language === "uz" ? adminUz : admin;
       const changeLanguage = await call("POST", update, {
-        ...admin,
+        ...caller,
         json: updateCodec.request({ workspaceId: WHATSAPP_NUMBER, failureNotices: { language } }),
       });
       assert.equal(changeLanguage.status, 200);
-      assert.deepEqual((await read()).numbers[0]?.failureNotices, { ...notices, language });
+      assert.deepEqual((await read(caller)).numbers[0]?.failureNotices, { ...notices, language });
+      if (language === "uz")
+        assert.deepEqual((await read(admin)).numbers[0]?.failureNotices, { ...notices, language: "system" });
     }
     const restored = await call("POST", update, {
       ...admin,
@@ -27705,12 +27723,19 @@ try {
     );
     const download = await call("GET", TEAM_API_ROUTES.attachment("att-1"), { token: bobToken });
     check(
-      "an attachment download gives the bytes, the MIME type and an encoded file name",
+      "an attachment download gives the bytes, the MIME type and the encoded name that the user sees, not the name on the disk",
       download.status === 200 &&
         download.text === attachmentBytes &&
         download.headers.get("content-type") === "text/plain" &&
-        download.headers.get("content-disposition") === "attachment; filename*=UTF-8''report%20one.txt",
+        download.headers.get("content-disposition") === "attachment; filename*=UTF-8''%24report%27s%20one.txt",
       { status: download.status, headers: Object.fromEntries(download.headers) },
+    );
+    const archive = await call("GET", TEAM_API_ROUTES.attachment("att-asar"), { token: bobToken });
+    check(
+      "an .asar download has a name that a desktop client can write",
+      archive.status === 200 &&
+        archive.headers.get("content-disposition") === "attachment; filename*=UTF-8''app.asar_",
+      { status: archive.status, headers: Object.fromEntries(archive.headers) },
     );
     const ranged = await call("GET", attachmentRangePath("att-1", { start: 11, length: 5 }), { token: bobToken });
     check(

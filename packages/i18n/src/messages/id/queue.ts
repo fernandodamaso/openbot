@@ -27,6 +27,7 @@ export const messages = {
   "queue.item.steerFallback.steerFailed": "Gagal mengarahkan agen. Pesan tetap menunggu dalam antrean.",
   "queue.item.steerFallback.routineRun": "Rutinitas sedang berjalan. Pesan menunggu dalam antrean.",
   "queue.item.steerFallback.agentRequest": "Permintaan agen lain sedang dijalankan. Pesan menunggu dalam antrean.",
+  "queue.item.steerFallback.agentReport": "Agen sedang membaca laporan. Pesan menunggu dalam antrean.",
   "queue.item.runAsTask": "Jalankan di utas baru",
   "queue.item.runAsTaskLabel": "Jalankan pesan dalam antrean {position} di utas baru",
   "queue.item.deleteLabel": "Hapus pesan dalam antrean {position}",

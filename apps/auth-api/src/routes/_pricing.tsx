@@ -20,6 +20,7 @@ const PAGE_ROUTES = [
   "/_pricing/ru/pricing",
   "/_pricing/th/pricing",
   "/_pricing/tr/pricing",
+  "/_pricing/uz/pricing",
   "/_pricing/zh/pricing",
 ] as const;
 

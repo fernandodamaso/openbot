@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, readFileSync, renameSync, truncateSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readdirSync, readFileSync, renameSync, truncateSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -510,6 +510,18 @@ async function checkSavedIndex(): Promise<void> {
        SELECT 'derived_key', '[2' || substr(value, instr(value, ',')) FROM saved_key;`,
     );
     await matchesFreshIndex("final answers that v0.97.0 saved");
+
+    const goodIndex = readFileSync(savedIndexFile);
+    writeFileSync(savedIndexFile, Buffer.alloc(goodIndex.length));
+    await matchesFreshIndex("index with no content after a power loss");
+
+    writeFileSync(savedIndexFile, Buffer.from(goodIndex).fill(0, 4096, 4096 * 6));
+    await matchesFreshIndex("index with empty pages after a power loss");
+
+    writeFileSync(savedIndexFile, goodIndex.subarray(0, 8192));
+    writeFileSync(`${savedIndexFile}-journal`, goodIndex.subarray(0, 4096));
+    await matchesFreshIndex("cut index with a left journal");
+    assert.deepEqual(readdirSync(join(savedIndex, "openbot-claude-history")), [`${SESSION}.sqlite`], "no file is left");
 
     truncateSync(transcript, Math.floor(readFileSync(transcript).length / 2));
     await matchesFreshIndex("truncated transcript");

@@ -177,6 +177,8 @@ export const messages = {
   "status.agent.addFolders": "Consenti a {agent} di modificare i file in {folders}.",
   "status.agent.newAgentFolders": "Crea l’agente {agent} e consentigli di modificare i file in {folders}.",
   "status.agent.feedbackSending": "Invio del tuo feedback al team di OpenBot…",
+  "status.agent.workflowCreate": "Crea il flusso di lavoro {title} con i passaggi elencati.",
+  "status.agent.workflowChange": "Modifica il flusso di lavoro {title} come elencato.",
   "status.agent.workflowDelete":
     "Elimina il flusso di lavoro {title} con le sue esecuzioni e versioni. I suoi passaggi aperti si fermano.",
   "status.agent.deleteAgents": "Elimina {agents} con le loro chat e i loro file. Non puoi annullare l'operazione.",
@@ -220,6 +222,8 @@ export const messages = {
   "status.agent.meetStepRequest": "Richiesta di accesso a Google Meet come {guest}.",
   "status.agent.meetRefused":
     "Google Meet ha rifiutato l’ospite senza indicare il motivo. Seleziona “Reconnect” per riprovare.",
+  "status.agent.meetRecorded":
+    "Google Meet sta registrando o trascrivendo questa chiamata, quindi l’agente non può partecipare. Chiedi all’organizzatore di interrompere la registrazione o la trascrizione, poi seleziona “Reconnect”.",
   "status.agent.meetNotStarted": "La chiamata Google Meet non è iniziata. Riprova tra qualche minuto.",
   "status.agent.meetStoppedAt": "Google Meet si è interrotto in questo passaggio: {detail}",
   "status.agent.meetStoppedWaiting": "Google Meet si è interrotto mentre {guest} aspettava di partecipare.",

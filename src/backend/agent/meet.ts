@@ -266,20 +266,26 @@ const waitingForHost =
 const callOnlyButton = `[...document.querySelectorAll('button[aria-label]')].some(button =>
   button.clientHeight && !button.disabled && /^(?:captions and translation|turn on captions|share screen)/i.test(button.ariaLabel)
 )`;
-const admission = `${waitingForHost} ? "waiting" :
-  !(${inCall} && openbotListener.connected()) ? "joining" :
-  ${callOnlyButton} ? "admitted" : "settling"`;
+const recordingNotice = `[...document.querySelectorAll('dialog,[role="dialog"],[role="alertdialog"]')].some(dialog =>
+  dialog.clientHeight && /transcri|record/i.test(dialog.innerText) &&
+  [...dialog.querySelectorAll('button,[role="button"]')].some(button =>
+    button.clientHeight && [button.ariaLabel, button.innerText].some(text => text?.trim() === "Join now"))
+)`;
+const admission = `!${waitingForHost} && ${inCall} && openbotListener.connected() ?
+    (${callOnlyButton} ? "admitted" : "settling") :
+  ${recordingNotice} ? "notice" :
+  ${waitingForHost} ? "waiting" : "joining"`;
 
 function admissionCheck() {
-  let settlingSince: number | undefined;
+  let settling: { state: unknown; since: number } | undefined;
   return (state: unknown) => {
     if (state === "admitted") return true;
-    if (state !== "settling") {
-      settlingSince = undefined;
+    if (state !== "settling" && state !== "notice") {
+      settling = undefined;
       return false;
     }
-    settlingSince ??= performance.now();
-    return performance.now() - settlingSince >= callSettleMs;
+    if (settling?.state !== state) settling = { state, since: performance.now() };
+    return performance.now() - settling.since >= callSettleMs;
   };
 }
 
@@ -766,20 +772,21 @@ export class AgentMeet {
           }).pipe(Effect.timeoutOrElse({ duration: joinStepMs, orElse: () => Effect.fail(new MeetFormTimeout()) }));
           step = "ask";
           const admitted = admissionCheck();
-          const asked = yield* Effect.gen(function* () {
+          let state = yield* Effect.gen(function* () {
             yield* progress(sourceText("status.agent.meetStepName", { guest }));
             yield* askToJoin(page, path, guest);
             yield* progress(sourceText("status.agent.meetStepRequest", { guest }));
             return yield* waitForPage(page, path, admission, (state) => state === "waiting" || admitted(state));
           }).pipe(Effect.timeoutOrElse({ duration: joinStepMs, orElse: () => Effect.fail(new MeetRequestTimeout()) }));
           step = "admit";
-          if (asked === "waiting") {
+          if (state === "waiting") {
             yield* progress(sourceText("status.agent.meetStepAdmit", { guest }));
-            yield* waitForPage(page, path, admission, admitted).pipe(
+            state = yield* waitForPage(page, path, admission, admitted).pipe(
               Effect.catchTag("MeetGuestBlocked", () => Effect.fail(new MeetDeclined())),
               Effect.timeoutOrElse({ duration: 180000, orElse: () => admitLimit(page, path) }),
             );
           }
+          if (state === "notice") return yield* browserFailure(new Error(sourceText("status.agent.meetRecorded")));
           if ((yield* evaluate(page, path, "openbotListener.silent()")) !== true)
             return yield* browserFailure("Unexpected audio sender");
           step = "call";

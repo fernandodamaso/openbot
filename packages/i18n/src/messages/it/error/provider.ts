@@ -575,6 +575,8 @@ export const messages = {
     "Cursor non è riuscito a connettersi al suo server con il tuo accesso. Controlla la connessione a Internet, poi accedi di nuovo a Cursor.",
   "error.provider.copilotAccountRefused":
     "GitHub non consente a questo account di usare la CLI di Copilot. Accedere di nuovo non risolve il problema. Chiedi all’amministratore della tua organizzazione GitHub di attivare il criterio della CLI di Copilot, oppure controlla il tuo piano Copilot.",
+  "error.provider.cursorCommandNoResult":
+    "Cursor non ha restituito alcun risultato per questo comando. Potrebbe non essere stato eseguito.",
   "error.provider.cursorNoModels":
     "Cursor non ha inviato l’elenco dei modelli. Scegli «Connetti» per accedere di nuovo a Cursor. Se questo messaggio resta, controlla che il tuo piano Cursor includa dei modelli.",
   "error.provider.geminiNoModels":
@@ -682,6 +684,8 @@ export const messages = {
     "Il modello non ha accettato questa chat, perché la sua cronologia salvata contiene un messaggio vuoto. OpenBot ha avviato una nuova sessione di {provider} con la cronologia della chat. Riprova.",
   "error.provider.duplicateToolResult":
     "Il modello non ha accettato questa chat, perché la sua cronologia salvata contiene due risultati per una sola chiamata a uno strumento. OpenBot ha avviato una nuova sessione di {provider} con la cronologia della chat. Riprova.",
+  "error.provider.incompleteToolCall":
+    "Il modello non ha accettato questa chat, perché una chiamata a uno strumento nella sua cronologia salvata è incompleta. OpenBot ha avviato una nuova sessione di {provider} con la cronologia della chat. Riprova.",
   "error.provider.codexHistoryItemMissing":
     "Codex non ha potuto continuare questa chat, perché manca un elemento nella sua cronologia salvata. OpenBot ha avviato una nuova sessione di Codex con la cronologia della chat. Riprova.",
   "error.provider.codexHistoryStepIncomplete":

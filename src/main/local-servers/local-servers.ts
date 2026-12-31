@@ -14,6 +14,7 @@ import {
   LOCAL_SERVER_LIMIT,
   type ServerSummary,
 } from "@openbot/contracts/ipc";
+import { isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { registerSecretValue } from "@openbot/logging";
 import { followHostKeyHandovers } from "@openbot/team-client/host-key-handover";
@@ -40,6 +41,7 @@ import {
   type LocalServerCommand,
   type LocalServerMarketplaceRequest,
   type LocalServerReady,
+  type LocalServerWork,
   parseLocalKeyRequest,
   parseLocalServerMarketplaceRequest,
 } from "../local-server-child";
@@ -146,16 +148,18 @@ function parseReadyLine(line: string): LocalServerReady | null {
   }
 }
 
-function parseWorkingLine(line: string): AgentSummary[] | null {
+function parseWorkingLine(line: string): LocalServerWork | null {
   if (!line.startsWith(LOCAL_SERVER_WORKING_PREFIX)) return null;
   try {
-    const value = JSON.parse(line.slice(LOCAL_SERVER_WORKING_PREFIX.length));
-    return Array.isArray(value)
-      ? value.filter(isAgentSummary).map((agent) => {
-          const { avatarStateUrls: _stateUrls, ...rest } = agent;
-          return { ...rest, avatarUrl: null };
-        })
-      : null;
+    const { agents, quitWarningAgentIds } = JSON.parse(line.slice(LOCAL_SERVER_WORKING_PREFIX.length));
+    if (!Array.isArray(agents) || !Array.isArray(quitWarningAgentIds)) return null;
+    return {
+      agents: agents.filter(isAgentSummary).map((agent) => {
+        const { avatarStateUrls: _stateUrls, ...rest } = agent;
+        return { ...rest, avatarUrl: null };
+      }),
+      quitWarningAgentIds: quitWarningAgentIds.filter(isString),
+    };
   } catch {
     return null;
   }
@@ -402,7 +406,7 @@ export class LocalServers {
   readonly #restartPending = new Set<string>();
   readonly #deleting = new Set<string>();
   readonly #starts = new Map<string, Deferred.Deferred<ServerSummary, LocalServerFailure>>();
-  readonly #working = new Map<string, AgentSummary[]>();
+  readonly #working = new Map<string, LocalServerWork>();
   readonly #ready = new Map<string, LocalServerReady>();
   readonly #published = new Set<string>();
   readonly #publishRetries = new Set<RunningChild>();
@@ -452,7 +456,13 @@ export class LocalServers {
   });
 
   workingAgents(): AgentSummary[] {
-    return [...this.#working.values()].flat();
+    return [...this.#working.values()].flatMap(({ agents }) => agents);
+  }
+
+  quitWarningAgents(): AgentSummary[] {
+    return [...this.#working.values()].flatMap(({ agents, quitWarningAgentIds }) =>
+      agents.filter(({ id }) => quitWarningAgentIds.includes(id)),
+    );
   }
 
   pids(): ReadonlySet<number> {

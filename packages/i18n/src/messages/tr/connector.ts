@@ -525,6 +525,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "Salt okunur",
   "connector.whatsapp.senderMentions": "Yalnızca bahsetmeler",
   "connector.whatsapp.senderEveryMessage": "Her mesaj",
+  "connector.whatsapp.everyMessageDetail":
+    "Ajan her mesajı okur ve istekleri yanıtlar. Selamlaşmalar, teşekkürler ve kişiler arasındaki sohbetler yanıtlanmaz. Her zaman yanıt almak için numarayı etiketleyin.",
   "connector.whatsapp.addContact": "Kişi ekle",
   "connector.whatsapp.addGroup": "Grup ekle",
   "connector.whatsapp.contactTitle": "Bir kişi ekleyin",

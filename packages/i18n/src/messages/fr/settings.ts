@@ -593,6 +593,10 @@ export const messages = {
     "Choisissez entre maintenir la touche en parlant ou appuyer une fois pour démarrer et arrêter.",
   "settings.wisper.mode.hold": "Maintenir pour parler",
   "settings.wisper.mode.toggle": "Appuyer pour basculer",
+  "settings.wisper.inputDevice.title": "Micro",
+  "settings.wisper.inputDevice.description": "Choisissez le micro utilisé par Wisper pour enregistrer.",
+  "settings.wisper.inputDevice.systemDefault": "Par défaut",
+  "settings.wisper.inputDevice.unavailable": "Micro indisponible",
   "settings.wisper.keepMicWarm.title": "Garder le micro prêt",
   "settings.wisper.keepMicWarm.description":
     "Maintient la capture audio active avec une courte mémoire tampon pour ne jamais couper le premier mot.",

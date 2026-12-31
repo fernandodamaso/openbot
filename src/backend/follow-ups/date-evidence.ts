@@ -112,7 +112,8 @@ function calendarTerms(language?: string) {
       const weekday = new Intl.DateTimeFormat(lang, { timeZone: "UTC", weekday: style });
       for (let i = 0; i < 7; i++) {
         const name = words(weekday.format(Date.UTC(2023, 0, 1 + i)));
-        if (style === "long" || name.length >= 3) weekdays.set(name, i);
+        if (style === "long" || (name.length >= 3 && !(lang === "uz" && !language && name === "pay")))
+          weekdays.set(name, i);
       }
       const month = new Intl.DateTimeFormat(lang, { timeZone: "UTC", month: style, day: "numeric" });
       for (let i = 0; i < 12; i++) {

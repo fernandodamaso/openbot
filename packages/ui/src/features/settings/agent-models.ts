@@ -14,7 +14,7 @@ import {
   type UpdateAgentInput,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
-import { findModelOption } from "../../components/provider-accounts";
+import { choosableBesidePool, findModelOption, isAgentAccount } from "../../components/provider-accounts";
 
 export type AgentModelsAgent = Pick<
   ClientAgentSummary,
@@ -42,11 +42,15 @@ export interface AgentModelTarget {
   provider: AgentProviderId;
   model: string;
   reasoningEffort: AgentReasoningEffort;
+  providerAccountId?: string | null;
 }
 
 export type AgentBulkEffort = AgentReasoningEffort | "keep";
 
-export type AgentBulkTarget = Pick<AgentModelTarget, "provider" | "model"> & { reasoningEffort: AgentBulkEffort };
+export type AgentBulkTarget = Pick<AgentModelTarget, "provider" | "model"> & {
+  reasoningEffort: AgentBulkEffort;
+  providerAccountId?: string | null | undefined;
+};
 
 export interface AgentModelGroup {
   key: string;
@@ -107,16 +111,39 @@ function shownEffort(agent: AgentModelsAgent, catalog: AgentModelsCatalog): Agen
   return modelIdEffort(option) ?? (effortChoices(option).length > 0 ? reasoningEffort : null);
 }
 
+function bulkAccountFor(
+  agent: AgentModelsAgent,
+  { provider, providerAccountId }: AgentBulkTarget,
+  catalog: AgentModelsCatalog,
+): string | null | undefined {
+  const status = catalog.status.providers?.find((row) => row.id === provider);
+  if (providerAccountId !== null || !status?.accountPool) return providerAccountId;
+  const current = nextAgentRuntime(agent);
+  const leavesOwnAccount =
+    current.provider === provider &&
+    status.accounts?.some(
+      (account) => isAgentAccount(current.providerAccountId, account.id) && choosableBesidePool(account, provider),
+    );
+  return leavesOwnAccount ? null : undefined;
+}
+
 export function bulkTargetFor(
   agent: AgentModelsAgent,
-  { provider, model, reasoningEffort }: AgentBulkTarget,
+  target: AgentBulkTarget,
   catalog: AgentModelsCatalog,
 ): AgentModelTarget {
+  const { provider, model, reasoningEffort } = target;
+  const providerAccountId = bulkAccountFor(agent, target, catalog);
   const effort =
     reasoningEffort === "keep"
       ? (shownEffort(agent, catalog) ?? nextAgentRuntime(agent).reasoningEffort)
       : reasoningEffort;
-  return { provider, model, reasoningEffort: supportedEffort(modelOptionOf(catalog, provider, model), effort) };
+  return {
+    provider,
+    model,
+    reasoningEffort: supportedEffort(modelOptionOf(catalog, provider, model), effort),
+    ...(providerAccountId === undefined ? {} : { providerAccountId }),
+  };
 }
 
 export function agentModelGroups(agents: readonly AgentModelsAgent[], catalog: AgentModelsCatalog): AgentModelGroup[] {
@@ -167,17 +194,25 @@ export function splitByTarget(
   return { changing, unchanged, blocked, effortReplaced };
 }
 
-export function restoreAgentModel(agent: AgentModelsAgent): AgentModelChange | null {
+export function restoreAgentModel(agent: AgentModelsAgent, accountChanges: boolean): AgentModelChange | null {
   const target = agentTarget(agent);
   if (!target) return null;
-  const providerAccountId = agentNextProviderAccountId(agent) ?? (agent.providerAccountId ? null : undefined);
+  const providerAccountId =
+    agentNextProviderAccountId(agent) ?? (agent.providerAccountId || accountChanges ? null : undefined);
   return { agentId: agent.id, ...target, ...(providerAccountId === undefined ? {} : { providerAccountId }) };
 }
 
-export function usesTarget(agent: AgentModelsAgent, target: AgentModelTarget): boolean {
+export function usesTarget(
+  agent: AgentModelsAgent,
+  target: Omit<AgentModelTarget, "providerAccountId"> & Pick<AgentBulkTarget, "providerAccountId">,
+): boolean {
   const next = nextAgentRuntime(agent);
   return (
-    next.provider === target.provider && next.model === target.model && next.reasoningEffort === target.reasoningEffort
+    next.provider === target.provider &&
+    next.model === target.model &&
+    next.reasoningEffort === target.reasoningEffort &&
+    (target.providerAccountId === undefined ||
+      isAgentAccount(next.providerAccountId, target.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID))
   );
 }
 

@@ -220,7 +220,7 @@ const [upstream, token, idle, approval, hosts] = process.argv.slice(2);
 const realFetch = globalThis.fetch;
 globalThis.fetch = (input, init) => realFetch(upstream, init);
 const servers = JSON.parse(hosts);
-const routes = Object.fromEntries(servers.map(([name], index) => [name, String(index).padStart(32, "0")]));
+const routes = Object.fromEntries(servers.map(([name], index) => [name, String(index).padStart(16, "0")]));
 const proxy = new McpOAuthProxy({
   settings: null,
   target: (route) => Effect.succeed({ url: "https://" + servers[Number(route)][1] + "/mcp", headers: [], token }),
@@ -233,7 +233,7 @@ const proxy = new McpOAuthProxy({
 });
 const started = {};
 for (const [name, route] of Object.entries(routes))
-  started[name] = await runCauseEffect(proxy.route(route, "f".repeat(32)));
+  started[name] = await runCauseEffect(proxy.route(route, "f".repeat(16)));
 process.stdout.write("ROUTES " + JSON.stringify(started) + "\\n");
 `;
 

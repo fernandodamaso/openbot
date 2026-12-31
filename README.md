@@ -719,7 +719,7 @@ Cloudflare Workers
 - `apps/landing` serves the public site. `apps/web` serves the browser app at `/app`. See [Cloudflare deployment](apps/auth-api/README.md#cloudflare-deployment).
 - `apps/status` contains the public status page at `status.openbot.run`, the script that the `status-page` workflow runs to check the services, and the script that sends the [status webhooks](docs/status-webhooks.md) of the team. GitHub hosts it, so it stays up when Cloudflare does not.
 - `packages/contracts` contains process-boundary contracts, shared limits, and pure validation.
-- `packages/i18n` contains the interface text for 18 locales on desktop, web, and mobile. Arabic and Hebrew use a right-to-left layout. See [docs/i18n.md](docs/i18n.md) to add text or a language.
+- `packages/i18n` contains the interface text for 19 locales on desktop, web, and mobile. Arabic and Hebrew use a right-to-left layout. See [docs/i18n.md](docs/i18n.md) to add text or a language.
 
 See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for dependency direction, state ownership, and
 rules for new modules.

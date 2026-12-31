@@ -26,6 +26,7 @@ export const messages = {
   "mobile.agent.appearance.style": "頭像風格",
   "mobile.agent.appearance.stylePlush": "毛絨",
   "mobile.agent.appearance.styleFlat": "扁平",
+  "mobile.agent.appearance.look": "外觀",
   "mobile.agent.appearance.styleHeading": "風格",
   "mobile.agent.appearance.shape": "形狀",
   "mobile.agent.appearance.shapeOption": "形狀 {number}",
@@ -81,6 +82,9 @@ export const messages = {
   "mobile.agent.files.fileCount": {
     other: "共 {count} 個檔案",
   },
+  "mobile.agent.files.fileCountMore": {
+    other: "共 {count}+ 個檔案",
+  },
   "mobile.agent.files.messageCount": {
     other: "共 {count} 條訊息",
   },
@@ -102,7 +106,6 @@ export const messages = {
   "mobile.agent.photo.openFailed": "無法開啟此照片。請重試。",
   "mobile.agent.photo.change": "換一張照片",
   "mobile.agent.photo.add": "加一張照片",
-  "mobile.agent.photo.remove": "去掉照片",
   "mobile.agent.usage.oneYear": "一年",
   "mobile.agent.usage.custom": "自定義",
   "mobile.agent.usage.days": {
@@ -368,7 +371,9 @@ export const messages = {
   "mobile.agent.advanced.title": "高階",
   "mobile.agent.runtime.unavailable": "無法使用",
   "mobile.agent.runtime.updateToUse": "請更新 OpenBot 以使用 {name}",
-  "mobile.agent.runtime.hostDefault": "主機的預設值",
+  "mobile.agent.runtime.hostDefault": "伺服器的預設值",
+  "mobile.agent.runtime.useHostDefault": "使用伺服器的預設值",
+  "mobile.agent.runtime.hostDefaultUnknown": "請更新伺服器上的 OpenBot，以便在此顯示其預設值。",
   "mobile.agent.runtime.provider": "供應商",
   "mobile.agent.runtime.customProvider": "自行設定",
   "mobile.agent.runtime.account": "帳戶",
@@ -708,7 +713,7 @@ export const messages = {
   "mobile.agent.add.create": "建立智慧體",
   "mobile.agent.add.creating": "建立中…",
   "mobile.agent.form.name": "名字",
-  "mobile.agent.add.namePlaceholder": "給你的智慧體起個名字",
+  "mobile.agent.add.namePlaceholder": "旅行規劃師",
   "mobile.agent.add.descriptionLabel": "這個智慧體應該幫你做什麼？",
   "mobile.agent.add.descriptionPlaceholder": "規劃行程、比較選項，或協助處理日常工作。",
   "mobile.agent.add.nameRequired": "請輸入此智慧體的名稱。",

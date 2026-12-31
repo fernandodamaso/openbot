@@ -559,6 +559,7 @@ export const messages = {
     "Cursor nie mógł połączyć się ze swoim serwerem przy użyciu Twojego logowania. Sprawdź połączenie z internetem, a potem zaloguj się ponownie do Cursor.",
   "error.provider.copilotAccountRefused":
     "GitHub nie pozwala temu kontu używać Copilot CLI. Ponowne zalogowanie nie pomoże. Poproś administratora swojej organizacji GitHub o włączenie zasady Copilot CLI albo sprawdź swój plan Copilot.",
+  "error.provider.cursorCommandNoResult": "Cursor nie zwrócił wyniku tego polecenia. Mogło nie zostać wykonane.",
   "error.provider.cursorNoModels":
     "Cursor nie wysłał listy modeli. Wybierz „Połącz”, aby ponownie zalogować się do Cursor. Jeśli ten komunikat nie znika, sprawdź, czy Twój plan Cursor obejmuje modele.",
   "error.provider.geminiNoModels":
@@ -665,6 +666,8 @@ export const messages = {
     "Model nie przyjął tego czatu, ponieważ jego zapisana historia zawiera pustą wiadomość. OpenBot rozpoczął nową sesję {provider} z historią czatu. Spróbuj ponownie.",
   "error.provider.duplicateToolResult":
     "Model nie przyjął tego czatu, ponieważ jego zapisana historia zawiera dwa wyniki jednego wywołania narzędzia. OpenBot rozpoczął nową sesję {provider} z historią czatu. Spróbuj ponownie.",
+  "error.provider.incompleteToolCall":
+    "Model nie przyjął tego czatu, ponieważ wywołanie narzędzia w jego zapisanej historii jest niekompletne. OpenBot rozpoczął nową sesję {provider} z historią czatu. Spróbuj ponownie.",
   "error.provider.codexHistoryItemMissing":
     "Codex nie mógł kontynuować tego czatu, ponieważ w jego zapisanej historii brakuje elementu. OpenBot rozpoczął nową sesję Codex z historią czatu. Spróbuj ponownie.",
   "error.provider.codexHistoryStepIncomplete":

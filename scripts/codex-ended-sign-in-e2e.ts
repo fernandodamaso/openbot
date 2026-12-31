@@ -25,6 +25,7 @@ const CASES = [
   "one-account-error",
   "added-accounts-error",
   "idle-error",
+  "idle-first-message",
 ] as const;
 type Case = (typeof CASES)[number];
 type CaseDetails = Record<string, object | string | number | null | undefined>;
@@ -39,11 +40,15 @@ const ended = () => (fs.existsSync(endedFile) ? fs.readFileSync(endedFile, "utf8
 const record = (entry) => fs.appendFileSync(join(home, "calls.jsonl"), JSON.stringify(entry) + "\\n");
 let refused = ended() === "refused";
 const startedEnded = ended() !== null;
+const refusesStart = fs.existsSync(join(home, "refuses-start"));
 const startedOffline = fs.existsSync(join(home, "offline"));
 record({ started: process.pid });
 const resetsAt = Math.floor(Date.now() / 1000) + 5 * 86400;
 const account = () => (refused && ended() ? null : { type: "chatgpt", email: basename(home) + "@example.com" });`,
-  cases: `    case "account/read": {
+  cases: `    case "initialize":
+      if (refusesStart) return write({ id: message.id, error: { code: -32603, message: "Your access token could not be refreshed because your refresh token was revoked. Please log out and sign in again." } });
+      return reply(message, {});
+    case "account/read": {
       if (startedOffline) return write({ id: message.id, error: { code: -32603, message: "error sending request for url (https://chatgpt.com/backend-api/wham/accounts/check)" } });
       record({ accountRead: params.refreshToken === true });
       if (ended() === "refused-error" && (params.refreshToken || startedEnded))
@@ -242,6 +247,50 @@ async function runCase(name: Case): Promise<CaseDetails> {
       assert.ok(settled() > before, "The stopped Codex was started for the read.");
       for (let step = 0; step < 3; step += 1) assert.deepEqual(await poll(61), []);
       return { state: provider()?.state, starts: settled() - before };
+    }
+
+    if (name === "idle-first-message") {
+      const chat = async (agentId: string) =>
+        (await runCauseEffect(agents.readConversationPageFor(agentId, "local"))).messages.map((message) => [
+          message.text,
+          message.delivery?.status ?? null,
+        ]);
+      const stopped = () =>
+        calls().every(({ started }) => {
+          if (started === undefined) return true;
+          try {
+            process.kill(started, 0);
+            return false;
+          } catch {
+            return true;
+          }
+        });
+      const agent = await runCauseEffect(
+        agents.createAgentProfile({ name: "New", description: "New", avatarSeed: "new", avatarHue: null }),
+      );
+      assert.equal(store.get(agent.id)?.threadId, null, "The new agent has no main chat yet.");
+      await waitFor("Codex to stop while idle", stopped);
+      const refusesStart = join(codexHome, "refuses-start");
+      writeFileSync(refusesStart, "");
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Plan my trip." }));
+      await waitFor("the message to fail", () => agents.listQueue(agent.id).deliveries[0]?.status === "failed");
+      const failed = await chat(agent.id);
+      assert.deepEqual(failed, [["Plan my trip.", "failed"]], "The failed first message stays in the chat.");
+      rmSync(refusesStart);
+      await runCauseEffect(agents.sendMessage({ agentId: agent.id, text: "Try again." }));
+      await waitFor("the next message to complete", () =>
+        agents.listQueue(agent.id).deliveries.some(({ status }) => status === "completed"),
+      );
+      const after = await chat(agent.id);
+      assert.deepEqual(
+        after.slice(0, 2),
+        [
+          ["Plan my trip.", "failed"],
+          ["Try again.", "completed"],
+        ],
+        "The failed first message stays above the next message.",
+      );
+      return { failed, after };
     }
 
     if (name === "restart-fails") {

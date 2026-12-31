@@ -59,6 +59,10 @@ const CSS_REMOTE_URL = /(?:url\(|@import)\s*['"]?\s*(?:https?:)?\/\//iu;
 const SAFE_LINK = /^\s*(?:https?|mailto):/iu;
 const DATA_PICTURE = /^\s*data:image\/(?:png|jpeg|gif|webp|bmp);base64,[A-Za-z0-9+/=\s]+$/iu;
 const CID_URL = /^\s*cid:/iu;
+const DARK_SCHEME_QUERY = /\(\s*prefers-color-scheme\s*:\s*dark\s*\)/giu;
+const LIGHT_SCHEME_QUERY = /\(\s*prefers-color-scheme\s*:\s*light\s*\)/giu;
+const NEVER_MATCHES = "(max-width:0px)";
+const ALWAYS_MATCHES = "(min-width:0px)";
 
 export function emailContentIdKey(value: string): string {
   return decodeURIComponentSafely(value).trim().replace(/^<|>$/gu, "").trim().toLowerCase();
@@ -109,6 +113,16 @@ function cleanAttributes(element: Element, tag: string): boolean {
   return remote;
 }
 
+function lightSchemeQueries(css: string): string {
+  return css.replace(DARK_SCHEME_QUERY, NEVER_MATCHES).replace(LIGHT_SCHEME_QUERY, ALWAYS_MATCHES);
+}
+
+function useLightScheme(style: Element) {
+  style.textContent = lightSchemeQueries(style.textContent ?? "");
+  const media = style.getAttribute("media");
+  if (media) style.setAttribute("media", lightSchemeQueries(media));
+}
+
 export function cleanEmailHtml(source: string, showRemote: boolean): EmailHtmlContent {
   const parsed = new DOMParser().parseFromString(source, "text/html");
   for (const picture of parsed.querySelectorAll("img")) keepPictureAddress(picture);
@@ -119,14 +133,17 @@ export function cleanEmailHtml(source: string, showRemote: boolean): EmailHtmlCo
     const tag = element.tagName.toLowerCase();
     if (cleanAttributes(element, tag)) remote = true;
     if (tag === "img" && cleanPicture(element, showRemote)) remote = true;
-    if (tag === "style" && CSS_REMOTE_URL.test(element.textContent ?? "")) remote = true;
+    if (tag === "style") {
+      if (CSS_REMOTE_URL.test(element.textContent ?? "")) remote = true;
+      useLightScheme(element);
+    }
   }
   const styles = [...parsed.head.querySelectorAll("style")].map((style) => style.outerHTML).join("");
   return { html: styles + parsed.body.innerHTML, remote };
 }
 
 const BASE_STYLE = [
-  ":root{color-scheme:light only}",
+  ":root:root,:root:root *{color-scheme:light only!important}",
   "html{overflow:auto hidden}",
   "body{display:flow-root;margin:0;padding:12px 16px;background:#ffffff;color:#1f2328;font:14px/1.5 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;overflow-wrap:break-word}",
   ":root:root,:root:root>body{height:auto!important;min-height:0!important;max-height:none!important}",

@@ -195,6 +195,9 @@ export const messages = {
   },
   "error.import.transferPartSkipped":
     "تعذّر استيراد بعض أجزاء الملف. الأجزاء الأخرى موجودة على هذا الخادم، لذا لا تستورد الملف مرة أخرى.",
+  "error.import.transferMessagesMissing":
+    "{name}: بعض الرسائل غير موجودة في الملف أو تتعذّر قراءتها. تُستورد الرسائل الأخرى. لا تحذف الأصل بعد.",
+  "error.import.transferMessagesTooLarge": "{name}: بعض الرسائل أكبر من أن تُنقل، لذا فهي ليست في الملف.",
   "error.import.transferStalled": "توقف الرفع لأن الخادم لم يستجب. تحقّق من الاتصال، ثم حاول مرة أخرى.",
   "error.import.transferDiskFull":
     "لا توجد مساحة خالية كافية على قرص الخادم لملف النقل. أفرغ مساحة على الخادم، ثم حاول مرة أخرى.",

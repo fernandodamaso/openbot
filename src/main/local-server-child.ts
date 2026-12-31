@@ -401,25 +401,30 @@ export function takeLocalServerChildEnvironment(
   return { agentRoot, serverName, ownerSecret, runtimeRoot: isAbsolute(runtimeRoot) ? runtimeRoot : null };
 }
 
+export interface LocalServerWork {
+  agents: AgentSummary[];
+  quitWarningAgentIds: string[];
+}
+
 export function reportLocalServerWorkingAgents({
   read,
   subscribe,
   write,
 }: {
-  read: () => AgentSummary[];
+  read: () => LocalServerWork;
   subscribe: (listener: () => void) => void;
   write: (line: string) => void;
 }): void {
-  let last = "[]";
+  let last = JSON.stringify({ agents: [], quitWarningAgentIds: [] } satisfies LocalServerWork);
   let timer: ReturnType<typeof setTimeout> | null = null;
   subscribe(() => {
     if (timer) return;
     timer = setTimeout(() => {
       timer = null;
-      const agents = JSON.stringify(read());
-      if (agents === last) return;
-      last = agents;
-      write(`${LOCAL_SERVER_WORKING_PREFIX}${agents}\n`);
+      const work = JSON.stringify(read());
+      if (work === last) return;
+      last = work;
+      write(`${LOCAL_SERVER_WORKING_PREFIX}${work}\n`);
     }, LOCAL_SERVER_WORKING_DELAY_MS);
   });
 }

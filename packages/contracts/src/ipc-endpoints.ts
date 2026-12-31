@@ -873,7 +873,13 @@ import type {
   VoiceTranscriptionInput,
   VoiceTranscriptionResult,
 } from "./ipc-voice";
-import type { WisperConfiguration, WisperPasteInput, WisperPasteResult, WisperStateEvent } from "./ipc-wisper";
+import type {
+  WisperConfiguration,
+  WisperDismissInput,
+  WisperPasteInput,
+  WisperPasteResult,
+  WisperStateEvent,
+} from "./ipc-wisper";
 import type {
   OpenWorkflowBuilderInput,
   SendWorkflowBuilderInput,
@@ -1163,6 +1169,8 @@ export const IPC_ENDPOINTS = {
     downloadModel: request<VoiceModelRequest, VoiceModelStatus>()("voice:download-model"),
     cancelModelDownload: request<VoiceModelRequest, VoiceModelStatus>()("voice:cancel-model-download"),
     removeModel: request<VoiceModelRequest, VoiceModelStatus>()("voice:remove-model"),
+    getTinyAsrPacks: request<undefined, string[]>()("voice:get-tinyasr-packs"),
+    removeTinyAsrPack: request<{ packId: string }, string[]>()("voice:remove-tinyasr-pack"),
     getSettings: request<undefined, VoiceSettingsState>()("voice:get-settings"),
     setSettings: request<VoiceSettings, VoiceSettings>()("voice:set-settings"),
     predictTurnEnd: request<Uint8Array, number | null>()("voice:predict-turn-end"),
@@ -1274,10 +1282,11 @@ export const IPC_ENDPOINTS = {
   },
   wisper: {
     configure: request<WisperConfiguration | null, GlobalShortcutStatus>()("wisper:configure"),
+    fnKeyDown: request<undefined, boolean>()("wisper:fn-key-down"),
     overlayReady: request<undefined, void>()("wisper:overlay-ready"),
     state: event<WisperStateEvent>()("wisper:state"),
     paste: request<WisperPasteInput, WisperPasteResult>()("wisper:paste"),
-    dismissed: request<number, void>()("wisper:dismissed"),
+    dismissed: request<WisperDismissInput, void>()("wisper:dismissed"),
   },
   screenAsk: {
     configure: request<ScreenAskConfiguration | null, ScreenShortcutStatuses>()("screen-ask:configure"),
@@ -1333,6 +1342,7 @@ export const IPC_ENDPOINTS = {
     hasScreenRecordingAccess: request<undefined, boolean>()("computer-use:has-screen-recording-access"),
     reopenPermissionPane: request<MacPermissionId, void>()("computer-use:reopen-permission-pane"),
     openPermissionPane: request<MacPermissionId, ComputerUseState>()("computer-use:open-permission-pane"),
+    resetPermission: request<MacPermissionId, ComputerUseState>()("computer-use:reset-permission"),
     setPermissionGuideVisible: request<boolean, void>()("computer-use:set-permission-guide-visible"),
     closePermissionHelp: request<undefined, void>()("computer-use:close-permission-help"),
     getPermissionApp: request<undefined, ComputerUsePermissionApp | null>()("computer-use:get-permission-app"),

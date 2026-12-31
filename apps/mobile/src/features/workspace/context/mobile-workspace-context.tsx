@@ -89,6 +89,7 @@ import {
   TEAM_AGENT_CREATE_MODEL_CAPABILITY,
   TEAM_WEB_CLIENT_PROTOCOL,
 } from "@openbot/contracts/team-protocol/current";
+import { DEFAULT_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/default-model-v1";
 import { EMAIL_CAPABILITY } from "@openbot/contracts/team-protocol/email-v1";
 import { EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/events-v1";
 import { FOCUS_USE_CAPABILITY, FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
@@ -133,6 +134,7 @@ import { PENDING_APPROVAL_CAPABILITY } from "@openbot/contracts/team-protocol/pe
 import { PHONE_FEEDBACK_CAPABILITY } from "@openbot/contracts/team-protocol/phone-feedback-v1";
 import { PLUGIN_CATALOG_CAPABILITY } from "@openbot/contracts/team-protocol/plugin-catalog-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
+import { PROVIDER_DEFAULT_CAPABILITY } from "@openbot/contracts/team-protocol/provider-default-v1";
 import { PROVIDERS_ADMIN_CAPABILITY } from "@openbot/contracts/team-protocol/providers-v1";
 import { PUSH_NOTIFICATION_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/push-notification-threads-v1";
 import {
@@ -291,6 +293,7 @@ import { useShortcutVoiceServerId } from "@/features/shortcuts/model/shortcut-vo
 import { ShortcutsSync } from "@/features/shortcuts/shortcuts-sync";
 import { supportLog } from "@/features/support/model/support-log";
 import { forgetPhoneFeedback, shownPhoneFeedback } from "@/features/support/model/support-log-capture";
+import { useBackgroundDictationServerId } from "@/features/voice/model/dictation";
 import {
   backgroundCallServerId,
   useVoiceCall,
@@ -702,11 +705,13 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
   const { ownsConnections, claimConnections } = useConnectionOwner();
   const watchAwake = useWatchAwake();
   const carPlayConnected = useCarPlayConnected();
-  const voiceCallServerId = useVoiceCall(backgroundCallServerId);
+  const dictationServerId = useBackgroundDictationServerId();
+  const voiceCallServerId = useVoiceCall(backgroundCallServerId) ?? dictationServerId;
   const shortcutVoiceServerId = useShortcutVoiceServerId();
-  const voiceCallHandoverServerId = useVoiceCall((state) =>
+  const phoneCallServerId = useVoiceCall((state) =>
     state.request?.mode === "gpt" ? null : backgroundCallServerId(state),
   );
+  const voiceCallHandoverServerId = phoneCallServerId ?? dictationServerId;
   const [servers, setServers] = useState<MobileServer[]>([]);
   const [serverDirectoryState, setServerDirectoryState] = useState<MobileServerDirectoryState>("loading");
   const [serverDirectoryError, setServerDirectoryError] = useState<string | null>(null);
@@ -4095,6 +4100,9 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         canDeleteHostedSites: (serverId) => administers(serverId, HOSTED_SITES_CAPABILITY),
         canManageEmail: (serverId) => administers(serverId, EMAIL_CAPABILITY),
         canManageProviders: (serverId) => administers(serverId, PROVIDERS_ADMIN_CAPABILITY),
+        canReadHostDefaultModel: (serverId) =>
+          hasCapability(capabilities, serverId, DEFAULT_MODEL_CAPABILITY) ||
+          administers(serverId, PROVIDER_DEFAULT_CAPABILITY),
         canManageOpenBotMcp: (serverId) => administers(serverId, OPENBOT_MCP_CAPABILITY),
         canManageMcpServers: managesMcp,
         canRelayMcpSignIn: (serverId) =>

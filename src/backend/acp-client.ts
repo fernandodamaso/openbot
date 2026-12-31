@@ -147,6 +147,7 @@ import {
   AgentProcessExitError,
   type AgentProvider,
   type DiagnosticOrigin,
+  LOCAL_MODEL_COMPACTION_TIMEOUT_MS,
   type ModelResponseSignal,
   ProviderModelNotOfferedError,
   ProviderSavedSessionOpenTimedOutError,
@@ -704,6 +705,7 @@ interface AcpTurn {
   toolKinds: Map<string, string>;
   mediaKinds: Map<string, GeneratedMediaKind>;
   toolItems: Map<string, ThreadItem>;
+  declinedToolCalls: Set<string>;
   toolLocations: Map<string, ToolCallLocation[]>;
   unshownTools: Set<string>;
   heldToolFailures: Map<string, AcpToolCallUpdate>;
@@ -4906,6 +4908,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       toolKinds: new Map(),
       mediaKinds: new Map(),
       toolItems: new Map(),
+      declinedToolCalls: new Set(),
       subagentSteps: new Set(),
       toolLocations: new Map(),
       unshownTools: new Set(),
@@ -7442,7 +7445,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       const toolKind = update.kind ?? turn.toolKinds.get(update.toolCallId) ?? "other";
       turn.toolKinds.set(update.toolCallId, toolKind);
       const swept = this.#isApprovedEditSweep(turn, update, toolKind);
-      const reported = swept ? "completed" : update.status;
+      const withoutResult = this.#commandWithoutResult(turn, update, toolKind);
+      const reported = swept ? "completed" : withoutResult ? "failed" : update.status;
       const status = reported ?? turn.toolItems.get(update.toolCallId)?.status;
       const item: ThreadItem = {
         ...(turn.toolItems.get(update.toolCallId) ?? {}),
@@ -7455,6 +7459,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         result: (swept ? undefined : update.rawOutput) ?? turn.toolItems.get(update.toolCallId)?.result,
         ...(holdsPicture(update.content) ? { returnedPicture: true } : {}),
         ...(reported === "failed" && update.content ? { error: update.content } : {}),
+        ...(withoutResult ? { error: withoutResult } : {}),
       };
       if (status === "in_progress" && turn.toolItems.get(update.toolCallId)?.status !== "in_progress")
         turn.toolStartedAt.set(update.toolCallId, Date.now());
@@ -7493,7 +7498,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
         turn.toolItems.delete(update.toolCallId);
         turn.toolLocations.delete(update.toolCallId);
         turn.mediaKinds.delete(update.toolCallId);
-        this.#countRepeatedStep(thread, turn, update.toolCallId, item, update.content, reported === "failed");
+        const failed = reported === "failed" && !withoutResult;
+        this.#countRepeatedStep(thread, turn, update.toolCallId, item, update.content, failed);
       }
       if (
         this.#flavor.unsentBackgroundTurns &&
@@ -8247,6 +8253,8 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
   #silenceLimit(thread: AcpThread, turn: AcpTurn, limit: number): number {
     if (turn.waitingOnUser > 0) return Number.POSITIVE_INFINITY;
     if (turn.compacting) return Math.max(limit, ACP_COMPACTION_STALL_MS);
+    if (awaitsCompaction(turn) && this.servesLocalModel(thread.id))
+      return Math.max(limit, LOCAL_MODEL_COMPACTION_TIMEOUT_MS);
     if (turn.toolItems.size === 0) return limit;
     if (turn.openbotToolCalls > 0 || this.#flavor.openToolStallMs === undefined) return Number.POSITIVE_INFINITY;
     if (this.#onlyRunsCommands(thread, turn)) return Number.POSITIVE_INFINITY;
@@ -9622,6 +9630,16 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
     });
   }
 
+  #commandWithoutResult(turn: AcpTurn, update: AcpToolCallUpdate, toolKind: string): string | null {
+    const id = update.toolCallId;
+    if (toolKind !== "execute" || update.status !== "completed" || turn.stopped || turn.declinedToolCalls.has(id))
+      return null;
+    const earlier = turn.toolItems.get(id);
+    if ((update.rawOutput ?? earlier?.result ?? null) !== null || update.content?.length) return null;
+    const input = update.rawInput ?? earlier?.arguments;
+    return isRecord(input) && isString(input.command) ? (this.#flavor.commandWithoutResult ?? null) : null;
+  }
+
   #isApprovedEditSweep(turn: AcpTurn, update: AcpToolCallUpdate, toolKind: string): boolean {
     const sweep = this.#flavor.approvedEditSweep;
     if (!sweep) return false;
@@ -9785,6 +9803,7 @@ export class AcpAgentClient extends EventEmitter<ClientEvents> {
       (result.decision === "accept" ||
         result.decision === "approved" ||
         (isRecord(result.permissions) && Object.keys(result.permissions).length > 0));
+    if (!accepted) turn?.declinedToolCalls.add(toolCallId);
     const option = bestPermissionOption(params.options, accepted);
     if (turn && accepted && option && toolKind === "edit" && this.#flavor.approvedEditSweep) {
       turn.approvedEdits.push({

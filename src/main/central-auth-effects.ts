@@ -1,6 +1,7 @@
 import { accountBookmarkHeaders, rememberAccountBookmark } from "@openbot/team-client/account-bookmark";
 import { Context, Effect, Layer, Schema } from "effect";
 import { causeHelpers } from "../backend/effect-boundary";
+import { TRANSIENT_NETWORK_CODES } from "./transient-network-codes";
 
 export class CentralAuthOperationError extends Schema.TaggedError<CentralAuthOperationError>()(
   "CentralAuthOperationError",
@@ -12,6 +13,26 @@ export class CentralAuthOperationError extends Schema.TaggedError<CentralAuthOpe
 export function hasAuthCode(failure: { readonly cause: unknown }, code: string): boolean {
   const { cause } = failure;
   return cause instanceof Error && "code" in cause && cause.code === code;
+}
+
+type AuthOutage = "no_answer" | "rate_limited" | null;
+
+export function authOutage(failure: { readonly cause: unknown }): AuthOutage {
+  for (
+    let current = failure.cause, depth = 0;
+    current instanceof Error && depth < 6;
+    current = current.cause, depth++
+  ) {
+    if ("status" in current && typeof current.status === "number") {
+      if (current.status === 429) return "rate_limited";
+      return current.status >= 500 ? "no_answer" : null;
+    }
+    if (current.name === "TimeoutError") return "no_answer";
+    const code = "code" in current ? current.code : undefined;
+    if (typeof code === "string" && (TRANSIENT_NETWORK_CODES.has(code) || code === "ERR_NETWORK_IO_SUSPENDED"))
+      return "no_answer";
+  }
+  return null;
 }
 
 export const { io: authCall, sync: authDecode } = causeHelpers(CentralAuthOperationError);

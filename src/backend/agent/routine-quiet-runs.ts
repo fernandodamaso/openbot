@@ -6,6 +6,7 @@ import {
   type ConversationMessage,
   type ConversationSnapshot,
   type ConversationTurnTrace,
+  isAgentReport,
   isTeammateRequest,
   type QueueDelivery,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
@@ -152,12 +153,8 @@ export function quietTeammateDelivery(delivery: QueueDelivery, followsUpOwnAnswe
   );
 }
 
-export function carriesResult(delivery: QueueDelivery): boolean {
-  return delivery.sender.kind === "agent" && delivery.expectsReply === false;
-}
-
 export function answeredRequestId(delivery: QueueDelivery): string | null {
-  return carriesResult(delivery) && delivery.replyToMessageId ? delivery.replyToMessageId : null;
+  return isAgentReport(delivery) && delivery.replyToMessageId ? delivery.replyToMessageId : null;
 }
 
 export function teammateRequest(delivery: QueueDelivery, followsUpOwnAnswer: FollowsUpOwnAnswer): boolean {

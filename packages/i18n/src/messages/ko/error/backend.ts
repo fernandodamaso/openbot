@@ -86,6 +86,8 @@ export const messages = {
     "압축해도 이 채팅이 작아지지 않아요. 두 번 압축한 뒤에도 모델 컨텍스트 창의 {percent}%를 사용해서 OpenBot이 압축을 멈춰요. 창의 대부분은 도구와 지침이 사용해요. 이 에이전트에 필요 없는 MCP 서버나 컴퓨터 사용을 끄거나, 창이 더 큰 모델을 선택하세요. 그런 다음 새 채팅을 시작하세요.",
   "error.backend.contextCompactionStopped":
     '이 채팅의 압축이 두 번 연속 실패하여 OpenBot이 자동 압축을 중지합니다. 시도할 때마다 채팅 전체가 모델로 전송되어 요금제 한도를 사용합니다. 다시 시도하려면 "지금 압축"을 선택하거나 새 채팅을 시작하세요.',
+  "error.backend.contextCompactionStoppedLocal":
+    '이 채팅의 압축이 두 번 연속 실패하여 OpenBot이 자동 압축을 중지합니다. 다시 시도하려면 "지금 압축"을 선택하거나 새 채팅을 시작하세요.',
   "error.backend.contextCompactionRetrying":
     "공급자가 이 채팅을 압축하지 못해 다시 시도하고 있습니다. 압축이 끝날 때까지 이 채팅의 새 메시지는 대기합니다. 곧 끝나지 않으면 OpenBot이 압축을 중지하고 메시지를 보냅니다.",
   "error.backend.contextCompactionFailed":
@@ -481,6 +483,16 @@ export const messages = {
     "{provider}이(가) MCP 서버 {name}에 연결할 수 없었어요. 마켓플레이스, 앱에서 {name}을(를) 열고 주소가 올바른지, 서버가 실행 중인지 확인하세요. 그런 다음 새 채팅을 시작해 다시 시도하세요.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider}이(가) MCP 서버 {name}에 연결했지만 사용할 수 있는 도구 목록을 받지 못했어요. 서버를 실행하는 앱이 열려 있고 준비된 최신 버전인지 확인하세요. 1분 기다린 다음 새 메시지를 보내세요.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "서버가 접근을 거부해서 {provider}이(가) MCP 서버 {name}을(를) 시작할 수 없었어요. 마켓플레이스, 앱에서 서버를 열고 다시 로그인하거나 키를 확인하세요. 현재 계정으로는 이 서버를 사용할 수 없을 수도 있어요.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "OpenBot이 로그인을 갱신하지 못해서 {provider}이(가) MCP 서버 {name}을(를) 시작할 수 없었어요. 이 경고가 다시 나타나면 마켓플레이스, 앱에서 서버를 열고 로그아웃을 선택한 다음 다시 로그인하세요.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "주소에서 사용할 수 있는 응답이 오지 않아 {provider}이(가) MCP 서버 {name}을(를) 시작할 수 없었어요. 마켓플레이스, 앱에서 서버를 열고 주소를 확인하세요.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider}이(가) MCP 서버 {name}을(를) 시작할 수 없어서 서버의 도구를 사용할 수 없어요. {provider}이(가) 이후 메시지에서 다시 시도해요. 이 경고가 다시 나타나면 다른 제공업체의 에이전트는 사용할 수도 있어요.",
+  "error.backend.mcpServerLastStartFailed":
+    "테스트는 성공했지만 {provider}의 마지막 시작은 실패했어요. 다시 시도하려면 새 메시지를 보내세요. 이유: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider}이(가) 서버의 응답을 받아들이지 않아 MCP 서버 {name}을(를) 사용할 수 없습니다. 새 채팅을 시작해도 해결되지 않습니다. 다른 제공업체의 에이전트는 사용할 수도 있습니다.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

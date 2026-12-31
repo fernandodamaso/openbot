@@ -344,6 +344,23 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     return yield* this.#models[modelId].cancel();
   }).bind(this);
 
+  readonly getTinyAsrPacks = Effect.fn("VoiceTranscription.getTinyAsrPacks")(function* (
+    this: VoiceTranscriptionService,
+  ) {
+    return yield* this.#tinyAsr.downloadedPackIds();
+  }).bind(this);
+
+  readonly removeTinyAsrPack = Effect.fn("VoiceTranscription.removeTinyAsrPack")(function* (
+    this: VoiceTranscriptionService,
+    packId: string,
+  ) {
+    if (this.#busy) return yield* new VoiceOperationError({ cause: new Error(sourceText("error.voice.removeBusy")) });
+    return yield* this.#tinyAsr.removePack(
+      packId,
+      Effect.suspend(() => this.#transcription.endModel("tinyasr")),
+    );
+  }).bind(this);
+
   readonly removeModel = Effect.fn("VoiceTranscription.removeModel")(function* (
     this: VoiceTranscriptionService,
     modelId: VoiceModelId,

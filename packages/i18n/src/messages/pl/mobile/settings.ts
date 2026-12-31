@@ -755,6 +755,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "Napisz do {name}",
   "mobile.settings.shortcuts.card.messagePrompt": "Wiadomość do {name}",
   "mobile.settings.shortcuts.card.talk": "Porozmawiaj z {name}",
+  "mobile.settings.shortcuts.card.dictate": "Dyktuj do {name}",
   "mobile.settings.shortcuts.changeAgent": "Zmień agenta",
   "mobile.settings.shortcuts.chooseAgent": "Wybierz agenta, którego używają skróty.",
   "mobile.settings.shortcuts.unavailable": "Agent niedostępny",
@@ -763,6 +764,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "Porozmawiaj z agentem",
   "mobile.settings.shortcuts.talk.detail": "Zaczyna rozmowę głosową: {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Zaczyna rozmowę głosową",
+  "mobile.settings.shortcuts.dictate.title": "Dyktuj agentowi",
+  "mobile.settings.shortcuts.dictate.detail": "Nagrywa wiadomość do {name}. Naciśnij ponownie, aby wysłać.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Nagrywa wiadomość. Naciśnij ponownie, aby wysłać.",
   "mobile.settings.shortcuts.message.title": "Wyślij wiadomość",
   "mobile.settings.shortcuts.message.detail": "Wysyła bez otwierania aplikacji: {name}",
   "mobile.settings.shortcuts.message.detailAny": "Wysyła wiadomość bez otwierania aplikacji",
@@ -773,6 +777,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Wszyscy agenci, z przyciskami głosu i wiadomości",
   "mobile.settings.shortcuts.talk.description":
     "Zaczyna rozmowę głosową z agentem wybranym w OpenBot w Ustawienia > Skróty.",
+  "mobile.settings.shortcuts.dictate.description":
+    "Nagrywa wiadomość do agenta wybranego w OpenBot: Ustawienia > Skróty. Uruchom ponownie, aby zatrzymać i wysłać.",
   "mobile.settings.shortcuts.message.description":
     "Wysyła wiadomość do agenta wybranego w OpenBot w Ustawienia > Skróty. Aplikacja się nie otwiera.",
   "mobile.settings.shortcuts.open.description": "Otwiera czat agenta wybranego w OpenBot w Ustawienia > Skróty.",
@@ -795,6 +801,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "Otwórz czat",
   "mobile.settings.shortcuts.voice.failed": "OpenBot nie mógł zacząć rozmowy głosowej.",
   "mobile.settings.shortcuts.voice.noVoice": "Skonfiguruj rozmowę głosową w OpenBot: Ustawienia > Głos.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot nie mógł zacząć dyktowania.",
+  "mobile.settings.shortcuts.dictate.inCall": "Najpierw zakończ rozmowę głosową, a potem dyktuj.",
   "mobile.settings.invite.title": "Zaproś znajomych",
   "mobile.settings.invite.heading": "Jeden bilet. Jeden znajomy.",
   "mobile.settings.invite.subtitle": "Oderwij odcinek wzdłuż linii, aby udostępnić zaproszenie.",

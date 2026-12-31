@@ -234,6 +234,7 @@ try {
     }),
   );
   assert.ok(gatedSaved.ok);
+  await runCauseEffect(workflows.setConcurrency({ workflowId: gated.summary.id, mode: "skip" }));
   const gatedSecret = await runCauseEffect(
     events.rotateWorkflowSecret({ workflowId: gated.summary.id, nodeId: "trigger" }),
   );
@@ -242,7 +243,7 @@ try {
   statuses.gatedBusy = (await deliver(gatedRoute, gatedSecret.secret, "refund-2")).status;
   const gatedRuns = await runsOf(gated.summary.id);
   check(
-    "a busy workflow accepts the request and starts no run",
+    "a busy workflow with the Skip rule accepts the request and starts no run",
     statuses.gatedFirst === 202 &&
       statuses.gatedBusy === 202 &&
       gatedRuns.length === 1 &&

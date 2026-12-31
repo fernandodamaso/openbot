@@ -594,6 +594,10 @@ export const messages = {
     "Выберите: удерживать клавишу во время речи или нажимать один раз для запуска и остановки.",
   "settings.wisper.mode.hold": "Удерживать для речи",
   "settings.wisper.mode.toggle": "Нажать для переключения",
+  "settings.wisper.inputDevice.title": "Микрофон",
+  "settings.wisper.inputDevice.description": "Выберите микрофон, с которого записывает Wisper.",
+  "settings.wisper.inputDevice.systemDefault": "По умолчанию",
+  "settings.wisper.inputDevice.unavailable": "Недоступный микрофон",
   "settings.wisper.keepMicWarm.title": "Держать микрофон готовым",
   "settings.wisper.keepMicWarm.description":
     "Держит захват звука наготове с коротким предбуфером, чтобы начало первого слова не обрезалось.",

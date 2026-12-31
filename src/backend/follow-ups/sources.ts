@@ -36,6 +36,7 @@ export interface MailArrival {
   messageId: string | null;
   at: string;
   automatic: string | null;
+  labels?: readonly string[];
 }
 
 export type MailCheck =
@@ -48,6 +49,7 @@ export type MailCheck =
       sentSubject?: string;
       receivedAt?: string;
       truncated?: boolean;
+      movedTo?: { folderPath: string; uid: number };
     }
   | { kind: "answered" | "missing" };
 export type PullCheck = { kind: "closed" | "clear" | "pending" } | { kind: "failed"; sha: string };
@@ -70,6 +72,10 @@ export interface FollowUpSources {
   calendars?(): { id: string; name: string; ready: boolean }[] | null;
   readCalendar?(calendarId: string, from: number, to: number): Effect.Effect<CalendarCheck, unknown>;
   allowsCalendar?(calendarId: string, agentId: string): boolean;
+}
+
+export function currentMail<T extends FollowUpMail | null>(mail: T, check: MailCheck): T {
+  return mail && check.kind === "pending" && check.movedTo ? { ...mail, ...check.movedTo } : mail;
 }
 
 export function mailboxLabels(boxes: readonly FollowUpMailbox[], redact: (text: string) => string) {
@@ -344,6 +350,7 @@ export function mailSignal(agent: AgentSummary, arrival: MailArrival): FollowUpS
     folderPath: arrival.folderPath,
     uid: arrival.uid,
     messageId: arrival.messageId,
+    ...(arrival.labels ? { labels: arrival.labels } : {}),
   };
   return {
     agentId: agent.id,

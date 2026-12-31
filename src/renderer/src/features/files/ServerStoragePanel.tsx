@@ -5,6 +5,7 @@ import {
   type StorageDisk,
   type TeamMemberSummary,
 } from "@openbot/contracts/ipc";
+import { leavesFilesOut } from "@openbot/team-client/stored-files";
 import { MachineResources } from "@openbot/ui/features/files/MachineResources";
 import { RetentionLoadError, RetentionSection } from "@openbot/ui/features/files/RetentionSection";
 import { StorageOverview } from "@openbot/ui/features/files/StorageOverview";
@@ -151,6 +152,7 @@ export function ServerStoragePanel(
       agentUsage={usage()?.agents ?? []}
       conversations={usage()?.conversations ?? []}
       files={usage()?.files ?? []}
+      leavesFilesOut={leavesFilesOut(usage())}
       canManage={props.canManage}
       onRescan={() => {
         reloadAgents();

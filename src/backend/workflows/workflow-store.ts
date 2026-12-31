@@ -50,6 +50,14 @@ export class WorkflowStoreError extends Schema.TaggedError<WorkflowStoreError>()
   message: Schema.String,
 }) {}
 
+const RULE_CHOSEN = "(w.concurrency_chosen = 1 OR w.concurrency_mode <> 'skip')";
+const HAS_GITHUB_TRIGGER = `EXISTS (
+  SELECT 1 FROM workflow_nodes AS g WHERE g.workflow_id = w.workflow_id AND g.kind = 'trigger'
+    AND json_extract(g.fields_json, '$.trigger') = 'github'
+)`;
+const RULE_MODE = `CASE WHEN ${RULE_CHOSEN} THEN w.concurrency_mode
+  WHEN ${HAS_GITHUB_TRIGGER} THEN 'parallel' ELSE 'queue' END`;
+const RULE_LIMIT = `CASE WHEN ${RULE_CHOSEN} THEN w.concurrency_limit ELSE ${WORKFLOW_CONCURRENCY_LIMIT_MAX} END`;
 const HAS_RUN_CAPACITY = `(
   SELECT COUNT(*) FROM workflow_runs AS r
   WHERE r.workflow_id = t.workflow_id AND r.status IN ('running', 'approval', 'stopping')
@@ -204,10 +212,18 @@ export class WorkflowStore {
         Math.min(WORKFLOW_CONCURRENCY_LIMIT_MAX, Math.trunc(rawLimit)),
       );
       db.prepare(
-        "UPDATE workflows SET concurrency_mode = ?, concurrency_limit = ?, updated_at = ? WHERE workflow_id = ?",
+        "UPDATE workflows SET concurrency_mode = ?, concurrency_limit = ?, concurrency_chosen = 1, updated_at = ? WHERE workflow_id = ?",
       ).run(concurrency.mode, nextLimit, now.toISOString(), workflowId);
       return this.#requireDetail(workflowId).summary;
     });
+  }
+
+  concurrencyChosen(workflowId: string): boolean {
+    return (
+      this.#database.connection
+        .prepare(`SELECT 1 FROM workflows AS w WHERE w.workflow_id = ? AND ${RULE_CHOSEN}`)
+        .get(workflowId) !== undefined
+    );
   }
 
   #planSchedulesFrom(workflowId: string, now: Date): void {
@@ -587,7 +603,7 @@ export class WorkflowStore {
 
 const SUMMARY_SELECT = `
   SELECT w.workflow_id, w.title, w.graph_revision, w.strokes_json, w.updated_at, w.paused,
-    w.concurrency_mode, w.concurrency_limit,
+    ${RULE_MODE} AS concurrency_mode, ${RULE_LIMIT} AS concurrency_limit,
     (SELECT COUNT(*) FROM workflow_nodes AS n
       WHERE n.workflow_id = w.workflow_id AND n.kind NOT IN ('text', 'note', 'shape')) AS steps,
     (SELECT r.status FROM workflow_runs AS r WHERE r.workflow_id = w.workflow_id

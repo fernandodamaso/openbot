@@ -211,6 +211,19 @@ export function useRefreshProviderAccounts(serverId: string) {
   );
 }
 
+export function useHostDefaultModel(serverId: string, online: boolean) {
+  const queryScope = useQueryScope();
+  const { loadHostDefaultModel } = useMobileWorkspaceActions();
+  const readable = useMobileWorkspaceSelector((workspace) => workspace.canReadHostDefaultModel(serverId));
+  const current = useQuery({
+    queryKey: queryKeys.providerDefault(queryScope, serverId),
+    retry: false,
+    staleTime: 0,
+    queryFn: online && readable ? () => loadHostDefaultModel(serverId) : skipToken,
+  });
+  return { readable, current };
+}
+
 export function useHostProviderDefault(serverId: string, setting: ProviderAdmin["defaultProvider"]) {
   const queryScope = useQueryScope();
   const { current, saving, error, failure, save } = useProviderSetting(

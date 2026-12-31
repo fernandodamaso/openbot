@@ -318,6 +318,7 @@ export interface ChannelAssignment {
   awaitedTaskIds: string[];
   pendingRevision: number | null;
   pendingOutcome: string | null;
+  refusedMessageIds?: string[];
 }
 
 export interface ChannelContext {
@@ -2807,5 +2808,8 @@ function decodeAssignment(value: unknown): ChannelAssignment {
     deliveryId: value.deliveryId,
     turnId: value.turnId,
     state: value.state,
+    ...(Array.isArray(value.refusedMessageIds) && value.refusedMessageIds.every(isString)
+      ? { refusedMessageIds: value.refusedMessageIds }
+      : {}),
   };
 }

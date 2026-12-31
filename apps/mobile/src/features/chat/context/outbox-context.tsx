@@ -14,6 +14,7 @@ import { useMobileSession } from "@/features/auth/context/mobile-session-context
 import { ChannelHistoryRefreshError } from "@/features/channels/model/channel-store";
 import { donateShareTarget } from "@/features/share/model/share-extension";
 import { supportLog } from "@/features/support/model/support-log";
+import { useBackgroundDictationServerId } from "@/features/voice/model/dictation";
 import { backgroundCallServerId, useVoiceCall } from "@/features/voice/model/voice-call";
 import {
   useMobileWorkspaceReader,
@@ -108,7 +109,8 @@ export function OutboxProvider({ children }: PropsWithChildren) {
   );
   const foreground = useAppForeground();
   const ownsConnections = useOwnsConnections();
-  const callServerId = useVoiceCall(backgroundCallServerId);
+  const dictationServerId = useBackgroundDictationServerId();
+  const callServerId = useVoiceCall(backgroundCallServerId) ?? dictationServerId;
   const online = useMemo(() => {
     if (!onlineKey) return NO_SERVERS;
     const servers = onlineKey.split("\n");

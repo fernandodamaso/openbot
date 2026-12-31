@@ -1,6 +1,8 @@
 import { resolveLocale, translateFor } from "@openbot/i18n";
 import { app, dialog, shell } from "electron";
 import { DOWNLOAD_URL } from "./download-url";
+import { leaveUnusableWorkingDirectory } from "./launch-working-directory";
+import { singleInstanceExitMessage, singleInstanceOwnerPid } from "./single-instance-owner";
 
 performance.mark("openbot:main-entry");
 
@@ -21,6 +23,24 @@ function report(message: string, error: unknown): void {
   process.stderr.write(`${message} ${error instanceof Error ? (error.stack ?? error.message) : String(error)}\n`);
 }
 
+function startedByUpdateOfClosingApp(): boolean {
+  return process.env.APPIMAGE_SILENT_INSTALL === "true";
+}
+
+function handOverToOpenApp(): void {
+  if (!app.isPackaged || process.platform !== "linux") return;
+  if (runsAsServer() || startedByUpdateOfClosingApp() || app.commandLine.hasSwitch("user-data-dir")) return;
+  const ownerPid = singleInstanceOwnerPid(app.getPath("userData"));
+  if (ownerPid === null) return;
+  leaveUnusableWorkingDirectory();
+  if (app.requestSingleInstanceLock()) {
+    app.releaseSingleInstanceLock();
+    return;
+  }
+  process.stderr.write(`${singleInstanceExitMessage(ownerPid)}\n`);
+  process.exit(0);
+}
+
 async function showDamagedInstallation(): Promise<void> {
   const translate = translateFor(resolveLocale("system", app.getLocale()));
   const { response } = await dialog.showMessageBox({
@@ -38,6 +58,8 @@ if (__OPENBOT_PERF_PROBES__ && !app.isPackaged && process.env.OPENBOT_PERF_PROBE
   const { installPerfProbes } = await import("./perf-probes-install");
   installPerfProbes();
 }
+
+handOverToOpenApp();
 
 try {
   await import("./index");

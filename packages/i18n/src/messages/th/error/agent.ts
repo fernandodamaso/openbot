@@ -73,6 +73,8 @@ export const messages = {
     "โมเดลของเอเจนต์ที่เลือก “{model}” ใช้ไม่ได้: {provider} ไม่ได้แสดงโมเดลนี้ ใช้ค่าใดค่าหนึ่งที่ {provider} แสดงไว้สำหรับโมเดลนี้: {models}",
   "error.agent.modelProviderMismatch": "โมเดลที่เลือกไม่ได้เป็นของผู้ให้บริการนั้น",
   "error.agent.modelNotListed": "โมเดล “{model}” ใช้ไม่ได้ โมเดลที่ใช้ได้: {models}",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} บัญชีที่เชื่อมต่อซึ่งใช้โมเดลนี้ได้: {accounts} หากต้องการใช้บัญชีใด ให้เรียก start_task อีกครั้งพร้อม provider และ providerAccountId ของบัญชีนั้น",
   "error.agent.modelEndpointLoading": "ยังใช้โมเดล “{model}” ไม่ได้ {reason} แล้วลองอีกครั้ง",
   "error.agent.endpointLoading": "{runner} จะอ่านการเปลี่ยนแปลงล่าสุดของปลายทางนี้เมื่องานปัจจุบันจบ",
   "error.agent.endpointWaitsForAgents":
@@ -98,9 +100,13 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "รอให้รอบที่กำลังทำงานและคิวเสร็จสิ้นก่อนเริ่มแชทใหม่",
   "error.agent.stopBeforeClearContext":
     "เอเจนต์กำลังทำงาน หรือมีข้อความรออยู่ในคิว ให้หยุดเอเจนต์และลบข้อความที่รออยู่ หรือรอจนกว่าจะเสร็จ แล้วจึงเริ่มแชทใหม่",
+  "error.agent.compactWhileWorking": "เอเจนต์กำลังทำงาน หากต้องการย่อบริบท ให้รอจนกว่าจะเสร็จหรือหยุดเอเจนต์",
+  "error.agent.stopBeforeCompactContext":
+    "เอเจนต์กำลังทำงานหรือกำลังย่อบริบท หรือมีข้อความรออยู่ในคิว ให้หยุดเอเจนต์และลบข้อความที่รออยู่ หรือรอจนกว่าจะเสร็จ แล้วจึงย่อบริบท",
   "error.agent.waitBeforeCompactContext": "รอให้รอบที่กำลังทำงานและคิวเสร็จสิ้นก่อนย่อบริบท",
   "error.agent.waitBeforeDeleteHistory": "รอให้รอบที่กำลังทำงานและคิวเสร็จสิ้นก่อนลบประวัติ",
   "error.agent.compactContextUnavailable": "เอเจนต์นี้ย่อบริบทตอนนี้ไม่ได้",
+  "error.agent.compactProviderUnavailable": "ผู้ให้บริการของเอเจนต์นี้ไม่ทำงานในขณะนี้ รีเฟรชผู้ให้บริการ แล้วย่อบริบทอีกครั้ง",
   "error.agent.unknown": "ไม่รู้จักเอเจนต์: {id}",
   "error.agent.onlyUserWidensSettings":
     "เฉพาะผู้ใช้เท่านั้นที่ให้สิทธิ์ “เข้าถึงเต็มรูปแบบ” หรือเปิด “ควบคุมคอมพิวเตอร์” ให้เอเจนต์ได้ ขอให้ผู้ใช้เปลี่ยนในการตั้งค่าของเอเจนต์",

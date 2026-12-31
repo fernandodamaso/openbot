@@ -30,8 +30,12 @@ export class SpeechParts {
     const limit = Math.min(length, Math.max(budget, FIRST_PART_LENGTH));
     let part = "";
     for (let sentence = this.#sentences[0]; sentence !== undefined; sentence = this.#sentences[0]) {
-      const piece = sentence.length > length ? firstPiece(sentence, length) : sentence;
-      if (part && part.length + piece.length + 1 > limit) break;
+      let piece = sentence.length > length ? firstPiece(sentence, length) : sentence;
+      if (part && part.length + piece.length + 1 > limit) {
+        if (!first) break;
+        piece = firstPiece(sentence, limit - part.length - 1);
+        if (!endsBetweenWords(sentence, piece)) break;
+      }
       part = part ? `${part} ${piece}` : piece;
       const rest = sentence.slice(piece.length).trim();
       if (rest) {
@@ -97,6 +101,10 @@ function endOutsideDottedToken(sentence: string, limit: number): number {
     if (index > 0 && index + token.length > limit) return index;
   }
   return limit;
+}
+
+function endsBetweenWords(sentence: string, piece: string): boolean {
+  return piece.endsWith("、") || /^\s/u.test(sentence.slice(piece.length));
 }
 
 function firstPiece(sentence: string, limit: number, graphemes?: Intl.Segmenter): string {

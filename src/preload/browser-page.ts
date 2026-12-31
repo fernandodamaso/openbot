@@ -15,6 +15,7 @@ function matchChromePageValues(
   chromeVersion: string,
   systemVersion: string,
   promptRefusedMarker: string,
+  inSignInWindow: boolean,
 ): void {
   const nativesRequest = "matchChromePageValues:natives";
   const onWindows = navigator.userAgent.includes("Windows");
@@ -619,10 +620,10 @@ function matchChromePageValues(
     if (onMac || onLinux) answerPasskeyRequests(target, "get", refusePasskeyDialog);
     if (onWindows) answerPasskeyRequests(target, "get", holdPasskeyAutofill);
     answerPasskeyRequests(target, "create", refuseBackgroundPasskeyCreation);
-    refusePrintDialogs(target);
+    if (!inSignInWindow) refusePrintDialogs(target);
     silenceAppBadge(target);
     refusePromptDialogs(target);
-    reportUnansweredLocation(target);
+    if (!inSignInWindow) reportUnansweredLocation(target);
     pickFilesWithFileInput(target);
     if (onLinux) replaceSoftwareGpuName(target);
 
@@ -679,5 +680,6 @@ contextBridge.executeInMainWorld({
     process.versions?.chrome ?? "0.0.0.0",
     typeof process.getSystemVersion === "function" ? process.getSystemVersion() : "",
     PAGE_PROMPT_REFUSED_MARKER,
+    process.argv?.includes("--openbot-sign-in-window") ?? false,
   ],
 });

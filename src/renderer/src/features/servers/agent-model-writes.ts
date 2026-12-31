@@ -1,6 +1,8 @@
+import { DEFAULT_PROVIDER_ACCOUNT_ID } from "@openbot/contracts/ipc";
 import { classifyFailure } from "@openbot/telemetry";
 import { TOAST_DURATION } from "@openbot/ui";
 import { reasoningLabel } from "@openbot/ui/components/ProviderModelPicker";
+import { providerAccountName } from "@openbot/ui/components/provider-accounts";
 import {
   type AgentBulkTarget,
   type AgentModelChange,
@@ -39,9 +41,14 @@ export async function sendAgentModelChanges(
 
 export function agentModelTargetName(target: AgentBulkTarget, catalog: AgentModelsCatalog): string {
   const option = modelOptionOf(catalog, target.provider, target.model);
-  const name = option?.name ?? target.model;
-  if (target.reasoningEffort === "keep" || !option || option.reasoningEffortConfigurable === false) return name;
-  return `${name} · ${reasoningLabel(target.reasoningEffort, currentText().t)}`;
+  const { t } = currentText();
+  const parts = [option?.name ?? target.model];
+  if (target.reasoningEffort !== "keep" && option && option.reasoningEffortConfigurable !== false)
+    parts.push(reasoningLabel(target.reasoningEffort, t));
+  const status = catalog.status.providers?.find((row) => row.id === target.provider);
+  if (target.providerAccountId || (target.providerAccountId === null && !status?.accountPool))
+    parts.push(providerAccountName(t, status?.accounts ?? [], target.providerAccountId ?? DEFAULT_PROVIDER_ACCOUNT_ID));
+  return parts.join(" · ");
 }
 
 export function showAgentModelFailure(change: AgentModelChange, error: unknown): void {

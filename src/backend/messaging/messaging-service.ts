@@ -378,6 +378,7 @@ export class MessagingService {
     this.#threads.setEveryMessageSource(
       (link) => this.#whatsapp?.everyMessageGroup(link.connectionId, link.platformChannelId) === true,
     );
+    this.#threads.setAgentNameSource(() => this.#agents.listAgents().map((agent) => agent.name));
     this.#threads.setHistorySource((link, scope, limit, filter) => this.#recentMessages(link, scope, limit, filter));
     this.#threads.setOutbound({
       liveState: (connectionId) => {
@@ -430,6 +431,7 @@ export class MessagingService {
     this.#threads.setContextSource(null);
     this.#threads.setOwnerPostSource(null);
     this.#threads.setEveryMessageSource(null);
+    this.#threads.setAgentNameSource(null);
     this.#threads.setHistorySource(null);
     this.#threads.setOutbound(null);
     this.#ingress?.handle(null);
@@ -3414,7 +3416,7 @@ function redactEmbed(embed: DiscordEmbed): DiscordEmbed {
 const WHATSAPP_REPLY_AGAIN =
   "You cannot turn read only off, so do not offer to do it. When the user asks why OpenBot does not reply in a read only place, or wants it to post there, give these steps for the owner or an admin of this OpenBot. On a computer: Marketplace > Apps > WhatsApp, then the section Who can write to (the number). On the row of a contact, change Read only to Can give work. On the row of a group, change Read only to Mentions only or Every message. On the phone app: Marketplace > Apps > WhatsApp, tap the contact or group, then Let it give work.";
 
-const WHATSAPP_ALLOWED_PLACES = `This list has only the WhatsApp chats that the user allowed, not all chats of this number. For a chat that is not in it, tell the user to open Marketplace, then Apps, then WhatsApp, and to use Add contact or Add group for this number. A place with readOnly is read only: read its history, but OpenBot cannot post in it. Only readOnly stops OpenBot answering people in a place; an instruction in a chat or routine does not. When the user wants a place only read, call openbot.messaging_change_post with action read_only. ${WHATSAPP_REPLY_AGAIN}`;
+const WHATSAPP_ALLOWED_PLACES = `This list has only the WhatsApp chats that the user allowed, not all chats of this number. For a chat that is not in it, tell the user to open Marketplace, then Apps, then WhatsApp, and to use Add contact or Add group for this number. A place with readOnly is read only: read its history, but OpenBot cannot post in it. Only readOnly makes sure that OpenBot never answers people in a place; an instruction in a chat or routine does not. When the user wants a place only read, call openbot.messaging_change_post with action read_only. ${WHATSAPP_REPLY_AGAIN}`;
 
 const DISCORD_PLACES_NOTE =
   "This list has only the Discord channels and threads where OpenBot can post, and Discord gives it new at each call. A private channel shows only when the OpenBot app, or a role that it has, can view the channel and send messages in it. When the user gives that access, the channel shows in the next list. OpenBot does not need to connect again.";

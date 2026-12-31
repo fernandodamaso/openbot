@@ -242,7 +242,14 @@ export function saturationMatrix(s: number): number[] {
   ];
 }
 
-export function drawPlush(canvas: SkCanvas, frame: PlushFrame, art: PlushArt, size: number, saturation = 1) {
+export function drawPlush(
+  canvas: SkCanvas,
+  frame: PlushFrame,
+  art: PlushArt,
+  size: number,
+  saturation = 1,
+  body = true,
+) {
   "worklet";
   const kit = drawKit();
   const scale = size / VIEW_BOX;
@@ -259,7 +266,8 @@ export function drawPlush(canvas: SkCanvas, frame: PlushFrame, art: PlushArt, si
   }
   const faded = frame.bodyAlpha < 1;
   if (faded) canvas.saveLayer(alphaPaint(kit, frame.bodyAlpha));
-  drawPicture(canvas, kit, art.body, -HALF_VIEW_BOX, -HALF_VIEW_BOX, VIEW_BOX, VIEW_BOX, kit.plain, 0, 0, 1, 1);
+  if (body)
+    drawPicture(canvas, kit, art.body, -HALF_VIEW_BOX, -HALF_VIEW_BOX, VIEW_BOX, VIEW_BOX, kit.plain, 0, 0, 1, 1);
   for (const eye of frame.eyes) drawEye(canvas, kit, eye, art);
   if (faded) canvas.restore();
   for (const dot of frame.dots)

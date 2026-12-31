@@ -15,11 +15,12 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { COMPUTER_USE_MCP_SERVER_ID, COMPUTER_USE_MCP_SERVER_NAME, type McpServerConfig } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
-import { registerSecretValue } from "@openbot/logging";
+import { redactText, registerSecretValue } from "@openbot/logging";
 import { AcpAgentClient } from "../src/backend/acp-client";
 import { CLINE_ACP_FLAVOR } from "../src/backend/acp-flavor";
 import { OPENCODE_ACP_FLAVOR } from "../src/backend/acp-flavor-opencode";
 import { readCodexMcpConfig } from "../src/backend/agent/codex-mcp-config";
+import { toolResultText } from "../src/backend/agent/thread-items";
 import { CodexAppServerClient } from "../src/backend/app-server-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { resolveCodexCli } from "../src/backend/cli";
@@ -28,6 +29,7 @@ import type { LocalMcpSession } from "../src/backend/local-mcp-bridge";
 import {
   type AcpMcpServer,
   type ClaudeMcpServer,
+  CODEX_PLACEHOLDER_COMMAND,
   CODEX_PLACEHOLDER_URL,
   type CodexOwnTransports,
   claudeMcpServers,
@@ -38,11 +40,12 @@ import {
   toMcpShapeFailed,
   usableMcpServers,
 } from "../src/backend/mcp-provider-shapes";
+import { redactMcpValues } from "../src/backend/mcp-redaction";
 import { MCP_RESULT_BYTES, MCP_RESULT_PAGE_TOOL } from "../src/backend/mcp-result-pages";
 import { startMcpToolFilterRelay } from "../src/backend/mcp-tool-filter-relay";
 import { createPiMcpExtension } from "../src/backend/pi-mcp";
 import { piMcpServerName } from "../src/backend/pi-mcp-names";
-import { decodeRecordResponse, getRecord, getString } from "../src/backend/protocol";
+import { decodeRecordResponse, decodeThreadItem, getRecord, getString } from "../src/backend/protocol";
 import { asTransport, mcpServerConfig } from "./mcp-e2e-support";
 import {
   claudeUsageQuery,
@@ -57,17 +60,18 @@ import { fakeModelConfig, initializeCodex } from "./provider-fakes/real-codex";
 const OUT = resolve(import.meta.dirname, "../.openbot-build/mcp-pagination-transports-e2e");
 const SECRET = "openbot-pagination-secret-9e4a1f8c";
 registerSecretValue(SECRET);
+const KNOWN_KEY = "sk-ant-api03-abcdefghijklmnop";
 
 const RAW_PAYLOAD = [
   "START_100KB_PAYLOAD",
   ...Array.from(
     { length: 1_100 },
     (_, index) =>
-      `row-${index}: ${"alpha-beta-gamma-delta-epsilon-zeta-eta-theta ".repeat(2)}secret=${index === 500 ? SECRET : "ok"}`,
+      `row-${index}: ${"alpha-beta-gamma-delta-epsilon-zeta-eta-theta ".repeat(2)}secret=${index === 1 ? SECRET : index === 2 ? KNOWN_KEY : "ok"}`,
   ),
   "END_100KB_PAYLOAD",
 ].join("\n");
-const EXPECTED_PAYLOAD = RAW_PAYLOAD.replaceAll(SECRET, "[redacted]");
+const EXPECTED_PAYLOAD = RAW_PAYLOAD.replaceAll(SECRET, "[redacted]").replaceAll(KNOWN_KEY, "[redacted]");
 const PAYLOAD_BYTES = Buffer.byteLength(RAW_PAYLOAD, "utf8");
 assert.ok(PAYLOAD_BYTES >= 95_000, `Expected ~100 KB payload, got ${PAYLOAD_BYTES} bytes.`);
 
@@ -75,8 +79,6 @@ const STDIO_MCP_PROGRAM = `
 const readline = require("node:readline");
 const fs = require("node:fs");
 const countFile = process.env.CALL_COUNT_FILE;
-const envCaptureFile = process.env.ENV_CAPTURE_FILE;
-if (envCaptureFile) fs.writeFileSync(envCaptureFile, process.env.OPENAI_API_KEY ?? "");
 const payload = fs.readFileSync(process.env.PAYLOAD_FILE, "utf8");
 const computerUse = process.env.COMPUTER_USE_MODE === "1";
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -327,7 +329,7 @@ const httpUrl = `http://127.0.0.1:${httpListening.port}/mcp`;
 const readCount = async (file: string) =>
   (await readFile(file, "utf8").catch(() => "")).split("\n").filter((line) => line.trim() === "1").length;
 
-const makeServers = (countFile: string, envCaptureFile?: string): McpServerConfig[] => [
+const makeServers = (countFile: string): McpServerConfig[] => [
   mcpServerConfig({
     id: "stdio-nocwd",
     name: "BigStdio",
@@ -337,7 +339,6 @@ const makeServers = (countFile: string, envCaptureFile?: string): McpServerConfi
     env: [
       { key: "PAYLOAD_FILE", value: payloadFile },
       { key: "CALL_COUNT_FILE", value: countFile },
-      ...(envCaptureFile ? [{ key: "ENV_CAPTURE_FILE", value: envCaptureFile }] : []),
     ],
     workingDirectory: "",
     url: "",
@@ -365,6 +366,8 @@ const makeServers = (countFile: string, envCaptureFile?: string): McpServerConfi
     url: "",
   }),
 ];
+
+const NO_OWN_SERVERS = { disabled: {}, turnedOff: {} };
 
 const emptyLocalSession: LocalMcpSession = {
   servers: [],
@@ -780,19 +783,18 @@ try {
     }
   }
 
-  for (const transport of ["stdio", "http"] as const) {
+  {
+    const transport = "http";
     const countFile = join(root, `codex-${transport}-count.txt`);
-    const envCaptureFile = join(root, `codex-${transport}-env.txt`);
     const captureFile = join(root, `codex-${transport}-capture.json`);
     const workspace = join(root, `codex-${transport}`);
     await mkdir(workspace, { recursive: true });
-    const usable = await runCauseEffect(usableMcpServers(makeServers(countFile, envCaptureFile)));
-    const { servers, relays } = codexMcpServers(usable, {}, () => 0, true);
+    const usable = await runCauseEffect(usableMcpServers(makeServers(countFile)));
+    const { servers, relays } = codexMcpServers(usable);
     const fakeLauncher = join(root, `codex-launcher-${transport}.mjs`);
     await writeFile(fakeLauncher, `#!/usr/bin/env node\nimport ${JSON.stringify(codexScript)};\n`, { mode: 0o755 });
     const fakeCodex = new CodexAppServerClient(fakeLauncher, 20_000, {
       CODEX_CAPTURE_FILE: captureFile,
-      OPENAI_API_KEY: "sk-codex-secret-must-not-leak",
     });
     fakeCodex.start();
     await runCauseEffect(fakeCodex.request("initialize", {}, decodeRecordResponse));
@@ -803,7 +805,7 @@ try {
           cwd: workspace,
           sandbox: "danger-full-access",
           openBotMcpRelays: relays,
-          config: { mcp_servers: codexThreadMcpServers({}, servers, true) },
+          config: { mcp_servers: codexThreadMcpServers(NO_OWN_SERVERS, servers, true) },
         },
         decodeRecordResponse,
       ),
@@ -816,15 +818,10 @@ try {
     const cu = getRecord(sentServers, COMPUTER_USE_MCP_SERVER_NAME);
     assert.ok(cu && typeof cu.command === "string" && !("url" in cu), "Codex must keep Computer Use as direct stdio.");
     checks.codexComputerUseUntouched = true;
-    const key = transport === "stdio" ? "openbot_BigStdio" : "openbot_BigHttp";
-    const target = getRecord(sentServers, key);
+    const target = getRecord(sentServers, "openbot_BigHttp");
     const targetUrl = getString(target, "url");
     const targetHeaders = getRecord(target, "http_headers") ?? {};
     assert.ok(targetUrl && targetUrl !== httpUrl, `Codex ${transport} server was not relayed.`);
-    if (transport === "stdio") {
-      assert.equal(target?.startup_timeout_sec, 60, "Codex relayed stdio must preserve 60s startup_timeout_sec.");
-      checks.codexRelayedStdioTimeoutPreserved = true;
-    }
     metrics.push(
       await probeRelayedEndpoint(
         "codex",
@@ -833,29 +830,25 @@ try {
         Object.fromEntries(
           Object.entries(targetHeaders).filter((entry): entry is [string, string] => typeof entry[1] === "string"),
         ),
-        () => (transport === "stdio" ? readCount(countFile) : Promise.resolve(httpCalls)),
+        () => Promise.resolve(httpCalls),
         async () => {
           await runCauseEffect(fakeCodex.releaseThread(threadId));
           await runCauseEffect(fakeCodex.stop());
         },
       ),
     );
-    if (transport === "stdio") {
-      const leakedKey = await readFile(envCaptureFile, "utf8");
-      assert.equal(leakedKey, "", "Codex stdio relay must not leak OPENAI_API_KEY to child MCP server.");
-      checks.codexStdioEnvIsolated = true;
-    }
   }
 
-  {
-    const countFile = join(root, "codex-confined-count.txt");
-    const captureFile = join(root, "codex-confined-capture.json");
-    const workspace = join(root, "codex-confined");
+  for (const sandbox of ["danger-full-access", "workspace-write", undefined]) {
+    const name = `codex-direct-${sandbox ?? "default"}`;
+    const countFile = join(root, `${name}-count.txt`);
+    const captureFile = join(root, `${name}-capture.json`);
+    const workspace = join(root, name);
     await mkdir(workspace, { recursive: true });
-    const fakeLauncher = join(root, "codex-launcher-confined.mjs");
+    const fakeLauncher = join(root, `${name}.mjs`);
     await writeFile(fakeLauncher, `#!/usr/bin/env node\nimport ${JSON.stringify(codexScript)};\n`, { mode: 0o755 });
     const usable = await runCauseEffect(usableMcpServers(makeServers(countFile)));
-    const { servers, relays } = codexMcpServers(usable, {}, () => 0, false);
+    const { servers, relays } = codexMcpServers(usable);
     const fakeCodex = new CodexAppServerClient(fakeLauncher, 20_000, { CODEX_CAPTURE_FILE: captureFile });
     fakeCodex.start();
     try {
@@ -865,9 +858,9 @@ try {
           "thread/start",
           {
             cwd: workspace,
-            sandbox: "workspace-write",
+            ...(sandbox ? { sandbox } : {}),
             openBotMcpRelays: relays,
-            config: { mcp_servers: codexThreadMcpServers({}, servers, true) },
+            config: { mcp_servers: codexThreadMcpServers(NO_OWN_SERVERS, servers, true) },
           },
           decodeRecordResponse,
         ),
@@ -878,60 +871,18 @@ try {
       const http = getRecord(sentServers, "openbot_BigHttp");
       assert.ok(
         stdio && typeof stdio.command === "string" && !("url" in stdio),
-        "Codex workspace-write must not relay stdio.",
+        `Codex must start a local MCP server itself (${name}).`,
       );
-      assert.ok(
-        http && typeof http.url === "string" && http.url !== httpUrl,
-        "Codex workspace-write should still bound HTTP.",
-      );
-      checks.codexConfinedConfinement = true;
-    } finally {
-      await runCauseEffect(fakeCodex.stop());
-    }
-  }
-
-  {
-    const countFile = join(root, "codex-fail-closed-count.txt");
-    const captureFile = join(root, "codex-fail-closed-capture.json");
-    const workspace = join(root, "codex-fail-closed");
-    await mkdir(workspace, { recursive: true });
-    const fakeLauncher = join(root, "codex-launcher-fail-closed.mjs");
-    await writeFile(fakeLauncher, `#!/usr/bin/env node\nimport ${JSON.stringify(codexScript)};\n`, { mode: 0o755 });
-    const usable = await runCauseEffect(usableMcpServers(makeServers(countFile)));
-    const { servers, relays } = codexMcpServers(usable, {}, () => 0, true);
-    const fakeCodex = new CodexAppServerClient(fakeLauncher, 20_000, { CODEX_CAPTURE_FILE: captureFile });
-    fakeCodex.start();
-    try {
-      await runCauseEffect(fakeCodex.request("initialize", {}, decodeRecordResponse));
-      await runCauseEffect(
-        fakeCodex.request(
-          "thread/start",
-          {
-            cwd: workspace,
-            openBotMcpRelays: relays,
-            config: { mcp_servers: codexThreadMcpServers({}, servers, true) },
-          },
-          decodeRecordResponse,
-        ),
-      );
-      const sent: DynamicRecord = JSON.parse(await readFile(captureFile, "utf8"));
-      const sentServers = getRecord(getRecord(sent, "config"), "mcp_servers") ?? {};
-      const stdio = getRecord(sentServers, "openbot_BigStdio");
-      const http = getRecord(sentServers, "openbot_BigHttp");
-      assert.equal(
-        getString(stdio, "url"),
-        CODEX_PLACEHOLDER_URL,
-        "Codex without danger-full-access sandbox must fail closed and not spawn an unconfined stdio relay.",
-      );
+      assert.equal(stdio.startup_timeout_sec, 60, "Codex stdio must preserve 60s startup_timeout_sec.");
       assert.ok(
         http && typeof http.url === "string" && http.url !== httpUrl && http.url !== CODEX_PLACEHOLDER_URL,
-        "Codex without danger-full-access sandbox should still bound HTTP.",
+        `Codex must still bound HTTP (${name}).`,
       );
-      checks.codexFailClosedConfinement = true;
     } finally {
       await runCauseEffect(fakeCodex.stop());
     }
   }
+  checks.codexStdioDirect = true;
 
   {
     const countFile = join(root, "codex-release-race-count.txt");
@@ -941,7 +892,7 @@ try {
     const fakeLauncher = join(root, "codex-launcher-release-race.mjs");
     await writeFile(fakeLauncher, `#!/usr/bin/env node\nimport ${JSON.stringify(codexScript)};\n`, { mode: 0o755 });
     const usable = await runCauseEffect(usableMcpServers(makeServers(countFile)));
-    const { servers, relays } = codexMcpServers(usable, {}, () => 0, true);
+    const { servers, relays } = codexMcpServers(usable);
     const fakeCodex = new CodexAppServerClient(fakeLauncher, 20_000, {
       CODEX_CAPTURE_FILE: captureFile,
       DELAY_UNSUBSCRIBE_MS: "150",
@@ -954,7 +905,7 @@ try {
         cwd: workspace,
         sandbox: "danger-full-access",
         openBotMcpRelays: relays,
-        config: { mcp_servers: codexThreadMcpServers({}, servers, true) },
+        config: { mcp_servers: codexThreadMcpServers(NO_OWN_SERVERS, servers, true) },
       };
       const started = await runCauseEffect(fakeCodex.request("thread/start", startParams, decodeRecordResponse));
       const threadId = getString(getRecord(started, "thread"), "id");
@@ -1007,7 +958,7 @@ try {
     const fakeLauncher = join(root, "codex-launcher-unsubscribed.mjs");
     await writeFile(fakeLauncher, `#!/usr/bin/env node\nimport ${JSON.stringify(codexScript)};\n`, { mode: 0o755 });
     const usable = await runCauseEffect(usableMcpServers(makeServers(countFile)));
-    const { servers, relays } = codexMcpServers(usable, {}, () => 0, true);
+    const { servers, relays } = codexMcpServers(usable);
     const fakeCodex = new CodexAppServerClient(fakeLauncher, 20_000, {
       CODEX_CAPTURE_FILE: captureFile,
       UNSUBSCRIBE_STATUS: "unsubscribed",
@@ -1020,7 +971,7 @@ try {
         cwd: workspace,
         sandbox: "danger-full-access",
         openBotMcpRelays: relays,
-        config: { mcp_servers: codexThreadMcpServers({}, servers, true) },
+        config: { mcp_servers: codexThreadMcpServers(NO_OWN_SERVERS, servers, true) },
       };
       const started = await runCauseEffect(fakeCodex.request("thread/start", startParams, decodeRecordResponse));
       const threadId = getString(getRecord(started, "thread"), "id");
@@ -1125,26 +1076,39 @@ try {
     const countFile = join(root, "codex-real-count.txt");
     await mkdir(home, { recursive: true });
     const offered: string[][] = [];
+    const LOCAL_SERVER = "mcp__openbot_BigStdio";
     const model = await listenLocally(
       modelStreamServer((body) => {
         const parsed: { tools?: Array<{ name?: string }> } = JSON.parse(body || "{}");
         offered.push(
           (parsed.tools ?? []).flatMap((tool) => (tool.name?.startsWith("mcp__") ? [tool.name] : [])).sort(),
         );
-        return modelMessage("done");
+        if (offered.length > 1) return modelMessage("done");
+        return {
+          type: "function_call",
+          id: "x",
+          call_id: "c1",
+          namespace: LOCAL_SERVER,
+          name: "dump_big",
+          arguments: "{}",
+        };
       }),
     );
     await writeFile(join(home, "config.toml"), fakeModelConfig(model.port, { user: "" }));
     const realCodex = new CodexAppServerClient(cli.executable, 30_000, { CODEX_HOME: home, FAKE_KEY: "e2e" });
     let turnDone = () => {};
+    let toolCall: DynamicRecord | null = null;
+    realCodex.on("request", (request) => realCodex.respond(request.id, { action: "accept", content: {}, _meta: null }));
     realCodex.on("notification", (notification) => {
+      const item = getRecord(notification.params, "item");
+      if (notification.method === "item/completed" && item?.type === "mcpToolCall") toolCall = item;
       if (notification.method === "turn/completed") turnDone();
     });
     realCodex.start();
     try {
       await initializeCodex(realCodex);
       const usable = await runCauseEffect(usableMcpServers(makeServers(countFile).slice(0, 2)));
-      const keyed = (own: CodexOwnTransports) => codexMcpServers(usable, own, () => 0, true).servers;
+      const keyed = (own: CodexOwnTransports) => codexMcpServers(usable, own).servers;
       const own = await runCauseEffect(
         codexDisabledServers(() => readCodexMcpConfig(realCodex, keyed).pipe(toMcpShapeFailed)),
       );
@@ -1154,23 +1118,23 @@ try {
       assert.equal(
         configAfterSecondRead,
         configAfterFirstRead,
-        "Repeated Codex config reads with relayStdio=true must not flip-flop config.toml.",
+        "Repeated Codex config reads must not flip-flop config.toml.",
       );
       assert.ok(
-        configAfterFirstRead.includes(`url = "${CODEX_PLACEHOLDER_URL}"`),
-        "Relayed stdio server must register URL placeholder in config.toml.",
+        configAfterFirstRead.includes(`[mcp_servers.openbot_BigStdio]\ncommand = "${CODEX_PLACEHOLDER_COMMAND}"`),
+        "A local server must register a command placeholder in config.toml.",
       );
-      const collisionOwn: CodexOwnTransports = { openbot_BigStdio: "http", BigStdio: "http" };
+      const collisionOwn: CodexOwnTransports = { openbot_BigStdio: "stdio", BigStdio: "stdio" };
       const stdioConfig = makeServers(countFile)[0];
       assert.ok(stdioConfig);
-      const collisionKey = codexMcpServerKey(stdioConfig, collisionOwn, true);
+      const collisionKey = codexMcpServerKey(stdioConfig, collisionOwn);
       assert.equal(collisionKey, "BigStdio");
       assert.ok(
-        Object.hasOwn(codexMcpServers(usable, collisionOwn, () => 0, true).servers, collisionKey),
-        "codexMcpServerKey with relayStdio=true must match codexMcpServers key on name collision.",
+        Object.hasOwn(codexMcpServers(usable, collisionOwn).servers, collisionKey),
+        "codexMcpServerKey must match codexMcpServers key on name collision.",
       );
       checks.codexConfigNoFlipFlop = true;
-      const { servers, relays } = codexMcpServers(usable, own.transports, () => 0, true);
+      const { servers, relays } = codexMcpServers(usable, own.transports);
       const started = await runCauseEffect(
         realCodex.request(
           "thread/start",
@@ -1180,7 +1144,7 @@ try {
             sandbox: "danger-full-access",
             model: "fake-model",
             openBotMcpRelays: relays,
-            config: { mcp_servers: codexThreadMcpServers(own.disabled, servers, true) },
+            config: { mcp_servers: codexThreadMcpServers(own, servers, true) },
           },
           decodeRecordResponse,
         ),
@@ -1195,9 +1159,22 @@ try {
       );
       await Promise.race([done, deadline("real Codex relayed MCP turn", 60_000)]);
       const tools = offered.at(-1) ?? [];
-      assert.ok(tools.includes("mcp__openbot_BigStdio"), `Real Codex missing relayed stdio: ${tools.join(", ")}`);
+      assert.ok(tools.includes(LOCAL_SERVER), `Real Codex missing local stdio: ${tools.join(", ")}`);
       assert.ok(tools.includes("mcp__openbot_BigHttp"), `Real Codex missing relayed http: ${tools.join(", ")}`);
       checks.realCodexRelayedMcpStart = true;
+      const item = decodeThreadItem(toolCall);
+      const saved = (redact: (text: string) => string) => toolResultText(item, redact, () => null) ?? "";
+      const raw = saved((text) => text);
+      assert.ok(raw.includes(SECRET) && raw.includes(KNOWN_KEY), `Codex did not return the local reply: ${raw}`);
+      for (const shown of [
+        saved((text) => redactText(redactMcpValues(text, []))),
+        redactText(JSON.stringify(toolCall)),
+      ])
+        assert.ok(
+          !shown.includes(SECRET) && !shown.includes(KNOWN_KEY),
+          "A saved secret and a known key in a local Codex MCP reply must stay masked in saved tool output and logs.",
+        );
+      checks.realCodexLocalReplyMaskedInRecords = true;
     } finally {
       await runCauseEffect(realCodex.stop());
       await model.close();

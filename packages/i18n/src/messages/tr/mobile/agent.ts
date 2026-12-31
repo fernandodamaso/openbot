@@ -25,6 +25,7 @@ export const messages = {
   "mobile.agent.appearance.style": "Avatar stili",
   "mobile.agent.appearance.stylePlush": "Peluş",
   "mobile.agent.appearance.styleFlat": "Düz",
+  "mobile.agent.appearance.look": "Görünüm",
   "mobile.agent.appearance.styleHeading": "Stil",
   "mobile.agent.appearance.shape": "Şekil",
   "mobile.agent.appearance.shapeOption": "Şekil {number}",
@@ -81,6 +82,10 @@ export const messages = {
     one: "{count} adet dosya",
     other: "{count} adet dosya",
   },
+  "mobile.agent.files.fileCountMore": {
+    one: "{count}+ adet dosya",
+    other: "{count}+ adet dosya",
+  },
   "mobile.agent.files.messageCount": {
     one: "{count} adet mesaj",
     other: "{count} adet mesaj",
@@ -103,7 +108,6 @@ export const messages = {
   "mobile.agent.photo.openFailed": "Bu fotoğraf açılamıyor. Yeniden deneyin.",
   "mobile.agent.photo.change": "Başka fotoğraf seç",
   "mobile.agent.photo.add": "Fotoğraf seç",
-  "mobile.agent.photo.remove": "Fotoğrafı sil",
   "mobile.agent.usage.oneYear": "Bir yıl",
   "mobile.agent.usage.custom": "Özel",
   "mobile.agent.usage.days": {
@@ -385,7 +389,10 @@ export const messages = {
   "mobile.agent.advanced.title": "Gelişmiş",
   "mobile.agent.runtime.unavailable": "Mevcut değil",
   "mobile.agent.runtime.updateToUse": "{name} kullanmak için OpenBot'u güncelleyin",
-  "mobile.agent.runtime.hostDefault": "Ana makine varsayılanı",
+  "mobile.agent.runtime.hostDefault": "Sunucu varsayılanı",
+  "mobile.agent.runtime.useHostDefault": "Sunucu varsayılanını kullan",
+  "mobile.agent.runtime.hostDefaultUnknown":
+    "Sunucunun varsayılanını burada görmek için sunucudaki OpenBot'u güncelleyin.",
   "mobile.agent.runtime.provider": "Sağlayıcı",
   "mobile.agent.runtime.customProvider": "Kendi ayarım",
   "mobile.agent.runtime.account": "Hesap",
@@ -749,7 +756,7 @@ export const messages = {
   "mobile.agent.add.create": "Ajanı oluştur",
   "mobile.agent.add.creating": "Oluşturma sürüyor…",
   "mobile.agent.form.name": "İsim",
-  "mobile.agent.add.namePlaceholder": "Ajanınıza bir ad verin",
+  "mobile.agent.add.namePlaceholder": "Seyahat planlayıcı",
   "mobile.agent.add.descriptionLabel": "Bu ajan ne konuda yardım etmeli?",
   "mobile.agent.add.descriptionPlaceholder":
     "Gezi planlasın, seçenekleri karşılaştırsın veya günlük işlerde yardım etsin.",

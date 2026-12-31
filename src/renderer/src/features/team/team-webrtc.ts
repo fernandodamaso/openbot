@@ -34,8 +34,14 @@ import {
   tallyIceCandidates,
 } from "@openbot/team-client/ice-diagnostics";
 import {
+  createPathWatch,
+  PATH_WATCH_INTERVAL_MS,
+  type PathReading,
+  type PathWatch,
   REMOTE_REQUEST_MAX_WAIT_MILLISECONDS,
+  RESTARTS_KEPT_FOR_RECOVERY,
   TRANSPORT_PROGRESS_MIN_BYTES,
+  toPathReading,
 } from "@openbot/team-client/remote-path-watch";
 import { TEAM_RELAY_DELAY_MS, TeamRelay } from "@openbot/team-client/team-relay";
 import { privateNetworkSdp } from "./team-webrtc-private-network";
@@ -124,6 +130,7 @@ interface PeerState {
   resumeToken: string | null;
   resumeFrom: string | null;
   socket: WebSocket | null;
+  readySocket: WebSocket | null;
   connectionId: string | null;
   peerConnection: RTCPeerConnection | null;
   transport: "rtc" | "relay" | null;
@@ -160,6 +167,7 @@ interface PeerState {
   iceRestarting: boolean;
   iceRestarts: number;
   restartIceOnReady: boolean;
+  pathWatchTimer: number | null;
   pathLost: boolean;
   signalChain: Promise<void>;
   unconfirmedSessions: Map<string, number>;
@@ -427,6 +435,7 @@ function newPeerState(
     resumeToken: null,
     resumeFrom: null,
     socket: null,
+    readySocket: null,
     connectionId: null,
     peerConnection: null,
     transport: null,
@@ -463,6 +472,7 @@ function newPeerState(
     iceRestarting: false,
     iceRestarts: 0,
     restartIceOnReady: false,
+    pathWatchTimer: null,
     pathLost: false,
     signalChain: Promise.resolve(),
     unconfirmedSessions: new Map(),
@@ -654,6 +664,8 @@ function discardPeerConnection(state: PeerState): void {
   egress?.close();
   if (egress && !state.closed) post({ type: "egress-closed", peerId: state.id });
   const connection = state.peerConnection;
+  if (state.pathWatchTimer !== null) clearTimeout(state.pathWatchTimer);
+  state.pathWatchTimer = null;
   state.preparedOffer = false;
   state.peerConnection = null;
   state.channels = {};
@@ -819,6 +831,10 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
       signalRetryAt = Date.now() + 60_000;
       state.socket?.close();
     }
+    if (message.code === "permission_denied" && restartsWorkingLink(state)) {
+      state.restartIceOnReady = true;
+      return;
+    }
     const staleRelay = message.code === "permission_denied" && state.role === "host";
     const terminal =
       message.code === "session_revoked" ||
@@ -839,6 +855,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
     return;
   }
   if (message.type === "ready") {
+    state.readySocket = state.socket;
     state.reconnectAttempt = 0;
     clearSignalLiveness(state);
     clearHostWait(state);
@@ -931,6 +948,7 @@ async function handleSignal(state: PeerState, message: SignalServerMessage): Pro
         signalHost: state,
         clients: new Map(),
         socket: null,
+        readySocket: null,
         connectionId: null,
         peerConnection: null,
         channels: {},
@@ -1374,6 +1392,7 @@ function createPeerConnection(state: PeerState, iceServers: RTCIceServer[]): RTC
       sdpMLineIndex: event.candidate.sdpMLineIndex,
     });
   };
+  const pathWatch = createPathWatch();
   const candidateErrors = new Set<string>();
   connection.onicecandidateerror = (event) => {
     if (state.peerConnection !== connection) return;
@@ -1412,6 +1431,7 @@ function createPeerConnection(state: PeerState, iceServers: RTCIceServer[]): RTC
       connectedPeers.add(connection);
       clearPathRecovery(state);
       void reportSelectedPath(state, connection).catch(() => undefined);
+      if (state.role === "client" && state.pathWatchTimer === null) watchPath(state, connection, pathWatch);
       if (state.signalHost && state.pathLost) {
         state.pathLost = false;
         post({ type: "peer-path-restored", peerId: state.id });
@@ -1688,6 +1708,46 @@ async function retryPendingIceRestart(state: PeerState): Promise<void> {
   }
 }
 
+function watchPath(state: PeerState, connection: RTCPeerConnection, watch: PathWatch): void {
+  state.pathWatchTimer = window.setTimeout(async () => {
+    const reading = connection.connectionState === "connected" ? await readPath(connection).catch(() => null) : null;
+    if (state.closed || state.peerConnection !== connection) return;
+    const now = Date.now();
+    const step = watch.observe(reading, now);
+    if (step.routeChanged) void reportSelectedPath(state, connection).catch(() => undefined);
+    if (step.upgradeDue && canLeaveRelay(state)) {
+      watch.upgradeStarted(now);
+      state.iceRestartPending = true;
+      void retryPendingIceRestart(state);
+    }
+    watchPath(state, connection, watch);
+  }, PATH_WATCH_INTERVAL_MS);
+}
+
+function canLeaveRelay(state: PeerState): boolean {
+  return (
+    state.iceTransportPolicy !== "relay" &&
+    state.transport === "rtc" &&
+    state.rtcSignIn === null &&
+    state.connectionId !== null &&
+    state.socket?.readyState === WebSocket.OPEN &&
+    state.socket === state.readySocket &&
+    state.peerConnection?.signalingState === "stable" &&
+    !state.iceRestartPending &&
+    !state.iceRestarting &&
+    state.iceRestarts < maximumIceRestarts - RESTARTS_KEPT_FOR_RECOVERY
+  );
+}
+
+function restartsWorkingLink(state: PeerState): boolean {
+  const connection = state.peerConnection;
+  return (
+    state.role === "client" &&
+    connection?.connectionState === "connected" &&
+    connection.signalingState === "have-local-offer"
+  );
+}
+
 function restartsIce(connection: RTCPeerConnection, offer: string): boolean {
   const current = connection.remoteDescription?.sdp;
   return current !== undefined && iceUfrag(current) !== iceUfrag(offer);
@@ -1825,6 +1885,12 @@ async function readLink(state: PeerState): Promise<{ pairId: string; received: n
   return pair && state.peerConnection === connection && Number.isFinite(received)
     ? { pairId: String(pair.id), received }
     : null;
+}
+
+async function readPath(connection: RTCPeerConnection): Promise<PathReading | null> {
+  const stats = await connection.getStats();
+  const pair = selectedCandidatePair(stats);
+  return pair ? toPathReading(pair, stats.get(pair.localCandidateId), stats.get(pair.remoteCandidateId)) : null;
 }
 
 function selectedCandidatePair(stats: RTCStatsReport) {

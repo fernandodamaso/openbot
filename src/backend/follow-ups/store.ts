@@ -26,6 +26,7 @@ export const Mail = Schema.Struct({
   folderPath: Schema.String,
   uid: Schema.Int,
   messageId: Schema.String,
+  labels: Schema.optional(Schema.Array(Schema.String)),
 });
 export type FollowUpMail = typeof Mail.Type;
 

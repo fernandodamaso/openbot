@@ -367,6 +367,13 @@ try {
   serviceResults.currentAt10 = await serviceChecks(outside, VERSION, feedUrl("10"));
   serviceResults.earlyOutsideAt10 = await serviceChecks(outside, "0.66.0", feedUrl("10"), undefined, true);
   serviceResults.earlyOutsideAt0 = await serviceChecks(outside, "0.66.0", feedUrl("0"), undefined, true);
+  const failedChecks = (failed: string, scenario: string, onServer = false) =>
+    serviceChecks(outside, "0.66.0", feedUrl(scenario), undefined, false, failed, onServer);
+  serviceResults.olderFailedOutsideAt10 = await failedChecks("0.66.1", "10");
+  serviceResults.sameFailedOutsideAt10 = await failedChecks(VERSION, "10");
+  serviceResults.olderFailedOutsideAt0 = await failedChecks("0.66.1", "0");
+  serviceResults.serverOlderFailedOutsideAt10 = await failedChecks("0.66.1", "10", true);
+  serviceResults.serverSameFailedOutsideAt10 = await failedChecks(VERSION, "10", true);
   earlyAccessSwitch = await earlyAccessTurnedOn(outside, "0.66.0", feedUrl("10"));
   automaticInstallChecks = await downloadedReleaseChecks(inside, outside, "0.66.0");
   assert.deepEqual(automaticInstallChecks, {
@@ -380,6 +387,7 @@ try {
     justReleasedRequired: null,
     outsideRollout: "outside_rollout",
     outsideRolloutRequired: null,
+    outsideRolloutAfterFailedInstall: "outside_rollout",
     superseded: "superseded",
     afterSuperseded: { phase: "available", availableVersion: laterVersion },
   });
@@ -395,6 +403,16 @@ try {
   assert.deepEqual(serviceResults.currentAt10, { automatic: "up-to-date", staged: null, requested: "up-to-date" });
   assert.deepEqual(serviceResults.earlyOutsideAt10, { automatic: "available", staged: null, requested: "available" });
   assert.deepEqual(serviceResults.earlyOutsideAt0, { automatic: "up-to-date", staged: null, requested: "up-to-date" });
+  const offered = { automatic: "available", staged: null, requested: "available" };
+  assert.deepEqual(serviceResults.olderFailedOutsideAt10, offered);
+  assert.deepEqual(serviceResults.sameFailedOutsideAt10, offered);
+  assert.deepEqual(serviceResults.serverSameFailedOutsideAt10, offered);
+  assert.equal(serviceResults.serverOlderFailedOutsideAt10.automatic, "up-to-date");
+  assert.deepEqual(serviceResults.olderFailedOutsideAt0, {
+    automatic: "up-to-date",
+    staged: null,
+    requested: "up-to-date",
+  });
   assert.deepEqual(earlyAccessSwitch, {
     before: "up-to-date",
     staged: VERSION,
@@ -620,12 +638,18 @@ async function postedTitles(name: string, reports: readonly Report[]): Promise<s
   return posted;
 }
 
+function notInstalled(version: string | undefined) {
+  return version === undefined ? null : { version, attempts: 2, cleaned: true };
+}
+
 function rolloutService(
   userData: string,
   version: string,
   feedUrl: string,
   checkIntervalMs: number,
   earlyAccess: boolean,
+  notInstalledVersion?: string,
+  serverInstaller = false,
 ) {
   const updater = new ProbeUpdater(userData, version, "linux");
   updater.setFeedURL({ provider: "generic", url: feedUrl });
@@ -634,6 +658,8 @@ function rolloutService(
     enabled: true,
     autoDownload: false,
     earlyAccess,
+    notInstalledUpdate: notInstalled(notInstalledVersion),
+    serverInstaller,
     beforeInstall: async () => undefined,
     platform: "linux",
     initialCheckDelayMs: 0,
@@ -772,7 +798,7 @@ async function downloadedReleaseChecks(inside: string, outside: string, version:
   const staged = (percentage: number) => setStagingPercentage(original("latest-linux.yml"), percentage);
   const changed = (key: string, value: string) =>
     staged(10).replace(new RegExp(`^${key}: .*$`, "m"), `${key}: ${value}`);
-  const withDownload = async (userData: string) => {
+  const withDownload = async (userData: string, notInstalledVersion?: string) => {
     served.set(path, staged(10));
     const updater = new DownloadedProbeUpdater(userData, version, "linux");
     updater.setFeedURL({ provider: "generic", url: feedUrl });
@@ -780,6 +806,7 @@ async function downloadedReleaseChecks(inside: string, outside: string, version:
       currentVersion: version,
       enabled: true,
       autoDownload: false,
+      notInstalledUpdate: notInstalled(notInstalledVersion),
       beforeInstall: async () => undefined,
       platform: "linux",
       initialCheckDelayMs: 3_600_000,
@@ -797,6 +824,7 @@ async function downloadedReleaseChecks(inside: string, outside: string, version:
   };
   const install = await withDownload(inside);
   const other = await withDownload(outside);
+  const failed = await withDownload(outside, "0.66.1");
   const releasedNow = changed("releaseDate", `'${new Date().toISOString()}'`);
   try {
     const results = {
@@ -810,6 +838,7 @@ async function downloadedReleaseChecks(inside: string, outside: string, version:
       justReleasedRequired: await install.refusal(releasedNow, true),
       outsideRollout: await other.refusal(staged(10)),
       outsideRolloutRequired: await other.refusal(staged(10), true),
+      outsideRolloutAfterFailedInstall: await failed.refusal(staged(10)),
     };
     assert.equal(install.service.getStatus().phase, "ready", "a refusal keeps the downloaded release for the person");
     const superseded = await install.refusal(changed("version", laterVersion));
@@ -818,6 +847,7 @@ async function downloadedReleaseChecks(inside: string, outside: string, version:
   } finally {
     await Effect.runPromise(install.service.stop());
     await Effect.runPromise(other.service.stop());
+    await Effect.runPromise(failed.service.stop());
   }
 }
 
@@ -827,8 +857,18 @@ async function serviceChecks(
   feedUrl: string,
   laterFeedUrl?: string,
   earlyAccess = false,
+  notInstalledVersion?: string,
+  serverInstaller = false,
 ) {
-  const { updater, service } = rolloutService(userData, version, feedUrl, laterFeedUrl ? 100 : 3_600_000, earlyAccess);
+  const { updater, service } = rolloutService(
+    userData,
+    version,
+    feedUrl,
+    laterFeedUrl ? 100 : 3_600_000,
+    earlyAccess,
+    notInstalledVersion,
+    serverInstaller,
+  );
   const automatic = new Promise<UpdateStatus>((resolvePhase) => {
     service.on("status", (status) => {
       if (status.phase !== "idle" && status.phase !== "checking") resolvePhase(status);

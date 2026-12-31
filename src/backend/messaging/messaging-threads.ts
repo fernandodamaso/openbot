@@ -28,6 +28,7 @@ import { cleanReplyReference, type DeliveryContext, type MailboxStore, type Mess
 import type { OpenBotDatabase } from "../openbot-database";
 import { MessagingHistoryStore } from "./messaging-history-store";
 import { MessagingMemoryStore } from "./messaging-memory-store";
+import { namedAgents } from "./messaging-mentions";
 import {
   type ExternalChatReader,
   type MessagingContextMessage,
@@ -444,6 +445,7 @@ export class MessagingThreads {
   #contextSource: MessagingContextSource | null = null;
   #ownerPosts: ((link: MessagingLink) => boolean) | null = null;
   #everyMessage: ((link: MessagingLink) => boolean) | null = null;
+  #agentNames: (() => string[]) | null = null;
   #historySource: MessagingHistorySource | null = null;
   #outbound: MessagingOutbound | null = null;
   readonly #outboundWaiters: ((outbound: MessagingOutbound) => void)[] = [];
@@ -475,6 +477,10 @@ export class MessagingThreads {
 
   setEveryMessageSource(source: ((link: MessagingLink) => boolean) | null): void {
     this.#everyMessage = source;
+  }
+
+  setAgentNameSource(source: (() => string[]) | null): void {
+    this.#agentNames = source;
   }
 
   setHistorySource(source: MessagingHistorySource | null): void {
@@ -1084,6 +1090,7 @@ export class MessagingThreads {
     const prompt = yield* this.#promptContext(link, origin);
     if (prompt.cursor) this.store.touch(link.linkId, prompt.cursor);
     const memories = this.memories.list(link.connectionId);
+    const everyMessage = !link.isDirect && this.#everyMessage?.(link) === true;
     const input = {
       platform: connection?.platform ?? "slack",
       workspaceName: prompt.workspaceName ?? connection?.workspaceName ?? null,
@@ -1096,7 +1103,8 @@ export class MessagingThreads {
       authorName: origin.authorName,
       authorId: origin.authorId,
       mentioned: origin.mentioned === true,
-      everyMessage: !link.isDirect && this.#everyMessage?.(link) === true,
+      everyMessage,
+      namedAgents: everyMessage ? namedAgents(request ?? text, this.#agentNames?.() ?? []) : [],
       text: request ?? text,
       context: prompt.messages,
       replyTo: origin.replyTo ?? null,

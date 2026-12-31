@@ -22,7 +22,10 @@ export interface TalkKeyRecorderProps {
   error?: string | undefined;
   onChange: (key: TalkKey | null) => void;
   onRecordingChange?: ((recording: boolean) => void) | undefined;
+  watchFnKey?: ((onChange: (down: boolean) => void) => () => void) | undefined;
 }
+
+const SOLO_FN_KEY: TalkKey = { ctrl: false, alt: false, shift: false, meta: false, code: "Fn" };
 
 function keyCount(key: TalkKey): number {
   return [key.ctrl, key.alt, key.shift, key.meta, key.code !== null].filter(Boolean).length;
@@ -39,7 +42,14 @@ export function TalkKeyRecorder(props: TalkKeyRecorderProps): JSX.Element {
   const [held, setHeld] = createSignal<TalkKey | null>(null);
   const [refused, setRefused] = createSignal(false);
   let root!: HTMLDivElement;
+  let stopFnWatch: (() => void) | undefined;
+  let activeChord: TalkKey | null = null;
+  let fnTainted = false;
   const noteId = `talk-key-recorder-note-${createUniqueId()}`;
+  const setChord = (next: TalkKey | null) => {
+    activeChord = next;
+    setHeld(next);
+  };
   const note = () => typingKeyNote(recording() ? held() : props.binding.key);
   const error = () => (recording() ? undefined : props.error);
   const describedBy = () => (error() || note() ? noteId : undefined);
@@ -56,16 +66,21 @@ export function TalkKeyRecorder(props: TalkKeyRecorderProps): JSX.Element {
       return;
     }
     const pressed = talkKeyOfEvent(event);
+    if (pressed.code === "Fn" && props.binding.platform !== "darwin") return;
+    if (pressed.code !== "Fn") {
+      fnTainted = true;
+      if (activeChord && sameTalkKey(activeChord, SOLO_FN_KEY)) setChord(null);
+    }
     if (pressed.code !== null && !isTalkKeyCode(pressed.code)) return;
-    const before = held();
-    if (!before || keyCount(pressed) >= keyCount(before)) setHeld(pressed);
+    if (!activeChord || keyCount(pressed) >= keyCount(activeChord)) setChord(pressed);
   };
   const up = (event: KeyboardEvent) => {
     swallow(event);
     if (event.ctrlKey || event.altKey || event.shiftKey || event.metaKey) return;
-    const chord = held();
-    setHeld(null);
+    const chord = activeChord;
+    setChord(null);
     if (!chord) return;
+    if (fnTainted && sameTalkKey(chord, SOLO_FN_KEY)) return;
     if (!isValidTalkKey(chord)) {
       setRefused(true);
       return;
@@ -79,7 +94,8 @@ export function TalkKeyRecorder(props: TalkKeyRecorderProps): JSX.Element {
 
   function start(): void {
     if (recording()) return;
-    setHeld(null);
+    fnTainted = false;
+    setChord(null);
     setRefused(false);
     setRecording(true);
     props.onRecordingChange?.(true);
@@ -87,12 +103,26 @@ export function TalkKeyRecorder(props: TalkKeyRecorderProps): JSX.Element {
     window.addEventListener("keyup", up, true);
     window.addEventListener("blur", stop);
     window.addEventListener("pointerdown", pressOutside, true);
+    stopFnWatch = props.watchFnKey?.((isDown) => {
+      if (!recording()) return;
+      if (isDown) {
+        fnTainted = false;
+        if (!activeChord) setChord(SOLO_FN_KEY);
+        return;
+      }
+      const chord = activeChord;
+      if (fnTainted || !chord || !sameTalkKey(chord, SOLO_FN_KEY)) return;
+      stop();
+      if (!sameTalkKey(chord, props.binding.key)) props.onChange(chord);
+    });
   }
 
   function stop(): void {
     if (!recording()) return;
+    stopFnWatch?.();
+    stopFnWatch = undefined;
     setRecording(false);
-    setHeld(null);
+    setChord(null);
     props.onRecordingChange?.(false);
     window.removeEventListener("keydown", down, true);
     window.removeEventListener("keyup", up, true);

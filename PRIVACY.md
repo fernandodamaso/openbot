@@ -447,10 +447,10 @@ name and email are not sent to analytics. When you ask for a link by email on an
 page, it records the result, but not the email address or the link.
 The production desktop app records application, sign-in, onboarding, agent, message, turn, prompt,
 approval, queue, routine, workflow, Proactivity, team, server opening time, browser, search, Remote Desktop, update, marketplace, memory,
-provider, voice transcription, voice conversation, spoken reply, voice model download, spoken reply setting,
+provider, voice transcription, voice conversation, spoken reply, voice model download, voice language pack, spoken reply setting,
 reaction, Hosted Site, hosted server offer, hosted server plans, plan and member limits, license,
 contact sales, provider usage limit, agent template, phone connection, connector, Computer Use
-permission, Glide session, Glide request, Glide settings, help link, channel, server export and import, Usage view, page rail, and confirmed
+permission and reset, Glide session, Glide request, Glide settings, Wisper session, Wisper settings, help link, channel, server export and import, Usage view, page rail, and confirmed
 application-version-change actions. Page rail events send only which page you opened,
 such as Library, and whether you opened it from the rail or from its **More** menu. Plans and license events send the plan, billing interval,
 currency, where the plans were opened, whether the number of licenses went up or down, and that
@@ -479,7 +479,11 @@ the user said, the reply, a transcript, or audio. Glide events send only session
 reason, consent and approval outcomes, input mode, display and action counts, step timings, handling
 kind, allowlisted provider and model, coarse cause codes, and setting names. They never send speech,
 typed requests, prompts, replies, screenshots, app names, window titles, URLs, coordinates, shortcut
-keys, or local IDs.
+keys, or local IDs. Wisper and permission reset events send only session outcome, activation mode,
+overlay style, idle behavior, whether a custom microphone or Enter-on-paste is used, coarse Talk key
+kind (`fn`, modifier chord, or key), duration, word count, TinyASR language pack ID and language count,
+and whether a macOS permission reset succeeded on macOS 27 or earlier. They never send speech,
+transcripts, pasted text, microphone names or device IDs, or specific shortcut keys.
 
 The production browser client at `/app` on `https://openbot.run` records the same product events
 as the desktop app, with the same limits, and labels them as web. When its **Link analytics to my
@@ -1795,6 +1799,9 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
 - "Delete history" of an agent chat or a channel deletes the same provider history, only for that chat
   or for the members' sessions in that channel. Side threads and tasks keep theirs. From an older app
   that is connected to a server, the server keeps this history.
+- When you delete a side thread, OpenBot also deletes the same provider history of that thread, with the
+  same limits. Automatic cleanup of old side threads keeps the provider history, and so did the delete of
+  a side thread in earlier versions. OpenBot cannot delete those copies later.
 - The MCP sign-ins are kept in `~/Library/Application Support/OpenBot`, encrypted by the operating
   system's secret storage in the same way as provider API keys. One record per server address holds
   the client registration and the access and refresh tokens. Removing the server in settings, or
@@ -3060,7 +3067,9 @@ restrict or block a number that it sees as automated.
   OpenBot sends the notice, the group name and the failure time to the linked number's “Message
   yourself” chat. The notice does not quote the group message. A custom notice also applies to
   direct chats that get failure notices. OpenBot marks the message ID of a failure notice so that
-  another OpenBot host can ignore the notice.
+  another OpenBot host can ignore the notice. One time a day, OpenBot shows the linked device as
+  online for 5 seconds, so that WhatsApp does not remove it. People who can see when the number is
+  online or was last seen can see this.
 
 Anyone whom the owner allowed can give the agents work. The agents run on the host with the access
 the user gave them. A hosted server that sleeps does not start for a WhatsApp message; WhatsApp keeps

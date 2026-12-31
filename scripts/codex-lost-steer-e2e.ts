@@ -8,10 +8,12 @@ import {
   AGENT_PROVIDERS,
   type BusyMessageMode,
   isContextResetMarker,
+  queueWaitCause,
   routineReportMessageId,
 } from "@openbot/contracts/ipc";
 import type { HostMemory, HostMemoryLevel } from "../src/backend/host-memory";
 import { getRecord, getString, isRecord } from "../src/backend/protocol";
+import { ClientComputerHub } from "../src/main/client-computer-hub";
 import { readJsonLines } from "./complete-lines";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
 import { idleAgentBrowser as browser, installFakeAgent } from "./provider-fakes/host";
@@ -234,6 +236,7 @@ const report: {
   channelCases: ChannelCase[];
   sharedChannelTasks?: string[];
   waits: WaitCase[];
+  reportTurns: { sender: string; waits: boolean; ownTurnReport: string }[];
   turnStarts: TurnStartCase[];
   newChats: NewChatCase[];
   retriedTurn?: RetriedTurnCase;
@@ -246,6 +249,7 @@ const report: {
   cases: [],
   channelCases: [],
   waits: [],
+  reportTurns: [],
   turnStarts: [],
   newChats: [],
   passed: false,
@@ -330,6 +334,9 @@ const hostMemory: HostMemory = {
   subscribe: () => () => {},
   host: "server",
 };
+const SHARER = { id: "member-sharer", name: "Sharer" };
+const VISITOR = { id: "member-visitor", name: "Visitor" };
+const sharedComputers = new ClientComputerHub();
 const agents = new AgentService({
   store,
   mailbox,
@@ -338,6 +345,8 @@ const agents = new AgentService({
   offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex" && provider !== "mistral"),
   busyMessageMode: () => busyMessageMode,
   hostMemory,
+  clientComputer: sharedComputers,
+  channelRemotePerson: (id) => id === SHARER.id || id === VISITOR.id,
 });
 
 async function caseReport(mode: Mode, agentId: string, threadId: string, text: string): Promise<CaseReport> {
@@ -759,6 +768,40 @@ try {
     }
   }
   await releaseAll();
+
+  busyMessageMode = "steer";
+  sharedComputers.setPresence(SHARER.id, "session-sharer", {
+    sharing: true,
+    computer: { id: "pc-1", name: "Office PC", platform: "linux", home: "/home/a", shell: "bash", access: "full" },
+  });
+  for (const { sender, waits } of [
+    { sender: SHARER, waits: true },
+    { sender: VISITOR, waits: false },
+  ]) {
+    const { name } = sender;
+    const deliveryOf = (text: string) => agents.listQueue(recipient.id).deliveries.find((item) => item.text === text);
+    await sendAs(asker.id, recipient.id, { text: `HOLD-TURN report for ${name}`, expectsReply: false });
+    const reportTurn = await running("the held report turn", recipient.id);
+    const text = `Message of ${name} during a report.`;
+    await runCauseEffect(agents.sendMessage({ agentId: recipient.id, text }, sender));
+    await waitFor(`${name}: the message to wait or join`, () => {
+      const delivery = deliveryOf(text);
+      return waits ? delivery?.steerFallback === "steer-failed" : delivery?.status === "running";
+    });
+    const queue = agents.listQueue(recipient.id).deliveries;
+    assert.equal(queueWaitCause(queue, reportTurn), "report", `${name}: the queue does not name the report`);
+    await releaseAll();
+    assert.equal(deliveryOf(text)?.turnId === reportTurn, !waits, `${name}: the message is in the wrong turn`);
+
+    const ownText = `HOLD-TURN for ${name}`;
+    await setControl({ mode: "teammate" });
+    await runCauseEffect(agents.sendMessage({ agentId: recipient.id, text: ownText }, sender));
+    await running("the held turn", recipient.id);
+    const sent = await sendAs(asker.id, recipient.id, { text: `Report to ${name}.`, expectsReply: false });
+    assert.equal(sent.outcome, waits ? "queued" : "steered", `${name}: wrong outcome of a report in the own turn`);
+    await releaseAll();
+    report.reportTurns.push({ sender: name, waits, ownTurnReport: sent.outcome });
+  }
 
   for (const { name, turn, mode, expectsReply, joins } of [
     { name: "notice while the turn starts", turn: "teammate", mode: "steer", expectsReply: false, joins: true },

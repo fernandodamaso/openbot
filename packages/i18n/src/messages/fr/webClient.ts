@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot met plus de temps que d’habitude",
   "webClient.slowLoad.body": "Vérifiez votre connexion internet, puis rechargez la page.",
   "webClient.slowLoad.reload": "Recharger",
+  "webClient.oldBrowser.title": "Ce navigateur est trop ancien pour OpenBot",
+  "webClient.oldBrowser.body":
+    "Mettez à jour votre navigateur ou votre appareil, puis ouvrez à nouveau cette page. S’il n’y a pas de mise à jour, utilisez OpenBot sur un appareil plus récent.",
   "webClient.login.failed": "La connexion a échoué.",
   "webClient.login.requestFailed": "La requête du compte a échoué.",
   "webClient.login.sessionFailed": "Impossible de vérifier cette session.",

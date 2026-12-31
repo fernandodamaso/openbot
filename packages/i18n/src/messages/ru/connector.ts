@@ -556,6 +556,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "Только чтение",
   "connector.whatsapp.senderMentions": "Только упоминания",
   "connector.whatsapp.senderEveryMessage": "Каждое сообщение",
+  "connector.whatsapp.everyMessageDetail":
+    "Агент читает каждое сообщение и отвечает на просьбы. Приветствия, благодарности и разговоры между людьми остаются без ответа. Упомяните номер, чтобы всегда получать ответ.",
   "connector.whatsapp.addContact": "Добавить контакт",
   "connector.whatsapp.addGroup": "Добавить группу",
   "connector.whatsapp.contactTitle": "Добавить контакт",

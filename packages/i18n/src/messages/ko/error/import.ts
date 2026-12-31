@@ -152,6 +152,9 @@ export const messages = {
   },
   "error.import.transferPartSkipped":
     "파일의 일부를 가져오지 못했어요. 나머지 부분은 이 서버에 있으니 파일을 다시 가져오지 마세요.",
+  "error.import.transferMessagesMissing":
+    "{name}: 일부 메시지가 파일에 없거나 읽을 수 없어요. 나머지 메시지는 가져와요. 원본을 아직 삭제하지 마세요.",
+  "error.import.transferMessagesTooLarge": "{name}: 일부 메시지는 너무 커서 옮길 수 없으므로 파일에 없어요.",
   "error.import.transferStalled": "서버가 응답하지 않아 업로드가 멈췄어요. 연결을 확인한 다음 다시 시도하세요.",
   "error.import.transferDiskFull":
     "서버의 디스크 여유 공간이 전송 파일을 저장하기에 부족해요. 서버의 공간을 확보한 다음 다시 시도하세요.",

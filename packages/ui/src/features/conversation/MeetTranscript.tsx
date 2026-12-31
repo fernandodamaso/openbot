@@ -71,6 +71,8 @@ export function MeetTranscript(props: { call: MeetTranscriptModel; time: string;
   const summary = () => {
     const call = props.call;
     if (call.phase === "live" && call.progress) return sourceText(call.progress);
+    if (call.phase === "failed" && call.notice && sourceTextValues(call.notice, "status.agent.meetRecorded"))
+      return sourceText(call.notice);
     if (call.phase !== "joining") return props.time;
     if (!call.progress) return call.guest ?? props.time;
     const guest = sourceTextValues(call.progress, "status.agent.meetStepAdmit")?.guest;

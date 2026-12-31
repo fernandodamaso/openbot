@@ -80,6 +80,8 @@ import type {
   UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import {
+  AGENT_PROVIDERS,
+  type AgentApprovalPermissions,
   type AgentBackupModelChoice,
   type AgentMemorySource,
   type AgentPermissionLevel,
@@ -95,6 +97,7 @@ import {
   COMPUTER_USE_MCP_SERVER_NAME,
   channelAllowsBrowser,
   channelBrowserAgent,
+  DEFAULT_PROVIDER_ACCOUNT_ID,
   dashboardPageEvent,
   dashboardPageEventItemType,
   isContextCompactionSizeProvider,
@@ -115,6 +118,7 @@ import {
   type UsageReading,
   usageReadingText,
   VAULT_CHANGE_ITEM_TYPE,
+  type WorkflowIdKind,
   withoutWorkflowBuilder,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
@@ -221,6 +225,7 @@ import type { StoredStateFailure } from "../stored-state-effects";
 import { type VaultItems, vaultClosedText } from "../vault-items";
 import type { WorkflowMemberAccess } from "../workflows/workflow-access";
 import { WORKFLOW_ANSWER_TOOL } from "../workflows/workflow-answers";
+import { distinctName } from "../workflows/workflow-change-list";
 import {
   handleWorkflowAnswerTool,
   handleWorkflowTool,
@@ -791,6 +796,7 @@ export interface OpenBotToolRouterHooks {
   poolModel?(provider: AgentProvider, model: string): AgentModelOption | undefined;
   namedAccountModels(provider: AgentProvider, accountId: string): AgentModelOption[];
   poolsAccount(provider: AgentProvider, accountId: string | undefined): boolean;
+  offeredAccount(choice: AgentModelChoice): string | undefined;
   providerAccounts: ProviderAccountRows;
   providerStatuses(): readonly ProviderStatusRow[];
   recheckMissingProviders(providers?: readonly AgentProvider[]): Effect.Effect<void>;
@@ -1013,6 +1019,8 @@ interface WorkflowRequest {
   requestId: string;
   reportedRunIds?: readonly string[];
 }
+
+const REMOVE_OWN_KEY = "only mine";
 
 export class OpenBotToolRouter {
   readonly #history: HistoryTools;
@@ -2071,9 +2079,16 @@ export class OpenBotToolRouter {
       const parsed = removeApiKeyToolSchema.safeParse(params.arguments);
       if (!parsed.success)
         return openBotToolFailure(`${z.prettifyError(parsed.error)}\nCorrect the arguments and retry.`);
-      const { name } = parsed.data;
-      return yield* apiKeys.remove(agentId, name).pipe(
+      const { name, confirm } = parsed.data;
+      return yield* Effect.gen({ self: this }, function* () {
+        if (confirm !== REMOVE_OWN_KEY && apiKeys.hasShared(name) && (yield* apiKeys.has(agentId, name))) return null;
+        return yield* apiKeys.remove(agentId, name);
+      }).pipe(
         Effect.map((removed) => {
+          if (removed === null)
+            return openBotToolFailure(
+              `Nothing was deleted, because two keys have the name ${name}: your own key, and a Vault key for all agents. If the user did not say which of the two keys they mean, ask them and wait for the answer. You can delete only your own key, and nobody can restore it: call remove_api_key again with confirm: "${REMOVE_OWN_KEY}" only if the user means that key. Only the user can delete the key for all agents, in Server settings > Vault.`,
+            );
           const inVault = this.#vaultItems?.apiKeys(agentId).some((key) => key.name === name) === true;
           if (removed)
             return openBotToolResult({
@@ -2426,7 +2441,7 @@ export class OpenBotToolRouter {
         error: toLogValue(removed.failure.cause),
       });
       return openBotToolFailure(
-        `The Vault has ${name} now, but OpenBot could not delete your own key with this name, which you still read first. Call remove_api_key name=${name}.`,
+        `The Vault has ${name} now, but OpenBot could not delete your own key with this name, which you still read first. Call remove_api_key name=${name} confirm="${REMOVE_OWN_KEY}".`,
       );
     }
     const keys = yield* apiKeys.list(agentId).pipe(Effect.catch(() => Effect.succeed<SavedApiKey[]>([])));
@@ -2960,7 +2975,11 @@ export class OpenBotToolRouter {
     params: DynamicToolCallParams,
     senderAgentId: string,
     reason: string,
-    { command, subject }: { command?: string; subject?: string } = {},
+    {
+      command,
+      subject,
+      permissions,
+    }: { command?: string; subject?: string; permissions?: AgentApprovalPermissions } = {},
   ) {
     return this.#attention.awaitToolApproval(
       client,
@@ -2971,6 +2990,7 @@ export class OpenBotToolRouter {
         threadId: this.#conversation.publicThreadId(senderAgentId, params.threadId),
         turnId: params.turnId,
         command,
+        permissions,
         reason,
       }),
       { ownerOnly: true, callAgain: true, ...(subject === undefined ? {} : { subject }) },
@@ -4126,7 +4146,11 @@ export class OpenBotToolRouter {
       return openBotToolFailure(
         "The user stopped this work, so this turn cannot change, delete or run a workflow. Do not retry in this turn: ask the user to send a new message when they want to continue.",
       );
-    if (WORKFLOW_CHANGE_TOOL_NAMES.has(params.tool) && !workflowRequest)
+    const asksForEdit =
+      (params.tool === "edit_workflow" || params.tool === "read_workflow") &&
+      (workflowRequest ?? this.#workflowRequest(senderAgentId, params.turnId, executionThreadId)) === null &&
+      this.#canProposeWorkflowEdit(senderAgentId, params.turnId, executionThreadId);
+    if (WORKFLOW_CHANGE_TOOL_NAMES.has(params.tool) && !workflowRequest && !asksForEdit)
       return openBotToolFailure(
         "Only a person's message, in your OpenBot chat or a thread they opened, can change, delete or run a workflow. This turn did not start with one, and an answer to ask_user or ask_ui does not change that. Do not retry in this turn: ask the user to send the request there as a new message.",
       );
@@ -4167,6 +4191,27 @@ export class OpenBotToolRouter {
         },
         workflowRequest?.reportedRunIds,
         this.#email.workflowAccess(this.#emailContext(senderAgentId, params.turnId, params.threadId)),
+        asksForEdit
+          ? {
+              idName: (kind, id) => this.#workflowIdName(kind, id),
+              ask: ({ title, creates, changes, revision }) =>
+                this.#ownerApproval(
+                  client,
+                  request,
+                  params,
+                  senderAgentId,
+                  sourceText(creates ? "status.agent.workflowCreate" : "status.agent.workflowChange", { title }),
+                  {
+                    command: changes,
+                    subject: String(revision),
+                    permissions: { fileSystem: { read: [], write: [] }, network: false },
+                  },
+                ).pipe(
+                  Effect.map((decision) => decision === "accept"),
+                  toToolOperationFailed,
+                ),
+            }
+          : null,
       );
       if (workflowResult) return workflowResult;
     }
@@ -5318,6 +5363,33 @@ export class OpenBotToolRouter {
     return { requestId, reportedRunIds };
   }
 
+  #canProposeWorkflowEdit(agentId: string, turnId: string, threadId: string): boolean {
+    return (
+      !this.#messaging.store.linkForThread(threadId) &&
+      !this.#channels.store.channelForThread(threadId) &&
+      !this.#mailbox.turnServesExternalChat(agentId, turnId)
+    );
+  }
+
+  #workflowIdName(kind: WorkflowIdKind, id: string): string | undefined {
+    if (kind === "agent") return distinctName(this.#hooks.listAgents(), id);
+    if (kind === "channel")
+      return distinctName(
+        this.#channels.store
+          .listedIds()
+          .map((channelId) => ({ id: channelId, name: this.#channels.store.get(channelId).name })),
+        id,
+      );
+    if (kind === "connection")
+      return distinctName(
+        this.#messaging.store
+          .connections()
+          .map((connection) => ({ id: connection.connectionId, name: connection.workspaceName })),
+        id,
+      );
+    return undefined;
+  }
+
   #studioWorkForPerson(agentId: string, turnId: string, threadId: string): boolean {
     if (this.#mailbox.findDeliveriesByTurn(agentId, turnId).length > 0)
       return this.#requestedInPersonChat(agentId, turnId, threadId);
@@ -5827,21 +5899,93 @@ export class OpenBotToolRouter {
   #requestedTaskModel(agentId: string, request: TaskModelRequest): AgentBackupModelChoice | null {
     const agent = this.#requireAgent(agentId);
     const statuses = this.#hooks.providerStatuses();
-    const runtime = requestedRuntime(
-      agent,
-      request,
-      requestModels(agent, request, this.#hooks),
-      statuses,
-      (provider) => this.#hooks.hiddenModels(provider),
-      () => this.#hooks.customEndpoints(),
-    );
+    const onAccount = this.#onNamedAccount(agent, request);
+    const accountId = onAccount?.accountId;
+    const asked = onAccount?.request ?? request;
+    let runtime: ReturnType<typeof requestedRuntime>;
+    try {
+      runtime = requestedRuntime(
+        agent,
+        asked,
+        onAccount?.models ?? requestModels(agent, asked, this.#hooks),
+        statuses,
+        (provider) => this.#hooks.hiddenModels(provider),
+        () => this.#hooks.customEndpoints(),
+      );
+    } catch (error) {
+      throw error instanceof AgentSettingsRefused ? this.#withUsableAccounts(agent, asked, accountId, error) : error;
+    }
     if (Object.keys(runtime).length === 0) return null;
     requireRunnableChange(agent, runtime, statuses);
+    const provider = runtime.provider ?? agent.provider;
+    const model = runtime.model ?? agent.model;
+    const triedAccount = accountId ?? (provider === agent.provider ? agent.providerAccountId : undefined);
+    const offered = this.#hooks.offeredAccount({
+      provider,
+      model,
+      ...(triedAccount && triedAccount !== DEFAULT_PROVIDER_ACCOUNT_ID ? { providerAccountId: triedAccount } : {}),
+    });
+    const accessRefused = workspaceAccessEnforced(agent) && workspaceOnlyUnavailable(provider);
+    if (!accessRefused && (offered === undefined || (accountId !== undefined && offered !== accountId)))
+      throw this.#withUsableAccounts(
+        agent,
+        { provider, model },
+        accountId,
+        new AgentSettingsRefused(sourceText("error.agent.modelUnavailable")),
+      );
     return {
-      provider: runtime.provider ?? agent.provider,
-      model: runtime.model ?? agent.model,
+      provider,
+      model,
+      ...(accountId === undefined ? {} : { providerAccountId: accountId }),
       ...(runtime.reasoningEffort ? { reasoningEffort: runtime.reasoningEffort } : {}),
     };
+  }
+
+  #onNamedAccount<T extends Pick<TaskModelRequest, "provider" | "model" | "providerAccountId">>(
+    agent: AgentSummary,
+    request: T,
+  ) {
+    if (request.providerAccountId === undefined) return null;
+    const provider = request.provider ?? agent.provider;
+    const accountId = requireListedAccount(provider, request.providerAccountId, this.#hooks.providerAccounts(provider));
+    const omitsModel = request.provider === undefined && request.model === undefined;
+    return {
+      accountId,
+      models: this.#hooks.namedAccountModels(provider, accountId),
+      request: { ...request, provider, model: omitsModel ? agent.model : request.model },
+    };
+  }
+
+  #withUsableAccounts(
+    agent: AgentSummary,
+    { provider, model }: Pick<TaskModelRequest, "provider" | "model">,
+    accountId: string | undefined,
+    refusal: AgentSettingsRefused,
+  ): AgentSettingsRefused {
+    const statuses = this.#hooks.providerStatuses();
+    const usable = (provider ? [provider] : AGENT_PROVIDERS).flatMap((id) => {
+      const leftOut = statuses.find((row) => row.id === id)?.accountPool?.leftOut ?? [];
+      const accounts = (this.#hooks.providerAccounts(id) ?? []).filter(
+        (account) =>
+          account.state === "connected" &&
+          this.#hooks
+            .namedAccountModels(id, account.id)
+            .some((option) => option.provider === id && (model === undefined || option.id === model)),
+      );
+      const tried = accountId ?? (id === agent.provider ? agent.providerAccountId : undefined);
+      const hasTried = accounts.some((account) => account.id === (tried ?? DEFAULT_PROVIDER_ACCOUNT_ID));
+      const accountIds = accounts
+        .filter((account) => !account.usesApiKey && !leftOut.includes(account.id))
+        .map((account) => account.id);
+      return hasTried || accountIds.length > 0 ? [{ provider: id, accountIds, hasTried }] : [];
+    });
+    if (usable.length === 0 || usable.some(({ hasTried }) => hasTried)) return refusal;
+    return new AgentSettingsRefused(
+      sourceText("error.agent.modelOnOtherAccounts", {
+        reason: refusal.message,
+        accounts: usable.map((row) => `${row.provider} (${row.accountIds.join(", ")})`).join(", "),
+      }),
+    );
   }
 
   readonly #createAgent = Effect.fn("OpenBotToolRouter.createAgent")(
@@ -5858,15 +6002,8 @@ export class OpenBotToolRouter {
       const listed = this.#hooks.listModels();
       const statuses = this.#hooks.providerStatuses();
       const omitsModel = args.provider === undefined && args.model === undefined;
-      const accountProvider = args.provider ?? caller.provider;
-      const accountId =
-        args.providerAccountId === undefined
-          ? undefined
-          : requireListedAccount(
-              accountProvider,
-              args.providerAccountId,
-              this.#hooks.providerAccounts(accountProvider),
-            );
+      const onAccount = this.#onNamedAccount(caller, args);
+      const accountId = onAccount?.accountId;
       const sameAsCaller =
         accountId === undefined &&
         (args.provider === undefined || args.provider === caller.provider) &&
@@ -5881,10 +6018,8 @@ export class OpenBotToolRouter {
         sameAsCaller && callerModel
           ? callerModel
           : requestedToolModel(
-              accountId === undefined
-                ? args
-                : { ...args, provider: accountProvider, model: omitsModel ? caller.model : args.model },
-              accountId === undefined ? listed : this.#hooks.namedAccountModels(accountProvider, accountId),
+              onAccount?.request ?? args,
+              onAccount?.models ?? listed,
               statuses,
               (provider) => this.#hooks.hiddenModels(provider),
               () => this.#hooks.customEndpoints(),

@@ -608,6 +608,7 @@ try {
     }
     try {
       const filtered = await addTrigger("  release to beta  ");
+      await runCauseEffect(workflows.setConcurrency({ workflowId: filtered, mode: "skip" }));
       const matching = mention("Release to beta");
       assert.ok(matching);
       const key = deliver(matching);

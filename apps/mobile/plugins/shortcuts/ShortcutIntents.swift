@@ -10,7 +10,7 @@ private let voiceIntentLog = Logger(subsystem: "run.openbot.mobile", category: "
   internal import OpenBotShortcuts
 #endif
 
-// The shortcuts of OpenBot: List Agents, Send Message, Open Agent and Talk to Agent.
+// The shortcuts of OpenBot: List Agents, Send Message, Open Agent, Talk to Agent and Dictate to Agent.
 //
 // They run without the JavaScript of the app. iOS runs a shortcut in the background, also when the
 // app is not in memory, and there the app has no window and React Native does not run. List Agents
@@ -205,7 +205,7 @@ extension VoiceStartingIntent {
     guard ShortcutBridge.shared.listensForSends else {
       if directory.voiceReady == false { return try await openVoiceSetup(voiceScreen, in: directory) }
       voiceIntentLog.notice("No JavaScript listener: the app starts the call when it runs")
-      guard let activity = ShortcutVoiceActivity.start(for: agent, in: directory) else {
+      guard let activity = ShortcutVoiceActivity.start(.call, for: agent, in: directory) else {
         return try await openApp("voice", with: voiceScreen)
       }
       let microphone = ShortcutMicrophoneHold.shared.start(showing: activity)
@@ -224,7 +224,7 @@ extension VoiceStartingIntent {
     guard try await startVoice(agent, in: directory) else {
       return try await openVoiceSetup(voiceScreen, in: directory)
     }
-    return try liveCallResult(agent, in: directory)
+    return try liveResult(.call, agent, in: directory)
   }
 
   func openVoiceSetup(
@@ -238,15 +238,68 @@ extension VoiceStartingIntent {
     }
   }
 
-  func liveCallResult(
-    _ agent: ShortcutDirectory.Agent, in directory: ShortcutDirectory
+  func liveResult(
+    _ kind: ShortcutVoiceActivity.Kind, _ agent: ShortcutDirectory.Agent, in directory: ShortcutDirectory
   ) throws -> IntentResultContainer<Never, Never, Never, Never> {
-    if !ShortcutVoiceActivity.callRunning { ShortcutVoiceActivity.start(for: agent, in: directory) }
-    guard ShortcutVoiceActivity.callRunning else {
+    if !ShortcutVoiceActivity.running(kind) { ShortcutVoiceActivity.start(kind, for: agent, in: directory) }
+    guard ShortcutVoiceActivity.running(kind) else {
       voiceIntentLog.error("Voice shortcut has no Live Activity at its end")
       ShortcutVoiceActivity.releaseAudioWithoutCall()
-      throw ShortcutVoiceError("mobile.settings.shortcuts.voice.failed", in: directory)
+      throw ShortcutVoiceError(
+        kind == .call ? "mobile.settings.shortcuts.voice.failed" : "mobile.settings.shortcuts.dictate.failed",
+        in: directory
+      )
     }
+    return .result()
+  }
+
+  func dictationResult(
+    _ agentOf: (ShortcutDirectory) -> ShortcutDirectory.Agent?
+  ) async throws -> IntentResultContainer<Never, Never, Never, Never> {
+    let directory = ShortcutDirectory.read()
+    let recorded = ShortcutMicrophoneHold.shared.stopRecording()
+    let listens = ShortcutBridge.shared.listensForSends
+    if listens, recorded != nil || ShortcutVoiceActivity.running(.dictation) {
+      let finish = ["kind": "dictation", "agentId": "", "serverId": "", "action": "finish"]
+      let answer = await ShortcutBridge.shared.send(shortcutPayload(finish), limit: 10)
+      voiceIntentLog.notice("Dictation stop answer: \(answer ?? "none", privacy: .public)")
+      if answer == "stopped" { return .result() }
+    }
+    if let recorded {
+      voiceIntentLog.notice("Dictation stops before JavaScript records: the app sends it when it runs")
+      let finish = recorded.merging(["action": "finish", "microphone": "started"]) { _, finish in finish }
+      ShortcutBridge.shared.open(shortcutPayload(finish))
+      return .result()
+    }
+    guard let directory, !directory.locked else { return try await openApp("home") }
+    guard let agent = agentOf(directory) else { return try await openApp("settings") }
+    var request = ["agentId": agent.id, "serverId": agent.serverId, "name": agent.name]
+    guard AVAudioApplication.shared.recordPermission == .granted, ActivityAuthorizationInfo().areActivitiesEnabled
+    else {
+      voiceIntentLog.notice("No microphone access or no Live Activities: dictation starts in the app")
+      return try await openApp("dictation", with: request)
+    }
+    if listens {
+      request["kind"] = "dictation"
+      let answer = await ShortcutBridge.shared.send(shortcutPayload(request), limit: 19)
+      voiceIntentLog.notice("Dictation answer: \(answer ?? "none", privacy: .public)")
+      switch answer {
+      case "started": return try liveResult(.dictation, agent, in: directory)
+      case "stopped": return .result()
+      case "in-call": throw ShortcutVoiceError("mobile.settings.shortcuts.dictate.inCall", in: directory)
+      default: throw ShortcutVoiceError("mobile.settings.shortcuts.dictate.failed", in: directory)
+      }
+    }
+    request["screen"] = "dictation"
+    request["activity"] = "started"
+    voiceIntentLog.notice("No JavaScript listener: the app starts dictation when it runs")
+    await ShortcutVoiceActivity.endLeftovers(.dictation)
+    guard let activity = ShortcutVoiceActivity.start(.dictation, for: agent, in: directory) else {
+      return try await openApp("dictation", with: request.filter { $0.key != "activity" })
+    }
+    request["microphone"] = ShortcutMicrophoneHold.shared.start(showing: activity, recording: request)
+    await ShortcutVoiceActivity.keepAppRunning()
+    ShortcutBridge.shared.open(shortcutPayload(request))
     return .result()
   }
 
@@ -299,6 +352,46 @@ struct TalkWithListedAgentIntent: VoiceStartingIntent {
 
   func perform() async throws -> some IntentResult {
     try await voiceResult { directory in
+      guard let agentId, let serverId else { return nil }
+      return directory.agent(id: agentId, serverId: serverId)
+    }
+  }
+}
+
+@available(iOS 26.0, *)
+struct DictateToAgentIntent: VoiceStartingIntent {
+  static let title: LocalizedStringResource = "Dictate to Agent"
+  static let description = IntentDescription(
+    "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send."
+  )
+  static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
+
+  func perform() async throws -> some IntentResult {
+    try await dictationResult { $0.agent }
+  }
+}
+
+@available(iOS 26.0, *)
+struct DictateToListedAgentIntent: VoiceStartingIntent {
+  static let title: LocalizedStringResource = "Dictate to Listed Agent"
+  static let isDiscoverable = false
+  static let supportedModes: IntentModes = [.background, .foreground(.dynamic)]
+
+  @Parameter(title: "Agent")
+  var agentId: String?
+
+  @Parameter(title: "Server")
+  var serverId: String?
+
+  init() {}
+
+  init(agent: ShortcutDirectory.Agent) {
+    self.agentId = agent.id
+    self.serverId = agent.serverId
+  }
+
+  func perform() async throws -> some IntentResult {
+    try await dictationResult { directory in
       guard let agentId, let serverId else { return nil }
       return directory.agent(id: agentId, serverId: serverId)
     }
@@ -382,6 +475,12 @@ struct OpenBotAppShortcuts: AppShortcutsProvider {
       phrases: ["Talk to my agent in \(.applicationName)", "Start a voice conversation in \(.applicationName)"],
       shortTitle: "Talk to Agent",
       systemImageName: "waveform"
+    )
+    AppShortcut(
+      intent: DictateToAgentIntent(),
+      phrases: ["Dictate to my agent in \(.applicationName)", "Start dictation in \(.applicationName)"],
+      shortTitle: "Dictate to Agent",
+      systemImageName: "mic"
     )
   }
 }

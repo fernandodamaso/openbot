@@ -1247,7 +1247,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.answerEveryMessage": "모든 메시지에 답하기",
   "mobile.server.connectors.whatsapp.answerMentionsOnly": "멘션에만 답하기",
   "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "모든 메시지: 에이전트가 이 그룹의 모든 메시지를 읽고, 자신에게 온 메시지에만 답합니다.",
+    "모든 메시지: 에이전트가 이 그룹의 모든 메시지를 읽고 요청에 답합니다. 인사, 감사, 사람들 사이의 대화에는 답하지 않습니다. 항상 답을 받으려면 이 번호를 멘션하세요.",
   "mobile.server.connectors.whatsapp.addContact": "연락처 추가",
   "mobile.server.connectors.whatsapp.addGroup": "그룹 추가",
   "mobile.server.connectors.whatsapp.contactTitle": "연락처 추가",

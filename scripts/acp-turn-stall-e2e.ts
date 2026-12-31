@@ -93,6 +93,7 @@ interface Report {
     hangError: string | null;
     hangElapsedMs: number;
   }[];
+  openCodeCompaction?: { local: string | null; hosted: string | null };
   grokCompaction?: {
     slowStatus: string | null;
     slowReply: string;
@@ -232,6 +233,33 @@ async function open(
   clients.push(client);
   client.start();
   return client;
+}
+
+async function silentCompaction(localModel: boolean, workspace: string): Promise<string | null> {
+  const executable = join(root, `opencode-compaction-${localModel}`, "bin", "opencode");
+  await installFakeAgent(executable, "stall", {
+    FAKE_LOG: join(root, `opencode-compaction-${localModel}.jsonl`),
+    FAKE_COMPACT_MS: String(STALL_MS * 3),
+  });
+  const client = new AcpAgentClient({ executable, version: "99.0.0", source: "managed" }, 20_000, {
+    provider: "opencode",
+    flavor: OPENCODE_ACP_FLAVOR,
+    argv: ["acp"],
+    env: {},
+    signInMessage: "Sign in to the fake agent.",
+    turnStallMs: STALL_MS,
+    localModel: () => localModel,
+  });
+  clients.push(client);
+  client.start();
+  const threadId = await startThread(client, { cwd: workspace });
+  const ended = new Promise<string | null>((resolveEnd) => {
+    client.on("notification", ({ method, params }: AppServerNotification) => {
+      if (method === "turn/completed") resolveEnd(getString(getRecord(params, "turn"), "status"));
+    });
+  });
+  await Effect.runPromise(client.request("thread/compact/start", { threadId }, (value) => value));
+  return ended;
 }
 
 async function listeningServer(): Promise<{ server: Server; url: string }> {
@@ -956,6 +984,14 @@ try {
     );
     assert.ok(hung.elapsedMs >= STALL_MS * 3, "The turn that hangs ends at the Cursor limit, not before.");
   }
+
+  const [localCompaction, hostedCompaction] = await Promise.all([
+    silentCompaction(true, workspace),
+    silentCompaction(false, workspace),
+  ]);
+  report.openCodeCompaction = { local: localCompaction, hosted: hostedCompaction };
+  assert.equal(localCompaction, "completed", "A silent compaction on a local model is not ended at the plain limit.");
+  assert.equal(hostedCompaction, "failed", "A silent compaction on a hosted model ends at the plain limit.");
 
   const grok = await open("grok", GROK_ACP_FLAVOR, join(root, "grok-compaction.jsonl"), {
     FAKE_COMPACT_MS: String(STALL_MS * 3),

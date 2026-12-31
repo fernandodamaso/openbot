@@ -1320,7 +1320,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.answerEveryMessage": "Responder a cada mensagem",
   "mobile.server.connectors.whatsapp.answerMentionsOnly": "Responder somente a menções",
   "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Cada mensagem: o agente lê cada mensagem deste grupo e responde somente quando uma mensagem é para ele.",
+    "Cada mensagem: o agente lê cada mensagem deste grupo e responde aos pedidos. Saudações, agradecimentos e conversas entre pessoas ficam sem resposta. Mencione o número para sempre receber uma resposta.",
   "mobile.server.connectors.whatsapp.addContact": "Adicionar contato",
   "mobile.server.connectors.whatsapp.addGroup": "Adicionar grupo",
   "mobile.server.connectors.whatsapp.contactTitle": "Adicionar um contato",

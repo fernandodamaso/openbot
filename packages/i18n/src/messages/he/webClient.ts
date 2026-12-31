@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "לטעינת OpenBot לוקח יותר זמן מהרגיל",
   "webClient.slowLoad.body": "בדקו את החיבור לאינטרנט, ואז טענו מחדש את הדף.",
   "webClient.slowLoad.reload": "טעינה מחדש",
+  "webClient.oldBrowser.title": "הדפדפן הזה ישן מדי עבור OpenBot",
+  "webClient.oldBrowser.body":
+    "עדכנו את הדפדפן או את המכשיר, ואז פתחו שוב את הדף הזה. אם אין עדכון, השתמשו ב-OpenBot במכשיר חדש יותר.",
   "webClient.login.failed": "ההתחברות נכשלה.",
   "webClient.login.requestFailed": "בקשת החשבון נכשלה.",
   "webClient.login.sessionFailed": "לא ניתן לבדוק את הסשן.",

@@ -1272,7 +1272,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.answerEveryMessage": "すべてのメッセージに応答",
   "mobile.server.connectors.whatsapp.answerMentionsOnly": "メンションのみに応答",
   "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "すべてのメッセージ: エージェントはこのグループのすべてのメッセージを読み、自分宛てのメッセージにだけ応答します。",
+    "すべてのメッセージ: エージェントはこのグループのすべてのメッセージを読み、依頼に応答します。あいさつ、お礼、メンバー同士の会話には応答しません。必ず応答がほしいときは、この番号をメンションしてください。",
   "mobile.server.connectors.whatsapp.addContact": "連絡先を追加",
   "mobile.server.connectors.whatsapp.addGroup": "グループを追加",
   "mobile.server.connectors.whatsapp.contactTitle": "連絡先を追加",

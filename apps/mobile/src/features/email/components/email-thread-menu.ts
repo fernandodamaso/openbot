@@ -24,9 +24,10 @@ const INDENT = "\u2003";
 function accountMenu(context: ThreadMenuContext, accountId: string) {
   const { overview, drafts } = context;
   const folders = folderTree(overview, accountId, drafts)
-    .filter(({ folder }) => folder.selectable)
-    .map(({ folder, depth }) => ({
+    .filter(({ folder, group }) => group || folder.selectable)
+    .map(({ folder, depth, group }) => ({
       path: folder.path,
+      group,
       title: `${INDENT.repeat(depth)}${folder.icon ? `${folder.icon} ` : ""}${folder.name}`,
       hasIcon: Boolean(folder.icon),
     }));
@@ -77,7 +78,7 @@ function inboxPath(overview: EmailOverview | null, accountId: string): string | 
 }
 
 function folderTargets(
-  folders: { path: string; title: string; hasIcon: boolean }[],
+  folders: { path: string; group: boolean; title: string; hasIcon: boolean }[],
   t: MobileTranslate,
   prefix: "move" | "rule",
 ) {
@@ -98,7 +99,7 @@ function folderTargets(
       title: folder.title,
       ...(folder.hasIcon ? {} : { image: "folder" as const }),
       state: "off",
-      attributes: { disabled: false },
+      attributes: { disabled: folder.group },
     });
   }
   const create: MenuAction = {

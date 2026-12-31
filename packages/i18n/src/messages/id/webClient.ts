@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot memerlukan waktu lebih lama dari biasanya",
   "webClient.slowLoad.body": "Periksa koneksi internet Anda, lalu muat ulang halaman.",
   "webClient.slowLoad.reload": "Muat ulang halaman",
+  "webClient.oldBrowser.title": "Browser ini terlalu lama untuk OpenBot",
+  "webClient.oldBrowser.body":
+    "Perbarui browser atau perangkat Anda, lalu buka halaman ini lagi. Jika tidak ada pembaruan, gunakan OpenBot di perangkat yang lebih baru.",
   "webClient.login.failed": "Gagal masuk.",
   "webClient.login.requestFailed": "Permintaan akun gagal.",
   "webClient.login.sessionFailed": "Gagal memeriksa sesi ini.",

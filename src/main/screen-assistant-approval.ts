@@ -14,6 +14,7 @@ const YES = words(`
   tak jasne pewnie potwierdzam zatwierdzam zgoda zgadzam dobra dobrze dawaj śmiało
   jazeker akkoord bevestig prima
   evet tamam onaylıyorum olur
+  ha xop mayli albatta tasdiqlayman roziman yaxshi
   iya oke setuju silakan lanjutkan konfirmasi
   да ага конечно подтверждаю давай хорошо согласен согласна одобряю
   نعم أجل موافق موافقة تمام أوافق أكيد
@@ -24,7 +25,7 @@ const YES = words(`
   ใช่ ใช่ครับ ใช่ค่ะ ได้ ได้เลย ได้ครับ ได้ค่ะ ตกลง ยืนยัน โอเค อนุมัติ
 `);
 
-const FAINT_YES = words("fine perfect exactly correct genau exactement prima");
+const FAINT_YES = words("fine perfect exactly correct genau exactement prima ha yaxshi");
 const DOUBTFUL_WORDS = words("so well oh right hmm um but maybe");
 
 const YES_PHRASES = [
@@ -59,6 +60,9 @@ const YES_PHRASES = [
   "ga je gang",
   "doe het",
   "devam et",
+  "davom et",
+  "shunday qil",
+  "bajaraver",
   "сделай это",
   "עשה זאת",
 ];
@@ -66,29 +70,29 @@ const YES_PHRASES = [
 const BESIDE_YES = words(`
   i it that this you now just please thanks thank and do go the uh um hmm so well oh right action step glide of
   bitte danke das es merci por favor gracias grazie favore obrigado obrigada proszę dzięki to się
-  teşekkürler lütfen terima kasih пожалуйста спасибо شكرا بفضلك תודה בבקשה alsjeblieft graag dank je
+  teşekkürler lütfen rahmat iltimos terima kasih пожалуйста спасибо شكرا بفضلك תודה בבקשה alsjeblieft graag dank je
 `);
 
 const NO = words(`
   no nope nah cancel nevermind never dont not
   nein nicht abbrechen non pas annule annuler nunca cancela cancelar annulla não
-  nie anuluj nee niet annuleer hayır iptal tidak jangan batal batalkan нет не отмена отмени
+  nie anuluj nee niet annuleer hayır iptal yoq bekor toxtat toxtating rad kerakmas qilma qilmang tidak jangan batal batalkan нет не отмена отмени
   لا إلغاء לא בטל いいえ いや やめて キャンセル 아니 아니요 취소 不 不要 不行 不用 取消 ไม่ ไม่ใช่ ไม่ต้อง ยกเลิก
 `);
 
 const BESIDE_NO = words(`
   mind do it that this now yet please thanks thank you just i want to the uh um hmm oh well
   bitte danke das merci gracias por favor grazie obrigado obrigada dziękuję dzięki tego to rób
-  mach pide спасибо надо شكرا תודה dank je
+  mach pide rahmat iltimos спасибо надо شكرا תודה dank je
 `);
 
-const REFUSES_STEP = words("dont not never cancel nicht pas nie niet tidak jangan не");
+const REFUSES_STEP = words("dont not never cancel nicht pas nie niet yoq bekor qilma qilmang tidak jangan не");
 
 function spokenWords(text: string): string[] {
   return text
     .normalize("NFC")
     .toLowerCase()
-    .replace(/['’]/gu, "")
+    .replace(/['‘’ʻʼ]/gu, "")
     .split(/[^\p{L}\p{M}\p{N}]+/u)
     .filter(Boolean);
 }

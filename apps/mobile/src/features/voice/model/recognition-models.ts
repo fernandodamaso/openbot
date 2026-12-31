@@ -116,6 +116,10 @@ export function useLocalModelReady(engine: LocalRecognition): boolean {
   return MODELS[engine].useModel((state) => state.usable);
 }
 
+export function useLocalModelKnown(engine: LocalRecognition): boolean {
+  return MODELS[engine].useModel((state) => state.phase !== "unknown");
+}
+
 export function checkRecognitionModels(): void {
   for (const model of Object.values(MODELS)) if (model.useModel.getState().phase === "unknown") model.check();
 }

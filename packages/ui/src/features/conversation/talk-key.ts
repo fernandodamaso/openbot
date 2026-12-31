@@ -20,6 +20,7 @@ export interface TalkKeyBinding {
 
 interface TalkKeyEvent {
   readonly code: string;
+  readonly key?: string;
   readonly ctrlKey: boolean;
   readonly altKey: boolean;
   readonly shiftKey: boolean;
@@ -90,7 +91,8 @@ export function isTalkKeyCode(code: string): boolean {
     /^F([1-9]|1[0-9]|2[0-4])$/.test(code) ||
     code in PUNCTUATION ||
     code === "Space" ||
-    code === "Enter"
+    code === "Enter" ||
+    code === "Fn"
   );
 }
 
@@ -99,7 +101,9 @@ function modifierCount(key: TalkKey): number {
 }
 
 export function isValidTalkKey(key: TalkKey): boolean {
-  return key.code === null ? modifierCount(key) >= 2 : isTalkKeyCode(key.code);
+  if (key.code === null) return modifierCount(key) >= 2;
+  if (key.code === "Fn") return modifierCount(key) === 0;
+  return isTalkKeyCode(key.code);
 }
 
 export function parseTalkKey(value: string | null): TalkKey | null {
@@ -138,19 +142,21 @@ export function sameTalkKey(left: TalkKey, right: TalkKey): boolean {
 }
 
 export function talkKeyOfEvent(event: TalkKeyEvent): TalkKey {
+  const code = event.code === "Fn" || event.key === "Fn" ? "Fn" : event.code;
   return {
     ctrl: event.ctrlKey,
     alt: event.altKey,
     shift: event.shiftKey,
     meta: event.metaKey,
-    code: isModifierCode(event.code) ? null : event.code,
+    code: isModifierCode(code) ? null : code,
   };
 }
 
 export function completesTalkKey(event: TalkKeyEvent, key: TalkKey): boolean {
   if (event.ctrlKey !== key.ctrl || event.altKey !== key.alt) return false;
   if (event.shiftKey !== key.shift || event.metaKey !== key.meta) return false;
-  return key.code === null ? isModifierCode(event.code) : event.code === key.code;
+  const code = event.code === "Fn" || event.key === "Fn" ? "Fn" : event.code;
+  return key.code === null ? isModifierCode(code) : code === key.code;
 }
 
 export function isTalkKeyPart(code: string, key: TalkKey): boolean {
@@ -159,7 +165,7 @@ export function isTalkKeyPart(code: string, key: TalkKey): boolean {
 }
 
 export function talkKeyTypes(key: TalkKey): boolean {
-  return key.code !== null && !key.ctrl && !key.alt && !key.meta && !/^F\d+$/.test(key.code);
+  return key.code !== null && !key.ctrl && !key.alt && !key.meta && !/^F\d+$/.test(key.code) && key.code !== "Fn";
 }
 
 export function talkKeyPresses(key: TalkKey): boolean {
@@ -181,6 +187,7 @@ export function talkKeyParts({ key, platform, layout }: TalkKeyBinding): readonl
     parts.push(platform === "darwin" ? { symbol: "enter" } : { text: "conversation.voice.key.enter" });
   else if (code === "Tab") parts.push(platform === "darwin" ? { cap: "⇥" } : { text: "conversation.voice.key.tab" });
   else if (code === "Escape") parts.push({ text: "conversation.voice.key.escape" });
+  else if (code === "Fn") parts.push({ cap: "fn" });
   else parts.push({ cap: upperCap(layout?.(code) ?? keyCap(code)) });
   return parts;
 }

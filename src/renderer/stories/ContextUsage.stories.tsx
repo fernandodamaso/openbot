@@ -63,6 +63,7 @@ function ComposerToolbar(props: {
   usage: ContextUsageView | undefined;
   onStartNewChat?: (() => Promise<void>) | undefined;
   onCompact?: (() => Promise<void>) | undefined;
+  working?: boolean | undefined;
 }) {
   return (
     <div class="composer-toolbar">
@@ -76,8 +77,13 @@ function ComposerToolbar(props: {
           {(usage) => (
             <ContextUsageMeter
               usage={usage()}
-              newChat={props.onStartNewChat ? { agent: STORY_AGENT, start: props.onStartNewChat } : undefined}
+              newChat={
+                props.onStartNewChat
+                  ? { agent: STORY_AGENT, start: props.onStartNewChat, working: props.working }
+                  : undefined
+              }
               compact={props.onCompact}
+              busy={props.working ? "working" : undefined}
             />
           )}
         </Show>
@@ -98,6 +104,7 @@ function Composer(props: {
   width?: string;
   onStartNewChat?: (() => Promise<void>) | undefined;
   onCompact?: (() => Promise<void>) | undefined;
+  working?: boolean | undefined;
 }) {
   const [draft, setDraft] = createSignal("");
   return (
@@ -116,7 +123,12 @@ function Composer(props: {
             onValueChange={setDraft}
           />
         </div>
-        <ComposerToolbar usage={props.usage} onStartNewChat={props.onStartNewChat} onCompact={props.onCompact} />
+        <ComposerToolbar
+          usage={props.usage}
+          onStartNewChat={props.onStartNewChat}
+          onCompact={props.onCompact}
+          working={props.working}
+        />
       </form>
     </div>
   );
@@ -203,7 +215,8 @@ export const CompactNow: Story = {
         <Composer
           usage={args.usage}
           onStartNewChat={() => Promise.resolve()}
-          onCompact={() => Promise.reject(new Error("Wait for the active turn and queue to finish."))}
+          onCompact={() => Promise.resolve()}
+          working
         />
       </Row>
     </div>

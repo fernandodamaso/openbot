@@ -1,4 +1,5 @@
 import {
+  AUTOMATIC_VOICE_LANGUAGE,
   cloudSpeechModel,
   DEFAULT_SPEECH_SETTINGS,
   DEFAULT_VOICE_SETTINGS,
@@ -21,6 +22,7 @@ import {
   type VoiceSettings,
   type VoiceStreamTranscript,
 } from "@openbot/contracts/ipc";
+import { TINYASR_DEFAULT_PACK_ID, tinyAsrPacksForLanguages } from "@openbot/contracts/tinyasr-models";
 import { sourceText } from "@openbot/i18n/source";
 import { clone, type Listener, type MockRuntime } from "./mock-support";
 
@@ -59,6 +61,18 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
   const ready = new Set(options.voiceModelsReady ?? ["tinyasr", "parakeet-tdt-0.6b-v3"]);
   let settings: VoiceSettings = clone(options.voiceSettings ?? DEFAULT_VOICE_SETTINGS);
   let saved = options.voiceSettings !== undefined;
+  const requiredTinyAsrPackIds = () => {
+    const languages = [
+      "en",
+      ...(settings.preferredLanguages ?? []),
+      ...(settings.language !== AUTOMATIC_VOICE_LANGUAGE ? [settings.language] : []),
+    ];
+    return tinyAsrPacksForLanguages(languages).map((pack) => pack.id);
+  };
+  const tinyAsrPacks = new Set<string>(ready.has("tinyasr") ? requiredTinyAsrPackIds() : []);
+  const syncTinyAsrPacks = () => {
+    for (const packId of requiredTinyAsrPackIds()) tinyAsrPacks.add(packId);
+  };
   const statuses = new Map<VoiceModelId, VoiceModelStatus>(
     VOICE_MODEL_IDS.map((modelId) => [
       modelId,
@@ -128,7 +142,9 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
   const download = (modelId: VoiceModelId) =>
     new Promise<VoiceModelStatus>((resolve) => {
       const current = status(modelId);
-      if (current.phase === "ready" || !isLocalVoiceModelId(modelId)) return resolve(current);
+      const missingTinyAsrPack =
+        modelId === "tinyasr" && requiredTinyAsrPackIds().some((packId) => !tinyAsrPacks.has(packId));
+      if ((current.phase === "ready" && !missingTinyAsrPack) || !isLocalVoiceModelId(modelId)) return resolve(current);
       const transfer = { settle: resolve };
       transfers.set(modelId, transfer);
       setStatus({ modelId, phase: "downloading", progress: 0, message: null });
@@ -136,6 +152,7 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
         if (transfers.get(modelId) !== transfer) return;
         if (progress >= 100) {
           transfers.delete(modelId);
+          if (modelId === "tinyasr") syncTinyAsrPacks();
           setStatus({ modelId, phase: "ready", progress: 100, message: null });
           return resolve(status(modelId));
         }
@@ -179,8 +196,14 @@ export function createMockVoice(options: MockVoiceOptions, { emit, schedule }: M
       if (!isLocalVoiceModelId(modelId)) throw new Error("A cloud model has no files to remove.");
       transfers.get(modelId)?.settle({ modelId, phase: "missing", progress: null, message: null });
       transfers.delete(modelId);
+      if (modelId === "tinyasr") tinyAsrPacks.clear();
       setStatus({ modelId, phase: "missing", progress: null, message: null });
       return status(modelId);
+    },
+    getTinyAsrPacks: async () => [...tinyAsrPacks],
+    removeTinyAsrPack: async ({ packId }) => {
+      if (packId !== TINYASR_DEFAULT_PACK_ID) tinyAsrPacks.delete(packId);
+      return [...tinyAsrPacks];
     },
     getSettings: async () => ({ ...clone(settings), saved }),
     setSettings: async (next) => {

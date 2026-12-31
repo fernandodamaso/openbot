@@ -420,6 +420,21 @@
   color: var(--openbot-danger);
 }
 
+.computer-use-help-reset {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--openbot-space-2);
+  margin-top: var(--openbot-space-1-5);
+  -webkit-app-region: no-drag;
+}
+
+.computer-use-help-reset-label {
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-xs);
+  line-height: var(--openbot-leading-sm);
+}
+
 .computer-use-drag-card.ui-button {
   --drag-accent: var(--openbot-onboarding-free);
   gap: var(--openbot-space-3);

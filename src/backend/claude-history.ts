@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { mkdir, open, readdir, readFile, stat } from "node:fs/promises";
+import { copyFile, mkdir, open, readdir, readFile, rename, rm, stat } from "node:fs/promises";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Effect } from "effect";
 import { isTurnContextBlock } from "./agent/developer-instructions";
 import { claudeBridgedToolName } from "./agent/tool-catalog";
@@ -19,6 +20,7 @@ import {
   isClaudeLostBackgroundWork,
   isClaudeTaskNotification,
 } from "./conversation-snapshots";
+import { isDamagedDatabaseFailure } from "./database/database-check-worker";
 import {
   databaseRow,
   optionalNumberColumn,
@@ -31,6 +33,8 @@ import { LineTooLongError, PROVIDER_LINE_LIMIT_BYTES } from "./jsonl";
 import { getString, isRecord, type ThreadItem } from "./protocol";
 import { providerFailure } from "./provider-client-effects";
 import type { ProviderHistoryConsumer, ProviderHistoryRequest, ReadProviderHistory } from "./provider-history";
+
+const logger = createOpenBotLogger("claude-history");
 
 export interface ClaudeHistoryOptions {
   configDirectory?: string;
@@ -238,66 +242,128 @@ async function scanClaudeHistory(
   await mkdir(indexDirectory, { recursive: true });
   const indexPath = join(indexDirectory, `${sanitizeProjectPath(request.threadId)}.sqlite`);
   await oneScanAtATime(indexPath, async () => {
-    for (let attempt = 0; attempt < 2; attempt += 1) {
-      if (signal.aborted) throw signal.reason;
-      const before = await fileIdentity(transcript);
-      if (!before) return;
-      const database = new DatabaseSync(indexPath);
-      try {
-        database.exec(SCHEMA);
-        const stored = readHistoryState(database);
-        const committedPrefixHash = stored
-          ? await prefixHash(transcript, Math.min(stored.size, PREFIX_FINGERPRINT_BYTES))
-          : null;
-        const committedScanHash =
-          stored && before.size >= stored.scanOffset ? await scanBoundaryHash(transcript, stored.scanOffset) : null;
-        const reset =
-          stored === null
-            ? true
-            : stored.dev !== before.dev ||
-              stored.ino !== before.ino ||
-              before.size < stored.size ||
-              before.size < stored.scanOffset ||
-              committedPrefixHash !== stored.prefixHash ||
-              committedScanHash !== stored.scanHash ||
-              (before.size === stored.scanOffset && before.mtimeMs !== stored.mtimeMs);
-        if (reset) resetIndex(database);
-        const startOffset = reset ? 0 : (stored?.scanOffset ?? 0);
-        if (reset || readDerivedKey(database) !== derivedKey(before, startOffset, request.items)) {
-          const nextOffset = await buildIndex(transcript, database, startOffset, before.size, before, signal);
-          const after = await fileIdentity(transcript);
-          const afterCommittedPrefixHash = after
-            ? await prefixHash(transcript, Math.min(before.size, PREFIX_FINGERPRINT_BYTES))
-            : null;
-          if (!after || changed(before, after) || afterCommittedPrefixHash !== before.prefixHash) {
-            resetIndex(database);
-            continue;
-          }
-          writeHistoryState(database, after, nextOffset, await scanBoundaryHash(transcript, nextOffset));
-          await selectConversation(database, signal);
-          await populateTurnMetadata(
-            database,
-            transcript,
-            request.items === "full",
-            derivedKey(before, nextOffset, request.items),
-            signal,
-          );
-        }
-        if (request.items === "none") await emitMetadata(database, transcript, consume, signal);
-        else {
-          const { resumeKey } = request;
-          const fromSeq = resumeKey === undefined ? 0 : resumeStartSeq(database, resumeKey);
-          if ((await emitTurns(database, transcript, consume, signal, fromSeq)) && resumeKey !== undefined) {
-            writeResumePoint(database, resumeKey);
-          }
-        }
-        return;
-      } finally {
-        database.close();
+    let consumed = false;
+    const scan = () =>
+      withIndexCopy(indexPath, (database) =>
+        readThroughIndex(
+          transcript,
+          database,
+          request,
+          (fragment) => {
+            consumed = true;
+            return consume(fragment);
+          },
+          signal,
+        ),
+      );
+    try {
+      await scan();
+    } catch (error) {
+      if (!isDamagedDatabaseFailure(error)) throw error;
+      logger.warn("Removed a damaged Claude history index.", toLogValue(error));
+      await rm(indexPath, { force: true });
+      if (consumed) throw error;
+      await scan();
+    }
+  });
+}
+
+async function withIndexCopy(indexPath: string, read: (database: DatabaseSync) => Promise<void>): Promise<void> {
+  const copyPath = `${indexPath}.new`;
+  const journalPath = `${indexPath}-journal`;
+  if (await exists(journalPath)) {
+    await rm(indexPath, { force: true });
+    await rm(journalPath, { force: true });
+  }
+  if (await exists(indexPath)) await copyFile(indexPath, copyPath);
+  else await rm(copyPath, { force: true });
+  const database = new DatabaseSync(copyPath);
+  try {
+    database.exec("PRAGMA journal_mode = MEMORY; PRAGMA synchronous = OFF");
+    database.exec(SCHEMA);
+    await read(database);
+  } finally {
+    const changed = databaseRow(database.prepare("SELECT total_changes() AS changes").get())?.changes !== 0;
+    database.close();
+    if (changed) await replaceIndex(copyPath, indexPath);
+    await rm(copyPath, { force: true });
+  }
+}
+
+async function replaceIndex(copyPath: string, indexPath: string): Promise<void> {
+  try {
+    const copy = await open(copyPath, "r+");
+    try {
+      await copy.sync();
+    } finally {
+      await copy.close();
+    }
+    await rename(copyPath, indexPath);
+  } catch (error) {
+    logger.warn("Could not save a Claude history index.", toLogValue(error));
+  }
+}
+
+async function readThroughIndex(
+  transcript: string,
+  database: DatabaseSync,
+  request: ProviderHistoryRequest,
+  consume: ProviderHistoryConsumer,
+  signal: AbortSignal,
+): Promise<void> {
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    if (signal.aborted) throw signal.reason;
+    const before = await fileIdentity(transcript);
+    if (!before) return;
+    const stored = readHistoryState(database);
+    const committedPrefixHash = stored
+      ? await prefixHash(transcript, Math.min(stored.size, PREFIX_FINGERPRINT_BYTES))
+      : null;
+    const committedScanHash =
+      stored && before.size >= stored.scanOffset ? await scanBoundaryHash(transcript, stored.scanOffset) : null;
+    const reset =
+      stored === null
+        ? true
+        : stored.dev !== before.dev ||
+          stored.ino !== before.ino ||
+          before.size < stored.size ||
+          before.size < stored.scanOffset ||
+          committedPrefixHash !== stored.prefixHash ||
+          committedScanHash !== stored.scanHash ||
+          (before.size === stored.scanOffset && before.mtimeMs !== stored.mtimeMs);
+    if (reset) resetIndex(database);
+    const startOffset = reset ? 0 : (stored?.scanOffset ?? 0);
+    if (reset || readDerivedKey(database) !== derivedKey(before, startOffset, request.items)) {
+      const nextOffset = await buildIndex(transcript, database, startOffset, before.size, before, signal);
+      const after = await fileIdentity(transcript);
+      const afterCommittedPrefixHash = after
+        ? await prefixHash(transcript, Math.min(before.size, PREFIX_FINGERPRINT_BYTES))
+        : null;
+      if (!after || changed(before, after) || afterCommittedPrefixHash !== before.prefixHash) {
+        resetIndex(database);
+        continue;
+      }
+      writeHistoryState(database, after, nextOffset, await scanBoundaryHash(transcript, nextOffset));
+      await selectConversation(database, signal);
+      await populateTurnMetadata(
+        database,
+        transcript,
+        request.items === "full",
+        derivedKey(before, nextOffset, request.items),
+        signal,
+      );
+    }
+    if (request.items === "none") await emitMetadata(database, transcript, consume, signal);
+    else {
+      const { resumeKey } = request;
+      const fromSeq = resumeKey === undefined ? 0 : resumeStartSeq(database, resumeKey);
+      if ((await emitTurns(database, transcript, consume, signal, fromSeq)) && resumeKey !== undefined) {
+        writeResumePoint(database, resumeKey);
       }
     }
-    throw new Error("Claude transcript changed while it was being read.");
-  });
+    return;
+  }
+  throw new Error("Claude transcript changed while it was being read.");
 }
 
 const indexScans = new Map<string, Promise<unknown>>();

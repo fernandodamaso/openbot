@@ -1528,7 +1528,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.answerEveryMessage": "Balas setiap pesan",
   "mobile.server.connectors.whatsapp.answerMentionsOnly": "Hanya balas sebutan",
   "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Setiap pesan: agen membaca setiap pesan di grup ini dan hanya menjawab jika pesan ditujukan kepadanya.",
+    "Setiap pesan: agen membaca setiap pesan di grup ini dan menjawab permintaan. Salam, ucapan terima kasih, dan obrolan antarorang tidak dijawab. Sebut nomor ini agar selalu mendapat jawaban.",
   "mobile.server.connectors.whatsapp.addContact": "Tambah kontak",
   "mobile.server.connectors.whatsapp.addGroup": "Tambah grup",
   "mobile.server.connectors.whatsapp.contactTitle": "Tambahkan kontak",

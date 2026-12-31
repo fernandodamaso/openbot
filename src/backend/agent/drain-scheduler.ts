@@ -1565,7 +1565,7 @@ export class DrainScheduler {
     let startSaved = false;
     let providerStartFailed = false;
     let keepsStartRetry = false;
-    let startClient: Pick<AgentClient, "running" | "failedStartWasUnsent"> | null = null;
+    let startClient: Pick<AgentClient, "provider" | "running" | "failedStartWasUnsent"> | null = null;
     let requestedThreadId: string | null = null;
     let requestedModel: string | null = null;
     let requestedRun: RunAccount | undefined;
@@ -1593,6 +1593,8 @@ export class DrainScheduler {
         this.#startAttempts.set(item.delivery.id, attempt);
         if (channelDelivery) this.#channels?.queueDeliveryStarted(item.delivery.id);
       }
+      if (taskId === null && !channelDelivery && !messagingDelivery)
+        yield* this.#openMainChat(delivery.recipientAgentId);
       this.#mailboxSync.emitQueue(delivery.recipientAgentId);
       shownThread = this.#showStartingTaskMessages(delivery.recipientAgentId, taskId, batch, channelDelivery);
       yield* this.#mailbox.verifyDeliveryAttachments(delivery.id).pipe(toDeliveryStartFailed);
@@ -2372,6 +2374,8 @@ export class DrainScheduler {
             });
             return;
           }
+          if (startClient && error instanceof ProviderExitedBeforeStartError)
+            this.#providers.noteChatStartCrash(startClient.provider, error.exitError);
           const recipient = ownRun ?? this.#store.get(delivery.recipientAgentId);
           const signInUnreachable = error instanceof ProviderSignInUnreachableError;
           const leavesMoveUp = !ownRun && this.#leavesMoveUp(delivery.recipientAgentId, requestedModel, requestedRun);
@@ -2973,6 +2977,13 @@ export class DrainScheduler {
       ? this.#channels?.store.context(assignment.channelId, assignment.agentId).threadId
       : (this.#messaging?.threadForDelivery(id) ?? agentThreadId);
   }
+
+  readonly #openMainChat = Effect.fn("DrainScheduler.openMainChat")(function* (this: DrainScheduler, agentId: string) {
+    if (this.#store.get(agentId)?.threadId !== null) return;
+    yield* this.#store.ensureThreadId(agentId).pipe(toDeliveryStartFailed);
+    const agent = this.#store.get(agentId);
+    if (agent) yield* drainStep(() => this.#mailboxSync.reconcilePersistedMailboxMessages(agent));
+  });
 
   #nextRunsOnMainThread(agentId: string): boolean {
     const head = this.#mailbox.nextQueued(agentId, null);

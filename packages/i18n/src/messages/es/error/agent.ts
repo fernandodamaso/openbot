@@ -85,6 +85,8 @@ export const messages = {
     "El modelo de agente seleccionado «{model}» no está disponible: {provider} no lo incluye en su lista. Usa uno de estos valores que {provider} incluye para este modelo: {models}.",
   "error.agent.modelProviderMismatch": "El modelo seleccionado no pertenece a ese proveedor.",
   "error.agent.modelNotListed": "El modelo «{model}» no está disponible. Modelos disponibles: {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Cuentas conectadas que pueden ejecutarlo: {accounts}. Para usar una, llama de nuevo a start_task con su provider y su providerAccountId.",
   "error.agent.modelEndpointLoading":
     "El modelo «{model}» todavía no está disponible. {reason} Inténtalo de nuevo entonces.",
   "error.agent.endpointLoading": "{runner} lee el último cambio de este endpoint cuando termina su tarea actual.",
@@ -118,11 +120,17 @@ export const messages = {
     "Espera a que terminen el turno activo y la cola antes de iniciar un nuevo chat.",
   "error.agent.stopBeforeClearContext":
     "El agente está trabajando o hay mensajes esperando en su cola. Detén el agente y quita los mensajes en espera, o espera a que termine. Luego inicia un nuevo chat.",
+  "error.agent.compactWhileWorking":
+    "El agente está trabajando. Para compactar el contexto, espera a que termine o detenlo.",
+  "error.agent.stopBeforeCompactContext":
+    "El agente está trabajando o compactando su contexto, o hay mensajes esperando en su cola. Detén el agente y quita los mensajes en espera, o espera a que termine. Luego compacta el contexto.",
   "error.agent.waitBeforeCompactContext":
     "Espera a que terminen el turno activo y la cola antes de compactar el contexto.",
   "error.agent.waitBeforeDeleteHistory":
     "Espera a que terminen el turno activo y la cola antes de eliminar el historial.",
   "error.agent.compactContextUnavailable": "Este agente no puede compactar su contexto ahora.",
+  "error.agent.compactProviderUnavailable":
+    "El proveedor de este agente no funciona ahora. Actualiza los proveedores y vuelve a compactar el contexto.",
   "error.agent.unknown": "Agente desconocido: {id}",
   "error.agent.onlyUserWidensSettings":
     "Solo el usuario puede dar acceso completo a un agente o activar el uso del equipo. Pide al usuario que lo cambie en los ajustes del agente.",

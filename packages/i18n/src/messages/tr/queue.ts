@@ -28,6 +28,7 @@ export const messages = {
   "queue.item.steerFallback.routineRun": "Şu anda bir rutin çalışıyor, bu yüzden mesaj kuyrukta bekler.",
   "queue.item.steerFallback.agentRequest":
     "Şu anda başka bir ajanın isteği çalışıyor, bu yüzden mesaj kuyrukta bekler.",
+  "queue.item.steerFallback.agentReport": "Ajan şu anda bir rapor okuyor, bu yüzden mesaj kuyrukta bekler.",
   "queue.item.runAsTask": "Yeni mesaj dizisinde çalıştır",
   "queue.item.runAsTaskLabel": "Kuyruktaki {position} numaralı mesajı yeni bir mesaj dizisinde çalıştır",
   "queue.item.deleteLabel": "Kuyruktaki {position}. mesajı sil",

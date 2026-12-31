@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.98.1",
+    "date": "2026-12-31",
+    "notices": [
+      "Zaktualizuj dołączony serwer do wersji 0.98.1, aby korzystać z nowych funkcji i poprawek serwera.",
+      "Jeśli przepływ ma pomijać nowe zdarzenia, gdy uruchomienie jest otwarte, ponownie wybierz „Pomiń nowe zdarzenie” w ustawieniach uruchomień tego przepływu. Bez tego kroku nowe zdarzenia czekają teraz w kolejce."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Zatwierdzaj zmiany przepływu w czacie. Agent może je zaproponować w raporcie lub rutynie, a jedno stuknięcie w Zatwierdź zapisuje tylko zmiany na karcie.",
+          "Skonfiguruj Wisper w jednym miejscu. W Ustawienia › Wisper wybierzesz mikrofon, języki i modele mowy. Na Macu możesz użyć klawisza fn jako klawisza mówienia.",
+          "Pozwól lokalnym skryptom odczytywać tylko nazwę, zdjęcie i status agenta. W sekcji „Dostęp” agenta wybierz dla lokalnych skryptów „Tylko podgląd”.",
+          "Używaj OpenBot w języku uzbeckim."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Przepływ, który startuje od e-maila, webhooka lub wiadomości w czacie, obsługuje teraz każde zdarzenie. Gdy uruchomienie jest jeszcze otwarte, następne zdarzenie czeka w kolejce, a zobaczysz je w sekcji „Uruchomienia” pod „W kolejce”."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent ChatGPT (Codex) z lokalnym serwerem MCP dalej działa, gdy inny agent równocześnie rozpoczyna swój czat. W 0.98.0 mógł zatrzymać się w połowie odpowiedzi.",
+          "Agenci Gemini na macOS i Linux zachowują swoje narzędzia OpenBot, gdy czat po przerwie otwiera się ponownie.",
+          "Aktualizacja instaluje się także przy niestabilnym połączeniu z internetem. Ponadto OpenBot ponownie proponuje najnowszą wersję, gdy aktualizacja się nie zainstalowała.",
+          "Agenci na Windows znów działają sami, gdy część OpenBot, która ich uruchamia, się zawiesza. Wcześniej trzeba było ponownie uruchomić OpenBot.",
+          "Aplikacje Google pozostają zalogowane, gdy OpenBot przez krótką chwilę nie może odnowić logowania.",
+          "Duże serwery z wieloma agentami, kanałami i wątkami wczytują się szybciej."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.0",
     "date": "2026-12-30",
     "notices": [

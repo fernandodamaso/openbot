@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.98.1",
+    "date": "2026-12-31",
+    "notices": [
+      "Yeni sunucu özelliklerini ve düzeltmelerini kullanmak için katıldığınız sunucuyu 0.98.1 sürümüne güncelleyin.",
+      "Bir iş akışının, bir çalıştırma açıkken yeni olayları atlaması gerekiyorsa o iş akışının çalıştırma ayarlarında “Yeni olayı atla” seçeneğini yeniden seçin. Bu adımı uygulamazsanız yeni olaylar artık sırada bekler."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Sohbette iş akışı değişikliklerini onaylayın. Bir ajan bunları bir raporda veya rutinde önerebilir; “Onayla” düğmesine bir kez dokunmak yalnızca karttaki değişiklikleri kaydeder.",
+          "Wisper’ı tek bir yerden ayarlayın. Ayarlar › Wisper bölümünde bir mikrofon, dillerinizi ve konuşma modellerini seçebilirsiniz. Mac’te fn tuşunu konuşma tuşu olarak kullanabilirsiniz.",
+          "Yerel komut dosyalarının yalnızca bir ajanın adını, resmini ve durumunu okumasına izin verin. Ajan izinlerinde yerel komut dosyaları için “Salt okunur” seçeneğini seçin.",
+          "OpenBot’u Özbekçe kullanın."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "E-posta, webhook veya sohbet mesajıyla başlayan bir iş akışı artık her olayı işler. Bir çalıştırma hâlâ açıksa sonraki olay sırada bekler ve bunu “Çalıştırmalar” bölümünde “Bekleyenler” altında görürsünüz."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Yerel MCP sunucusu olan bir ChatGPT (Codex) ajanı, başka bir ajan aynı anda sohbetini başlattığında çalışmaya devam eder. 0.98.0’da yanıtının ortasında durabiliyordu.",
+          "macOS ve Linux’taki Gemini ajanları, bir duraklamadan sonra sohbet yeniden açıldığında OpenBot araçlarını korur.",
+          "Güncelleme, kararsız bir internet bağlantısında da yüklenir. Ayrıca bir güncelleme yüklenmediğinde OpenBot en yeni sürümü yeniden sunar.",
+          "Windows’taki ajanlar, onları başlatan OpenBot bölümü takıldığında kendiliğinden yeniden çalışır. Önceden OpenBot’u yeniden başlatmanız gerekiyordu.",
+          "OpenBot oturumu kısa bir süre yenileyemediğinde Google uygulamalarında oturum açık kalır.",
+          "Çok sayıda ajan, kanal ve mesaj dizisi olan büyük sunucular daha hızlı yüklenir."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.0",
     "date": "2026-12-30",
     "notices": [

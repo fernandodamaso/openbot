@@ -3,6 +3,7 @@ import { approvalToolKey } from "@openbot/team-client/approval-tool";
 import { feedbackApproval } from "@openbot/team-client/feedback-approval";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
 import { skillEditsApproval } from "@openbot/team-client/skill-edits-approval";
+import { workflowChangeApproval } from "@openbot/team-client/workflow-change-approval";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -10,6 +11,7 @@ import { ScrollView, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { showWarningAlert } from "@/features/analytics/failure-reports";
 import { useChatCardSurface } from "@/features/chat/components/chat-bubble-fill";
+import { WorkflowChangeRows } from "@/features/chat/components/workflow-change-rows";
 import { approvalTitle } from "@/features/chat/model/approval-text";
 import {
   phoneNetwork,
@@ -62,6 +64,7 @@ export function ChatApprovalCard({
   const disabled = !canAnswer || pending !== null;
   const report = feedbackApproval(approval);
   const skillEdits = skillEditsApproval(approval);
+  const workflow = partial ? null : workflowChangeApproval(approval);
   const reading = partial && readsWhole && canAnswer;
   const phoneReport = report?.phone === true;
   const { agentId, requestId } = approval;
@@ -120,7 +123,7 @@ export function ChatApprovalCard({
         : wholeFailed
           ? t("mobile.chat.approval.loadFailed")
           : t("mobile.chat.approval.loading")
-    : report || skillEdits
+    : report || skillEdits || workflow
       ? null
       : approval.kind === "command"
         ? t("mobile.chat.approval.effect.command", names)
@@ -128,12 +131,16 @@ export function ChatApprovalCard({
           ? t("mobile.chat.approval.effect.fileChange", names)
           : t("mobile.chat.approval.effect.permissions", names);
   const hasDetails =
-    !report && (Boolean(approval.command) || approval.kind === "file-change" || permissionDetails.length > 0);
-  const reason = skillEdits
-    ? t("mobile.chat.approval.skill.editsLost", { files: format.list(skillEdits.files) })
-    : approval.reason
-      ? sourceText(approval.reason)
-      : null;
+    !report &&
+    !workflow &&
+    (Boolean(approval.command) || approval.kind === "file-change" || permissionDetails.length > 0);
+  const reason = workflow
+    ? null
+    : skillEdits
+      ? t("mobile.chat.approval.skill.editsLost", { files: format.list(skillEdits.files) })
+      : approval.reason
+        ? sourceText(approval.reason)
+        : null;
   const reportText = report?.text
     .split("\n\n")
     .map((part) => sourceText(part))
@@ -167,7 +174,11 @@ export function ChatApprovalCard({
           ? skillEdits.replaceWith === null
             ? t("mobile.chat.approval.skill.remove")
             : t("mobile.agent.skill.replace")
-          : t("mobile.chat.approval.allow");
+          : workflow
+            ? workflow.creates
+              ? t("mobile.chat.approval.workflow.create")
+              : t("mobile.chat.approval.workflow.approve", { count: workflow.changes.length })
+            : t("mobile.chat.approval.allow");
   const declineLabel =
     pending === "decline"
       ? t("common.sending")
@@ -175,7 +186,9 @@ export function ChatApprovalCard({
         ? t("mobile.chat.approval.report.dontSend")
         : skillEdits
           ? t("mobile.chat.approval.skill.keepEdits")
-          : t("mobile.chat.approval.deny");
+          : workflow
+            ? t("mobile.chat.approval.report.dontSend")
+            : t("mobile.chat.approval.deny");
 
   const forRequest = allowsForRequest && !report && !partial && approvalToolKey(approval) !== null;
   const forRequestButton = () =>
@@ -279,6 +292,7 @@ export function ChatApprovalCard({
           </View>
         )}
 
+        {workflow ? <WorkflowChangeRows changes={workflow.changes} /> : null}
         {hasDetails ? (
           <View className="gap-2 rounded-[18px] bg-control px-3 py-2.5" style={{ borderCurve: "continuous" }}>
             {approval.command ? (

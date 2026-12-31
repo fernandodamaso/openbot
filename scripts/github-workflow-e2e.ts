@@ -250,6 +250,25 @@ try {
   const other = await send(comment("acme/app", 2, "ana").body);
   const otherRow = await delivery(queue.summary.id, other.deliveryId);
   check("a comment on another issue runs at the same time", otherRow?.outcome === "started", otherRow);
+  const busy = await run(workflows.create({ title: "Many issues", graph: graphOf("acme/busy", "approval") }));
+  const busyRows = [];
+  for (let index = 1; index <= 12; index += 1) {
+    const sent = await send(comment("acme/busy", index, "ana").body);
+    busyRows.push(await delivery(busy.summary.id, sent.deliveryId));
+  }
+  check(
+    "with no chosen rule, comments on 12 issues run at the same time",
+    busyRows.every((row) => row?.outcome === "started"),
+    busyRows.map((row) => row?.outcome),
+  );
+  const line = await run(workflows.create({ title: "One by one", graph: graphOf("acme/line", "approval") }));
+  await run(workflows.setConcurrency({ workflowId: line.summary.id, mode: "queue" }));
+  await send(comment("acme/line", 1, "ana").body);
+  const lineSecond = await send(comment("acme/line", 2, "ana").body);
+  check(
+    "when the user chose Wait in line, a comment on another issue waits",
+    (await delivery(line.summary.id, lineSecond.deliveryId))?.outcome === "waiting",
+  );
   const again = await send(comment("acme/app", 2, "ana").body, other.deliveryId);
   const otherRows = (await history(queue.summary.id)).deliveries.filter((row) => row.id === other.deliveryId);
   check("the same delivery again records nothing", again.status === 202 && otherRows.length === 1, otherRows);

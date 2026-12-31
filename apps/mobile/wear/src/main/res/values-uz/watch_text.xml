@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="watch_offline_title">Telefon bilan aloqa yoʻq</string>
+  <string name="watch_offline_unlock">Telefoningiz qayta ishga tushdi. Soat unga ulanishi uchun qulfini bir marta oching.</string>
+  <string name="watch_sign_in">Telefoningizda OpenBot ilovasini ochib kiring. Telefonni soatga yaqin tuting.</string>
+  <string name="watch_retry">Qayta urinish</string>
+</resources>

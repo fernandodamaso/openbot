@@ -175,6 +175,10 @@ export const messages = {
   "error.import.transferWorkflowPaused": "Alur kerja yang diimpor dijeda. Periksa setiap alur kerja, lalu lanjutkan.",
   "error.import.transferHistorySkipped": "{name}: riwayat obrolan dalam file tidak valid sehingga tidak diimpor.",
   "error.import.transferChatsSkipped": { other: "{name}: {count} obrolan tidak diimpor." },
+  "error.import.transferMessagesMissing":
+    "{name}: beberapa pesan tidak ada dalam file atau tidak dapat dibaca. Pesan lainnya diimpor. Jangan hapus yang asli dulu.",
+  "error.import.transferMessagesTooLarge":
+    "{name}: beberapa pesan terlalu besar untuk dipindahkan, sehingga tidak ada dalam file.",
   "error.import.transferLocalScripts":
     "{name}: “Skrip lokal” sebelumnya aktif untuk agen ini. Aktifkan kembali di pengaturan agen jika Anda memercayai file ini.",
   "error.import.transferAgentNewChats":

@@ -58,6 +58,7 @@ export interface WhatsAppSocket {
     options?: MiscMessageGenerationOptions,
   ): Promise<WAMessage | undefined>;
   requestPairingCode(phoneNumber: string): Promise<string>;
+  sendPresenceUpdate(type: "available" | "unavailable"): Promise<void>;
   logout(): Promise<void>;
   end(error: Error | undefined): void;
   groupFetchAllParticipating(): Promise<{ [jid: string]: GroupMetadata }>;
@@ -140,6 +141,9 @@ const ECHO_TTL_MS = 20 * 60_000;
 const ECHO_LIMIT = 5_000;
 const GROUP_CACHE_MS = 5 * 60_000;
 const VERSION_META = "wa-version";
+const SHOWN_IN_USE_META = "shown-in-use-at";
+const SHOW_IN_USE_EVERY_MS = 24 * 60 * 60_000;
+const SHOW_IN_USE_FOR_MS = 5_000;
 const UNREAD_LIMIT = 200;
 const HISTORY_KEPT: ReadonlySet<proto.Message.HistorySyncType> = new Set([
   proto.Message.HistorySyncType.INITIAL_BOOTSTRAP,
@@ -223,6 +227,7 @@ export class WhatsAppSession {
   #historySent = false;
   #historySentAtOpen = false;
   #lastFrameAt = 0;
+  #shownInUseAt: number;
   #retryTimer: ReturnType<typeof setTimeout> | null = null;
   #watchdog: ReturnType<typeof setInterval> | null = null;
   #version: WAVersion | null = null;
@@ -237,6 +242,7 @@ export class WhatsAppSession {
     this.#versionMemory = options.versionMemory;
     this.#now = options.now ?? Date.now;
     this.#readOnly = options.readOnly ?? (() => false);
+    this.#shownInUseAt = Number(this.#store.getMeta(SHOWN_IN_USE_META) ?? 0);
   }
 
   get state(): WhatsAppSessionState {
@@ -587,9 +593,34 @@ export class WhatsAppSession {
         return;
       }
       const oldest = this.#handling.values().next();
-      if (this.#historySentAtOpen && !oldest.done && this.#now() - oldest.value >= STALL_MS) this.#stalled();
+      if (this.#historySentAtOpen && !oldest.done && this.#now() - oldest.value >= STALL_MS) {
+        this.#stalled();
+        return;
+      }
+      void this.#showInUse();
     }, WATCHDOG_INTERVAL_MS);
     this.#watchdog.unref?.();
+  }
+
+  async #showInUse(): Promise<void> {
+    const socket = this.#socket;
+    const now = this.#now();
+    if (!socket || !this.#store.creds.me?.name || now - this.#socketOpenedAt < STABLE_MS) return;
+    const elapsed = now - this.#shownInUseAt;
+    if (elapsed >= 0 && elapsed < SHOW_IN_USE_EVERY_MS) return;
+    this.#shownInUseAt = now;
+    try {
+      await socket.sendPresenceUpdate("available");
+      if (this.#socket !== socket) return;
+      this.#store.setMeta(SHOWN_IN_USE_META, String(now));
+      await new Promise((resume) => setTimeout(resume, SHOW_IN_USE_FOR_MS).unref?.());
+      if (this.#socket === socket) await socket.sendPresenceUpdate("unavailable");
+    } catch (error) {
+      logger.warn("WhatsApp was not told that this linked device is in use.", {
+        reason: fixedText(error instanceof Error ? error.message : undefined),
+      });
+      if (this.#socket === socket) this.reconnect();
+    }
   }
 
   #stalled(): void {

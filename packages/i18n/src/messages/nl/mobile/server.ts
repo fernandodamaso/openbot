@@ -1278,7 +1278,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.answerEveryMessage": "Op elk bericht antwoorden",
   "mobile.server.connectors.whatsapp.answerMentionsOnly": "Alleen op vermeldingen antwoorden",
   "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Elk bericht: de agent leest elk bericht in deze groep en antwoordt alleen als een bericht voor hem is.",
+    "Elk bericht: de agent leest elk bericht in deze groep en beantwoordt verzoeken. Begroetingen, bedankjes en gesprekken tussen mensen krijgen geen antwoord. Vermeld het nummer om altijd antwoord te krijgen.",
   "mobile.server.connectors.whatsapp.addContact": "Contact toevoegen",
   "mobile.server.connectors.whatsapp.addGroup": "Groep toevoegen",
   "mobile.server.connectors.whatsapp.contactTitle": "Voeg een contact toe",

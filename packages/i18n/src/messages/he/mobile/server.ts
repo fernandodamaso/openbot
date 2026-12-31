@@ -1464,7 +1464,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.answerEveryMessage": "לענות לכל הודעה",
   "mobile.server.connectors.whatsapp.answerMentionsOnly": "לענות לאזכורים בלבד",
   "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "כל הודעה: הסוכן קורא כל הודעה בקבוצה הזו ועונה רק כשהודעה מיועדת לו.",
+    "כל הודעה: הסוכן קורא כל הודעה בקבוצה הזו ועונה לבקשות. ברכות, תודות ושיחות בין אנשים לא מקבלות תשובה. תיוג של המספר תמיד מקבל תשובה.",
   "mobile.server.connectors.whatsapp.addContact": "הוספת איש קשר",
   "mobile.server.connectors.whatsapp.addGroup": "הוספת קבוצה",
   "mobile.server.connectors.whatsapp.contactTitle": "הוספת איש קשר",

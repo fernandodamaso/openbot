@@ -9,6 +9,7 @@ import {
   mkdir,
   open,
   readdir,
+  readFile,
   realpath,
   rename,
   rm,
@@ -27,7 +28,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import { Effect, Result } from "effect";
+import { Effect, Option, Result, Schema } from "effect";
 import { isHeldTargetError } from "./atomic-json-file";
 import { type AttachmentOperationError, attachmentCall, attachmentFailure } from "./attachment-effects";
 import { errorCode } from "./database/database-rows";
@@ -39,6 +40,7 @@ const MAX_ATTACHMENTS = INPUT_LIMITS.attachments;
 const MAX_FILE_BYTES = ATTACHMENT_LIMITS.fileBytes;
 const MAX_TOTAL_BYTES = ATTACHMENT_LIMITS.totalBytes;
 const TRANSFER_MANIFEST_FILE = ".openbot-transfer.json";
+const TRANSFER_MANIFEST_BYTES = 256 * 1024;
 const HELD_FILE_WAITS_MS: readonly number[] = [10, 50, 100, 250, 500, 1000, 1000];
 
 export interface StoredAttachment extends AttachmentSummary {
@@ -46,6 +48,8 @@ export interface StoredAttachment extends AttachmentSummary {
   sha256: string;
   deletedAt?: string;
 }
+
+export type AttachmentTransferSource = string | Pick<StoredAttachment, "path" | "name">;
 
 export interface StoredGeneratedAttachment extends StoredAttachment {
   ownerAgentId?: string;
@@ -166,6 +170,19 @@ export class AttachmentFiles {
     );
   }
 
+  readonly #savedName = Effect.fn("AttachmentFiles.savedName")(function* (
+    this: AttachmentFiles,
+    path: string,
+  ): Effect.fn.Return<string> {
+    const stored = basename(path);
+    return yield* attachmentCall(async () => {
+      const roots = [this.#transfersRoot, join(this.#transfersRoot, "generated")];
+      const realRoots = await Promise.all(roots.map((root) => realpath(root).catch(() => root)));
+      if (![...roots, ...realRoots].some((root) => isWithin(root, path))) return stored;
+      return (await savedNameBeside(path)) ?? stored;
+    }).pipe(Effect.orElseSucceed(() => stored));
+  }).bind(this);
+
   readonly remove = Effect.fn("AttachmentFiles.remove")(function* (
     this: AttachmentFiles,
     path: string,
@@ -258,7 +275,7 @@ export class AttachmentFiles {
           const targetDirectory = join(this.#draftsRoot, id);
           preparedRoots.push(targetDirectory);
           const name = sanitizeName(source.path);
-          const targetPath = join(targetDirectory, name);
+          const targetPath = join(targetDirectory, storageName(name));
           yield* attachmentCall(() => mkdir(targetDirectory, { recursive: true, mode: 0o700 })).pipe(
             Effect.uninterruptible,
           );
@@ -310,7 +327,7 @@ export class AttachmentFiles {
             bytes,
             options.voiceRecording || isSupportedAttachmentName(name) ? item.mimeType : undefined,
           );
-          const targetPath = join(targetDirectory, name);
+          const targetPath = join(targetDirectory, storageName(name));
           yield* attachmentCall(() => mkdir(targetDirectory, { recursive: true, mode: 0o700 })).pipe(
             Effect.uninterruptible,
           );
@@ -357,13 +374,22 @@ export class AttachmentFiles {
     recipientAgentIds: string[],
     messageId: string,
     createdAt: string,
-    sourcePaths: string[],
+    sources: readonly AttachmentTransferSource[],
   ): Effect.fn.Return<StoredAttachment[], AttachmentOperationError> {
-    if (sourcePaths.length === 0) return [];
-    const inspected = yield* Effect.forEach(sourcePaths, inspectSourceEffect, { concurrency: "unbounded" });
+    if (sources.length === 0) return [];
+    const inspected = yield* Effect.forEach(
+      sources,
+      (source) =>
+        Effect.gen({ self: this }, function* () {
+          const { path } = yield* inspectSourceEffect(typeof source === "string" ? source : source.path);
+          return { path, name: sanitizeName(typeof source === "string" ? yield* this.#savedName(path) : source.name) };
+        }),
+      { concurrency: "unbounded" },
+    );
     const temporaryRoot = join(this.#transfersRoot, `.tmp-${transferId}`);
     const finalRoot = join(this.#transfersRoot, transferId);
     const usedNames = new Set<string>();
+    const usedStorageNames = new Set<string>();
     let completed = false;
     return yield* Effect.gen({ self: this }, function* () {
       try {
@@ -374,11 +400,13 @@ export class AttachmentFiles {
         const attachments: StoredAttachment[] = [];
         let total = 0;
         for (const source of inspected) {
-          const name = yield* attachmentCall(() => copyTransferFile(source.path, temporaryRoot, usedNames)).pipe(
-            Effect.uninterruptible,
-          );
+          const name = uniqueName(source.name, usedNames);
+          const wantedName = fileNameOutsideAsarArchives(storageName(name));
+          const storedName = yield* attachmentCall(() =>
+            copyTransferFile(source.path, temporaryRoot, wantedName, usedStorageNames),
+          ).pipe(Effect.uninterruptible);
           const id = randomUUID();
-          const targetPath = join(temporaryRoot, name);
+          const targetPath = join(temporaryRoot, storedName);
           const copied = yield* repairedCopyEffect(source.path, targetPath, name);
           if (copied.size > MAX_FILE_BYTES) throw new Error(sourceText("error.attachment.namedFileTooLarge", { name }));
           total += copied.size;
@@ -388,7 +416,7 @@ export class AttachmentFiles {
               id,
               name,
               copied.size,
-              join(finalRoot, name),
+              join(finalRoot, storedName),
               copied.sha256,
               yield* heifSafeFileMimeType(name, targetPath),
             ),
@@ -435,7 +463,7 @@ export class AttachmentFiles {
     const sources = yield* Effect.forEach(
       input.sources,
       (source) =>
-        Effect.gen(function* () {
+        Effect.gen({ self: this }, function* () {
           const metadata = yield* attachmentCall(() => source.handle.stat());
           if (!metadata.isFile())
             return yield* attachmentFailure(
@@ -443,7 +471,7 @@ export class AttachmentFiles {
             );
           if (metadata.size > MAX_FILE_BYTES)
             return yield* attachmentFailure(new Error(`${basename(source.path)} exceeds the 100 MB limit.`));
-          return { ...source, size: metadata.size };
+          return { ...source, size: metadata.size, savedName: yield* this.#savedName(source.path) };
         }),
       { concurrency: "unbounded" },
     );
@@ -454,9 +482,15 @@ export class AttachmentFiles {
     const usedNames = new Set<string>();
     const entries = sources.map((source) => {
       const id = randomUUID();
-      const name = uniqueName(sanitizeName(source.path), usedNames);
+      const name = uniqueName(sanitizeName(source.savedName), usedNames);
       const generatedRoot = join(this.#transfersRoot, "generated", id);
-      return { id, name, source, generatedRoot, targetPath: join(generatedRoot, fileNameOutsideAsarArchives(name)) };
+      return {
+        id,
+        name,
+        source,
+        generatedRoot,
+        targetPath: join(generatedRoot, fileNameOutsideAsarArchives(storageName(name))),
+      };
     });
 
     let completed = false;
@@ -528,7 +562,7 @@ export class AttachmentFiles {
 
     const name = sanitizeName(input.name ?? (source ? basename(source.path) : "generated-image.png"));
     const generatedRoot = join(this.#transfersRoot, "generated", id);
-    const targetPath = join(generatedRoot, name);
+    const targetPath = join(generatedRoot, storageName(name));
     let completed = false;
     return yield* Effect.gen({ self: this }, function* () {
       try {
@@ -692,7 +726,7 @@ function manifestAttachment(attachment: StoredAttachment): TransferManifest["att
   return {
     id: attachment.id,
     name: attachment.name,
-    relativePath: attachment.name,
+    relativePath: basename(attachment.path),
     size: attachment.size,
     kind: attachment.kind,
     mimeType: attachment.mimeType,
@@ -744,18 +778,37 @@ const ARCHIVE_SEGMENT_UNITS = 120;
 const ARCHIVE_SEGMENT_BYTES = 200;
 const FLAG_TAG_SEQUENCE_OR_INVISIBLE_FORMAT_CHARACTER =
   /(\u{1F3F4}[\u{E0030}-\u{E0039}\u{E0061}-\u{E007A}]+\u{E007F})|(?![\u200C\u200D])\p{Cf}/gu;
-const UNSAFE_NAME_CHARACTERS = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}<>:"/\\|?*$`'%[\]]+/gu;
+const UNSAFE_NAME_CHARACTERS = /[\p{Cc}\p{Cs}\p{Zl}\p{Zp}<>:"/\\|?*[\]]+/gu;
+const SHELL_AND_URL_CHARACTERS = /[$`'%]+/gu;
 const SPACES_THAT_MODELS_RETYPE = /(?!\u3000)\p{Zs}/gu;
 const EDGE_DOTS_AND_SPACES = /^[.\s]+|[.\s]+$/gu;
 const WINDOWS_DEVICE_NAME = /^(?:con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])\s*(?:\.|$)/iu;
 const graphemes = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+
+const decodeSavedNames = Schema.decodeUnknownOption(
+  Schema.fromJsonString(
+    Schema.Struct({ attachments: Schema.Array(Schema.Struct({ name: Schema.String, relativePath: Schema.String })) }),
+  ),
+);
+
+async function savedNameBeside(path: string): Promise<string | null> {
+  const index = join(dirname(path), TRANSFER_MANIFEST_FILE);
+  const metadata = await lstat(index);
+  if (!metadata.isFile() || metadata.size > TRANSFER_MANIFEST_BYTES) return null;
+  const saved = Option.getOrNull(decodeSavedNames(await readFile(index, "utf8")));
+  return saved?.attachments.find(({ relativePath }) => relativePath === basename(path))?.name ?? null;
+}
 
 function sanitizeName(path: string): string {
   return safeName(path.normalize("NFC"), NAME_UNITS, NAME_BYTES, "attachment");
 }
 
 function safeArchiveSegment(value: string): string {
-  return safeName(value, ARCHIVE_SEGMENT_UNITS, ARCHIVE_SEGMENT_BYTES, "item");
+  return storageName(safeName(value, ARCHIVE_SEGMENT_UNITS, ARCHIVE_SEGMENT_BYTES, "item"));
+}
+
+function storageName(name: string): string {
+  return name.replace(SHELL_AND_URL_CHARACTERS, "-");
 }
 
 function safeName(path: string, units: number, bytes: number, fallback: string): string {
@@ -790,7 +843,7 @@ function fitsName(value: string, units: number, bytes: number): boolean {
   return value.length <= units && Buffer.byteLength(value) <= bytes;
 }
 
-function fileNameOutsideAsarArchives(name: string): string {
+export function fileNameOutsideAsarArchives(name: string): string {
   return extname(name).toLowerCase() === ".asar" ? `${name}_` : name;
 }
 
@@ -806,10 +859,9 @@ function uniqueName(name: string, used: Set<string>): string {
   }
 }
 
-async function copyTransferFile(source: string, directory: string, used: Set<string>): Promise<string> {
-  const original = sanitizeName(source);
+async function copyTransferFile(source: string, directory: string, wanted: string, used: Set<string>): Promise<string> {
   for (;;) {
-    const name = uniqueName(original, used);
+    const name = uniqueName(wanted, used);
     const target = join(directory, name);
     try {
       await copyFile(source, target, constants.COPYFILE_EXCL);

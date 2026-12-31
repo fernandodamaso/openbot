@@ -6132,6 +6132,8 @@ try {
         current.service.workingAgents().some((working) => working.id === agent.id),
         "The agent stays busy for restarts and settings while the check runs.",
       );
+      const warnsAtQuit = () => current.service.quitWarningAgents().some((working) => working.id === agent.id);
+      assert.equal(warnsAtQuit(), false, "Closing the app does not say that the agent works while the check runs.");
       const refusedDelete = await Effect.runPromise(
         Effect.flip(
           current.service.deleteConversationMessage(
@@ -6152,6 +6154,7 @@ try {
         () =>
           current.service.listQueue(agent.id).deliveries.find((delivery) => delivery.id === gap)?.status === "running",
       );
+      assert.ok(warnsAtQuit(), "Closing the app says that the agent works during the continuation.");
       await scriptEnd(gap);
       assert.deepEqual(
         current.mailbox.deliveryForScripts(gap)?.earlierTurnIds,

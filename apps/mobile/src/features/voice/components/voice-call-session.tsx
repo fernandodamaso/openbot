@@ -71,7 +71,7 @@ export function VoiceCallSession({ request }: { request: VoiceCallRequest }) {
   );
 }
 
-function speakerOf(agent: MobileAgent | undefined): VoiceCallSpeaker | null {
+export function speakerOf(agent: MobileAgent | undefined): VoiceCallSpeaker | null {
   if (!agent) return null;
   return {
     id: agent.id,

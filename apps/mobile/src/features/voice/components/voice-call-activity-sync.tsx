@@ -10,6 +10,7 @@ import { useShortcutVoiceCall } from "@/features/shortcuts/model/shortcut-voice-
 import { useMobileWorkspaceReader } from "@/features/workspace/context/mobile-workspace-context";
 import { agentAvatarDataUrl, savedAgentAvatar } from "@/features/workspace/model/agent-avatar-cache";
 import { useText } from "@/shared/lib/text";
+import { useDictation } from "../model/dictation";
 import { useVoiceCall, type VoiceCallSpeaker } from "../model/voice-call";
 
 const STALE_AFTER_MS = 120_000;
@@ -34,7 +35,7 @@ function speakerKey(speaker: VoiceCallSpeaker): string {
   return [speaker.serverId, speaker.id, version, speaker.seed, speaker.hue ?? "", speaker.color ?? ""].join("-");
 }
 
-function useSpeakerAvatar(speaker: VoiceCallSpeaker | null): ShownAvatar | null {
+export function useSpeakerAvatar(speaker: VoiceCallSpeaker | null): ShownAvatar | null {
   const workspace = useMobileWorkspaceReader();
   const [avatar, setAvatar] = useState<{ key: string; shown: ShownAvatar | null } | null>(null);
   const key = speaker ? speakerKey(speaker) : null;
@@ -91,7 +92,7 @@ export function VoiceCallActivitySync() {
         return;
       }
       native.endAll();
-      native.removeAvatars(null);
+      if (!useDictation.getState().request) native.removeAvatars(null);
     };
     timer = setTimeout(clearLeftovers, LEFTOVER_WAIT_MS);
     return () => clearTimeout(timer);
@@ -173,7 +174,7 @@ export function VoiceCallActivitySync() {
       const current = activity.current;
       activity.current = null;
       if (current) void current.instance.end().catch(() => undefined);
-      native?.removeAvatars(null);
+      if (!useDictation.getState().request) native?.removeAvatars(null);
     },
     [native],
   );

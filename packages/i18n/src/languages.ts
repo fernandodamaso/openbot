@@ -24,6 +24,7 @@ const labels: Record<AppLanguage, string> = {
   ru: "Русский",
   th: "ไทย",
   tr: "Türkçe",
+  uz: "Oʻzbekcha",
   zh: "简体中文",
   "zh-Hant": "繁體中文",
 };

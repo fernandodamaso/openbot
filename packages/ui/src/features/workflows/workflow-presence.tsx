@@ -170,7 +170,7 @@ export function PresenceBar(props: {
               as={Button}
               variant="ghost"
               size="icon-sm"
-              class="wfn-hud-button wfn-presence-person"
+              class="wfn-presence-person"
               style={{ "--wfn-peer": peer.color }}
               aria-label={t("workflow.canvas.presence.follow", { name: peer.name })}
               aria-pressed={props.following === peer.member.id ? "true" : "false"}
@@ -184,7 +184,7 @@ export function PresenceBar(props: {
       <Show when={props.self}>
         {(self) => (
           <span
-            class="wfn-presence-person wfn-presence-self"
+            class="wfn-presence-person"
             style={{ "--wfn-peer": avatarHeadColor(teamMemberSeed(self()), null) }}
             role="img"
             aria-label={t("workflow.canvas.presence.you", { name: teamMemberName(self()) })}

@@ -343,7 +343,7 @@ async function run(test: Case): Promise<Outcome> {
       sandbox: "danger-full-access",
       model: test.model ?? MODEL,
       config: {
-        mcp_servers: codexThreadMcpServers(own.disabled, servers, false),
+        mcp_servers: codexThreadMcpServers(own, servers, false),
         ...(openBotFeatures ? codexFeaturesConfig(cli.version) : {}),
         "features.code_mode.direct_only_tool_namespaces": directOnly,
       },

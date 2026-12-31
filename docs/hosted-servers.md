@@ -696,6 +696,13 @@ On a server, root runs `openbot-hosted-update`:
    start was 5 minutes ago. Reading is not use. Server Settings shows this wait as "other work",
    because `host-update-v1` has no reason for it. The automatic update switch of a hosted server
    is always on.
+   OpenBot tries each version automatically one time. Before it stops for an install, it writes
+   `update-install.json` in its data folder. When the next start still has the old version, the
+   automatic install skips that version, also when it is a required update. Without this, a server
+   where root does not take the request stops for up to 5 minutes after each start (#46410). A member
+   can start the update again in Server Settings > Updates, and a newer version installs
+   automatically. A reboot of a server with systemd also installs the staged release; a container has
+   no such step. The file goes away when a different version starts.
    "When idle" also waits while an agent has background work after its turn, such as a background
    subagent or a background command (`background-work`). The app on that computer shows it as
    background agent work; Server Settings of a joined server and the phone app show it as an agent
@@ -1082,14 +1089,17 @@ The unit (`openbot.service`):
   the kernel's OOM killer does not act and SSH answers. It also runs a leak in a cron job and in
   another service, and checks that the unit does not stop. It writes
   `.openbot-build/memory-guard-e2e/report.json`.
-- Processes outside OpenBot: `install_memory_guard` also writes two drop-ins named
+- Processes outside OpenBot: `install_memory_guard` also writes five drop-ins named
   `50-openbot.conf` on a hosted server, and runs `systemctl daemon-reload` when one changed. The
-  limits then apply without a restart of cron.
+  limits then apply without a restart of those services.
 
   | Drop-in | Setting | Effect |
   | --- | --- | --- |
   | `cron.service.d` | `MemoryMax=50%`, `MemorySwapMax=25%`, `OOMPolicy=continue` | At the limit, the kernel stops the largest process of the cron jobs. Cron and the other jobs continue. |
   | `-.slice.d` | `ManagedOOMSwap=kill` | When the used memory and the used swap are above 80%, `systemd-oomd` stops the cgroup with the most swap on the machine, not only in `openbot.service`. |
+  | `system.slice.d` | `MemoryMin=128M` | Lets the `MemoryMin` of `systemd-oomd.service` and `ssh.service` act. Without a minimum on `system.slice`, the kernel caps the effective `memory.min` of child services at 0. |
+  | `systemd-oomd.service.d` | `MemoryMin=64M` | Keeps `systemd-oomd` from stalling and hitting its 3-minute watchdog under memory pressure. |
+  | `ssh.service.d` | `MemoryMin=64M` | Keeps `sshd` answering new connections during memory pressure. |
 
   Cron needs its own limit because all jobs, and the programs that they leave running, are in one
   cgroup: `systemd-oomd` would stop all of them. `MemorySwapMax` in percent is a part of the
@@ -1100,20 +1110,33 @@ The unit (`openbot.service`):
   Why: on 2026-12-25 a cron job on a 16 GB server filled the memory and the 8 GB swap. Only
   `openbot.service` had a `ManagedOOMSwap` rule, so `systemd-oomd` stopped `main`, which had 362 MB
   in the swap. That freed almost nothing. The kernel stopped an `ffmpeg` of 14.7 GB in
-  `cron.service` 20 minutes later.
-- Temporary files stay on the disk. Ubuntu 26.04 mounts `/tmp` as tmpfs (`tmp.mount`, up to half of
-  the memory). Files that agents leave there go to the zram swap and stay until a boot or for 10
-  days. They then keep the used memory and the used swap above the `systemd-oomd` limits: it stops
-  `main`, which frees no file, so it stops `main` again some minutes later. Two changes prevent
-  this:
+  `cron.service` 20 minutes later. On 2026-12-30 a 16 GB server that had not rebooted after
+  `tmp.mount` was masked still had `/tmp` on tmpfs. Files there filled 90% of the 7.8 GiB zram swap
+  and stayed after an OpenBot restart. `systemd-oomd` saw less than 5% of swap in every leaf cgroup,
+  stopped nothing, and timed out on its 3-minute watchdog twice because `system.slice` had no
+  `MemoryMin`. `sshd` also timed out during banner exchange.
+- Temporary files stay on the disk and tmpfs mounts stay bounded. Ubuntu 26.04 mounts `/tmp` as
+  tmpfs (`tmp.mount`, up to half of the memory) and `/dev/shm` as tmpfs (up to half of the memory).
+  Files that agents leave in either mount go to the zram swap and stay after a service restart or
+  an OOM kill. When those files fill more than 80% of swap outside `openbot.service`,
+  `systemd-oomd` sees less than 5% of swap in every candidate cgroup and stops nothing, or stops
+  `main` repeatedly without freeing the files. Three changes prevent this:
   - `Environment=TMPDIR=/var/tmp` in `openbot.service`: OpenBot and its agents write their temporary
     files to the disk from the first start after the update. `systemd-tmpfiles` deletes files in
     `/var/tmp` after 30 days.
   - `keep_tmp_on_disk` in `openbot-hosted-update` masks `tmp.mount`. `provision.sh` and each hourly
-    `check` run it. The mounted `/tmp` does not change before the next boot, so no file moves or goes
-    away while programs use it. After the boot, `/tmp` is a folder on the system disk. It does nothing
-    on a self-hosted server, on boat, on a system without `tmp.mount`, or when an administrator
-    configured `/tmp` in `/etc/fstab` or `/etc/systemd/system/tmp.mount`.
+    `check` run it. The mounted `/tmp` does not change to disk before the next boot, so no file
+    moves or goes away while programs use it. While `/tmp` is still tmpfs before that boot,
+    `limit_masked_tmp` (run by `keep_tmp_on_disk` and `trigger`) remounts it with a cap of 10% of
+    memory (128 MiB to 1 GiB), or current use plus 64 MiB when use is already higher. After the
+    boot, `/tmp` is a folder on the system disk. It does nothing on a self-hosted server, on boat, on
+    a system without `tmp.mount`, or when an administrator configured `/tmp` in `/etc/fstab` or
+    `/etc/systemd/system/tmp.mount`.
+  - `limit_dev_shm` in `openbot-hosted-update` remounts `/dev/shm` with a cap of 25% of memory
+    (256 MiB to 2 GiB), or current use plus 64 MiB when use is already higher. `provision.sh`, each
+    hourly `check`, and `trigger` at every start of `openbot.service` run it, so the cap applies
+    again after every boot. It does nothing on a self-hosted server or when an administrator
+    configured `/dev/shm` in `/etc/fstab` or `/etc/systemd/system/dev-shm.mount`.
 
   The temporary files of the user then count toward the storage that the clients show
   (`src/backend/user-files-bytes.ts` counts `/tmp` and `/var/tmp` on the data disk).

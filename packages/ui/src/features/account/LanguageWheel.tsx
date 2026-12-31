@@ -43,6 +43,7 @@ const FLAG_REGION: Record<TranslatedLocale, string> = {
   ru: "RU",
   th: "TH",
   tr: "TR",
+  uz: "UZ",
   zh: "CN",
   "zh-Hant": "HK",
 };

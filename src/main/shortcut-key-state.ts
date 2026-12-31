@@ -61,6 +61,7 @@ const MAC_ANSI_KEY_CODES: ReadonlyMap<string, number> = new Map([
   ["Period", 0x2f],
   ["Backquote", 0x32],
   ["IntlBackslash", 0x0a],
+  ["Fn", 0x3f],
 ]);
 const WINDOWS_KEYS: ReadonlyMap<string, number> = new Map([
   ["Tab", 0x09],
@@ -197,9 +198,10 @@ export function watchModifierChordState(talkKey: GlideTalkKey): ModifierChordSta
   try {
     const states = readKeyStates();
     if (!states) return null;
+    const includesFn = talkKey.code === "Fn";
     const extraModifiers = MODIFIERS.filter((modifier) => !talkKey[modifier]);
     return {
-      anyModifierDown: () => MODIFIERS.some(states.modifierDown),
+      anyModifierDown: () => MODIFIERS.some(states.modifierDown) || (includesFn && states.keyDown("Fn")),
       extraModifierDown: () => extraModifiers.some(states.modifierDown),
       anyNonModifierDown: () => states.anyNonModifierDown(),
     };

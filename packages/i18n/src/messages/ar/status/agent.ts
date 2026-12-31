@@ -157,6 +157,8 @@ export const messages = {
   "status.agent.addFolders": "السماح لـ {agent} بتغيير الملفات في {folders}.",
   "status.agent.newAgentFolders": "إنشاء الوكيل {agent} والسماح له بتغيير الملفات في {folders}.",
   "status.agent.feedbackSending": "جارٍ إرسال ملاحظاتك إلى فريق OpenBot…",
+  "status.agent.workflowCreate": "إنشاء سير العمل {title} بالخطوات المدرجة.",
+  "status.agent.workflowChange": "تغيير سير العمل {title} كما هو مدرج.",
   "status.agent.workflowDelete": "احذف سير العمل {title} مع عمليات تشغيله وإصداراته. تتوقف خطواته المفتوحة.",
   "status.agent.deleteAgents": "احذف {agents} مع محادثاتهم وملفاتهم. لا يمكنك التراجع عن ذلك.",
   "status.agent.deleteAgentsWithProviderHistory":
@@ -198,6 +200,8 @@ export const messages = {
   "status.agent.meetStepName": "جارٍ إدخال اسم الضيف {guest}.",
   "status.agent.meetStepRequest": "جارٍ طلب الوصول إلى Google Meet باسم {guest}.",
   "status.agent.meetRefused": "رفض Google Meet الضيف ولم يذكر السبب. اختر “Reconnect” للمحاولة مرة أخرى.",
+  "status.agent.meetRecorded":
+    "يسجّل Google Meet هذه المكالمة أو يحوّلها إلى نص، لذا لا يمكن للوكيل الانضمام. اطلب من المضيف إيقاف التسجيل أو التحويل إلى نص، ثم اختر “Reconnect”.",
   "status.agent.meetNotStarted": "لم تبدأ مكالمة Google Meet. حاول مرة أخرى بعد بضع دقائق.",
   "status.agent.meetStoppedAt": "توقف Google Meet عند هذه الخطوة: {detail}",
   "status.agent.meetStoppedWaiting": "توقف Google Meet أثناء انتظار {guest} للانضمام.",

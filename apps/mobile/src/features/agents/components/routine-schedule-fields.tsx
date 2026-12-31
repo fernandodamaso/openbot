@@ -36,7 +36,7 @@ const PROBLEM_TEXT = {
   cronTooLong: "mobile.agent.record.problem.cronTooLong",
 } as const satisfies Record<RoutineDraftProblem, MobileTextKey>;
 
-const INTERVAL_TEXT = {
+export const INTERVAL_TEXT = {
   minutes: "mobile.agent.record.intervalMinutes",
   hours: "mobile.agent.record.intervalHours",
   days: "mobile.agent.record.intervalDays",

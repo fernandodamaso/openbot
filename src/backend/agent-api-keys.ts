@@ -19,7 +19,11 @@ export interface SavedApiKey {
   name: string;
   path: string;
   source?: "vault";
+  note?: string;
 }
+
+const SHARED_KEY_NOTE =
+  "This is your own key. The Vault also has a key with this name for all agents, which only the user can delete, in Server settings > Vault: remove_api_key never deletes it. If the user wants this name removed and did not say which of the two keys, ask before you call remove_api_key: a deleted key cannot be restored.";
 
 export type UnreadableOwnKeys = "fail" | "skip";
 
@@ -134,6 +138,10 @@ export class AgentApiKeys {
     return (this.#readyVault()?.apiKeys(agentId) ?? []).some((key) => key.own && key.name === name);
   });
 
+  hasShared(name: string): boolean {
+    return (this.#readyVault()?.sharedApiKeys() ?? []).some((key) => key.name === name);
+  }
+
   readonly list = Effect.fn("AgentApiKeys.list")(function* (
     this: AgentApiKeys,
     agentId: string,
@@ -159,7 +167,11 @@ export class AgentApiKeys {
         const own = Result.isSuccess(plain) ? plain.success : [];
         yield* this.#linkOwnKeys(agentId);
         const shown = vault.filter((key) => !own.some((entry) => entry.name === key.name));
-        return [...own, ...shown].sort((a, b) => a.name.localeCompare(b.name));
+        return [...own, ...shown]
+          .map((key) =>
+            key.source === undefined && this.hasShared(key.name) ? { ...key, note: SHARED_KEY_NOTE } : key,
+          )
+          .sort((a, b) => a.name.localeCompare(b.name));
       }),
     );
   });

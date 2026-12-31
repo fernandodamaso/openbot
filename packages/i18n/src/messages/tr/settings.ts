@@ -557,6 +557,10 @@ export const messages = {
     "Konuşurken tuşu basılı tutmayı ya da başlatıp durdurmak için bir kez basmayı seçin.",
   "settings.wisper.mode.hold": "Konuşmak için basılı tut",
   "settings.wisper.mode.toggle": "Açıp kapatmak için bas",
+  "settings.wisper.inputDevice.title": "Mikrofon",
+  "settings.wisper.inputDevice.description": "Wisper’ın kayıt yapacağı mikrofonu seçin.",
+  "settings.wisper.inputDevice.systemDefault": "Sistem varsayılanı",
+  "settings.wisper.inputDevice.unavailable": "Kullanılamayan mikrofon",
   "settings.wisper.keepMicWarm.title": "Mikrofonu hazır tut",
   "settings.wisper.keepMicWarm.description":
     "İlk kelimenin kesilmemesi için ses yakalamayı kısa bir ön arabellekle hazır tutar.",

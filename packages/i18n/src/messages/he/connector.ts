@@ -506,6 +506,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "קריאה בלבד",
   "connector.whatsapp.senderMentions": "אזכורים בלבד",
   "connector.whatsapp.senderEveryMessage": "כל הודעה",
+  "connector.whatsapp.everyMessageDetail":
+    "הסוכן קורא כל הודעה ועונה לבקשות. ברכות, תודות ושיחות בין אנשים לא מקבלות תשובה. תיוג של המספר תמיד מקבל תשובה.",
   "connector.whatsapp.addContact": "הוספת איש קשר",
   "connector.whatsapp.addGroup": "הוספת קבוצה",
   "connector.whatsapp.contactTitle": "הוספת איש קשר",

@@ -40,15 +40,15 @@ export function confirmedPlans(facts: readonly Fact[], conflict: ScheduleConflic
 }
 
 const arrival =
-  /(?<![\p{L}\p{N}])(?:arriv\p{L}*|land(?:s|ing)?|gets? (?:in|there|to)|reach|(?<!tiba-)tiba(?!-tiba)|mendarat|sampai di|przyje\p{L}+|przyby\p{L}+|ląduj\p{L}+|ankunft|kom(?:me?|mt|t)?|aankom\p{L}*|lleg\p{L}*|atterri\p{L}*|cheg\p{L}*|прибы\p{L}*|приед\p{L}*|приезжа\p{L}*|varıyor\p{L}*|varacağ\p{L}*|يصل|تصل|سأصل|وصول|מגיע[הים]*|יגיע|תגיע)(?![\p{L}\p{N}])|到着|着きま|[到抵][达達]|到站|도착|จะถึง|มาถึง/iu;
+  /(?<![\p{L}\p{N}])(?:arriv\p{L}*|land(?:s|ing)?|gets? (?:in|there|to)|reach|(?<!tiba-)tiba(?!-tiba)|mendarat|sampai di|yetib (?:bor\p{L}*|kel\p{L}*)|qo[\u02bb\u2018\u2019']na\p{L}*|przyje\p{L}+|przyby\p{L}+|ląduj\p{L}+|ankunft|kom(?:me?|mt|t)?|aankom\p{L}*|lleg\p{L}*|atterri\p{L}*|cheg\p{L}*|прибы\p{L}*|приед\p{L}*|приезжа\p{L}*|varıyor\p{L}*|varacağ\p{L}*|يصل|تصل|سأصل|وصول|מגיע[הים]*|יגיע|תגיע)(?![\p{L}\p{N}])|到着|着きま|[到抵][达達]|到站|도착|จะถึง|มาถึง/iu;
 const meeting =
-  /(?<![\p{L}\p{N}])(?:meet\w*(?!\s+(?:notes|minutes|agenda|summary|report|recording|transcript)\b)|appointment|dinner|lunch|interview|pick up|reservation|bertemu|pertemuan|rapat|janji temu|spotka\p{L}*|widzę|treffen?|termin|riunione|reuni\p{L}*|reún\p{L}*|cita|quedé|rencontre\p{L}*|rendez-vous|appuntamento|incontr\p{L}*|afspraak|ontmoet\p{L}*|encontro|encontre|встреч\p{L}*|buluş\p{L}*|toplantı\p{L}*|randevu\p{L}*|موعد|اجتماع|ألتقي|سألتقي|פגישה|אפגש|נפגש\p{L}*)(?![\p{L}\p{N}])|会う|会いま|会議|待ち合わせ|见面|見面|开会|開會|会议|會議|회의|만나|만날|약속|มีนัด|เจอ/iu;
+  /(?<![\p{L}\p{N}])(?:meet\w*(?!\s+(?:notes|minutes|agenda|summary|report|recording|transcript)\b)|appointment|dinner|lunch|interview|pick up|reservation|bertemu|pertemuan|rapat|janji temu|uchrash\p{L}*|yig[\u02bb\u2018\u2019']ilish\p{L}*|majlis\p{L}*|spotka\p{L}*|widzę|treffen?|termin|riunione|reuni\p{L}*|reún\p{L}*|cita|quedé|rencontre\p{L}*|rendez-vous|appuntamento|incontr\p{L}*|afspraak|ontmoet\p{L}*|encontro|encontre|встреч\p{L}*|buluş\p{L}*|toplantı\p{L}*|randevu\p{L}*|موعد|اجتماع|ألتقي|سألتقي|פגישה|אפגש|נפגש\p{L}*)(?![\p{L}\p{N}])|会う|会いま|会議|待ち合わせ|见面|見面|开会|開會|会议|會議|회의|만나|만날|약속|มีนัด|เจอ/iu;
 const deniedEvent =
   /\b(?:not|never|cannot|unable to|(?:wo|is|are|ca|do|does)n['’]t)\s+(?:(?:be able to|be|going to|attend|make|have|having|have to attend)\s+)?(?:(?:our|the|my|an?)\s+)?(?:meet(?:ing)?|appointment|dinner|lunch|interview|arriv(?:e|es|ing)|land(?:s|ing)?|get(?:s|ting)? (?:in|there|to)|reach(?:ing)?)\b/iu;
 const tentative =
-  /(?<!\p{L})(?:what if|maybe|might|hypothetical\w*|suppose|for example|for instance|imagine|(?:think|thinking) (?:about|of)|consider(?:ing)?|hop(?:e|ing) to|tentative(?:ly)?|(?:i|we|my \p{L}+|our \p{L}+)\s+(?:may|could|would)|(?:i|we)\s+(?:heard|read|was told|were told)(?:\s+that)?|mungkin|barangkali|misalnya|jika|kalau|minggu (?:depan|lalu)|może|na przykład|vielleicht|zum beispiel|quizás?|tal vez|peut-être|forse|misschien|talvez|возможно|может быть|belki|אולי|ربما)(?!\p{L})|かもしれ|지도 몰라|可能|也许|也許|อาจจะ/iu;
+  /(?<!\p{L})(?:what if|maybe|might|hypothetical\w*|suppose|for example|for instance|imagine|(?:think|thinking) (?:about|of)|consider(?:ing)?|hop(?:e|ing) to|tentative(?:ly)?|(?:i|we|my \p{L}+|our \p{L}+)\s+(?:may|could|would)|(?:i|we)\s+(?:heard|read|was told|were told)(?:\s+that)?|mungkin|barangkali|misalnya|jika|kalau|minggu (?:depan|lalu)|ehtimol|balki|masalan|może|na przykład|vielleicht|zum beispiel|quizás?|tal vez|peut-être|forse|misschien|talvez|возможно|может быть|belki|אולי|ربما)(?!\p{L})|かもしれ|지도 몰라|可能|也许|也許|อาจจะ/iu;
 const negativePlan =
-  /(?<!\p{L})(?:tidak|batal|dibatalkan|nie|nicht|kein\p{L}*|no (?:tengo|llego|llega|voy|hay|podré)|non|pas|niet|geen|não|не|нет|لا|لن|ليس|לא|אין|iptal)(?!\p{L})|ません|しない|不[会會]|取消|취소|않아|안 만나|ยกเลิก|ไม่ได้|buluşmayacağ/iu;
+  /(?<!\p{L})(?:tidak|batal|dibatalkan|yo[\u02bb\u02bc\u2018\u2019']q|bo[\u02bb\u02bc\u2018\u2019']lma\p{L}*|olmay\p{L}*|bekor qil\p{L}*|uchrashmay\p{L}*|bormay\p{L}*|kelmay\p{L}*|nie|nicht|kein\p{L}*|no (?:tengo|llego|llega|voy|hay|podré)|non|pas|niet|geen|não|не|нет|لا|لن|ليس|לא|אין|iptal)(?!\p{L})|ません|しない|不[会會]|取消|취소|않아|안 만나|ยกเลิก|ไม่ได้|buluşmayacağ/iu;
 const unchanged =
   /\b(?:(?:not|(?:did|has|have|was|were|is|are)n['’]t)\s+(?:been\s+)?(?:cancel\w*|mov\w*|chang\w*|reschedul\w*|delay\w*)|(?:no|without) (?:changes?|delay)|tidak\s+(?:batal|dibatalkan|terlambat|ditunda|berubah))\b/iu;
 
@@ -67,6 +67,7 @@ export function uncertainSchedule(text: string) {
     ) ||
     unchanged.test(text) ||
     /\bif\b/iu.test(text) ||
+    (uzbekPlan.test(text) && /(?<!\p{L})agar(?!\p{L})/iu.test(text)) ||
     (/^[^.!?。！？؟]*[?？؟]/u.test(text) && !/\bremind (?:me|us)\b/iu.test(text))
   );
 }
@@ -105,12 +106,16 @@ export function eventDenial(text: string) {
 
 const indonesianPlan = /\b(?:saya|aku|kami|kita|pukul|besok)\b/iu;
 const indonesianJoin = /,?\s+(?:dan|tetapi|tapi|sedangkan)\s+/u;
+export const uzbekPlan = /\b(?:ertaga|bugun|kecha|soat|poyezdim|samolyotim|uchrashaman|uchrashuvim|yetib)\b/iu;
+const uzbekJoin = /,?\s+(?:va|lekin|ammo|biroq)\s+/u;
 const joinedPlans =
   /,?\s+(?:and|but|while|a(?= (?:mam|mój|ja|moj[ae]) )|ale|und|aber|y|pero|et|mais|e|mas|en(?= (?:ik|wij|mijn) )|maar|и|а|но|ve|ama|אבל|لكن|그리고|하지만)\s+|،?\s+و(?=لدي|عندي|أنا|يصل)|\s+ו(?=יש לי|אני|הרכבת)|[、，](?:但[是]?|而|不过|不過)?\s*|(?<=하고|지만)\s+|\s*(?:และ|แต่)\s*/iu;
 const sentenceBreak = /(?<=[.!;؛।])\s+(?!(?:and|but|while)\b|และ|แต่)(?=\S)|(?<=[。！？])\s*(?=\S)|\n+/iu;
 
 function planJoin(text: string) {
-  return indonesianPlan.test(text) && indonesianJoin.test(text) ? indonesianJoin : joinedPlans;
+  if (indonesianPlan.test(text) && indonesianJoin.test(text)) return indonesianJoin;
+  if (uzbekPlan.test(text) && uzbekJoin.test(text)) return uzbekJoin;
+  return joinedPlans;
 }
 
 export function scheduleStatements(text: string) {
@@ -156,6 +161,48 @@ function places(text: string) {
   for (const pattern of placePatterns) {
     for (const [, place] of phrase.matchAll(pattern)) {
       if (place && place !== "שעה" && !calendarDayWord(place)) names.push(place);
+    }
+  }
+  if (uzbekPlan.test(phrase)) {
+    const genericPlace =
+      /^(?:soat|vaqt|bosh|xona|ofis|bekat|aeroport|uy|ish|men|sen|biz|siz|bir|yer|qayer|bun|shun|daqi|vokzal|mehmonxona|shahar|markaz)$/u;
+    const facilityPlace =
+      /^(?:aeroporti?|vokzali?|bekati?|stansiyasi?|ofisi?|markazi?|mehmonxonasi?|shahri?|uyi?|xonasi?)$/u;
+    const facilityModifier =
+      /^(?:xalqaro|yangi|eski|katta|kichik|markaziy|janubiy|shimoliy|sharqiy|g[\u02bb\u2018\u2019']arbiy)$/u;
+    for (const match of phrase.matchAll(/\b([\p{L}\p{M}]{3,})(?:ga|ka|qa|da)(?!\p{L})/gu)) {
+      const [full, place] = match;
+      if (!place) continue;
+      if (facilityPlace.test(place)) {
+        const wordsBefore = phrase
+          .slice(0, match.index ?? 0)
+          .trimEnd()
+          .split(/\s+/u);
+        while (wordsBefore.length && facilityModifier.test(wordsBefore[wordsBefore.length - 1] ?? ""))
+          wordsBefore.pop();
+        const before = wordsBefore[wordsBefore.length - 1];
+        if (
+          before &&
+          /^[\p{L}\p{M}]{3,}$/u.test(before) &&
+          !calendarDayWord(before) &&
+          !meeting.test(before) &&
+          !arrival.test(before) &&
+          !uzbekPlan.test(before) &&
+          !genericPlace.test(before) &&
+          !/^(?:bilan|uchun|mening|bizning)$/u.test(before)
+        )
+          names.push(before);
+        continue;
+      }
+      if (
+        calendarDayWord(full) ||
+        calendarDayWord(place) ||
+        meeting.test(place) ||
+        arrival.test(place) ||
+        genericPlace.test(place)
+      )
+        continue;
+      names.push(place);
     }
   }
   for (const [, preposition, center, word, next] of matches) {

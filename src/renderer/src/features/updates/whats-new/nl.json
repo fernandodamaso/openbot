@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.98.1",
+    "date": "2026-12-31",
+    "notices": [
+      "Werk je aangesloten server bij naar 0.98.1 om de nieuwe serverfuncties en -oplossingen te gebruiken.",
+      "Als een workflow nieuwe gebeurtenissen moet laten vallen terwijl een run open is, selecteer je in de run-instellingen van die workflow opnieuw “Nieuwe gebeurtenis overslaan”. Zonder deze stap wachten nieuwe gebeurtenissen nu in de rij."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Keur workflowwijzigingen goed in de chat. Een agent kan ze voorstellen in een rapport of een routine, en één tik op Goedkeuren slaat alleen de wijzigingen op de kaart op.",
+          "Stel Wisper op één plek in. In Instellingen › Wisper kies je een microfoon, je talen en de spraakmodellen. Op een Mac kun je de fn-toets als spreektoets gebruiken.",
+          "Laat lokale scripts alleen de naam, de foto en de status van een agent lezen. Kies in de machtigingen van de agent voor lokale scripts “Alleen lezen”.",
+          "Gebruik OpenBot in het Oezbeeks."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Een workflow die start bij een e-mail, een webhook of een chatbericht verwerkt nu elke gebeurtenis. Als een run nog open is, wacht de volgende gebeurtenis in de rij, en je ziet die onder “Wachtend” in “Runs”."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Een ChatGPT-agent (Codex) met een lokale MCP-server blijft werken wanneer een andere agent tegelijk zijn chat start. In 0.98.0 kon hij midden in zijn antwoord stoppen.",
+          "Gemini-agents op macOS en Linux behouden hun OpenBot-tools wanneer een chat na een pauze weer opent.",
+          "Een update wordt ook geïnstalleerd bij een onstabiele internetverbinding. OpenBot biedt ook de nieuwste versie opnieuw aan als een update niet is geïnstalleerd.",
+          "Agents op Windows werken vanzelf weer wanneer het deel van OpenBot dat ze start vastloopt. Vroeger moest je OpenBot opnieuw starten.",
+          "Google-apps blijven ingelogd wanneer OpenBot de login een korte tijd niet kan verlengen.",
+          "Grote servers met veel agents, kanalen en threads laden sneller."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.0",
     "date": "2026-12-30",
     "notices": [

@@ -55,6 +55,7 @@ import type {
 } from "@openbot/ui/features/workflows/workflow-model";
 import { currentText } from "@openbot/ui/text";
 import { onServerReconnect } from "../../server-reconnect";
+import { desktopAgentError } from "../agents/agent-error-text";
 import {
   type GitHubConnectorPort,
   githubConnectorPort,
@@ -136,6 +137,7 @@ export interface WorkflowHost {
   connectAgain?(): (() => Promise<void>) | undefined;
   remote(): boolean;
   inBrowser(): boolean;
+  agentError(message: string): string;
   openUrl(url: string): Promise<void>;
 }
 
@@ -431,6 +433,7 @@ export function desktopWorkflowHost(serverId: string, server: () => ServerSummar
     connectAgain: () => (local() ? () => window.openbot.events.connectAgain() : undefined),
     remote: () => !local(),
     inBrowser: () => false,
+    agentError: (message) => desktopAgentError(message, server()),
     openUrl: (url) => window.openbot.openUrl(url),
   };
 }

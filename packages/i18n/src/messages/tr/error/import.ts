@@ -159,6 +159,9 @@ export const messages = {
   },
   "error.import.transferPartSkipped":
     "Dosyanın bazı bölümleri içe aktarılamadı. Diğer bölümler bu sunucuda, bu yüzden dosyayı yeniden içe aktarmayın.",
+  "error.import.transferMessagesMissing":
+    "{name}: bazı mesajlar dosyada yok veya okunamıyor. Diğer mesajlar içe aktarılır. Orijinali henüz silmeyin.",
+  "error.import.transferMessagesTooLarge": "{name}: bazı mesajlar taşınamayacak kadar büyük, bu yüzden dosyada değil.",
   "error.import.transferStalled":
     "Sunucu yanıt vermediği için yükleme durdu. Bağlantıyı kontrol edin, sonra tekrar deneyin.",
   "error.import.transferDiskFull":

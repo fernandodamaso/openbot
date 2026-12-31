@@ -492,7 +492,7 @@ const COLLABORATOR_SEPARATOR = "--- collaborator message ---";
 const ROUTINE_WORKS_ALONE_LINES = [
   "You work alone in this run: nobody watches it and nobody answers you. Do all of the task in this turn and finish it yourself. Do not ask the user anything: show no question, choice, form or confirm card, and put no question or open decision in your answer. Do not stop after a step to report progress or to ask whether to continue.",
   `When something is unclear or a preference is missing, look for it first. Then choose one option yourself, finish the work with it, and say in one line of your result what you chose; do not leave the choice open or give the user a list to choose from. When a fact is missing, do not invent it: finish the work with a clear placeholder. Missing details and preferences are not a failure: do not call the ${ROUTINE_REPORT_FAILURE_TOOL} tool for them.`,
-  "Working alone is not an approval. When a part needs an approval that the task and your instructions do not give, do not do that part and do not ask for it: finish the rest.",
+  "Working alone is not an approval. When a part needs an approval that the task and your instructions do not give, do not do that part and do not ask for it: finish the rest. When an app needs a sign-in and nobody signs in, finish the rest and name that app in your result.",
   "Start your result with the finished work. When something is left for the user, name it in one short line at the end.",
   "The only exception: when the task itself tells you to ask the user or to get an approval, ask for that with one card.",
 ];

@@ -184,6 +184,7 @@ import {
   isString,
   isValueArray,
 } from "@openbot/contracts/runtime-values";
+import { isTinyAsrPackId } from "@openbot/contracts/tinyasr-models";
 import { preferredEffort } from "./agent-decoding";
 
 export function decodeAppInfo(value: unknown): AppInfo {
@@ -782,6 +783,11 @@ export function decodeVoiceModelStatus(value: unknown): VoiceModelStatus {
 export function decodeVoiceModelStatuses(value: unknown): VoiceModelStatus[] {
   return decodeList(value, "voice model status list", decodeVoiceModelStatus);
 }
+
+export const decodeTinyAsrPacks: (value: unknown) => string[] = guardedListDecoder(
+  isTinyAsrPackId,
+  "tinyasr pack list",
+);
 
 export function decodeVoiceSettings(value: unknown): VoiceSettings {
   const { modelId, language, preferredLanguages } = decodeRecord(value, "voice settings");

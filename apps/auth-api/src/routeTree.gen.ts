@@ -50,6 +50,7 @@ import { Route as HomePtRouteImport } from './routes/_home/pt'
 import { Route as HomeRuRouteImport } from './routes/_home/ru'
 import { Route as HomeThRouteImport } from './routes/_home/th'
 import { Route as HomeTrRouteImport } from './routes/_home/tr'
+import { Route as HomeUzRouteImport } from './routes/_home/uz'
 import { Route as HomeZhRouteImport } from './routes/_home/zh'
 import { Route as PricingPricingRouteImport } from './routes/_pricing/pricing'
 import { Route as TeamsTeamsRouteImport } from './routes/_teams/teams'
@@ -111,6 +112,7 @@ import { Route as ContactPtContactRouteImport } from './routes/_contact/pt/conta
 import { Route as ContactRuContactRouteImport } from './routes/_contact/ru/contact'
 import { Route as ContactThContactRouteImport } from './routes/_contact/th/contact'
 import { Route as ContactTrContactRouteImport } from './routes/_contact/tr/contact'
+import { Route as ContactUzContactRouteImport } from './routes/_contact/uz/contact'
 import { Route as ContactZhContactRouteImport } from './routes/_contact/zh/contact'
 import { Route as PricingArPricingRouteImport } from './routes/_pricing/ar/pricing'
 import { Route as PricingDePricingRouteImport } from './routes/_pricing/de/pricing'
@@ -127,6 +129,7 @@ import { Route as PricingPtPricingRouteImport } from './routes/_pricing/pt/prici
 import { Route as PricingRuPricingRouteImport } from './routes/_pricing/ru/pricing'
 import { Route as PricingThPricingRouteImport } from './routes/_pricing/th/pricing'
 import { Route as PricingTrPricingRouteImport } from './routes/_pricing/tr/pricing'
+import { Route as PricingUzPricingRouteImport } from './routes/_pricing/uz/pricing'
 import { Route as PricingZhPricingRouteImport } from './routes/_pricing/zh/pricing'
 import { Route as TeamsArTeamsRouteImport } from './routes/_teams/ar/teams'
 import { Route as TeamsDeTeamsRouteImport } from './routes/_teams/de/teams'
@@ -143,6 +146,7 @@ import { Route as TeamsPtTeamsRouteImport } from './routes/_teams/pt/teams'
 import { Route as TeamsRuTeamsRouteImport } from './routes/_teams/ru/teams'
 import { Route as TeamsThTeamsRouteImport } from './routes/_teams/th/teams'
 import { Route as TeamsTrTeamsRouteImport } from './routes/_teams/tr/teams'
+import { Route as TeamsUzTeamsRouteImport } from './routes/_teams/uz/teams'
 import { Route as TeamsZhTeamsRouteImport } from './routes/_teams/zh/teams'
 import { Route as ApiBrowserSplatRouteImport } from './routes/api/browser/$'
 import { Route as DownloadPlatformLatestRouteImport } from './routes/download/$platform_/latest'
@@ -565,6 +569,11 @@ const HomeTrRoute = HomeTrRouteImport.update({
   path: '/tr',
   getParentRoute: () => HomeRoute,
 } as any)
+const HomeUzRoute = HomeUzRouteImport.update({
+  id: '/uz',
+  path: '/uz',
+  getParentRoute: () => HomeRoute,
+} as any)
 const HomeZhRoute = HomeZhRouteImport.update({
   id: '/zh',
   path: '/zh',
@@ -870,6 +879,11 @@ const ContactTrContactRoute = ContactTrContactRouteImport.update({
   path: '/tr/contact',
   getParentRoute: () => ContactRoute,
 } as any)
+const ContactUzContactRoute = ContactUzContactRouteImport.update({
+  id: '/uz/contact',
+  path: '/uz/contact',
+  getParentRoute: () => ContactRoute,
+} as any)
 const ContactZhContactRoute = ContactZhContactRouteImport.update({
   id: '/zh/contact',
   path: '/zh/contact',
@@ -950,6 +964,11 @@ const PricingTrPricingRoute = PricingTrPricingRouteImport.update({
   path: '/tr/pricing',
   getParentRoute: () => PricingRoute,
 } as any)
+const PricingUzPricingRoute = PricingUzPricingRouteImport.update({
+  id: '/uz/pricing',
+  path: '/uz/pricing',
+  getParentRoute: () => PricingRoute,
+} as any)
 const PricingZhPricingRoute = PricingZhPricingRouteImport.update({
   id: '/zh/pricing',
   path: '/zh/pricing',
@@ -1028,6 +1047,11 @@ const TeamsThTeamsRoute = TeamsThTeamsRouteImport.update({
 const TeamsTrTeamsRoute = TeamsTrTeamsRouteImport.update({
   id: '/tr/teams',
   path: '/tr/teams',
+  getParentRoute: () => TeamsRoute,
+} as any)
+const TeamsUzTeamsRoute = TeamsUzTeamsRouteImport.update({
+  id: '/uz/teams',
+  path: '/uz/teams',
   getParentRoute: () => TeamsRoute,
 } as any)
 const TeamsZhTeamsRoute = TeamsZhTeamsRouteImport.update({
@@ -2255,6 +2279,7 @@ export interface FileRoutesByFullPath {
   '/ru': typeof HomeRuRoute
   '/th': typeof HomeThRoute
   '/tr': typeof HomeTrRoute
+  '/uz': typeof HomeUzRoute
   '/zh': typeof HomeZhRoute
   '/pricing': typeof PricingPricingRoute
   '/teams': typeof TeamsTeamsRoute
@@ -2316,6 +2341,7 @@ export interface FileRoutesByFullPath {
   '/ru/contact': typeof ContactRuContactRoute
   '/th/contact': typeof ContactThContactRoute
   '/tr/contact': typeof ContactTrContactRoute
+  '/uz/contact': typeof ContactUzContactRoute
   '/zh/contact': typeof ContactZhContactRoute
   '/ar/pricing': typeof PricingArPricingRoute
   '/de/pricing': typeof PricingDePricingRoute
@@ -2332,6 +2358,7 @@ export interface FileRoutesByFullPath {
   '/ru/pricing': typeof PricingRuPricingRoute
   '/th/pricing': typeof PricingThPricingRoute
   '/tr/pricing': typeof PricingTrPricingRoute
+  '/uz/pricing': typeof PricingUzPricingRoute
   '/zh/pricing': typeof PricingZhPricingRoute
   '/ar/teams': typeof TeamsArTeamsRoute
   '/de/teams': typeof TeamsDeTeamsRoute
@@ -2348,6 +2375,7 @@ export interface FileRoutesByFullPath {
   '/ru/teams': typeof TeamsRuTeamsRoute
   '/th/teams': typeof TeamsThTeamsRoute
   '/tr/teams': typeof TeamsTrTeamsRoute
+  '/uz/teams': typeof TeamsUzTeamsRoute
   '/zh/teams': typeof TeamsZhTeamsRoute
   '/api/browser/$': typeof ApiBrowserSplatRoute
   '/download/$platform/latest': typeof DownloadPlatformLatestRoute
@@ -2605,6 +2633,7 @@ export interface FileRoutesByTo {
   '/ru': typeof HomeRuRoute
   '/th': typeof HomeThRoute
   '/tr': typeof HomeTrRoute
+  '/uz': typeof HomeUzRoute
   '/zh': typeof HomeZhRoute
   '/pricing': typeof PricingPricingRoute
   '/teams': typeof TeamsTeamsRoute
@@ -2666,6 +2695,7 @@ export interface FileRoutesByTo {
   '/ru/contact': typeof ContactRuContactRoute
   '/th/contact': typeof ContactThContactRoute
   '/tr/contact': typeof ContactTrContactRoute
+  '/uz/contact': typeof ContactUzContactRoute
   '/zh/contact': typeof ContactZhContactRoute
   '/ar/pricing': typeof PricingArPricingRoute
   '/de/pricing': typeof PricingDePricingRoute
@@ -2682,6 +2712,7 @@ export interface FileRoutesByTo {
   '/ru/pricing': typeof PricingRuPricingRoute
   '/th/pricing': typeof PricingThPricingRoute
   '/tr/pricing': typeof PricingTrPricingRoute
+  '/uz/pricing': typeof PricingUzPricingRoute
   '/zh/pricing': typeof PricingZhPricingRoute
   '/ar/teams': typeof TeamsArTeamsRoute
   '/de/teams': typeof TeamsDeTeamsRoute
@@ -2698,6 +2729,7 @@ export interface FileRoutesByTo {
   '/ru/teams': typeof TeamsRuTeamsRoute
   '/th/teams': typeof TeamsThTeamsRoute
   '/tr/teams': typeof TeamsTrTeamsRoute
+  '/uz/teams': typeof TeamsUzTeamsRoute
   '/zh/teams': typeof TeamsZhTeamsRoute
   '/api/browser/$': typeof ApiBrowserSplatRoute
   '/download/$platform/latest': typeof DownloadPlatformLatestRoute
@@ -2959,6 +2991,7 @@ export interface FileRoutesById {
   '/_home/ru': typeof HomeRuRoute
   '/_home/th': typeof HomeThRoute
   '/_home/tr': typeof HomeTrRoute
+  '/_home/uz': typeof HomeUzRoute
   '/_home/zh': typeof HomeZhRoute
   '/_pricing/pricing': typeof PricingPricingRoute
   '/_teams/teams': typeof TeamsTeamsRoute
@@ -3021,6 +3054,7 @@ export interface FileRoutesById {
   '/_contact/ru/contact': typeof ContactRuContactRoute
   '/_contact/th/contact': typeof ContactThContactRoute
   '/_contact/tr/contact': typeof ContactTrContactRoute
+  '/_contact/uz/contact': typeof ContactUzContactRoute
   '/_contact/zh/contact': typeof ContactZhContactRoute
   '/_pricing/ar/pricing': typeof PricingArPricingRoute
   '/_pricing/de/pricing': typeof PricingDePricingRoute
@@ -3037,6 +3071,7 @@ export interface FileRoutesById {
   '/_pricing/ru/pricing': typeof PricingRuPricingRoute
   '/_pricing/th/pricing': typeof PricingThPricingRoute
   '/_pricing/tr/pricing': typeof PricingTrPricingRoute
+  '/_pricing/uz/pricing': typeof PricingUzPricingRoute
   '/_pricing/zh/pricing': typeof PricingZhPricingRoute
   '/_teams/ar/teams': typeof TeamsArTeamsRoute
   '/_teams/de/teams': typeof TeamsDeTeamsRoute
@@ -3053,6 +3088,7 @@ export interface FileRoutesById {
   '/_teams/ru/teams': typeof TeamsRuTeamsRoute
   '/_teams/th/teams': typeof TeamsThTeamsRoute
   '/_teams/tr/teams': typeof TeamsTrTeamsRoute
+  '/_teams/uz/teams': typeof TeamsUzTeamsRoute
   '/_teams/zh/teams': typeof TeamsZhTeamsRoute
   '/api/browser/$': typeof ApiBrowserSplatRoute
   '/download/$platform_/latest': typeof DownloadPlatformLatestRoute
@@ -3312,6 +3348,7 @@ export interface FileRouteTypes {
     | '/ru'
     | '/th'
     | '/tr'
+    | '/uz'
     | '/zh'
     | '/pricing'
     | '/teams'
@@ -3373,6 +3410,7 @@ export interface FileRouteTypes {
     | '/ru/contact'
     | '/th/contact'
     | '/tr/contact'
+    | '/uz/contact'
     | '/zh/contact'
     | '/ar/pricing'
     | '/de/pricing'
@@ -3389,6 +3427,7 @@ export interface FileRouteTypes {
     | '/ru/pricing'
     | '/th/pricing'
     | '/tr/pricing'
+    | '/uz/pricing'
     | '/zh/pricing'
     | '/ar/teams'
     | '/de/teams'
@@ -3405,6 +3444,7 @@ export interface FileRouteTypes {
     | '/ru/teams'
     | '/th/teams'
     | '/tr/teams'
+    | '/uz/teams'
     | '/zh/teams'
     | '/api/browser/$'
     | '/download/$platform/latest'
@@ -3662,6 +3702,7 @@ export interface FileRouteTypes {
     | '/ru'
     | '/th'
     | '/tr'
+    | '/uz'
     | '/zh'
     | '/pricing'
     | '/teams'
@@ -3723,6 +3764,7 @@ export interface FileRouteTypes {
     | '/ru/contact'
     | '/th/contact'
     | '/tr/contact'
+    | '/uz/contact'
     | '/zh/contact'
     | '/ar/pricing'
     | '/de/pricing'
@@ -3739,6 +3781,7 @@ export interface FileRouteTypes {
     | '/ru/pricing'
     | '/th/pricing'
     | '/tr/pricing'
+    | '/uz/pricing'
     | '/zh/pricing'
     | '/ar/teams'
     | '/de/teams'
@@ -3755,6 +3798,7 @@ export interface FileRouteTypes {
     | '/ru/teams'
     | '/th/teams'
     | '/tr/teams'
+    | '/uz/teams'
     | '/zh/teams'
     | '/api/browser/$'
     | '/download/$platform/latest'
@@ -4015,6 +4059,7 @@ export interface FileRouteTypes {
     | '/_home/ru'
     | '/_home/th'
     | '/_home/tr'
+    | '/_home/uz'
     | '/_home/zh'
     | '/_pricing/pricing'
     | '/_teams/teams'
@@ -4077,6 +4122,7 @@ export interface FileRouteTypes {
     | '/_contact/ru/contact'
     | '/_contact/th/contact'
     | '/_contact/tr/contact'
+    | '/_contact/uz/contact'
     | '/_contact/zh/contact'
     | '/_pricing/ar/pricing'
     | '/_pricing/de/pricing'
@@ -4093,6 +4139,7 @@ export interface FileRouteTypes {
     | '/_pricing/ru/pricing'
     | '/_pricing/th/pricing'
     | '/_pricing/tr/pricing'
+    | '/_pricing/uz/pricing'
     | '/_pricing/zh/pricing'
     | '/_teams/ar/teams'
     | '/_teams/de/teams'
@@ -4109,6 +4156,7 @@ export interface FileRouteTypes {
     | '/_teams/ru/teams'
     | '/_teams/th/teams'
     | '/_teams/tr/teams'
+    | '/_teams/uz/teams'
     | '/_teams/zh/teams'
     | '/api/browser/$'
     | '/download/$platform_/latest'
@@ -4853,6 +4901,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof HomeTrRouteImport
       parentRoute: typeof HomeRoute
     }
+    '/_home/uz': {
+      id: '/_home/uz'
+      path: '/uz'
+      fullPath: '/uz'
+      preLoaderRoute: typeof HomeUzRouteImport
+      parentRoute: typeof HomeRoute
+    }
     '/_home/zh': {
       id: '/_home/zh'
       path: '/zh'
@@ -5280,6 +5335,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof ContactTrContactRouteImport
       parentRoute: typeof ContactRoute
     }
+    '/_contact/uz/contact': {
+      id: '/_contact/uz/contact'
+      path: '/uz/contact'
+      fullPath: '/uz/contact'
+      preLoaderRoute: typeof ContactUzContactRouteImport
+      parentRoute: typeof ContactRoute
+    }
     '/_contact/zh/contact': {
       id: '/_contact/zh/contact'
       path: '/zh/contact'
@@ -5392,6 +5454,13 @@ declare module '@tanstack/solid-router' {
       preLoaderRoute: typeof PricingTrPricingRouteImport
       parentRoute: typeof PricingRoute
     }
+    '/_pricing/uz/pricing': {
+      id: '/_pricing/uz/pricing'
+      path: '/uz/pricing'
+      fullPath: '/uz/pricing'
+      preLoaderRoute: typeof PricingUzPricingRouteImport
+      parentRoute: typeof PricingRoute
+    }
     '/_pricing/zh/pricing': {
       id: '/_pricing/zh/pricing'
       path: '/zh/pricing'
@@ -5502,6 +5571,13 @@ declare module '@tanstack/solid-router' {
       path: '/tr/teams'
       fullPath: '/tr/teams'
       preLoaderRoute: typeof TeamsTrTeamsRouteImport
+      parentRoute: typeof TeamsRoute
+    }
+    '/_teams/uz/teams': {
+      id: '/_teams/uz/teams'
+      path: '/uz/teams'
+      fullPath: '/uz/teams'
+      preLoaderRoute: typeof TeamsUzTeamsRouteImport
       parentRoute: typeof TeamsRoute
     }
     '/_teams/zh/teams': {
@@ -7050,6 +7126,7 @@ interface ContactRouteChildren {
   ContactRuContactRoute: typeof ContactRuContactRoute
   ContactThContactRoute: typeof ContactThContactRoute
   ContactTrContactRoute: typeof ContactTrContactRoute
+  ContactUzContactRoute: typeof ContactUzContactRoute
   ContactZhContactRoute: typeof ContactZhContactRoute
 }
 
@@ -7070,6 +7147,7 @@ const ContactRouteChildren: ContactRouteChildren = {
   ContactRuContactRoute: ContactRuContactRoute,
   ContactThContactRoute: ContactThContactRoute,
   ContactTrContactRoute: ContactTrContactRoute,
+  ContactUzContactRoute: ContactUzContactRoute,
   ContactZhContactRoute: ContactZhContactRoute,
 }
 
@@ -7092,6 +7170,7 @@ interface HomeRouteChildren {
   HomeRuRoute: typeof HomeRuRoute
   HomeThRoute: typeof HomeThRoute
   HomeTrRoute: typeof HomeTrRoute
+  HomeUzRoute: typeof HomeUzRoute
   HomeZhRoute: typeof HomeZhRoute
   HomeIndexRoute: typeof HomeIndexRoute
 }
@@ -7112,6 +7191,7 @@ const HomeRouteChildren: HomeRouteChildren = {
   HomeRuRoute: HomeRuRoute,
   HomeThRoute: HomeThRoute,
   HomeTrRoute: HomeTrRoute,
+  HomeUzRoute: HomeUzRoute,
   HomeZhRoute: HomeZhRoute,
   HomeIndexRoute: HomeIndexRoute,
 }
@@ -7135,6 +7215,7 @@ interface PricingRouteChildren {
   PricingRuPricingRoute: typeof PricingRuPricingRoute
   PricingThPricingRoute: typeof PricingThPricingRoute
   PricingTrPricingRoute: typeof PricingTrPricingRoute
+  PricingUzPricingRoute: typeof PricingUzPricingRoute
   PricingZhPricingRoute: typeof PricingZhPricingRoute
 }
 
@@ -7155,6 +7236,7 @@ const PricingRouteChildren: PricingRouteChildren = {
   PricingRuPricingRoute: PricingRuPricingRoute,
   PricingThPricingRoute: PricingThPricingRoute,
   PricingTrPricingRoute: PricingTrPricingRoute,
+  PricingUzPricingRoute: PricingUzPricingRoute,
   PricingZhPricingRoute: PricingZhPricingRoute,
 }
 
@@ -7178,6 +7260,7 @@ interface TeamsRouteChildren {
   TeamsRuTeamsRoute: typeof TeamsRuTeamsRoute
   TeamsThTeamsRoute: typeof TeamsThTeamsRoute
   TeamsTrTeamsRoute: typeof TeamsTrTeamsRoute
+  TeamsUzTeamsRoute: typeof TeamsUzTeamsRoute
   TeamsZhTeamsRoute: typeof TeamsZhTeamsRoute
 }
 
@@ -7198,6 +7281,7 @@ const TeamsRouteChildren: TeamsRouteChildren = {
   TeamsRuTeamsRoute: TeamsRuTeamsRoute,
   TeamsThTeamsRoute: TeamsThTeamsRoute,
   TeamsTrTeamsRoute: TeamsTrTeamsRoute,
+  TeamsUzTeamsRoute: TeamsUzTeamsRoute,
   TeamsZhTeamsRoute: TeamsZhTeamsRoute,
 }
 

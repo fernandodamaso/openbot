@@ -544,6 +544,10 @@ export const messages = {
   "settings.wisper.mode.description": "말하는 동안 키를 누르고 있을지, 한 번 눌러 시작하고 멈출지 선택해요.",
   "settings.wisper.mode.hold": "길게 눌러 말하기",
   "settings.wisper.mode.toggle": "눌러서 전환",
+  "settings.wisper.inputDevice.title": "마이크",
+  "settings.wisper.inputDevice.description": "Wisper가 녹음할 마이크를 선택해요.",
+  "settings.wisper.inputDevice.systemDefault": "시스템 기본값",
+  "settings.wisper.inputDevice.unavailable": "사용할 수 없는 마이크",
   "settings.wisper.keepMicWarm.title": "마이크 대기 유지",
   "settings.wisper.keepMicWarm.description":
     "짧은 프리롤 버퍼로 오디오 캡처를 준비해 두어 첫 단어가 잘리지 않게 합니다.",

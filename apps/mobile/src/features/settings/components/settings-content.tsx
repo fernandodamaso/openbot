@@ -48,12 +48,14 @@ export function SettingsContent({
 
 export function SettingsSection({
   title,
+  titleAction,
   footer,
   failure,
   rowsDrawSeparators = false,
   children,
 }: PropsWithChildren<{
   title?: string;
+  titleAction?: ReactNode;
   footer?: ReactNode;
   failure?: SaveFailure | null;
   rowsDrawSeparators?: boolean;
@@ -68,7 +70,14 @@ export function SettingsSection({
       importantForAccessibility={empty ? "no-hide-descendants" : undefined}
       style={empty ? { position: "absolute", left: 0, right: 0, opacity: 0 } : undefined}
     >
-      {title ? (
+      {title && titleAction !== undefined ? (
+        <View className="min-h-8 flex-row items-center justify-between gap-2 px-4">
+          <Typography type="body-xs" className="text-grouped-secondary">
+            {title}
+          </Typography>
+          <View className="-my-1 flex-row items-center">{titleAction}</View>
+        </View>
+      ) : title ? (
         <Typography type="body-xs" className="px-4 text-grouped-secondary">
           {title}
         </Typography>

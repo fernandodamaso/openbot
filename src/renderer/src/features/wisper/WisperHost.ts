@@ -35,6 +35,7 @@ export function WisperHost() {
         idleBehavior: prefs.idleBehavior,
         doneHoldMs: prefs.doneHoldMs,
         keepMicWarm: prefs.keepMicWarm,
+        microphoneId: prefs.microphoneId,
         pressEnter: prefs.pressEnter,
         keepInClipboard: prefs.keepInClipboard,
       };

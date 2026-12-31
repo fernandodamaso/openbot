@@ -797,6 +797,52 @@ const PHRASES: Readonly<Record<string, EndingPhrases>> = {
       "iyi günler",
     ],
   },
+  uz: {
+    goodbye: "Xayr!",
+    endings: [
+      "xayr",
+      "xayr salomat boʻling",
+      "salomat boʻling",
+      "sogʻ boʻling",
+      "koʻrishguncha",
+      "koʻrishguncha xayr",
+      "xayrli tun",
+      "goʻshakni qoʻy",
+      "goʻshakni qoʻying",
+      "qoʻngʻiroqni tugat",
+      "qoʻngʻiroqni tugating",
+      "qoʻngʻiroqni yakunla",
+      "qoʻngʻiroqni yakunlang",
+      "qoʻngʻiroqni oʻchir",
+      "qoʻngʻiroqni oʻchiring",
+      "suhbatni tugat",
+      "suhbatni tugating",
+      "suhbatni yakunla",
+      "suhbatni yakunlang",
+      "hammasi shu rahmat",
+      "rahmat hammasi shu",
+      "buguncha shu",
+      "hozircha shu",
+      "hozircha xayr",
+      "yoʻq rahmat hammasi shu",
+      "yoʻq hammasi shu rahmat",
+    ],
+    unclearEndings: ["boʻldi rahmat", "rahmat boʻldi", "keyinroq koʻrishamiz", "ertaga koʻrishamiz"],
+    answers: ["yoʻq", "ha"],
+    approvals: ["xoʻp", "mayli", "yaxshi", "boʻldi", "tushunarli"],
+    fillers: [
+      "rahmat",
+      "katta rahmat",
+      "yordamingiz uchun",
+      "yordaming uchun",
+      "iltimos",
+      "hozir",
+      "endi",
+      "hammasi shu",
+      "yaxshi kun tilayman",
+      "kuningiz xayrli oʻtsin",
+    ],
+  },
   zh: {
     goodbye: "再见！",
     spaced: false,
@@ -879,7 +925,7 @@ function spokenForm(text: string): string {
     .normalize("NFC")
     .toLowerCase()
     .replace(/[\u0307\u064B-\u0652]/gu, "")
-    .replace(/['’]/gu, "")
+    .replace(/['‘’ʻʼ]/gu, "")
     .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
     .trim();
 }

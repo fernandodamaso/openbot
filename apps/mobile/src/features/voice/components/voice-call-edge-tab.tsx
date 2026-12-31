@@ -1,4 +1,5 @@
 import { avatarHeadColor } from "@openbot/brand/bloub-avatar";
+import type { MobileTranslate } from "@openbot/i18n/mobile";
 import { GlassView } from "expo-glass-effect";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
@@ -65,14 +66,26 @@ const BREATH = { duration: 700, easing: Easing.inOut(Easing.quad) } as const;
 
 type EdgeCall = Pick<LiveConversation, "phase" | "muted" | "micOpen" | "level" | "toggleMute" | "end">;
 
-interface ShownCall {
-  live: EdgeCall;
+interface EdgeColors {
+  ink: string;
+  background: string;
+  accent: { fill: string; glyph: string } | null;
+}
+
+export interface EdgeTabContent {
   display: VoiceCallDisplay;
   startedAt: number;
+  phase: string;
+  muted: boolean;
+  busy: boolean;
+  level: SharedValue<number>;
+  openLabel: string;
+  onOpen: () => void;
+  actions: (colors: EdgeColors) => ReactNode;
 }
 
 export function VoiceCallEdgeTab() {
-  const reduced = useReducedMotion();
+  const { t } = useText();
   const startedAt = useVoiceCall((state) => state.request?.startedAt ?? null);
   const display = useVoiceCall((state) => state.display);
   const visible = useVoiceCall((state) =>
@@ -90,12 +103,47 @@ export function VoiceCallEdgeTab() {
   const level = useVoiceCall((state) => state.live?.level ?? null);
   const toggleMute = useVoiceCall((state) => state.live?.toggleMute ?? null);
   const end = useVoiceCall((state) => state.live?.end ?? null);
-  const live = useMemo(
-    () => (level && toggleMute && end ? { phase, muted, micOpen, level, toggleMute, end } : null),
-    [phase, muted, micOpen, level, toggleMute, end],
+  const content = useMemo(
+    () =>
+      level && toggleMute && end && display && startedAt !== null
+        ? callContent({ phase, muted, micOpen, level, toggleMute, end }, display, startedAt, t)
+        : null,
+    [phase, muted, micOpen, level, toggleMute, end, display, startedAt, t],
   );
-  const kept = useRef<ShownCall | null>(null);
-  if (visible && live && display && startedAt !== null) kept.current = { live, display, startedAt };
+  return <EdgeTabPresence content={content} visible={visible} />;
+}
+
+function callContent(live: EdgeCall, display: VoiceCallDisplay, startedAt: number, t: MobileTranslate): EdgeTabContent {
+  return {
+    display,
+    startedAt,
+    phase: liveVoicePhase(live, t),
+    muted: live.muted,
+    busy: live.phase === "starting" || live.phase === "sending" || live.phase === "thinking",
+    level: live.level,
+    openLabel: t("mobile.chat.liveVoice.open"),
+    onOpen: openVoiceCallChat,
+    actions: ({ ink, background, accent }) => (
+      <>
+        <MuteButton muted={live.muted} ink={ink} background={background} onPress={live.toggleMute} />
+        <ActionButton label={t("mobile.chat.liveVoice.open")} ink={ink} fill={null} onPress={openVoiceCallChat}>
+          <MessageCircle color={ink} size={18} />
+          <Typography.Paragraph type="body-sm" style={{ color: ink, fontWeight: "600" }}>
+            {t("common.open")}
+          </Typography.Paragraph>
+        </ActionButton>
+        <ActionButton label={t("mobile.chat.liveVoice.end")} ink={ink} fill={accent?.fill ?? null} onPress={live.end}>
+          <X color={accent?.glyph ?? ink} size={18} />
+        </ActionButton>
+      </>
+    ),
+  };
+}
+
+export function EdgeTabPresence({ content, visible }: { content: EdgeTabContent | null; visible: boolean }) {
+  const reduced = useReducedMotion();
+  const kept = useRef<EdgeTabContent | null>(null);
+  if (visible && content) kept.current = content;
   const [mounted, setMounted] = useState(visible);
   if (visible && !mounted) setMounted(true);
   const presence = useSharedValue(0);
@@ -119,26 +167,23 @@ export function VoiceCallEdgeTab() {
 
   const shown = kept.current;
   if (!mounted || !shown) return null;
-  return (
-    <EdgeTab
-      live={shown.live}
-      display={shown.display}
-      startedAt={shown.startedAt}
-      visible={visible}
-      presence={presence}
-      reduced={reduced}
-    />
-  );
+  return <EdgeTab {...shown} visible={visible} presence={presence} reduced={reduced} />;
 }
 
 function EdgeTab({
-  live,
   display,
   startedAt,
+  phase,
+  muted,
+  busy,
+  level,
+  openLabel,
+  onOpen,
+  actions,
   visible,
   presence,
   reduced,
-}: ShownCall & {
+}: EdgeTabContent & {
   visible: boolean;
   presence: SharedValue<number>;
   reduced: boolean;
@@ -326,10 +371,7 @@ function EdgeTab({
     };
   });
 
-  const muted = live.muted;
-  const phase = liveVoicePhase(live, t);
   const status = t("mobile.chat.liveVoice.status", { name: display.name, phase });
-  const busy = live.phase === "starting" || live.phase === "sending" || live.phase === "thinking";
   const close = () => moveTo(false);
   const glass = (radius: number): ViewStyle => ({
     ...(liquidGlass ? { backgroundColor: "transparent" } : fallback),
@@ -390,7 +432,7 @@ function EdgeTab({
               {muted ? (
                 <MicOff color={warning} size={15} />
               ) : (
-                <LevelBars level={live.level} breathing={busy} reduced={reduced} color={ink} />
+                <LevelBars level={level} breathing={busy} reduced={reduced} color={ink} />
               )}
             </Animated.View>
           </GlassView>
@@ -420,9 +462,9 @@ function EdgeTab({
               <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={t("mobile.chat.liveVoice.open")}
+                  accessibilityLabel={openLabel}
                   accessibilityHint={status}
-                  onPress={openVoiceCallChat}
+                  onPress={onOpen}
                   style={({ pressed }) => ({
                     flex: 1,
                     minWidth: 0,
@@ -478,29 +520,7 @@ function EdgeTab({
                 </Pressable>
               </View>
               <View style={{ flexDirection: "row", gap: 8 }}>
-                <ActionButton
-                  label={t(muted ? "mobile.chat.liveVoice.unmute" : "mobile.chat.liveVoice.mute")}
-                  ink={ink}
-                  fill={muted ? ink : null}
-                  selected={muted}
-                  onPress={live.toggleMute}
-                >
-                  {muted ? <MicOff color={String(background)} size={18} /> : <Mic color={ink} size={18} />}
-                </ActionButton>
-                <ActionButton label={t("mobile.chat.liveVoice.open")} ink={ink} fill={null} onPress={openVoiceCallChat}>
-                  <MessageCircle color={ink} size={18} />
-                  <Typography.Paragraph type="body-sm" style={{ color: ink, fontWeight: "600" }}>
-                    {t("common.open")}
-                  </Typography.Paragraph>
-                </ActionButton>
-                <ActionButton
-                  label={t("mobile.chat.liveVoice.end")}
-                  ink={ink}
-                  fill={accent?.fill ?? null}
-                  onPress={live.end}
-                >
-                  <X color={accent?.glyph ?? ink} size={18} />
-                </ActionButton>
+                {actions({ ink, background: String(background), accent })}
               </View>
             </View>
           </GlassView>
@@ -510,7 +530,32 @@ function EdgeTab({
   );
 }
 
-function ActionButton({
+export function MuteButton({
+  muted,
+  ink,
+  background,
+  onPress,
+}: {
+  muted: boolean;
+  ink: string;
+  background: string;
+  onPress: () => void;
+}) {
+  const { t } = useText();
+  return (
+    <ActionButton
+      label={t(muted ? "mobile.chat.liveVoice.unmute" : "mobile.chat.liveVoice.mute")}
+      ink={ink}
+      fill={muted ? ink : null}
+      selected={muted}
+      onPress={onPress}
+    >
+      {muted ? <MicOff color={background} size={18} /> : <Mic color={ink} size={18} />}
+    </ActionButton>
+  );
+}
+
+export function ActionButton({
   label,
   ink,
   fill,

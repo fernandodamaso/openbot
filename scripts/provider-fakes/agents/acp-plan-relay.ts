@@ -30,8 +30,11 @@ async function askTeammates(sessionId: string, requests: readonly (readonly [str
   if (!server?.url) return;
   for (const [recipient, text] of requests)
     await mcpRequest(server, "tools/call", {
-      name: "send_message",
-      arguments: { recipientAgentIds: [recipient], text, expectsReply: true },
+      name: "tool_call",
+      arguments: {
+        name: "openbot.send_message",
+        arguments: { recipientAgentIds: [recipient], text, expectsReply: true },
+      },
     });
 }
 
@@ -45,8 +48,11 @@ async function answerTwice(sessionId: string, text: string, finish: () => void):
   if (!server?.url) return;
   const answer = (result: string) =>
     mcpRequest(server, "tools/call", {
-      name: "send_message",
-      arguments: { recipientAgentIds: [sender], text: result, replyToMessageId, expectsReply: false },
+      name: "tool_call",
+      arguments: {
+        name: "openbot.send_message",
+        arguments: { recipientAgentIds: [sender], text: result, replyToMessageId, expectsReply: false },
+      },
     });
   await answer(FIRST_RESULT);
   whenReleased(() => void answer(SECOND_RESULT).then(finish));
@@ -190,6 +196,34 @@ function readNotes(peer: AcpPeer, sessionId: string, text: string): string | nul
   return `The user wants the notes. Now I will check part ${reader.part + 1} of the file.`;
 }
 
+const COMMAND_RESULTS: Readonly<Record<string, object | undefined>> = {
+  "no-result": undefined,
+  declined: undefined,
+  "no-output": { exitCode: 0, stdout: "", stderr: "" },
+  "exit-1": { exitCode: 1, stdout: "", stderr: "" },
+  stdin: undefined,
+};
+
+async function runCommands(peer: AcpPeer, sessionId: string): Promise<void> {
+  for (const [toolCallId, rawOutput] of Object.entries(COMMAND_RESULTS)) {
+    const rawInput = toolCallId === "stdin" ? { shellId: 1, chars: "y" } : { command: "git status" };
+    const toolCall = { toolCallId, title: "`git status`", kind: "execute", status: "pending", rawInput } as const;
+    peer.update(sessionId, { sessionUpdate: "tool_call", ...toolCall });
+    if (toolCallId === "declined")
+      await peer.ask("session/request_permission", {
+        sessionId,
+        toolCall,
+        options: [
+          { optionId: "allow", name: "Allow once", kind: "allow_once" },
+          { optionId: "reject", name: "Reject", kind: "reject_once" },
+        ],
+      });
+    peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "in_progress" });
+    peer.update(sessionId, { sessionUpdate: "tool_call_update", toolCallId, status: "completed", rawOutput });
+  }
+  peer.say(sessionId, "Done.");
+}
+
 let sessions = 0;
 serveFakeAcpAgent({
   initialize: (request, peer) =>
@@ -270,6 +304,10 @@ serveFakeAcpAgent({
         peer.say(sessionId, "I asked the helper.");
         peer.reply(request, { stopReason: "end_turn" });
       });
+      return;
+    }
+    if (sessionId && text.includes("COMMANDRESULTS")) {
+      void runCommands(peer, sessionId).then(() => peer.reply(request, { stopReason: "end_turn" }));
       return;
     }
     const [, channelKind] = /CHANNELWORK (\w+)/u.exec(text) ?? [];

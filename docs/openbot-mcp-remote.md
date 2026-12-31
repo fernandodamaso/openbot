@@ -23,12 +23,24 @@ the server is signed out, off or asleep: requests get `503`. A request can start
 that sleeps. Try again after a few minutes. Requests start a server at most once in 30 minutes, as for
 webhooks.
 
+When the server loses its connection to OpenBot for a short time, a new request waits for it: at most
+20 seconds after the loss, or 5 seconds after the server closed the connection itself, as when the app
+quits. The JSON body of an error gives the reason:
+
+| Answer | `error.code` | Meaning | What to do |
+| --- | --- | --- | --- |
+| `503` | `host_offline` | The server is not connected. | Try again after the time in `Retry-After`. For a tool with `requestId`, send the same ID again. |
+| `504` | `result_unknown` | OpenBot sent the request to the server, but the reply did not arrive. | Check the result first. For a tool with `requestId`, send the same ID again. |
+
+To check that the server is ready, send the MCP `ping` method with the same URL and key. It gets `200`
+when the server is connected.
+
 | Limit | Value |
 | --- | --- |
 | Request | 512 KiB |
 | Reply | 1.5 MiB. A larger reply gets `502`, so `read_task_file` works for files up to about 1 MiB. |
 | Open requests for each server | 16. The next one gets `429`. A large request also gets `429` while the server still reads earlier ones. |
-| Time for one reply | 45 seconds |
+| Time for one reply | 45 seconds, with the wait for the server |
 
 Requests, keys and replies pass through OpenBot Signal, which can read them in transit. It does not
 store or log them. OAuth sign-in, one-time invitations and progress messages do not work on this

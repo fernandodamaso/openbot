@@ -83,6 +83,8 @@ export const messages = {
     '선택한 에이전트 모델 "{model}"을(를) 사용할 수 없어요: {provider}의 목록에 없어요. {provider}가 이 모델에 제공하는 값 중 하나를 사용하세요: {models}',
   "error.agent.modelProviderMismatch": "선택한 모델이 해당 제공자의 모델이 아니에요.",
   "error.agent.modelNotListed": '모델 "{model}"을(를) 사용할 수 없어요. 사용 가능한 모델: {models}.',
+  "error.agent.modelOnOtherAccounts":
+    "{reason} 이 모델을 실행할 수 있는 연결된 계정: {accounts}. 사용하려면 해당 계정의 provider와 providerAccountId로 start_task를 다시 호출하세요.",
   "error.agent.modelEndpointLoading": '모델 "{model}"은(는) 아직 사용할 수 없어요. {reason} 그다음 다시 시도하세요.',
   "error.agent.endpointLoading": "{runner}은(는) 현재 작업이 끝나면 이 엔드포인트의 마지막 변경 사항을 읽어요.",
   "error.agent.endpointWaitsForAgents":
@@ -112,9 +114,15 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "새 채팅을 시작하기 전에 진행 중인 턴과 대기열이 끝날 때까지 기다려 주세요.",
   "error.agent.stopBeforeClearContext":
     "에이전트가 작업 중이거나 대기열에 메시지가 기다리고 있어요. 에이전트를 중지하고 대기 중인 메시지를 삭제하거나, 끝날 때까지 기다리세요. 그런 다음 새 채팅을 시작하세요.",
+  "error.agent.compactWhileWorking":
+    "에이전트가 작업 중이에요. 컨텍스트를 압축하려면 끝날 때까지 기다리거나 중지하세요.",
+  "error.agent.stopBeforeCompactContext":
+    "에이전트가 작업 중이거나 컨텍스트를 압축하고 있거나 대기열에 메시지가 기다리고 있어요. 에이전트를 중지하고 대기 중인 메시지를 삭제하거나, 끝날 때까지 기다리세요. 그런 다음 컨텍스트를 압축하세요.",
   "error.agent.waitBeforeCompactContext": "컨텍스트를 압축하기 전에 진행 중인 턴과 대기열이 끝날 때까지 기다려 주세요.",
   "error.agent.waitBeforeDeleteHistory": "기록을 삭제하기 전에 진행 중인 턴과 대기열이 끝날 때까지 기다려 주세요.",
   "error.agent.compactContextUnavailable": "이 에이전트는 지금 컨텍스트를 압축할 수 없어요.",
+  "error.agent.compactProviderUnavailable":
+    "이 에이전트의 제공자가 지금 작동하지 않아요. 제공자를 새로 고친 다음 컨텍스트를 다시 압축해 주세요.",
   "error.agent.unknown": "알 수 없는 에이전트: {id}",
   "error.agent.onlyUserWidensSettings":
     "에이전트에게 전체 접근 권한을 주거나 컴퓨터 제어를 켤 수 있는 사람은 사용자뿐이에요. 사용자에게 에이전트 설정에서 변경해 달라고 요청하세요.",

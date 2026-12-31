@@ -465,6 +465,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "읽기 전용",
   "connector.whatsapp.senderMentions": "멘션만",
   "connector.whatsapp.senderEveryMessage": "모든 메시지",
+  "connector.whatsapp.everyMessageDetail":
+    "에이전트가 모든 메시지를 읽고 요청에 답해요. 인사, 감사, 사람들 사이의 대화에는 답하지 않아요. 항상 답을 받으려면 이 번호를 멘션하세요.",
   "connector.whatsapp.addContact": "연락처 추가",
   "connector.whatsapp.addGroup": "그룹 추가",
   "connector.whatsapp.contactTitle": "연락처 추가",

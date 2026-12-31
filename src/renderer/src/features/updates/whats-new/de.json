@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.98.1",
+    "date": "2026-12-31",
+    "notices": [
+      "Aktualisiere deinen verbundenen Server auf 0.98.1, um die neuen Serverfunktionen und -korrekturen zu nutzen.",
+      "Wenn ein Workflow neue Ereignisse verwerfen muss, während ein Lauf offen ist, wähle in den Laufeinstellungen dieses Workflows erneut „Neues Ereignis überspringen“ aus. Ohne diesen Schritt warten neue Ereignisse jetzt in der Warteschlange."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Genehmige Workflow-Änderungen im Chat. Ein Agent kann sie in einem Bericht oder einer Routine vorschlagen, und ein Tipp auf „Genehmigen“ speichert nur die Änderungen auf der Karte.",
+          "Richte Wisper an einer Stelle ein. Unter Einstellungen › Wisper wählst du ein Mikrofon, deine Sprachen und die Sprachmodelle. Auf einem Mac kannst du die fn-Taste als Sprechtaste verwenden.",
+          "Lass lokale Skripte nur den Namen, das Bild und den Status eines Agenten lesen. Wähle im Bereich „Zugriff“ des Agenten für lokale Skripte „Nur Ansicht“.",
+          "Verwende OpenBot auf Usbekisch."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Ein Workflow, der mit einer E-Mail, einem Webhook oder einer Chat-Nachricht startet, verarbeitet jetzt jedes Ereignis. Ist ein Lauf noch offen, wartet das nächste Ereignis in der Warteschlange, und du siehst es unter „Wartend“ in „Läufe“."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Ein ChatGPT-Agent (Codex) mit einem lokalen MCP-Server arbeitet weiter, wenn ein anderer Agent gleichzeitig seinen Chat startet. In 0.98.0 konnte er mitten in seiner Antwort anhalten.",
+          "Gemini-Agenten unter macOS und Linux behalten ihre OpenBot-Werkzeuge, wenn ein Chat nach einer Pause wieder geöffnet wird.",
+          "Ein Update wird auch bei einer instabilen Internetverbindung installiert. OpenBot bietet außerdem die neueste Version erneut an, wenn ein Update nicht installiert wurde.",
+          "Agenten unter Windows funktionieren wieder von selbst, wenn der Teil von OpenBot, der sie startet, hängt. Vorher musstest du OpenBot neu starten.",
+          "Google-Apps bleiben angemeldet, wenn OpenBot die Anmeldung für kurze Zeit nicht erneuern kann.",
+          "Große Server mit vielen Agenten, Kanälen und Threads laden schneller."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.0",
     "date": "2026-12-30",
     "notices": [

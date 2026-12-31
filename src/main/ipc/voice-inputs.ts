@@ -48,9 +48,15 @@ import {
   decodeGeminiLiveVoiceStop,
 } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { isLiveVoiceLanguages } from "@openbot/contracts/team-protocol/live-voice-v1";
+import { isTinyAsrPackId } from "@openbot/contracts/tinyasr-models";
 import { sourceText } from "@openbot/i18n/source";
 import { parseBaseUrl } from "./custom-provider-inputs";
 import { isObject } from "./validation";
+
+export function parseTinyAsrPackRequest(input: unknown): { packId: string } {
+  if (isObject(input) && isTinyAsrPackId(input.packId)) return { packId: input.packId };
+  throw new Error("A valid TinyASR language pack is required.");
+}
 
 export function parseVoiceTranscription(input: unknown): VoiceTranscriptionInput {
   if (!isObject(input) || !(input.audio instanceof Uint8Array)) {

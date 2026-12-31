@@ -109,7 +109,12 @@ function signInCookie(cookie: Cookie): BrowserSignInCookie | null {
 
 export class LocalSignInWindows {
   readonly #sessions = new PrivateSessionPool("openbot-sign-in");
+  readonly #pagePreload: string;
   #pending: PendingSignIn | null = null;
+
+  constructor(pagePreload: string) {
+    this.#pagePreload = pagePreload;
+  }
 
   target(): (LocalSignInTarget & { host: string }) | null {
     const pending = this.#pending;
@@ -274,6 +279,9 @@ export class LocalSignInWindows {
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
+      nodeIntegrationInSubFrames: true,
+      preload: this.#pagePreload,
+      additionalArguments: ["--openbot-sign-in-window"],
       session: pending.session,
     };
     const window = new BrowserWindow({

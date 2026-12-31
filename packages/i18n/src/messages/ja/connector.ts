@@ -513,6 +513,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "読み取り専用",
   "connector.whatsapp.senderMentions": "メンションのみ",
   "connector.whatsapp.senderEveryMessage": "すべてのメッセージ",
+  "connector.whatsapp.everyMessageDetail":
+    "エージェントはすべてのメッセージを読み、依頼に応答します。あいさつ、お礼、メンバー同士の会話には応答しません。必ず応答がほしいときは、この番号をメンションしてください。",
   "connector.whatsapp.addContact": "連絡先を追加",
   "connector.whatsapp.addGroup": "グループを追加",
   "connector.whatsapp.contactTitle": "連絡先を追加",

@@ -106,7 +106,7 @@ On Windows, OpenBot keeps the call page drawing while the computer is locked or 
 The host can admit the agent only after Meet shows the request. A timeout does not tell you why Meet stopped.
 OpenBot says that nobody admitted the agent only if Meet still shows the waiting screen after 3 minutes.
 If not, it says that Meet did not confirm the request. The host can have admitted the agent in that case.
-Meet can show a guest a notice that the call is transcribed or recorded. OpenBot does not accept it for you, and the agent does not join. Ask the host to stop the transcription or recording, then select **Reconnect**.
+Meet can show a guest a notice that the call is transcribed or recorded. OpenBot does not accept it for you, and the agent does not join. If the notice stays for 3 seconds, the join stops and the card gives this reason. Ask the host to stop the transcription or recording, then select **Reconnect**.
 The card shows “Live” when Meet shows a button that only the call has, such as captions. Without that button, the call page must stay without a waiting text for 3 seconds.
 If Meet refuses the guest before the host gets a request, it does not say why. Meet can do this also when the meeting is open.
 Select **Reconnect** to try again. If the host denies the request, ask the host to admit the agent before you try again.

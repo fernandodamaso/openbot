@@ -17,6 +17,7 @@ import { type FeedbackApproval, feedbackApproval } from "@openbot/team-client/fe
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
 import { skillEditsApproval } from "@openbot/team-client/skill-edits-approval";
 import type { WholeApprovalControls, WholeApprovalRead } from "@openbot/team-client/whole-approval-reads";
+import { workflowChangeApproval } from "@openbot/team-client/workflow-change-approval";
 import { classifyFailure } from "@openbot/telemetry";
 import {
   Bug,
@@ -32,6 +33,7 @@ import {
   ShieldCheck,
   SquareTerminal,
   toast,
+  Workflow,
 } from "@openbot/ui";
 import { StandingApprovalConfirmation } from "@openbot/ui/components/StandingApprovalConfirmation";
 import { BrowserSecretCard } from "@openbot/ui/features/conversation/BrowserSecretCard";
@@ -50,6 +52,7 @@ import { CreditsHoldCard } from "./CreditsHoldCard";
 import { ResultWave } from "./ResultWave";
 import { type AnswerStep, answerTransition } from "./result-waves";
 import { UiBlockCard } from "./ui-blocks/UiBlockCard";
+import { WorkflowChangeList } from "./WorkflowChangeList";
 
 export function ApprovalCard(props: {
   approval: AgentApproval;
@@ -78,7 +81,13 @@ export function ApprovalCard(props: {
   const appTool = createMemo(() => appToolCall(props.approval));
   const appToolFields = createMemo(() => (appTool() ? appToolInputFields(props.approval.command) : null));
   const skillEdits = createMemo(() => skillEditsApproval(props.approval));
+  const workflow = createMemo(() => (cut() ? null : workflowChangeApproval(props.approval)));
   const cardTitle = () => {
+    const change = workflow();
+    if (change)
+      return change.creates
+        ? t("prompt.approval.workflow.createTitle", { title: change.title })
+        : t("prompt.approval.workflow.changeTitle", { title: change.title });
     const edits = skillEdits();
     if (edits)
       return edits.replaceWith === null
@@ -90,12 +99,21 @@ export function ApprovalCard(props: {
   const cardSubtitle = () => {
     const edits = skillEdits();
     if (edits) return t("prompt.approval.skill.editsLost", { files: format.list(edits.files) });
+    if (workflow()) return undefined;
     if (!appTool()) return props.approval.reason ? sourceText(props.approval.reason) : undefined;
     const agent = props.agentName;
     return agent ? t("prompt.approval.appTool.agentAsks", { agent }) : t("prompt.approval.appTool.asks");
   };
-  const denyLabel = () => (skillEdits() ? t("prompt.approval.skill.keepEdits") : t("prompt.approval.deny"));
+  const denyLabel = () => {
+    if (workflow()) return t("prompt.approval.report.dontSend");
+    return skillEdits() ? t("prompt.approval.skill.keepEdits") : t("prompt.approval.deny");
+  };
   const allowLabel = () => {
+    const change = workflow();
+    if (change)
+      return change.creates
+        ? t("prompt.approval.workflow.create")
+        : t("prompt.approval.workflow.approve", { count: change.changes.length });
     const edits = skillEdits();
     if (!edits) return t("prompt.approval.allow");
     return edits.replaceWith === null ? t("skill.confirm.remove") : t("skill.confirm.replace");
@@ -231,7 +249,14 @@ export function ApprovalCard(props: {
             <UiBlockCard
               class="approval-card"
               status="pending"
-              icon={<ApprovalMark kind={appTool() || skillEdits() ? "app-tool" : props.approval.kind} />}
+              icon={
+                <Show
+                  when={workflow()}
+                  fallback={<ApprovalMark kind={appTool() || skillEdits() ? "app-tool" : props.approval.kind} />}
+                >
+                  <Workflow />
+                </Show>
+              }
               title={cardTitle()}
               subtitle={cardSubtitle()}
               busy={submitting()}
@@ -290,21 +315,28 @@ export function ApprovalCard(props: {
               }
             >
               <Show
-                when={appToolFields()}
+                when={workflow()}
                 fallback={
-                  <Show when={props.approval.command}>
-                    {(command) => (
-                      <div class="approval-command-block">
-                        <Show when={props.approval.cwd}>
-                          <div class="approval-cwd">{props.approval.cwd}</div>
-                        </Show>
-                        <code>{command()}</code>
-                      </div>
-                    )}
+                  <Show
+                    when={appToolFields()}
+                    fallback={
+                      <Show when={props.approval.command}>
+                        {(command) => (
+                          <div class="approval-command-block">
+                            <Show when={props.approval.cwd}>
+                              <div class="approval-cwd">{props.approval.cwd}</div>
+                            </Show>
+                            <code>{command()}</code>
+                          </div>
+                        )}
+                      </Show>
+                    }
+                  >
+                    {(fields) => <AppToolInput fields={fields()} />}
                   </Show>
                 }
               >
-                {(fields) => <AppToolInput fields={fields()} />}
+                {(change) => <WorkflowChangeList changes={change().changes} />}
               </Show>
               <Show when={props.approval.kind === "file-change"}>
                 <dl class="ui-block-fields">
@@ -312,7 +344,7 @@ export function ApprovalCard(props: {
                   <dd>{props.approval.grantRoot ?? t("prompt.approval.agentWorkspace")}</dd>
                 </dl>
               </Show>
-              <Show when={props.approval.kind === "permissions"}>
+              <Show when={props.approval.kind === "permissions" && !workflow()}>
                 <PermissionDetails permissions={props.approval.permissions} />
               </Show>
               <Show when={cut()}>

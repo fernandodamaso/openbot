@@ -74,6 +74,8 @@ export const messages = {
     "所選的助手模型「{model}」不可用：{provider} 未列出該模型。請使用 {provider} 為該模型列出的以下值之一：{models}。",
   "error.agent.modelProviderMismatch": "所選模型不屬於該供應商。",
   "error.agent.modelNotListed": "模型「{model}」不可用。可用的模型：{models}。",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} 可以執行該模型的已連線帳戶：{accounts}。要使用其中一個，請用它的 provider 和 providerAccountId 再次呼叫 start_task。",
   "error.agent.modelEndpointLoading": "模型「{model}」暫時不可用。{reason}之後請重試。",
   "error.agent.endpointLoading": "{runner} 會在目前任務結束後讀取該端點的最新更改。",
   "error.agent.endpointWaitsForAgents":
@@ -99,9 +101,13 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "請等目前輪次和佇列完成後，再開始新對話。",
   "error.agent.stopBeforeClearContext":
     "助手正在工作，或佇列中有等待的訊息。請停止助手並移除等待的訊息，或等待它完成。然後再開始新對話。",
+  "error.agent.compactWhileWorking": "助手正在工作。要壓縮上下文，請等待它完成或停止它。",
+  "error.agent.stopBeforeCompactContext":
+    "助手正在工作或壓縮上下文，或佇列中有等待的訊息。請停止助手並移除等待的訊息，或等待它完成。然後再壓縮上下文。",
   "error.agent.waitBeforeCompactContext": "請等目前輪次和佇列完成後，再壓縮上下文。",
   "error.agent.waitBeforeDeleteHistory": "請等目前輪次和佇列結束後再刪除歷史記錄。",
   "error.agent.compactContextUnavailable": "該助手目前無法壓縮上下文。",
+  "error.agent.compactProviderUnavailable": "該助手的提供方目前無法使用。請重新整理供應商，然後再次壓縮上下文。",
   "error.agent.unknown": "未知智慧體：{id}",
   "error.agent.onlyUserWidensSettings":
     "只有使用者可以給助手「完全訪問」權限或開啟 Computer Use。請讓使用者在助手設定中更改。",

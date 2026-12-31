@@ -184,6 +184,9 @@ export const messages = defineMessages("error.import", {
     one: "{name}: {count} chat is not imported.",
     other: "{name}: {count} chats are not imported.",
   },
+  "error.import.transferMessagesMissing":
+    "{name}: some messages are missing from the file or cannot be read. The other messages are imported. Do not delete the original yet.",
+  "error.import.transferMessagesTooLarge": "{name}: some messages are too large to move, so they are not in the file.",
   "error.import.transferLocalScripts":
     "{name}: “Local scripts” was on for this agent. Turn it on again in its settings if you trust the file.",
   "error.import.transferAgentNewChats":

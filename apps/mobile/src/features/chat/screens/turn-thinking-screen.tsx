@@ -232,7 +232,7 @@ const TimelineStep = memo(
               <Typography.Paragraph type="body-sm" className="text-muted">
                 {sourceText(step.text)}
               </Typography.Paragraph>
-              {step.error ? <StepError error={step.error} muted={muted} /> : null}
+              {step.error ? <StepError error={sourceText(step.error)} muted={muted} /> : null}
             </>
           )}
         </View>

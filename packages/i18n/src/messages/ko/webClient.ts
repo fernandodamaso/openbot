@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot 로딩이 평소보다 오래 걸립니다",
   "webClient.slowLoad.body": "인터넷 연결을 확인한 다음 페이지를 새로고침하세요.",
   "webClient.slowLoad.reload": "새로고침",
+  "webClient.oldBrowser.title": "이 브라우저는 오래되어 OpenBot을 사용할 수 없어요",
+  "webClient.oldBrowser.body":
+    "브라우저나 기기를 업데이트한 다음 이 페이지를 다시 여세요. 업데이트가 없으면 더 최신 기기에서 OpenBot을 사용하세요.",
   "webClient.login.failed": "로그인하지 못했어요.",
   "webClient.login.requestFailed": "계정 요청에 실패했어요.",
   "webClient.login.sessionFailed": "이 세션을 확인할 수 없었어요.",

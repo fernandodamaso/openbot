@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.98.1",
+    "date": "2026-12-31",
+    "notices": [
+      "Update your joined server to 0.98.1 to use the new server features and fixes.",
+      "If a workflow must drop new events while a run is open, select \"Skip the new event\" again in its run settings. Without this step, new events now wait in line."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Approve workflow changes in the chat. An agent can propose them in a report or a routine, and one tap on Approve saves only the changes on the card.",
+          "Set up Wisper in one place. In Settings > Wisper you can choose a microphone, your languages and the speech models. On a Mac, you can use the fn key as your talk key.",
+          "Let local scripts only read an agent's name, picture and status. Choose View only for local scripts in the agent permissions.",
+          "Use OpenBot in Uzbek."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "A workflow that starts on an email, a webhook or a chat message now handles each event. When a run is still open, the next event waits in line, and you see it under Waiting in Runs."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "A ChatGPT (Codex) agent with a local MCP server keeps working when another agent starts its chat at the same time. In 0.98.0, it could stop in the middle of its answer.",
+          "Gemini agents on macOS and Linux keep their OpenBot tools when a chat opens again after a pause.",
+          "An update installs also on an unstable internet connection. OpenBot also offers the newest version again when an update did not install.",
+          "Agents on Windows work again by themselves when the part of OpenBot that starts them hangs. Before, you had to restart OpenBot.",
+          "Google apps stay signed in when OpenBot cannot renew the sign-in for a short time.",
+          "Large servers with many agents, channels and threads load faster."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.0",
     "date": "2026-12-30",
     "notices": [

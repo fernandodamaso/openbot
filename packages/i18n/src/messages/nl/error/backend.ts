@@ -92,6 +92,8 @@ export const messages = {
     "Comprimeren maakt deze chat niet kleiner: na twee keer comprimeren gebruikt hij nog {percent}% van het contextvenster van het model, dus OpenBot stopt met comprimeren. Tools en instructies gebruiken het grootste deel van het venster. Zet de MCP-servers of computerbediening uit die deze agent niet nodig heeft, of kies een model met een groter venster. Start daarna een nieuwe chat.",
   "error.backend.contextCompactionStopped":
     "Twee compressies van deze chat zijn na elkaar mislukt, dus OpenBot comprimeert hem niet meer automatisch. Elke poging stuurt de hele chat naar het model en gebruikt je abonnementslimiet. Kies ‘Nu comprimeren’ om het opnieuw te proberen, of start een nieuwe chat.",
+  "error.backend.contextCompactionStoppedLocal":
+    "Twee compressies van deze chat zijn na elkaar mislukt, dus OpenBot comprimeert hem niet meer automatisch. Kies ‘Nu comprimeren’ om het opnieuw te proberen, of start een nieuwe chat.",
   "error.backend.contextCompactionRetrying":
     "De provider kon deze chat niet comprimeren en probeert het opnieuw. Nieuwe berichten in deze chat wachten tot het comprimeren klaar is. Als het niet snel klaar is, stopt OpenBot het en verstuurt je berichten.",
   "error.backend.contextCompactionFailed":
@@ -515,6 +517,16 @@ export const messages = {
     "{provider} kon de MCP-server {name} niet bereiken. Open {name} in Marktplaats, Apps, en controleer of het adres klopt en of de server draait. Begin daarna een nieuwe chat om het opnieuw te proberen.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} heeft de MCP-server {name} bereikt, maar kreeg geen bruikbare lijst met tools. Controleer of de app die de server draait open, klaar en bijgewerkt is. Wacht een minuut en stuur dan een nieuw bericht.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat de server de toegang weigerde. Open de server in Marktplaats, Apps, en log opnieuw in of controleer de sleutel. Je account kan deze server mogelijk niet gebruiken.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat OpenBot de aanmelding niet kon vernieuwen. Komt deze waarschuwing terug, open de server dan in Marktplaats, Apps, kies Uitloggen en log opnieuw in.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} kon de MCP-server {name} niet starten, omdat het adres geen bruikbaar antwoord gaf. Open de server in Marktplaats, Apps, en controleer het adres.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} kon de MCP-server {name} niet starten, dus de tools zijn niet beschikbaar. {provider} probeert het bij een later bericht opnieuw. Komt deze waarschuwing terug, dan kan een agent met een andere provider dat mogelijk wel.",
+  "error.backend.mcpServerLastStartFailed":
+    "De test is geslaagd, maar de laatste start door {provider} is mislukt. Stuur een nieuw bericht om het opnieuw te proberen. De reden was: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} kan de MCP-server {name} niet gebruiken, omdat het een antwoord van de server niet accepteert. Een nieuwe chat helpt niet. Agents met andere providers kunnen dat mogelijk wel.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

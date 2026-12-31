@@ -10,6 +10,7 @@ const WISPER_KEYS = [
   "idleBehavior",
   "doneHoldMs",
   "keepMicWarm",
+  "microphoneId",
   "pressEnter",
   "keepInClipboard",
 ] as const satisfies readonly (keyof WisperPreferences)[];

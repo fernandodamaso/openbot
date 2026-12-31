@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { logEntry, serveFakeAcpAgent } from "../acp-agent";
+import { type AcpHandler, logEntry, serveFakeAcpAgent } from "../acp-agent";
 
 const MODEL = "opencode/big-pickle";
 const WINDOW_TOKENS = 200_000;
@@ -15,14 +15,17 @@ if (process.argv.includes("--version")) {
   process.exit(0);
 }
 
+const models = new Map<string, string>();
 const setup = (sessionId: string | undefined) => ({
   sessionId,
   models: {
     availableModels: [
       { modelId: MODEL, name: "Big Pickle" },
       { modelId: "opencode/no-window", name: "No window" },
+      { modelId: "ollama/slow", name: "Slow local" },
+      { modelId: "ollama/slow:cloud", name: "Slow cloud" },
     ],
-    currentModelId: MODEL,
+    currentModelId: models.get(sessionId ?? "") ?? MODEL,
   },
 });
 const failing = new Set<string>();
@@ -40,6 +43,8 @@ type UnmarkedCompaction = (typeof UNMARKED)[keyof typeof UNMARKED];
 const unmarked = new Map<string, UnmarkedCompaction>();
 const noWindow = new Set<string>();
 const longTurns = new Map<string, number>();
+const slow = new Map<string, number>();
+const stopSlow = new Map<string, () => void>();
 let sessions = 0;
 let compactions = 0;
 
@@ -59,7 +64,7 @@ function restoreAlreadyCompact(sessionId: string) {
 }
 
 logEntry({ event: "start", pid: process.pid });
-serveFakeAcpAgent({
+const handlers: Readonly<Record<string, AcpHandler>> = {
   initialize: (request, peer) =>
     peer.reply(request, {
       protocolVersion: 1,
@@ -78,7 +83,10 @@ serveFakeAcpAgent({
     restoreAlreadyCompact(request.params.sessionId ?? "");
     peer.reply(request, setup(request.params.sessionId));
   },
-  "session/set_model": (request, peer) => peer.reply(request, {}),
+  "session/set_model": (request, peer) => {
+    models.set(request.params.sessionId ?? "", request.params.modelId ?? MODEL);
+    peer.reply(request, {});
+  },
   "session/list": (request, peer) => peer.reply(request, { sessions: [] }),
   "session/prompt": (request, peer) => {
     const sessionId = request.params.sessionId ?? "";
@@ -86,6 +94,27 @@ serveFakeAcpAgent({
     const first = blocks[0]?.text ?? "";
     if (first.startsWith("/compact")) {
       compactions += 1;
+      const slowMs = slow.get(sessionId);
+      if (slowMs !== undefined) {
+        const timer = setTimeout(() => {
+          peer.update(sessionId, {
+            sessionUpdate: "session_info_update",
+            _meta: {
+              "opencode/compaction": {
+                status: "completed",
+                messageId: `msg-compaction-${compactions}`,
+                reason: "manual",
+              },
+            },
+          });
+          peer.reply(request, { stopReason: "end_turn" });
+        }, slowMs);
+        stopSlow.set(sessionId, () => {
+          clearTimeout(timer);
+          peer.reply(request, { stopReason: "cancelled" });
+        });
+        return;
+      }
       const error = compactionError(sessionId);
       logEntry({ event: "compact", sessionId, blocks: blocks.length, text: first, failed: error !== null });
       if (noWindow.has(sessionId)) {
@@ -128,6 +157,11 @@ serveFakeAcpAgent({
     }
     for (const [name, compaction] of Object.entries(UNMARKED))
       if (text.includes(name)) unmarked.set(sessionId, compaction);
+    const slowSummary = /Slow summary (\d+)\./u.exec(text);
+    if (slowSummary) {
+      slow.set(sessionId, Number(slowSummary[1]));
+      small.add(sessionId);
+    }
     logEntry({ event: "prompt", sessionId, text: text.slice(-120) });
     peer.say(sessionId, "Done.");
     if (text.includes("No window.")) noWindow.add(sessionId);
@@ -159,5 +193,10 @@ serveFakeAcpAgent({
           : (unmarked.get(sessionId)?.before ?? FULL_TOKENS);
     peer.update(sessionId, { sessionUpdate: "usage_update", used, size: WINDOW_TOKENS });
     peer.reply(request, { stopReason: "end_turn" });
+  },
+};
+serveFakeAcpAgent(handlers, {
+  onNotification: (method, params) => {
+    if (method === "session/cancel") stopSlow.get(params.sessionId ?? "")?.();
   },
 });

@@ -112,6 +112,7 @@ export function ContextUsageMeter(props: {
       }
     | undefined;
   compact?: (() => Promise<void>) | undefined;
+  busy?: "working" | "queued" | undefined;
 }) {
   const { t, format, errorMessage } = useText();
   const [open, setOpen] = createSignal(false);
@@ -271,7 +272,21 @@ export function ContextUsageMeter(props: {
                       type="button"
                       class="context-meter-action"
                       disabled={props.usage.compacting || compaction().phase === "requesting"}
-                      onClick={() => void requestCompaction(start())}
+                      onClick={() => {
+                        if (props.busy) {
+                          setOpen(false);
+                          toast.info(
+                            t(
+                              props.busy === "working"
+                                ? "error.agent.compactWhileWorking"
+                                : "error.agent.stopBeforeCompactContext",
+                            ),
+                            { id: "agent-compact-busy" },
+                          );
+                          return;
+                        }
+                        void requestCompaction(start());
+                      }}
                     >
                       <Minimize2 aria-hidden="true" />
                       <span>{t("composer.context.compact")}</span>

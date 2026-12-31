@@ -178,6 +178,7 @@ import { defaultUsageModel, ownAccountNotice, ProviderAccountFailed, ProviderAcc
 import {
   type CodexMcpFailureKind,
   codexMcpFailureKind,
+  codexMcpFailureText,
   createAcpRequestEchoReader,
   isAcpHandlerDiagnostic,
   isGlogBelowErrorDiagnostic,
@@ -5464,6 +5465,15 @@ export class ProviderRuntime implements ProviderPort {
     }
   });
 
+  noteChatStartCrash(provider: AgentProvider, exit: AgentProcessExitError | null): void {
+    const cli = this.#cli.get(provider);
+    if (cli?.source !== "managed") return;
+    if (exit && KILLED.test(exit.message) && this.#hooks.lowMemoryStopText?.(provider, exit)) return;
+    if (reportsWindowsFileBlock(exit?.shownDetail(this.#redactMcp) ?? "")) return;
+    noteManagedStartFailure(cli.executable);
+    this.#setStatus({});
+  }
+
   #startError(provider: AgentProvider, error: unknown): unknown {
     return processLimitStart(agentProviderName(provider), error) ?? this.#withExitDetail(error);
   }
@@ -6839,11 +6849,12 @@ export class ProviderRuntime implements ProviderPort {
       }
     }
     if (!config || !server) return;
-    this.#recordMcpStartFailure?.(config, client.provider === "codex" ? codexMcpFailureKind(message) : undefined);
     const signIn =
       getString(params, "failureReason") === "reauthenticationRequired" ||
       isMcpSignInDiagnostic(message) ||
       this.#mcpAwaitsSignIn?.(config) === true;
+    const codexKind = signIn ? "sign_in" : codexMcpFailureKind(message);
+    this.#recordMcpStartFailure?.(config, client.provider === "codex" ? codexKind : undefined);
     this.#reportMcpServerFailure(client.provider, server, message, signIn, signIn ? null : conversation);
   }
 
@@ -7558,8 +7569,8 @@ export class ProviderRuntime implements ProviderPort {
     signIn = isMcpSignInDiagnostic(message),
     conversation: string | null = null,
   ): void {
-    const failureKind = provider === "codex" ? codexMcpFailureKind : mcpProviderFailureKind;
-    const kind = signIn ? "sign_in" : failureKind(message);
+    const codex = provider === "codex";
+    const kind = signIn ? "sign_in" : codex ? codexMcpFailureKind(message) : mcpProviderFailureKind(message);
     const key = mcpFailureReportKey(provider, server, kind, conversation);
     if (this.#reportedMcpFailures.has(key)) return;
     this.#reportedMcpFailures.add(key);
@@ -7567,7 +7578,9 @@ export class ProviderRuntime implements ProviderPort {
       const [oldest] = this.#reportedMcpFailures;
       if (oldest !== undefined) this.#reportedMcpFailures.delete(oldest);
     }
-    const text = sourceText(MCP_PROVIDER_FAILURE_TEXT[kind], { provider: agentProviderName(provider), name: server });
+    const text = codex
+      ? codexMcpFailureText(kind, server)
+      : sourceText(MCP_PROVIDER_FAILURE_TEXT[kind], { provider: agentProviderName(provider), name: server });
     if (kind === "sign_in" && this.#reportMcpSignIn) this.#reportMcpSignIn(provider, server, text);
     else if (kind === "refused_list" && this.#reportRefusedMcpToolList) this.#reportRefusedMcpToolList(server, text);
     else this.#emitError("mcp_server_not_started", text);

@@ -26,6 +26,7 @@ export const messages = {
   "mobile.agent.appearance.style": "Стиль аватара",
   "mobile.agent.appearance.stylePlush": "Плюш",
   "mobile.agent.appearance.styleFlat": "Плоский",
+  "mobile.agent.appearance.look": "Внешний вид",
   "mobile.agent.appearance.styleHeading": "Стиль",
   "mobile.agent.appearance.shape": "Форма",
   "mobile.agent.appearance.shapeOption": "Форма {number}",
@@ -84,6 +85,12 @@ export const messages = {
     many: "{count} файлов",
     other: "{count} файла",
   },
+  "mobile.agent.files.fileCountMore": {
+    one: "{count}+ файл",
+    few: "{count}+ файла",
+    many: "{count}+ файлов",
+    other: "{count}+ файла",
+  },
   "mobile.agent.files.messageCount": {
     one: "{count} сообщение",
     few: "{count} сообщения",
@@ -110,7 +117,6 @@ export const messages = {
   "mobile.agent.photo.openFailed": "Не удалось открыть это фото. Повторите попытку.",
   "mobile.agent.photo.change": "Сменить фото",
   "mobile.agent.photo.add": "Загрузить фото",
-  "mobile.agent.photo.remove": "Убрать фото",
   "mobile.agent.usage.oneYear": "Год",
   "mobile.agent.usage.custom": "Свой",
   "mobile.agent.usage.days": {
@@ -395,7 +401,10 @@ export const messages = {
   "mobile.agent.advanced.title": "Дополнительно",
   "mobile.agent.runtime.unavailable": "Нет в наличии",
   "mobile.agent.runtime.updateToUse": "Обновите OpenBot, чтобы использовать {name}",
-  "mobile.agent.runtime.hostDefault": "По умолчанию на хосте",
+  "mobile.agent.runtime.hostDefault": "По умолчанию на сервере",
+  "mobile.agent.runtime.useHostDefault": "Использовать значение сервера",
+  "mobile.agent.runtime.hostDefaultUnknown":
+    "Обновите OpenBot на сервере, чтобы увидеть здесь его значение по умолчанию.",
   "mobile.agent.runtime.provider": "Провайдер",
   "mobile.agent.runtime.customProvider": "Другой",
   "mobile.agent.runtime.account": "Аккаунт",
@@ -790,7 +799,7 @@ export const messages = {
   "mobile.agent.add.create": "Создать нового агента",
   "mobile.agent.add.creating": "Создаём…",
   "mobile.agent.form.name": "Имя",
-  "mobile.agent.add.namePlaceholder": "Назовите своего агента",
+  "mobile.agent.add.namePlaceholder": "Планировщик поездок",
   "mobile.agent.add.descriptionLabel": "В чём этому агенту нужно помогать?",
   "mobile.agent.add.descriptionPlaceholder":
     "Планировать поездки, сравнивать варианты или помогать в повседневных делах.",

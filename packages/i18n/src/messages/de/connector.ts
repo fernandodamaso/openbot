@@ -535,6 +535,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "Nur lesen",
   "connector.whatsapp.senderMentions": "Nur Erwähnungen",
   "connector.whatsapp.senderEveryMessage": "Jede Nachricht",
+  "connector.whatsapp.everyMessageDetail":
+    "Der Agent liest jede Nachricht und beantwortet Anfragen. Grüße, Dank und Gespräche zwischen Personen bekommen keine Antwort. Erwähne die Nummer, um immer eine Antwort zu bekommen.",
   "connector.whatsapp.addContact": "Kontakt hinzufügen",
   "connector.whatsapp.addGroup": "Gruppe hinzufügen",
   "connector.whatsapp.contactTitle": "Kontakt hinzufügen",

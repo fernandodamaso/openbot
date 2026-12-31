@@ -20,6 +20,7 @@ export const SITE_OPEN_GRAPH_LOCALES: Record<SiteLocale, string> = {
   ru: "ru_RU",
   th: "th_TH",
   tr: "tr_TR",
+  uz: "uz_UZ",
   zh: "zh_CN",
 };
 

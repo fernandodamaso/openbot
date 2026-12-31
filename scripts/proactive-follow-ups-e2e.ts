@@ -231,7 +231,7 @@ function saveUserMessage(
     activeTurnId: null,
     eventType: "message.created",
   });
-  return message;
+  return db.readConversationMessages(agentId, `main-${agentId}`, [id])[0] ?? message;
 }
 function append(text: string, member = owner, agentId = "ada", overrides: Partial<ConversationMessage> = {}) {
   const message = saveUserMessage(database, `m${++serial}`, text, agentId, member, overrides);
@@ -452,7 +452,15 @@ try {
     mailItem,
   );
   pass("Pausing replies stops new and pending mail reviews. Resume keeps the selected mailbox and saved draft");
-  mail = { kind: "answered" };
+  mail = { kind: "pending", text: "Moved.", movedTo: { folderPath: "Projects", uid: 71 } };
+  await fire(HOUR);
+  assert.equal(snapshot().items.find((item) => item.source === "email")?.state, "open");
+  messagesByUid.set(71, { kind: "pending", text: "Moved." });
+  mail = { kind: "missing" };
+  await fire(HOUR);
+  assert.equal(snapshot().items.find((item) => item.source === "email")?.state, "open");
+  pass("An item of a moved email stays open and the next check reads the new folder (#46474)");
+  messagesByUid.set(71, { kind: "answered" });
   await fire(HOUR);
   assert.equal(snapshot().items.find((item) => item.source === "email")?.state, "done");
   mail = { kind: "pending", text: "Please reply to the updated quote." };

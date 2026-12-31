@@ -4,6 +4,10 @@ import {
   isGlobalShortcutKey,
   WISPER_OVERLAY_BOUNDS,
   type WisperConfiguration,
+  type WisperDismissInput,
+  type WisperIdleBehavior,
+  type WisperMode,
+  type WisperOverlayStyle,
   type WisperPasteInput,
   type WisperPasteResult,
   type WisperStateEvent,
@@ -18,7 +22,7 @@ const logger = createOpenBotLogger("wisper");
 
 const POLL_INTERVAL_MS = 15;
 const DEBOUNCE_TICKS = 1;
-const SOLO_MODIFIER_DEBOUNCE_TICKS = 12;
+const SOLO_MODIFIER_DEBOUNCE_TICKS = 6;
 const HOLD_LIMIT_MS = 120_000;
 const DISMISS_FALLBACK_MS = 2_000;
 
@@ -51,6 +55,40 @@ export interface WisperOptions extends DesktopShortcutOptions {
   pasteText: (input: { text: string; pressEnter: boolean; keepInClipboard: boolean }) => Promise<WisperPasteResult>;
 }
 
+export const WISPER_SESSION_OUTCOMES = ["pasted", "cancelled", "empty", "permission_denied", "failed"] as const;
+export type WisperSessionOutcome = (typeof WISPER_SESSION_OUTCOMES)[number];
+
+export const WISPER_TALK_KEY_KINDS = ["fn", "modifier_chord", "key"] as const;
+type WisperTalkKeyKind = (typeof WISPER_TALK_KEY_KINDS)[number];
+
+export interface WisperSessionReport {
+  outcome: WisperSessionOutcome;
+  mode: WisperMode;
+  talkKeyKind: WisperTalkKeyKind;
+  overlayStyle: WisperOverlayStyle;
+  idleBehavior: WisperIdleBehavior;
+  customMicrophone: boolean;
+  pressEnter: boolean;
+  durationMs: number;
+  wordCount?: number;
+}
+
+function talkKeyKindOf(talkKey: WisperConfiguration["talkKey"]): WisperTalkKeyKind {
+  if (talkKey.code === "Fn" && !talkKey.ctrl && !talkKey.alt && !talkKey.shift && !talkKey.meta) return "fn";
+  if (talkKey.code === null) return "modifier_chord";
+  return "key";
+}
+
+function countWords(text: string): number {
+  return text.trim().split(/\s+/u).filter(Boolean).length;
+}
+
+function isSoloModifierTalkKey(talkKey: WisperConfiguration["talkKey"]): boolean {
+  return (
+    talkKey.code === null || (talkKey.code === "Fn" && !talkKey.ctrl && !talkKey.alt && !talkKey.shift && !talkKey.meta)
+  );
+}
+
 function bottomInsetFor({ bounds, workArea }: WisperDisplay): number {
   return Math.max(0, bounds.y + bounds.height - (workArea.y + workArea.height));
 }
@@ -81,6 +119,7 @@ export class WisperController {
   #pollTimer: ReturnType<typeof setInterval> | null = null;
   #holdWatcher: ShortcutHold | null = null;
   #escapeWatcher: ShortcutHold | null = null;
+  #fnWatcher: ShortcutHold | null | undefined = undefined;
   #modifierChordState: ModifierChordState | null = null;
   #downTicks = 0;
   #keyActive = false;
@@ -91,6 +130,9 @@ export class WisperController {
   #activeId = 0;
   #pasteableId = 0;
   #nextId = 0;
+  #sessionStartedAt = 0;
+  #sessionReportedId = 0;
+  #sessionListeners = new Set<(report: WisperSessionReport) => void>();
   #holdLimitTimer: ReturnType<typeof setTimeout> | null = null;
   #dismissTimer: ReturnType<typeof setTimeout> | null = null;
   #destroyed = false;
@@ -102,6 +144,19 @@ export class WisperController {
 
   get overlayRendererId(): number | undefined {
     return this.#window && !this.#window.isDestroyed() ? this.#window.webContents.id : undefined;
+  }
+
+  fnKeyDown(): boolean {
+    if (this.#destroyed) return false;
+    if (this.#fnWatcher === undefined) this.#fnWatcher = this.#options.watchKeyDown("Fn");
+    return this.#fnWatcher?.() === true;
+  }
+
+  onSession(listener: (report: WisperSessionReport) => void): () => void {
+    this.#sessionListeners.add(listener);
+    return () => {
+      this.#sessionListeners.delete(listener);
+    };
   }
 
   configure(config: WisperConfiguration | null): GlobalShortcutStatus {
@@ -158,13 +213,31 @@ export class WisperController {
     }
     this.#pasteableId = 0;
     const text = input.text.trim();
-    if (!text) return { ok: false, reason: "empty" };
+    if (!text) {
+      this.#emitSession(input.id, "empty");
+      return { ok: false, reason: "empty" };
+    }
     const { pressEnter, keepInClipboard } = this.#config;
-    return this.#options.pasteText({ text, pressEnter, keepInClipboard });
+    const result = await this.#options.pasteText({ text, pressEnter, keepInClipboard });
+    this.#emitSession(
+      input.id,
+      result.ok
+        ? "pasted"
+        : result.reason === "permission"
+          ? "permission_denied"
+          : result.reason === "empty"
+            ? "empty"
+            : "failed",
+      result.ok ? countWords(text) : undefined,
+    );
+    return result;
   }
 
-  dismissed(id: number): void {
+  dismissed(input: WisperDismissInput): void {
+    const id = typeof input === "number" ? input : input.id;
+    const outcome = typeof input === "number" ? "empty" : (input.outcome ?? "empty");
     if (this.#activeId !== 0 && id !== this.#activeId) return;
+    if (id > 0 && id === this.#activeId) this.#emitSession(id, outcome);
     this.#clearDismissTimer();
     this.#clearHoldLimitTimer();
     this.#recording = false;
@@ -232,6 +305,7 @@ export class WisperController {
       idleBehavior: config.idleBehavior,
       doneHoldMs: config.doneHoldMs,
       keepMicWarm: config.keepMicWarm,
+      microphoneId: config.microphoneId,
       bottomInset,
     });
     if (config.idleBehavior === "hide" && !this.#recording && window.isVisible()) {
@@ -318,8 +392,9 @@ export class WisperController {
     if (watcher) {
       this.#holdWatcher = watcher;
       this.#escapeWatcher = this.#options.watchKeyDown("Escape");
-      this.#modifierChordState =
-        this.#config.talkKey.code === null ? this.#options.watchModifierChordState(this.#config.talkKey) : null;
+      this.#modifierChordState = isSoloModifierTalkKey(this.#config.talkKey)
+        ? this.#options.watchModifierChordState(this.#config.talkKey)
+        : null;
       this.#waitForRelease = watcher();
       this.#taintedModifiers = this.#modifierChordState?.anyModifierDown() ?? false;
       this.#pollTimer = setInterval(() => this.#pollKey(), POLL_INTERVAL_MS);
@@ -346,7 +421,7 @@ export class WisperController {
       return;
     }
 
-    const modifierOnly = config.talkKey.code === null;
+    const modifierOnly = isSoloModifierTalkKey(config.talkKey);
     const chord = modifierOnly ? this.#modifierChordState : null;
     const anyMod = chord ? chord.anyModifierDown() : false;
     const hasActiveState =
@@ -476,6 +551,7 @@ export class WisperController {
     const id = ++this.#nextId;
     this.#activeId = id;
     this.#pasteableId = id;
+    this.#sessionStartedAt = Date.now();
     this.#recording = true;
     this.#holdLimitTimer = setTimeout(() => {
       if (this.#recording && this.#activeId === id) {
@@ -528,6 +604,8 @@ export class WisperController {
     this.#recording = false;
     this.#pasteableId = 0;
     this.#clearHoldLimitTimer();
+    const id = this.#activeId;
+    this.#emitSession(id, "cancelled");
     if (!this.#windowReady) {
       this.#pendingStart = null;
       if (
@@ -540,7 +618,6 @@ export class WisperController {
       }
       return;
     }
-    const id = this.#activeId;
     this.#sendEvent({ kind: "cancel", id });
     if (this.#config?.idleBehavior === "hide") {
       this.#clearDismissTimer();
@@ -559,6 +636,29 @@ export class WisperController {
     if (this.#dismissTimer !== null) {
       clearTimeout(this.#dismissTimer);
       this.#dismissTimer = null;
+    }
+  }
+
+  #emitSession(id: number, outcome: WisperSessionOutcome, wordCount?: number): void {
+    const config = this.#config;
+    if (!config || id <= 0 || this.#sessionReportedId === id || this.#sessionListeners.size === 0) return;
+    this.#sessionReportedId = id;
+    const durationMs = this.#sessionStartedAt > 0 ? Math.max(0, Date.now() - this.#sessionStartedAt) : 0;
+    const report: WisperSessionReport = {
+      outcome,
+      mode: this.#holdWatcher ? config.mode : "toggle",
+      talkKeyKind: talkKeyKindOf(config.talkKey),
+      overlayStyle: config.overlayStyle,
+      idleBehavior: config.idleBehavior,
+      customMicrophone: config.microphoneId !== null,
+      pressEnter: config.pressEnter,
+      durationMs,
+      ...(wordCount !== undefined ? { wordCount } : {}),
+    };
+    for (const listener of this.#sessionListeners) {
+      try {
+        listener(report);
+      } catch {}
     }
   }
 

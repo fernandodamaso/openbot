@@ -274,7 +274,7 @@ function startSkills(agents: readonly ClientAgentSummary[]): Record<string, Inst
   return skills;
 }
 
-type HeldState = "connected" | "signInNeeded";
+type HeldState = "connected" | "signInNeeded" | "keyMissing";
 
 const STORY_SIGN_IN_CALLBACK = "http://127.0.0.1:47823/mcp/callback";
 
@@ -348,7 +348,7 @@ const APPLE_APPS = MARKETPLACE_PLUGINS.filter((plugin) => plugin.slug === "apple
 const FIRST_HELD: Readonly<Record<string, HeldState>> = { [STORY_MARKETPLACE_PLUGINS[0]?.slug ?? ""]: "connected" };
 
 function storyConnection(
-  name: string,
+  { name, auth }: Pick<MarketplacePluginApp["server"], "name" | "auth">,
   held: HeldState | undefined,
   accounts: readonly MarketplaceAppAccount[] | undefined,
 ): MarketplaceAppConnection {
@@ -365,6 +365,8 @@ function storyConnection(
     signInNeeded,
     accounts: held ? [{ id: `${name}-row`, name, signInNeeded, signedIn: true, renamable: false }] : [],
     multipleAccounts: false,
+    keySaved: held === "connected" && auth?.[0]?.kind === "key",
+    withoutKey: held === "keyMissing" ? "missing" : undefined,
   };
 }
 
@@ -449,7 +451,7 @@ export function MarketplaceStory(props: StoryProps) {
           category: plugin.category,
           plugin,
           connections: Object.fromEntries(
-            plugin.apps.map((entry) => [entry.id, storyConnection(entry.server.name, state, listed)]),
+            plugin.apps.map((entry) => [entry.id, storyConnection(entry.server, state, listed)]),
           ),
         };
       }),
@@ -494,7 +496,7 @@ export function MarketplaceStory(props: StoryProps) {
         const kept = current?.multipleAccounts ? listed : undefined;
         app.connections = {
           ...app.connections,
-          [appId]: storyConnection(entry?.server.name ?? appId, on ? "connected" : undefined, kept),
+          [appId]: storyConnection(entry?.server ?? { name: appId }, on ? "connected" : undefined, kept),
         };
       }
       settleStatus(app);

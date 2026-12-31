@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.98.1",
+    "date": "2026-12-31",
+    "notices": [
+      "Mettez à jour le serveur que vous avez rejoint en version 0.98.1 pour utiliser les nouvelles fonctionnalités et corrections du serveur.",
+      "Si un workflow doit ignorer les nouveaux événements pendant qu’une exécution est ouverte, sélectionnez de nouveau « Ignorer le nouvel événement » dans les réglages des exécutions de ce workflow. Sans cette étape, les nouveaux événements attendent désormais dans la file."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Approuvez les modifications d’un workflow dans la discussion. Un agent peut les proposer dans un rapport ou une routine, et un clic sur « Approuver » enregistre seulement les modifications de la carte.",
+          "Configurez Wisper en un seul endroit. Dans Réglages › Wisper, vous pouvez choisir un microphone, vos langues et les modèles vocaux. Sur un Mac, vous pouvez utiliser la touche fn comme touche pour parler.",
+          "Laissez les scripts locaux lire seulement le nom, l’image et le statut d’un agent. Choisissez « Lecture seule » pour les scripts locaux dans la section « Accès » de l’agent.",
+          "Utilisez OpenBot en ouzbek."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Un workflow qui démarre avec un e-mail, un webhook ou un message de discussion gère maintenant chaque événement. Lorsqu’une exécution est encore ouverte, le prochain événement attend dans la file, et vous le voyez sous « En attente » dans « Exécutions »."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Un agent ChatGPT (Codex) avec un serveur MCP local continue de fonctionner lorsqu’un autre agent lance sa discussion en même temps. Dans la version 0.98.0, il pouvait s’arrêter au milieu de sa réponse.",
+          "Les agents Gemini sur macOS et Linux conservent leurs outils OpenBot lorsqu’une discussion se rouvre après une pause.",
+          "Une mise à jour s’installe aussi sur une connexion internet instable. OpenBot propose aussi de nouveau la version la plus récente lorsqu’une mise à jour ne s’est pas installée.",
+          "Les agents sur Windows fonctionnent de nouveau tout seuls lorsque la partie d’OpenBot qui les démarre se bloque. Auparavant, vous deviez redémarrer OpenBot.",
+          "Les apps Google restent connectées lorsqu’OpenBot ne peut pas renouveler la connexion pendant un court instant.",
+          "Les grands serveurs avec beaucoup d’agents, de canaux et de fils se chargent plus vite."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.0",
     "date": "2026-12-30",
     "notices": [

@@ -29,6 +29,7 @@ export const messages = {
   "email.place.drafts": "Draf",
   "email.place.sent": "Terkirim",
   "email.place.archive": "Arsipkan",
+  "email.place.junk": "Spam",
   "email.place.folder": "Folder",
   "email.place.tag": "Tag",
   "email.scope.label": "{place}, {scope}",

@@ -803,6 +803,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "Kirim pesan ke {name}",
   "mobile.settings.shortcuts.card.messagePrompt": "Pesan untuk {name}",
   "mobile.settings.shortcuts.card.talk": "Bicara dengan {name}",
+  "mobile.settings.shortcuts.card.dictate": "Dikte ke {name}",
   "mobile.settings.shortcuts.changeAgent": "Ganti agen",
   "mobile.settings.shortcuts.chooseAgent": "Pilih agen yang digunakan pintasan.",
   "mobile.settings.shortcuts.unavailable": "Agen tidak tersedia",
@@ -811,6 +812,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "Bicara dengan Agen",
   "mobile.settings.shortcuts.talk.detail": "Memulai percakapan suara dengan {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Memulai percakapan suara",
+  "mobile.settings.shortcuts.dictate.title": "Dikte ke Agen",
+  "mobile.settings.shortcuts.dictate.detail": "Merekam pesan untuk {name}. Tekan lagi untuk mengirim.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Merekam pesan. Tekan lagi untuk mengirim.",
   "mobile.settings.shortcuts.message.title": "Kirim Pesan",
   "mobile.settings.shortcuts.message.detail": "Mengirim ke {name} tanpa membuka aplikasi",
   "mobile.settings.shortcuts.message.detailAny": "Mengirim pesan tanpa membuka aplikasi",
@@ -821,6 +825,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Semua agen, dengan tombol suara dan pesan",
   "mobile.settings.shortcuts.talk.description":
     "Memulai percakapan suara dengan agen yang Anda pilih di Pengaturan OpenBot > Pintasan.",
+  "mobile.settings.shortcuts.dictate.description":
+    "Merekam pesan untuk agen yang Anda pilih di Pengaturan OpenBot > Pintasan. Jalankan lagi untuk berhenti dan mengirim.",
   "mobile.settings.shortcuts.message.description":
     "Mengirim pesan ke agen yang Anda pilih di Pengaturan OpenBot > Pintasan. Aplikasi tidak terbuka.",
   "mobile.settings.shortcuts.open.description":
@@ -844,6 +850,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "Buka obrolan",
   "mobile.settings.shortcuts.voice.failed": "OpenBot gagal memulai percakapan suara.",
   "mobile.settings.shortcuts.voice.noVoice": "Siapkan percakapan suara di Pengaturan OpenBot > Suara.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot gagal memulai dikte.",
+  "mobile.settings.shortcuts.dictate.inCall": "Akhiri percakapan suara dahulu, lalu dikte.",
   "mobile.settings.invite.title": "Undang teman",
   "mobile.settings.invite.heading": "Satu tiket. Satu teman.",
   "mobile.settings.invite.subtitle": "Sobek potongan tiket sepanjang garis untuk membagikan undangan Anda.",

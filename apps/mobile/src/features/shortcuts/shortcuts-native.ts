@@ -15,6 +15,9 @@ export type ShortcutVoiceAnswer =
   | "not-ready"
   | "view-only"
   | "not-listening"
+  | "stopped"
+  | "not-running"
+  | "in-call"
   | "no-handler";
 
 const VOICE_HANDLER_WAIT_MS = 4_000;
@@ -31,10 +34,20 @@ export interface ShortcutVoiceRequest {
   agentId: string;
 }
 
-type ShortcutRequest = { kind: "send"; send: ShortcutSendRequest } | { kind: "voice"; voice: ShortcutVoiceRequest };
+export interface ShortcutDictationRequest extends ShortcutVoiceRequest {
+  name: string | null;
+  finish: boolean;
+  background: boolean;
+}
+
+type ShortcutRequest =
+  | { kind: "send"; send: ShortcutSendRequest }
+  | { kind: "voice"; voice: ShortcutVoiceRequest }
+  | { kind: "dictation"; dictation: ShortcutDictationRequest };
 
 type ShortcutSendHandler = (request: ShortcutSendRequest) => Promise<ShortcutSendAnswer>;
 type ShortcutVoiceHandler = (request: ShortcutVoiceRequest) => Promise<ShortcutVoiceAnswer>;
+type ShortcutDictationHandler = (request: ShortcutDictationRequest) => Promise<ShortcutVoiceAnswer>;
 
 declare class ShortcutsModule extends NativeModule<{
   onShortcutOpen: (event: { payload: string }) => void;
@@ -105,6 +118,25 @@ export function onShortcutVoiceRequest(listener: () => void): () => void {
   };
 }
 
+interface DictationPayload {
+  agentId?: unknown;
+  serverId?: unknown;
+  name?: unknown;
+  action?: unknown;
+  activity?: unknown;
+}
+
+function decodeDictation(value: DictationPayload): ShortcutDictationRequest | null {
+  if (!isString(value.agentId) || !isString(value.serverId)) return null;
+  return {
+    agentId: value.agentId,
+    serverId: value.serverId,
+    name: isString(value.name) ? value.name : null,
+    finish: value.action === "finish",
+    background: value.activity === "started",
+  };
+}
+
 function decodeOpenTarget(payload: string): ShortcutOpenTarget | null {
   let value: unknown;
   try {
@@ -125,6 +157,8 @@ function decodeOpenTarget(payload: string): ShortcutOpenTarget | null {
       serverId: value.serverId,
       background: value.activity === "started",
     };
+  const dictation = value.screen === "dictation" ? decodeDictation(value) : null;
+  if (dictation) return { screen: "dictation", ...dictation };
   return { screen: value.screen === "settings" ? "settings" : "home" };
 }
 
@@ -139,32 +173,57 @@ function decodeRequest(payload: string): ShortcutRequest | null {
   const { serverId, agentId, text, clientMessageId } = value;
   if (!isString(serverId) || !isString(agentId)) return null;
   if (value.kind === "voice") return { kind: "voice", voice: { serverId, agentId } };
+  if (value.kind === "dictation") {
+    const dictation = decodeDictation(value);
+    return dictation && { kind: "dictation", dictation };
+  }
   if (!isString(text) || !isString(clientMessageId)) return null;
   return { kind: "send", send: { serverId, agentId, text, clientMessageId } };
 }
 
-let voiceHandler: ShortcutVoiceHandler | null = null;
-const voiceHandlerWaits = new Set<(handler: ShortcutVoiceHandler) => void>();
-
-export function setShortcutVoiceHandler(handler: ShortcutVoiceHandler): () => void {
-  voiceHandler = handler;
-  for (const wait of [...voiceHandlerWaits]) wait(handler);
-  return () => {
-    if (voiceHandler === handler) voiceHandler = null;
+function handlerSlot<Handler>() {
+  let current: Handler | null = null;
+  const waits = new Set<(handler: Handler) => void>();
+  return {
+    set(handler: Handler): () => void {
+      current = handler;
+      for (const wait of [...waits]) wait(handler);
+      return () => {
+        if (current === handler) current = null;
+      };
+    },
+    next(): Promise<Handler | null> {
+      if (current) return Promise.resolve(current);
+      return new Promise((resolve) => {
+        const settle = (handler: Handler | null) => {
+          clearTimeout(timer);
+          waits.delete(settle);
+          resolve(handler);
+        };
+        const timer = setTimeout(() => settle(null), VOICE_HANDLER_WAIT_MS);
+        waits.add(settle);
+      });
+    },
   };
 }
 
-function nextVoiceHandler(): Promise<ShortcutVoiceHandler | null> {
-  if (voiceHandler) return Promise.resolve(voiceHandler);
-  return new Promise((resolve) => {
-    const settle = (handler: ShortcutVoiceHandler | null) => {
-      clearTimeout(timer);
-      voiceHandlerWaits.delete(settle);
-      resolve(handler);
-    };
-    const timer = setTimeout(() => settle(null), VOICE_HANDLER_WAIT_MS);
-    voiceHandlerWaits.add(settle);
-  });
+const voiceHandlers = handlerSlot<ShortcutVoiceHandler>();
+const dictationHandlers = handlerSlot<ShortcutDictationHandler>();
+export const setShortcutVoiceHandler = voiceHandlers.set;
+export const setShortcutDictationHandler = dictationHandlers.set;
+
+function answerVoice<Request>(
+  request: Request,
+  next: () => Promise<((request: Request) => Promise<ShortcutVoiceAnswer>) | null>,
+): Promise<ShortcutVoiceAnswer> {
+  noteVoiceRequest();
+  return next()
+    .then((handler): Promise<ShortcutVoiceAnswer> | ShortcutVoiceAnswer => {
+      if (handler) return handler(request);
+      logShortcutVoice("Shortcut voice answer: no-handler", "warn");
+      return "no-handler";
+    })
+    .catch((): "declined" => "declined");
 }
 
 function answerRequest(
@@ -173,15 +232,8 @@ function answerRequest(
 ): Promise<ShortcutSendAnswer | ShortcutVoiceAnswer> {
   if (!request) return Promise.resolve("declined");
   if (request.kind === "send") return send(request.send).catch((): "unconfirmed" => "unconfirmed");
-  const voice = request.voice;
-  noteVoiceRequest();
-  return nextVoiceHandler()
-    .then((handler): Promise<ShortcutVoiceAnswer> | ShortcutVoiceAnswer => {
-      if (handler) return handler(voice);
-      logShortcutVoice("Shortcut voice answer: no-handler", "warn");
-      return "no-handler";
-    })
-    .catch((): "declined" => "declined");
+  if (request.kind === "dictation") return answerVoice(request.dictation, dictationHandlers.next);
+  return answerVoice(request.voice, voiceHandlers.next);
 }
 
 let listening = false;
@@ -192,7 +244,7 @@ export function installShortcuts(): void {
   listening = true;
   native.addListener("onShortcutOpen", ({ payload }) => {
     const target = decodeOpenTarget(payload);
-    if (target?.screen === "voice") {
+    if (target?.screen === "voice" || target?.screen === "dictation") {
       if (target.background) logVoiceLaunch(payload);
       noteVoiceRequest();
     }

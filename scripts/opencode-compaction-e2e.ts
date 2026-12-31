@@ -21,6 +21,7 @@ const home = join(root, "home");
 const logPath = join(root, "fake.jsonl");
 const executable = join(root, "opencode", "bin", "opencode");
 const COMPACTED_TOKENS = 20_000;
+const SLOW_START_LIMIT_MS = 400;
 
 process.env.HOME = home;
 process.env.OPENBOT_OPENCODE_PATH = executable;
@@ -89,6 +90,13 @@ interface NoWindowResult {
   outgrownAfterCompaction: Pick<AgentContextState, "usage" | "compaction"> | null;
 }
 
+interface SlowModelResult {
+  model: string;
+  summaryMs: number;
+  statuses: string[];
+  errors: string[];
+}
+
 interface LongTurnsResult {
   compactions: number;
   errors: string[];
@@ -108,6 +116,7 @@ interface Report {
   restart?: RestartResult;
   noOpRestart?: NoOpRestartResult;
   noWindow?: NoWindowResult;
+  slowModels?: SlowModelResult[];
   fake?: FakeLine[];
   error?: string;
 }
@@ -116,7 +125,7 @@ const report: Report = { passed: false, failures: [] };
 
 await installFakeAgent(executable, "opencode-compaction", { FAKE_LOG: logPath });
 const errors: { agentId: string | undefined; code: string; message: string }[] = [];
-function openService(providerIdleRelease?: ProviderIdleRelease) {
+function openService(providerIdleRelease?: ProviderIdleRelease, contextCompactionTimeoutMs?: number) {
   const database = new OpenBotDatabase(userData);
   const store = new AgentStore(userData, home, database);
   const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
@@ -128,6 +137,7 @@ function openService(providerIdleRelease?: ProviderIdleRelease) {
     offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "opencode"),
     cacheExpiryCompaction: () => false,
     ...(providerIdleRelease ? { providerIdleRelease } : {}),
+    ...(contextCompactionTimeoutMs === undefined ? {} : { contextCompactionTimeoutMs }),
   });
   agents.on("event", (event) => {
     if (event.type === "error") errors.push({ agentId: event.agentId, code: event.code, message: event.message });
@@ -135,10 +145,13 @@ function openService(providerIdleRelease?: ProviderIdleRelease) {
   return { database, agents };
 }
 let { database, agents } = openService();
-async function restartService(providerIdleRelease?: ProviderIdleRelease): Promise<void> {
+async function restartService(
+  providerIdleRelease?: ProviderIdleRelease,
+  contextCompactionTimeoutMs?: number,
+): Promise<void> {
   await runCauseEffect(agents.stop());
   database.close();
-  ({ database, agents } = openService(providerIdleRelease));
+  ({ database, agents } = openService(providerIdleRelease, contextCompactionTimeoutMs));
   await runCauseEffect(agents.initialize());
 }
 const idle = (agentId: string) =>
@@ -163,6 +176,38 @@ async function compactTwice(agentId: string, earlier: string | null): Promise<st
     previous = compaction.id;
   }
   return statuses;
+}
+async function slowModelCompactions(model: string, summaryMs: number, times: number): Promise<SlowModelResult> {
+  const { id: agentId } = await runCauseEffect(
+    agents.createAgent({
+      name: `Slow ${model} ${summaryMs}`,
+      description: "Checks the time limit of a compaction.",
+      avatarSeed: "opencode-compaction-slow",
+      avatarHue: null,
+      provider: "opencode",
+      model,
+      initialMessage: `Slow summary ${summaryMs}.`,
+    }),
+  );
+  await waitForProvider(`the first turn on ${model}`, () => idle(agentId) && contextState(agentId)?.usage);
+  const statuses: string[] = [];
+  let previous: string | null = null;
+  for (let attempt = 1; attempt <= times; attempt += 1) {
+    await runCauseEffect(agents.compactAgentContext(agentId));
+    const last = previous;
+    const compaction: NonNullable<AgentContextState["compaction"]> = await waitForProvider(
+      `compaction ${attempt} on ${model}`,
+      () => idle(agentId) && finished(agentId, last),
+    );
+    statuses.push(compaction.status);
+    previous = compaction.id;
+  }
+  return {
+    model,
+    summaryMs,
+    statuses,
+    errors: errors.filter((error) => error.agentId === agentId).map((error) => error.message),
+  };
 }
 async function noOpCompactions(message: string): Promise<NoOpResult> {
   const { id: agentId } = await runCauseEffect(
@@ -579,6 +624,25 @@ try {
     report.failures.push("The window of the earlier model started a compaction after a switch to an unknown window.");
   if (manualWithNoWindow !== "completed")
     report.failures.push(`Compact now with an assumed window ${manualWithNoWindow}.`);
+
+  await restartService(undefined, SLOW_START_LIMIT_MS);
+  const timedOut = sourceText("error.backend.contextCompactionTimedOut");
+  const slowCases = [
+    { model: "ollama/slow", summaryMs: 5_000, statuses: ["completed"], errors: [] },
+    { model: "ollama/slow:cloud", summaryMs: 5_000, statuses: ["failed"], errors: [timedOut] },
+    { model: "opencode/big-pickle", summaryMs: 5_000, statuses: ["failed"], errors: [timedOut] },
+    {
+      model: "ollama/slow",
+      summaryMs: 60_000,
+      statuses: ["failed", "failed"],
+      errors: [timedOut, timedOut, sourceText("error.backend.contextCompactionStoppedLocal")],
+    },
+  ];
+  report.slowModels = await Promise.all(
+    slowCases.map(({ model, summaryMs, statuses }) => slowModelCompactions(model, summaryMs, statuses.length)),
+  );
+  if (!isDeepStrictEqual(report.slowModels, slowCases))
+    report.failures.push("A slow compaction did not get the time limit of its model.");
   report.passed = report.failures.length === 0;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

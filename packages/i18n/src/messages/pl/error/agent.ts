@@ -83,6 +83,8 @@ export const messages = {
     "Wybrany model agenta „{model}” jest niedostępny: {provider} nie ma go na liście. Użyj jednej z wartości, które {provider} podaje dla tego modelu: {models}.",
   "error.agent.modelProviderMismatch": "Wybrany model nie należy do tego dostawcy.",
   "error.agent.modelNotListed": "Model „{model}” jest niedostępny. Dostępne modele: {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Połączone konta, które mogą go uruchomić: {accounts}. Aby użyć jednego z nich, wywołaj ponownie start_task z jego provider i providerAccountId.",
   "error.agent.modelEndpointLoading": "Model „{model}” nie jest jeszcze dostępny. {reason} Potem spróbuj ponownie.",
   "error.agent.endpointLoading": "{runner} odczyta ostatnią zmianę tego endpointu, gdy skończy bieżące zadanie.",
   "error.agent.endpointWaitsForAgents":
@@ -114,9 +116,15 @@ export const messages = {
     "Poczekaj, aż bieżąca tura i kolejka się zakończą, zanim rozpoczniesz nowy czat.",
   "error.agent.stopBeforeClearContext":
     "Agent pracuje albo w jego kolejce czekają wiadomości. Zatrzymaj agenta i usuń oczekujące wiadomości albo poczekaj, aż skończy. Potem rozpocznij nowy czat.",
+  "error.agent.compactWhileWorking":
+    "Agent pracuje. Aby skompaktować kontekst, poczekaj, aż skończy, albo go zatrzymaj.",
+  "error.agent.stopBeforeCompactContext":
+    "Agent pracuje lub kompaktuje swój kontekst albo w jego kolejce czekają wiadomości. Zatrzymaj agenta i usuń oczekujące wiadomości albo poczekaj, aż skończy. Potem skompaktuj kontekst.",
   "error.agent.waitBeforeCompactContext": "Zanim skompaktujesz kontekst, poczekaj na koniec aktywnej tury i kolejki.",
   "error.agent.waitBeforeDeleteHistory": "Poczekaj, aż bieżąca tura i kolejka się zakończą, zanim usuniesz historię.",
   "error.agent.compactContextUnavailable": "Ten agent nie może teraz skompaktować kontekstu.",
+  "error.agent.compactProviderUnavailable":
+    "Dostawca tego agenta teraz nie działa. Odśwież dostawców, a potem ponownie skompaktuj kontekst.",
   "error.agent.unknown": "Nieznany agent: {id}",
   "error.agent.onlyUserWidensSettings":
     "Tylko użytkownik może dać agentowi pełny dostęp lub włączyć Sterowanie komputerem. Poproś użytkownika o zmianę w ustawieniach agenta.",

@@ -558,6 +558,8 @@ export const messages = {
     "Cursor gagal terhubung ke servernya dengan data masuk Anda. Periksa koneksi internet, lalu masuk lagi ke Cursor.",
   "error.provider.copilotAccountRefused":
     "GitHub tidak mengizinkan akun ini menggunakan CLI Copilot. Masuk lagi tidak akan membantu. Minta administrator organisasi GitHub Anda mengaktifkan kebijakan CLI Copilot atau periksa paket Copilot Anda.",
+  "error.provider.cursorCommandNoResult":
+    "Cursor tidak memberikan hasil untuk perintah ini. Perintah ini mungkin tidak dijalankan.",
   "error.provider.cursorNoModels":
     "Cursor tidak mengirim daftar modelnya. Pilih Hubungkan untuk masuk lagi ke Cursor. Jika pesan ini tetap muncul, pastikan paket Cursor Anda mencakup model.",
   "error.provider.geminiNoModels":
@@ -667,6 +669,8 @@ export const messages = {
     "Model tidak menerima obrolan ini karena riwayat tersimpannya memuat pesan kosong. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.duplicateToolResult":
     "Model tidak menerima obrolan ini karena riwayat tersimpannya memuat dua hasil untuk satu panggilan alat. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
+  "error.provider.incompleteToolCall":
+    "Model tidak menerima obrolan ini karena riwayat tersimpannya memuat panggilan alat yang tidak lengkap. OpenBot memulai sesi {provider} baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.codexHistoryItemMissing":
     "Codex gagal melanjutkan obrolan ini karena ada item yang hilang dari riwayat tersimpan. OpenBot memulai sesi Codex baru dengan riwayat obrolan. Coba lagi.",
   "error.provider.codexHistoryStepIncomplete":

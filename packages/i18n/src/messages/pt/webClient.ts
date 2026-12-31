@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "O OpenBot está demorando mais que o normal",
   "webClient.slowLoad.body": "Verifique sua conexão com a internet e recarregue a página.",
   "webClient.slowLoad.reload": "Recarregar",
+  "webClient.oldBrowser.title": "Este navegador é antigo demais para o OpenBot",
+  "webClient.oldBrowser.body":
+    "Atualize o navegador ou o dispositivo e abra esta página novamente. Se não houver atualização, use o OpenBot em um dispositivo mais recente.",
   "webClient.login.failed": "Não foi possível entrar.",
   "webClient.login.requestFailed": "Falha na solicitação da conta.",
   "webClient.login.sessionFailed": "Falha ao verificar esta sessão.",

@@ -65,6 +65,7 @@ export class MailboxSync {
   readonly #scope: () => Scope.Scope;
   readonly #hooks: MailboxSyncHooks;
   #threadRequests = new Map<string, string>();
+  readonly #refreshedRequests = new Map<string, Map<string, string>>();
   readonly #reconciledThreads = new Map<string, ReconciledThreadKey>();
 
   constructor(options: MailboxSyncOptions) {
@@ -362,16 +363,26 @@ export class MailboxSync {
     this.#hooks.emit({ type: "queue-changed", snapshot: queue });
     if (routinesChanged) this.#routines.stateChanged(agentId);
     this.#emitThreadRequests();
-    const affectedAgents = new Set([agentId, ...this.#mailbox.senderAgentIdsForRecipient(agentId)]);
-    for (const affectedAgentId of affectedAgents) {
-      const snapshot = this.#conversation.snapshot(affectedAgentId);
-      if (!snapshot) continue;
-      const before = syncedFields(snapshot);
-      this.syncMailboxMessages(snapshot);
-      if (syncChanged(before, snapshot)) this.#conversation.emitConversation(snapshot);
-      else if (!this.#conversation.hasPublishedConversation(affectedAgentId))
-        this.#conversation.publishConversation(snapshot, conversationContentSignature(snapshot));
+    const requests = this.#mailbox.requestStatesFor(agentId);
+    const refreshed = this.#refreshedRequests.get(agentId) ?? new Map<string, string>();
+    this.#refreshedRequests.set(agentId, refreshed);
+    this.#refreshConversation(agentId);
+    for (const senderAgentId of new Set([...refreshed.keys(), ...requests.keys()])) {
+      const state = requests.get(senderAgentId) ?? "";
+      if (senderAgentId === agentId || refreshed.get(senderAgentId) === state) continue;
+      if (this.#refreshConversation(senderAgentId)) refreshed.set(senderAgentId, state);
     }
+  }
+
+  #refreshConversation(agentId: string): boolean {
+    const snapshot = this.#conversation.snapshot(agentId);
+    if (!snapshot) return false;
+    const before = syncedFields(snapshot);
+    this.syncMailboxMessages(snapshot);
+    if (syncChanged(before, snapshot)) this.#conversation.emitConversation(snapshot);
+    else if (!this.#conversation.hasPublishedConversation(agentId))
+      this.#conversation.publishConversation(snapshot, conversationContentSignature(snapshot));
+    return true;
   }
 
   emitQueueOrRetry(agentId: string): void {

@@ -836,6 +836,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   const active = () => (props.task ? isAgentTaskActive(props.task) : false);
   const branchPoints = createMemo(() => branchPointIds(props.messages, props.task?.activeTurnId));
   const branchBusy = () => props.task?.activeTurnId != null;
+  const compactBusy = () => (branchBusy() ? "working" : active() ? "queued" : undefined);
   const branchAction = (message: AgentMessage) => {
     const onBranch = props.onBranch;
     if (!onBranch || !branchPoints().has(message.id)) return undefined;
@@ -1888,7 +1889,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
               <Show when={props.task?.id} keyed>
                 {(_taskId) => (
                   <Show when={props.context}>
-                    {(usage) => <ContextUsageMeter usage={usage()} compact={props.onCompactContext} />}
+                    {(usage) => (
+                      <ContextUsageMeter usage={usage()} compact={props.onCompactContext} busy={compactBusy()} />
+                    )}
                   </Show>
                 )}
               </Show>

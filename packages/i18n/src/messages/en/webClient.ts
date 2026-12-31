@@ -11,6 +11,9 @@ export const messages = defineMessages("webClient", {
   "webClient.slowLoad.title": "OpenBot is taking longer than usual",
   "webClient.slowLoad.body": "Check your internet connection, then reload the page.",
   "webClient.slowLoad.reload": "Reload page",
+  "webClient.oldBrowser.title": "This browser is too old for OpenBot",
+  "webClient.oldBrowser.body":
+    "Update your browser or your device, then open this page again. If there is no update, use OpenBot on a newer device.",
   "webClient.login.failed": "Sign-in failed.",
   "webClient.login.requestFailed": "The account request failed.",
   "webClient.login.sessionFailed": "Could not check this session.",

@@ -5,7 +5,7 @@ const IDENTITY_NAME_LIMIT = 80;
 
 const IDENTITY_TITLE_LIMIT = 120;
 
-function cleanAgentName(name: string | undefined): string {
+export function cleanAgentName(name: string | undefined): string {
   const cleaned = redactText(name ?? "")
     .replace(/[\s<>]+/gu, " ")
     .trim()

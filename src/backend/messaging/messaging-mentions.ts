@@ -1,4 +1,6 @@
 import { Effect, Fiber, Option } from "effect";
+import { includesWords, requestWords } from "../agent/live-voice-lines";
+import { cleanAgentName } from "../agent/openbot-personality";
 import type { MessagingAdapterError } from "./messaging-types";
 
 const NAME_LOOKUPS = 20;
@@ -31,4 +33,12 @@ export function withMentionNames(text: string, names: ReadonlyMap<string, string
     const name = names.get(id);
     return name ? `@${name}` : mention;
   });
+}
+
+const NAMED_AGENTS = 3;
+
+export function namedAgents(text: string, agentNames: readonly string[]): string[] {
+  return [...new Set(agentNames.map(cleanAgentName))]
+    .filter((name) => requestWords(name) && includesWords(text, name))
+    .slice(0, NAMED_AGENTS);
 }

@@ -149,6 +149,10 @@ export const messages = {
   },
   "error.import.transferPartSkipped":
     "ファイルの一部をインポートできませんでした。ほかの部分はこのサーバーにあるため、ファイルを再度インポートしないでください。",
+  "error.import.transferMessagesMissing":
+    "{name}: 一部のメッセージがファイルにないか、読み取れません。ほかのメッセージはインポートされます。元のデータはまだ削除しないでください。",
+  "error.import.transferMessagesTooLarge":
+    "{name}: 一部のメッセージは大きすぎて移行できないため、ファイルに含まれていません。",
   "error.import.transferStalled":
     "サーバーが応答しなかったため、アップロードが止まりました。接続を確認してから、もう一度お試しください。",
   "error.import.transferDiskFull":

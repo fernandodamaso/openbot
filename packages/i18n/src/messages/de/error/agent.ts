@@ -93,6 +93,8 @@ export const messages = {
     "Das gewählte Agentenmodell „{model}“ ist nicht verfügbar: {provider} führt es nicht auf. Nutze einen dieser Werte, die {provider} für dieses Modell aufführt: {models}.",
   "error.agent.modelProviderMismatch": "Das gewählte Modell gehört nicht zu diesem Anbieter.",
   "error.agent.modelNotListed": "Das Modell „{model}“ ist nicht verfügbar. Verfügbare Modelle: {models}.",
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Verbundene Konten, die es ausführen können: {accounts}. Um eines zu verwenden, rufe start_task erneut mit dessen provider und providerAccountId auf.",
   "error.agent.modelEndpointLoading":
     "Das Modell „{model}“ ist noch nicht verfügbar. {reason} Versuche es dann noch einmal.",
   "error.agent.endpointLoading":
@@ -128,11 +130,17 @@ export const messages = {
     "Warte, bis der aktive Durchlauf und die Warteschlange abgeschlossen sind, bevor du einen neuen Chat beginnst.",
   "error.agent.stopBeforeClearContext":
     "Der Agent arbeitet gerade, oder Nachrichten warten in seiner Warteschlange. Stoppe den Agenten und entferne die wartenden Nachrichten, oder warte, bis er fertig ist. Starte dann einen neuen Chat.",
+  "error.agent.compactWhileWorking":
+    "Der Agent arbeitet gerade. Um den Kontext zu komprimieren, warte, bis er fertig ist, oder stoppe ihn.",
+  "error.agent.stopBeforeCompactContext":
+    "Der Agent arbeitet gerade oder komprimiert seinen Kontext, oder Nachrichten warten in seiner Warteschlange. Stoppe den Agenten und entferne die wartenden Nachrichten, oder warte, bis er fertig ist. Komprimiere dann den Kontext.",
   "error.agent.waitBeforeCompactContext":
     "Warte, bis der aktive Durchlauf und die Warteschlange fertig sind, bevor du den Kontext komprimierst.",
   "error.agent.waitBeforeDeleteHistory":
     "Warte, bis der aktive Durchlauf und die Warteschlange abgeschlossen sind, bevor du den Verlauf löschst.",
   "error.agent.compactContextUnavailable": "Dieser Agent kann seinen Kontext jetzt nicht komprimieren.",
+  "error.agent.compactProviderUnavailable":
+    "Der Anbieter dieses Agenten funktioniert gerade nicht. Aktualisiere die Anbieter und komprimiere den Kontext dann erneut.",
   "error.agent.unknown": "Unbekannter Agent: {id}",
   "error.agent.onlyUserWidensSettings":
     "Nur der Benutzer kann einem Agenten „Voller Zugriff“ geben oder die Computersteuerung aktivieren. Bitte den Benutzer, dies in den Agenteneinstellungen zu ändern.",

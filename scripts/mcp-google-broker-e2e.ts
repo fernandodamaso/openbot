@@ -12,6 +12,7 @@ import {
   GOOGLE_MCP_FREE_DAILY_UNITS,
   GOOGLE_MCP_UNITS_TODAY_HEADER,
   GOOGLE_OAUTH_TOKEN_PATH,
+  type GoogleOAuthTokenRequest,
   googleMcpDay,
 } from "@openbot/contracts/signal-protocol/google-oauth";
 import { REMOTE_TICKET_AUDIENCE, REMOTE_TICKET_PROTOCOL_VERSION } from "@openbot/contracts/signal-protocol/ticket";
@@ -19,6 +20,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { exportJWK, SignJWT } from "jose";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import type { GoogleSignIn, GoogleTokenBroker } from "../src/backend/google-mcp-sign-in";
 import type { GoogleAppsMeter } from "../src/backend/google-mcp-usage";
 import { McpOAuth, type McpOAuthRecord } from "../src/backend/mcp-oauth-provider";
 import { CentralAuthOperationError } from "../src/main/central-auth-effects";
@@ -173,11 +175,17 @@ function oauthWith(
   host: GoogleHost,
   opened: string[],
   clientId = CLIENT_ID,
-  refusedBroker?: () => Response,
+  replacedBroker?: (
+    request: GoogleOAuthTokenRequest,
+    signal: AbortSignal,
+    send: GoogleTokenBroker,
+  ) => Promise<Response>,
 ): McpOAuth {
   const signIn = googleSignIn(host, { OPENBOT_GOOGLE_CLIENT_ID: clientId });
   if (!signIn) throw new Error("The test client ID was refused.");
-  const google = refusedBroker ? { ...signIn, broker: async () => refusedBroker() } : signIn;
+  const google: GoogleSignIn = replacedBroker
+    ? { ...signIn, broker: (request, signal) => replacedBroker(request, signal, signIn.broker) }
+    : signIn;
   return new McpOAuth({
     storage: {
       read: (resource) => records.get(resource) ?? null,
@@ -188,7 +196,7 @@ function oauthWith(
     redirectUrl: REDIRECT_URL,
     signInTimeoutMs: 5_000,
     refreshTimeoutMs: 20_000,
-    ...(refusedBroker ? { renewalRepeatDelaysMs: [50, 50] } : {}),
+    ...(replacedBroker ? { renewalRepeatDelaysMs: [50, 50] } : {}),
     googleSignIn: google,
   });
 }
@@ -289,6 +297,44 @@ async function completeSignIn(host: GoogleHost): Promise<string> {
       () => "signed in",
       (error: unknown) => (error instanceof Error ? error.message : String(error)),
     );
+  } finally {
+    await runCauseEffect(oauth.close());
+  }
+}
+
+async function failedRenewal(
+  records: Map<string, McpOAuthRecord>,
+  ticketFailure: Error | undefined,
+  answer: (() => Response) | undefined,
+) {
+  const own = new Map(records);
+  const rejected = own.get(SERVER_URL)?.tokens?.access_token;
+  if (!rejected) throw new Error("No tokens.");
+  let failing = true;
+  let requests = 0;
+  const down = ticketFailure ? fakeHost({ stored: "good", ticketFailure }) : null;
+  const ownRateLimit = `host-google-${randomUUID()}`;
+  const host: GoogleHost = {
+    prepare: () => Effect.void,
+    ticket: async (signal) =>
+      failing && down ? down.host.ticket(signal) : { ticket: await hostTicket(undefined, ownRateLimit), signalUrl },
+  };
+  const oauth = oauthWith(own, host, [], CLIENT_ID, (request, signal, send) => {
+    if (failing) requests += 1;
+    return failing && answer ? Promise.resolve(answer()) : send(request, signal);
+  });
+  try {
+    const token = await runCauseEffect(oauth.refreshAccessToken(SERVER_URL, rejected));
+    expect(token === null, "A failed renewal gave a token.");
+    await new Promise<void>((done) => setTimeout(done, 300));
+    const state = {
+      requests: down?.tickets ?? requests,
+      needsSignIn: oauth.needsSignIn(SERVER_URL),
+      signedIn: oauth.signedIn(SERVER_URL),
+    };
+    failing = false;
+    const next = await runCauseEffect(oauth.refreshAccessToken(SERVER_URL, rejected));
+    return { ...state, recovered: next !== null && next !== rejected };
   } finally {
     await runCauseEffect(oauth.close());
   }
@@ -449,7 +495,7 @@ try {
     await check("A refresh that Signal refuses is not repeated", async () => {
       const refusedRecords = new Map(records);
       let requests = 0;
-      const refused = oauthWith(refusedRecords, withTicket, [], CLIENT_ID, () => {
+      const refused = oauthWith(refusedRecords, withTicket, [], CLIENT_ID, async () => {
         requests += 1;
         return Response.json({ error: "openbot_broker", code: "monthly_limit" }, { status: 429 });
       });
@@ -464,6 +510,50 @@ try {
       } finally {
         await runCauseEffect(refused.close());
       }
+    });
+
+    await check(
+      "A renewal that OpenBot's services cannot do now keeps the sign-in, and the next use renews",
+      async () => {
+        const network = Object.assign(new TypeError("fetch failed"), {
+          cause: Object.assign(new Error("net::ERR_NETWORK_CHANGED"), { code: "ERR_NETWORK_CHANGED" }),
+        });
+        const broker = (status: number, code: string) => () =>
+          Response.json({ error: "openbot_broker", code }, { status });
+        const cases: Array<{ name: string; ticket?: Error; answer?: () => Response; requests: number }> = [
+          { name: "ticket network change", ticket: network, requests: 3 },
+          { name: "ticket timeout", ticket: new DOMException("The time is over.", "TimeoutError"), requests: 3 },
+          { name: "ticket 503", ticket: Object.assign(refusal("auth_api_error"), { status: 503 }), requests: 3 },
+          { name: "ticket 429", ticket: Object.assign(refusal("rate_limited"), { status: 429 }), requests: 1 },
+          { name: "Signal 502", answer: broker(502, "upstream_failed"), requests: 1 },
+          { name: "Signal 503", answer: broker(503, "unavailable"), requests: 1 },
+          { name: "Signal 429", answer: broker(429, "rate_limited"), requests: 1 },
+          { name: "Google 503", answer: () => Response.json({ error: "server_error" }, { status: 503 }), requests: 1 },
+        ];
+        for (const { name, ticket, answer, requests } of cases) {
+          const { requests: sent, needsSignIn, signedIn, recovered } = await failedRenewal(records, ticket, answer);
+          expect(signedIn && !needsSignIn, `${name}: signed in ${signedIn}, asks for a sign-in ${needsSignIn}`);
+          expect(sent === requests, `${name}: ${sent} requests, not ${requests}`);
+          expect(recovered, `${name}: the next use got no token.`);
+        }
+        return cases.map(({ name, requests }) => `${name}: ${requests}`).join("; ");
+      },
+    );
+
+    await check("A renewal that OpenBot's services refuse still asks for a sign-in", async () => {
+      const cases: Array<{ name: string; ticket?: Error; answer?: () => Response }> = [
+        { name: "ticket 403", ticket: Object.assign(refusal("forbidden"), { status: 403 }) },
+        ...["unauthorized", "unknown_client", "daily_limit", "monthly_limit"].map((code) => ({
+          name: `Signal ${code}`,
+          answer: () => Response.json({ error: "openbot_broker", code }, { status: 429 }),
+        })),
+        { name: "invalid_grant", answer: () => Response.json({ error: "invalid_grant" }, { status: 400 }) },
+      ];
+      for (const { name, ticket, answer } of cases) {
+        const { needsSignIn } = await failedRenewal(records, ticket, answer);
+        expect(needsSignIn, `${name}: no sign-in was asked.`);
+      }
+      return cases.map(({ name }) => name).join(", ");
     });
 
     await check("A plan limit in the host ticket becomes the host's limit", async () => {

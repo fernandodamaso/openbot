@@ -1,6 +1,9 @@
 export const PROCESS_LAUNCHER_START_DEADLINE_MS = 10_000;
+export const PROCESS_LAUNCHER_CHECK_MS = 10_000;
+export const PROCESS_LAUNCHER_SILENT_CHECKS = 6;
 
 export type ProcessLauncherRequest =
+  | { readonly kind: "ping"; readonly id: number }
   | {
       readonly kind: "spawn";
       readonly id: number;
@@ -17,6 +20,7 @@ export type ProcessLauncherRequest =
 
 export type ProcessLauncherEvent =
   | { readonly kind: "ready" }
+  | { readonly kind: "pong"; readonly id: number }
   | { readonly kind: "spawned"; readonly id: number; readonly pid: number }
   | { readonly kind: "stdout"; readonly id: number; readonly data: Uint8Array }
   | { readonly kind: "stderr"; readonly id: number; readonly data: Uint8Array }
@@ -34,7 +38,7 @@ export type ProcessLauncherEvent =
       readonly signal: NodeJS.Signals | null;
     };
 
-const REQUEST_KINDS: ReadonlySet<unknown> = new Set(["spawn", "stdin", "stdin-end", "release-output", "kill"]);
+const REQUEST_KINDS: ReadonlySet<unknown> = new Set(["ping", "spawn", "stdin", "stdin-end", "release-output", "kill"]);
 
 export function isProcessLauncherRequest(value: unknown): value is ProcessLauncherRequest {
   return (

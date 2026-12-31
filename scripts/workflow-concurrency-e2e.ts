@@ -303,12 +303,38 @@ try {
     assert.equal(response.status, 400, JSON.stringify(response.body));
     assert.ok(JSON.stringify(response.body).includes(sourceText("error.workflow.serverTooOld")));
     const summary = (await runCauseEffect(current().workflows.get(workflowId))).summary;
-    assert.equal(summary.concurrency, undefined, "An old client changed the concurrency.");
-    return { status: response.status };
+    assert.deepEqual(summary.concurrency, { mode: "queue" }, "An old client changed the concurrency.");
+    const listed = await call("POST", WORKFLOWS_ROUTES.list, {
+      token: owner,
+      body: {},
+      capabilities: teamCapabilitiesForProtocol(PROTOCOL).filter(
+        (capability) => capability !== WORKFLOWS_CONCURRENCY_CAPABILITY,
+      ),
+    });
+    assert.equal(listed.status, 200, JSON.stringify(listed.body));
+    assert.ok(JSON.stringify(listed.body).includes(workflowId), "An old client does not get the workflow.");
+    return { status: response.status, listed: listed.status };
   });
 
-  await step("skip: a second event while a run is open is skipped, and nothing is queued", async () => {
+  await step(
+    "default: with no chosen rule, a second event waits in line, and every client sees that rule",
+    async () => {
+      const workflowId = await workflow("Default", approvalGraph());
+      const { summary } = await ok(WORKFLOWS_ROUTES.get, owner, { workflowId });
+      assert.deepEqual(record(summary, "summary").concurrency, { mode: "queue" });
+      assert.equal((await deliver(workflowId, "d1", "Order #1")).kind, "started");
+      assert.deepEqual(await deliver(workflowId, "d2", "Order #2"), { kind: "queued" });
+      const view = await runsView(owner, workflowId);
+      assert.deepEqual(view.open, ["Order #1"]);
+      assert.deepEqual(view.queued, ["Order #2"]);
+      return view;
+    },
+  );
+
+  await step("skip: when the user chose Skip, a second event is skipped, and nothing is queued", async () => {
     const workflowId = await workflow("Skip", approvalGraph());
+    const chosen = await ok(WORKFLOWS_CONCURRENCY_ROUTES.setConcurrency, owner, { workflowId, mode: "skip" });
+    assert.equal(chosen.concurrency, undefined);
     assert.equal((await deliver(workflowId, "s1", "Order #1")).kind, "started");
     assert.deepEqual(await deliver(workflowId, "s2", "Order #2"), { kind: "ignored", reason: "busy" });
     const view = await runsView(owner, workflowId);

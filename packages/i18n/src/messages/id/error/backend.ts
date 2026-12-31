@@ -90,6 +90,8 @@ export const messages = {
     "Pemadatan tidak memperkecil obrolan ini. Setelah dua kali dipadatkan, obrolan masih menggunakan {percent}% jendela konteks model sehingga OpenBot menghentikan pemadatan. Alat dan instruksi menggunakan sebagian besar jendela konteks. Nonaktifkan server MCP atau Kendali Komputer yang tidak dibutuhkan agen ini, atau pilih model dengan jendela konteks lebih besar. Lalu mulai obrolan baru.",
   "error.backend.contextCompactionStopped":
     "Pemadatan obrolan ini gagal dua kali berturut-turut sehingga OpenBot menghentikan pemadatan otomatis. Setiap percobaan mengirim seluruh obrolan ke model dan mengurangi kuota paket Anda. Pilih Padatkan sekarang untuk mencoba lagi, atau mulai obrolan baru.",
+  "error.backend.contextCompactionStoppedLocal":
+    "Pemadatan obrolan ini gagal dua kali berturut-turut sehingga OpenBot menghentikan pemadatan otomatis. Pilih Padatkan sekarang untuk mencoba lagi, atau mulai obrolan baru.",
   "error.backend.contextCompactionRetrying":
     "Penyedia gagal memadatkan obrolan ini dan sedang mencoba lagi. Pesan baru di obrolan ini menunggu hingga pemadatan selesai. Jika tidak segera selesai, OpenBot akan menghentikan pemadatan dan mengirim pesan Anda.",
   "error.backend.contextCompactionFailed":
@@ -501,6 +503,16 @@ export const messages = {
     "{provider} gagal menghubungi server MCP {name}. Buka {name} di Marketplace > Aplikasi, lalu pastikan alamatnya benar dan server berjalan. Mulai obrolan baru untuk mencoba lagi.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} terhubung ke server MCP {name}, tetapi tidak mendapat daftar alat yang bisa digunakan. Pastikan aplikasi yang menjalankan server terbuka, siap, dan versi terbaru. Tunggu satu menit, lalu kirim pesan baru.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} gagal memulai server MCP {name} karena server menolak akses. Buka server itu di Marketplace > Aplikasi, lalu masuk lagi atau periksa kuncinya. Akun Anda mungkin tidak dapat memakai server ini.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} gagal memulai server MCP {name} karena OpenBot gagal memperbarui sesi masuk. Jika peringatan ini muncul lagi, buka server di Marketplace > Aplikasi, pilih Keluar, lalu masuk lagi.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} gagal memulai server MCP {name} karena alamatnya tidak memberi jawaban yang dapat dipakai. Buka server di Marketplace > Aplikasi, lalu periksa alamatnya.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} gagal memulai server MCP {name}, jadi alatnya tidak tersedia. {provider} mencoba lagi pada pesan berikutnya. Jika peringatan ini muncul lagi, agen dengan penyedia lain mungkin dapat memakainya.",
+  "error.backend.mcpServerLastStartFailed":
+    "Tes berhasil, tetapi upaya mulai terakhir oleh {provider} gagal. Kirim pesan baru untuk mencoba lagi. Alasannya: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} tidak dapat memakai server MCP {name}, karena tidak menerima jawaban server itu. Chat baru tidak membantu. Agen dengan penyedia lain mungkin dapat memakainya.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

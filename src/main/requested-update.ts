@@ -161,6 +161,10 @@ export class RequestedUpdate extends EventEmitter<{ preference: [UpdatePreferenc
     this.#refusalRetryMs = options.refusalRetryMs ?? DEFAULT_REFUSAL_RETRY_MS;
     this.#maximumIdleWait = options.maximumIdleWait ?? null;
     this.#notInstalledVersion = options.notInstalledVersion ?? null;
+    if (this.#notInstalledVersion)
+      this.#log(
+        `The automatic install skips ${this.#notInstalledVersion}: the last restart did not install it. A person can start it again.`,
+      );
     this.#pollMs = options.pollMs ?? DEFAULT_POLL_MS;
     this.#graceMs = options.graceMs ?? DEFAULT_GRACE_MS;
     this.#automaticSpreadMs = options.automaticSpreadMs ?? AUTOMATIC_RESTART_SPREAD_MS;

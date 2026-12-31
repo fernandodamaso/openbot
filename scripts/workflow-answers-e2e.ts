@@ -402,6 +402,36 @@ try {
     ],
   });
   check("edit_workflow saves a check on a field that a step before gives", typed.ok, typed.text);
+  check(
+    "a new check on an unknown field gets no advice about a field that the edit takes away",
+    !refused.text.includes("takes urgency away"),
+    refused.text,
+  );
+  const typedFlow: { workflowId: string; ids: Record<string, string> } = JSON.parse(typed.text);
+  const cutSource = { op: "disconnect", from: typedFlow.ids.rate, to: typedFlow.ids.gate };
+  const editTyped = (ops: unknown[]) => tool("edit_workflow", { workflowId: typedFlow.workflowId, ops });
+  const lostField = await editTyped([cutSource]);
+  const uncut = await runCauseEffect(workflows.get(typedFlow.workflowId));
+  check(
+    "edit_workflow refuses a disconnect that takes the field of a check away, and tells how to do it in one call (#46174)",
+    !lostField.ok &&
+      lostField.text.includes("takes priority away from the check, so nothing was saved") &&
+      lostField.text.includes("in one edit_workflow call") &&
+      uncut.graph.edges.length === 1,
+    lostField.text,
+  );
+  const newSource = await editTyped([
+    cutSource,
+    { op: "add", ref: "again", kind: "llm", fields: { prompt: "Rate it again.", answer: TRIAGE } },
+    { op: "connect", from: "again", to: typedFlow.ids.gate },
+  ]);
+  check("the advised call with the disconnect and the new source is saved", newSource.ok, newSource.text);
+  const newIds: { ids: Record<string, string> } = JSON.parse(newSource.text);
+  const cleared = await editTyped([
+    { op: "disconnect", from: newIds.ids.again, to: typedFlow.ids.gate },
+    { op: "update", node: typedFlow.ids.gate, fields: { check: null, rule: "Is it urgent?" } },
+  ]);
+  check("the advised call that clears the check is saved", cleared.ok, cleared.text);
   const badSpec = await tool("edit_workflow", {
     title: "Bad spec",
     ops: [{ op: "add", ref: "rate", kind: "llm", fields: { prompt: "Rate it.", answer: "priority: colour" } }],

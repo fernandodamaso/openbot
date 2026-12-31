@@ -121,6 +121,13 @@ const CODE_FIELD_WORDS: Record<Exclude<AppLanguage, "system" | "en">, CodeFieldW
     recovery: /kurtarma|yedek|\bacil\b/,
     otherField: /kurtarma|yedek|\bacil\b|telefon|indirim|kupon|hediye|davet|referans|kart|posta|\bulke/,
   },
+  uz: {
+    code: /\bkod(?:i|ini|ni|ingiz|ingizni)?\b/,
+    authenticatorApp: /\b(?:autentifikator|tasdiqlash ilovasi)\b/,
+    message: /\b(?:elektron |e ?)pochta|\bsms|\bmatnli xabar/,
+    recovery: /tiklash|zaxira|favqulodda/,
+    otherField: /tiklash|zaxira|favqulodda|telefon|chegirma|kupon|sovg[ʻ'‘’ ]?a|taklif|karta|pochta|mamlakat|davlat/,
+  },
   zh: {
     code: /验证码|动态码|安全码|代码/,
     authenticatorApp: /(?:验证|认证)(?:器|应用程序| ?app)|身份(?:验证|认证)应用/,

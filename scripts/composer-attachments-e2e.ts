@@ -153,6 +153,20 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   }
 
   const source = await freshDraft("Chief");
+  for (const before of ["", "older draft"]) {
+    const text = `Text from another app over "${before}"`;
+    await source.fill(before);
+    await source.evaluate((host, value) => {
+      host.textContent = value;
+    }, text);
+    await page.getByRole("button", { name: "Send message", exact: true }).waitFor();
+    await openAgent("Builder");
+    await openAgent("Chief");
+    assert.equal(await layout(source), text);
+  }
+  await clearTestDraft(source);
+  results.push("Text that another app puts in the message box becomes the draft.");
+
   const droppedPath = resolve(out, "image.png");
   writeFileSync(droppedPath, new Uint8Array(png));
   const mouse = await page.context().newCDPSession(page);

@@ -65,6 +65,48 @@ apt-get() {
 echo continued >>"$EVENTS"
 `;
 
+const MEMORY_RULES_HARNESS = `
+source "$1"
+UNIT_DIRECTORY=$2
+EVENTS=$3
+systemctl() { echo "systemctl $*" >>"$EVENTS"; }
+guard_memory_outside_openbot
+`;
+
+const TMPFS_HARNESS = `
+source "$1"
+INSTALL=$2
+UNIT_DIRECTORY=$3
+RESTORE=$4/restore
+TMP_MOUNT_UNIT=$4/usr-tmp.mount
+TMP_MOUNT_FROM_FSTAB=$4/gen-tmp.mount
+FSTAB_FILE=$4/fstab
+MEMINFO_FILE=$5
+EVENTS=$6
+findmnt() {
+  local target=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --target) target=$2; shift 2 ;;
+      *) shift ;;
+    esac
+  done
+  case "$target" in
+    /dev/shm) [ -n "$E2E_DEV_SHM" ] && echo "$E2E_DEV_SHM" || return 1 ;;
+    /tmp) [ -n "$E2E_TMP" ] && echo "$E2E_TMP" || return 1 ;;
+    *) return 1 ;;
+  esac
+}
+mount() { echo "mount $*" >>"$EVENTS"; }
+systemctl() {
+  echo "systemctl $*" >>"$EVENTS"
+  case "$*" in
+    "mask --quiet tmp.mount") ln -s /dev/null "$UNIT_DIRECTORY/tmp.mount" ;;
+  esac
+}
+"$7"
+`;
+
 interface CrashRecovery {
   snapshot: string;
   markers: string[];
@@ -219,6 +261,180 @@ function packagesScenario(directory: string) {
   return { optional, required };
 }
 
+function memoryRulesScenario(directory: string) {
+  const work = join(directory, "memory-rules");
+  const units = join(work, "units");
+  const events = join(work, "events");
+  mkdirSync(units, { recursive: true });
+  writeFileSync(events, "");
+
+  const run = () => {
+    const result = spawnSync("bash", ["-c", MEMORY_RULES_HARNESS, NAME, HOSTED_UPDATE, units, events], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH ?? "" },
+    });
+    assert.equal(result.status, 0, `guard_memory_outside_openbot failed: ${result.stderr}`);
+  };
+
+  run();
+  const expectedRules = {
+    "cron.service.d/50-openbot.conf": "[Service]\nMemoryMax=50%\nMemorySwapMax=25%\nOOMPolicy=continue\n",
+    "-.slice.d/50-openbot.conf": "[Slice]\nManagedOOMSwap=kill\n",
+    "system.slice.d/50-openbot.conf": "[Slice]\nMemoryMin=128M\n",
+    "systemd-oomd.service.d/50-openbot.conf": "[Service]\nMemoryMin=64M\n",
+    "ssh.service.d/50-openbot.conf": "[Service]\nMemoryMin=64M\n",
+  };
+  for (const [relativePath, expectedContent] of Object.entries(expectedRules)) {
+    assert.equal(
+      readFileSync(join(units, relativePath), "utf8"),
+      expectedContent,
+      `Unexpected content in ${relativePath}.`,
+    );
+  }
+  const firstEvents = readFileSync(events, "utf8").split("\n").filter(Boolean);
+  assert.deepEqual(firstEvents, ["systemctl daemon-reload"]);
+
+  writeFileSync(events, "");
+  run();
+  const secondEvents = readFileSync(events, "utf8").split("\n").filter(Boolean);
+  assert.deepEqual(secondEvents, [], "The second memory rules run must not reload systemd.");
+  return { rules: Object.keys(expectedRules), firstEvents, secondEvents };
+}
+
+function runTmpfsStep(
+  work: string,
+  step: "limit_dev_shm" | "keep_tmp_on_disk",
+  options: {
+    memTotalKib: number;
+    devShm?: string;
+    tmp?: string;
+    selfHosted?: boolean;
+    devShmUnit?: boolean;
+    fstab?: string;
+  },
+): { events: string[]; stdout: string } {
+  const install = join(work, "install");
+  const units = join(work, "units");
+  const meminfo = join(work, "meminfo");
+  const events = join(work, "events");
+  mkdirSync(join(install, "hosted"), { recursive: true });
+  mkdirSync(units, { recursive: true });
+  writeFileSync(join(work, "usr-tmp.mount"), "[Mount]\nWhat=tmpfs\n");
+  writeFileSync(meminfo, `MemTotal:       ${options.memTotalKib} kB\n`);
+  writeFileSync(events, "");
+  if (options.selfHosted) writeFileSync(join(install, "hosted", "mode"), "self\n");
+  else rmSync(join(install, "hosted", "mode"), { force: true });
+  if (options.devShmUnit) writeFileSync(join(units, "dev-shm.mount"), "[Mount]\n");
+  else rmSync(join(units, "dev-shm.mount"), { force: true });
+  if (options.fstab !== undefined) writeFileSync(join(work, "fstab"), options.fstab);
+  else rmSync(join(work, "fstab"), { force: true });
+
+  const result = spawnSync(
+    "bash",
+    ["-c", TMPFS_HARNESS, NAME, HOSTED_UPDATE, install, units, work, meminfo, events, step],
+    {
+      encoding: "utf8",
+      env: {
+        PATH: process.env.PATH ?? "",
+        E2E_DEV_SHM: options.devShm ?? "",
+        E2E_TMP: options.tmp ?? "",
+      },
+    },
+  );
+  assert.equal(result.status, 0, `${step} failed: ${result.stderr}`);
+  return {
+    events: readFileSync(events, "utf8").split("\n").filter(Boolean),
+    stdout: result.stdout.trim(),
+  };
+}
+
+function tmpfsLimitsScenario(directory: string) {
+  const work = join(directory, "tmpfs-limits");
+  mkdirSync(work, { recursive: true });
+  const gib = 1024 * 1024 * 1024;
+
+  const shm16 = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${2 * MEBIBYTE}`,
+  });
+  assert.deepEqual(shm16.events, [`mount -o remount,size=${2 * gib} /dev/shm`]);
+
+  const shm4 = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 4 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${2 * gib} ${2 * MEBIBYTE}`,
+  });
+  assert.deepEqual(shm4.events, [`mount -o remount,size=${gib} /dev/shm`]);
+
+  const shmAlreadySmall = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${2 * gib} ${2 * MEBIBYTE}`,
+  });
+  assert.deepEqual(shmAlreadySmall.events, []);
+
+  const shmFull = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${2 * gib - 16 * MEBIBYTE}`,
+  });
+  assert.deepEqual(shmFull.events, [`mount -o remount,size=${2 * gib + 48 * MEBIBYTE} /dev/shm`]);
+
+  const shmNearFull = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${8 * gib - 16 * MEBIBYTE}`,
+  });
+  assert.deepEqual(shmNearFull.events, []);
+
+  const shmCustomUnit = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${2 * MEBIBYTE}`,
+    devShmUnit: true,
+  });
+  assert.deepEqual(shmCustomUnit.events, []);
+
+  const shmFstab = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${2 * MEBIBYTE}`,
+    fstab: "# comment\ntmpfs\t/dev/shm\ttmpfs\tdefaults,size=4G\t0\t0\n",
+  });
+  assert.deepEqual(shmFstab.events, []);
+
+  const shmFstabCommented = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${2 * MEBIBYTE}`,
+    fstab: "# tmpfs /dev/shm tmpfs defaults,size=4G 0 0\n/dev/sda2 / ext4 defaults 0 1\n",
+  });
+  assert.deepEqual(shmFstabCommented.events, [`mount -o remount,size=${2 * gib} /dev/shm`]);
+
+  const shmSelfHosted = runTmpfsStep(work, "limit_dev_shm", {
+    memTotalKib: 16 * 1024 * 1024,
+    devShm: `/dev/shm tmpfs ${8 * gib} ${2 * MEBIBYTE}`,
+    selfHosted: true,
+  });
+  assert.deepEqual(shmSelfHosted.events, []);
+
+  const tmpFirst = runTmpfsStep(work, "keep_tmp_on_disk", {
+    memTotalKib: 16 * 1024 * 1024,
+    tmp: `/tmp tmpfs ${8 * gib} ${16 * MEBIBYTE}`,
+  });
+  assert.equal(tmpFirst.stdout, "The next boot puts /tmp on the disk.");
+  assert.deepEqual(tmpFirst.events, ["systemctl mask --quiet tmp.mount", `mount -o remount,size=${gib} /tmp`]);
+
+  const tmpSecond = runTmpfsStep(work, "keep_tmp_on_disk", {
+    memTotalKib: 16 * 1024 * 1024,
+    tmp: `/tmp tmpfs ${gib} ${16 * MEBIBYTE}`,
+  });
+  assert.equal(tmpSecond.stdout, "");
+  assert.deepEqual(tmpSecond.events, []);
+
+  const tmpOnDisk = runTmpfsStep(work, "keep_tmp_on_disk", {
+    memTotalKib: 16 * 1024 * 1024,
+    tmp: `/ ext4 ${200 * gib} ${80 * gib}`,
+  });
+  assert.equal(tmpOnDisk.stdout, "");
+  assert.deepEqual(tmpOnDisk.events, []);
+
+  return { shm16: shm16.events, shm4: shm4.events, tmpFirst: tmpFirst.events, tmpSecond: tmpSecond.events };
+}
+
 rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const directory = mkdtempSync(join(tmpdir(), `${NAME}-`));
@@ -226,7 +442,9 @@ try {
   const apply = applyScenario(directory);
   const stage = stageScenario(directory);
   const packages = packagesScenario(directory);
-  const report = { ok: true, checkedAt: new Date().toISOString(), apply, stage, packages };
+  const memoryRules = memoryRulesScenario(directory);
+  const tmpfsLimits = tmpfsLimitsScenario(directory);
+  const report = { ok: true, checkedAt: new Date().toISOString(), apply, stage, packages, memoryRules, tmpfsLimits };
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   logger.info(`Passed. Report: ${join(OUT, "report.json")}`);
 } finally {

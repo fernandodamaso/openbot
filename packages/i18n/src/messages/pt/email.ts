@@ -31,6 +31,7 @@ export const messages = {
   "email.place.drafts": "Rascunhos",
   "email.place.sent": "Enviados",
   "email.place.archive": "Arquivo",
+  "email.place.junk": "Spam",
   "email.place.folder": "Pasta",
   "email.place.tag": "Tag",
 

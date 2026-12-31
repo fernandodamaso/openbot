@@ -723,6 +723,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "Invia un messaggio a {name}",
   "mobile.settings.shortcuts.card.messagePrompt": "Messaggio per {name}",
   "mobile.settings.shortcuts.card.talk": "Parla con {name}",
+  "mobile.settings.shortcuts.card.dictate": "Detta a {name}",
   "mobile.settings.shortcuts.changeAgent": "Cambia agente",
   "mobile.settings.shortcuts.chooseAgent": "Scegli l’agente usato dai comandi rapidi.",
   "mobile.settings.shortcuts.unavailable": "Agente non disponibile",
@@ -731,6 +732,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "Parla con l’agente",
   "mobile.settings.shortcuts.talk.detail": "Avvia una conversazione vocale con {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Avvia una conversazione vocale",
+  "mobile.settings.shortcuts.dictate.title": "Detta all’agente",
+  "mobile.settings.shortcuts.dictate.detail": "Registra un messaggio per {name}. Premi di nuovo per inviarlo.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Registra un messaggio. Premi di nuovo per inviarlo.",
   "mobile.settings.shortcuts.message.title": "Invia messaggio",
   "mobile.settings.shortcuts.message.detail": "Invia a {name} senza aprire l’app",
   "mobile.settings.shortcuts.message.detailAny": "Invia un messaggio senza aprire l’app",
@@ -741,6 +745,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Tutti gli agenti, con pulsanti per voce e messaggi",
   "mobile.settings.shortcuts.talk.description":
     "Avvia una conversazione vocale con l’agente scelto in OpenBot, Impostazioni > Comandi rapidi.",
+  "mobile.settings.shortcuts.dictate.description":
+    "Registra un messaggio per l’agente scelto in OpenBot, Impostazioni > Comandi rapidi. Eseguilo di nuovo per fermare e inviare.",
   "mobile.settings.shortcuts.message.description":
     "Invia un messaggio all’agente scelto in OpenBot, Impostazioni > Comandi rapidi. L’app non si apre.",
   "mobile.settings.shortcuts.open.description":
@@ -765,6 +771,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "Apri chat",
   "mobile.settings.shortcuts.voice.failed": "OpenBot non è riuscito ad avviare la conversazione vocale.",
   "mobile.settings.shortcuts.voice.noVoice": "Configura la conversazione vocale in OpenBot, Impostazioni > Voce.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot non è riuscito ad avviare il dettato.",
+  "mobile.settings.shortcuts.dictate.inCall": "Termina prima la conversazione vocale, poi detta.",
   "mobile.settings.invite.title": "Invita amici",
   "mobile.settings.invite.heading": "Un biglietto. Un amico.",
   "mobile.settings.invite.subtitle": "Strappa il tagliando lungo la linea per condividere l’invito.",

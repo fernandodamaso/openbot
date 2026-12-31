@@ -22,6 +22,9 @@ import { elfSearchPaths, ORIGIN_SEARCH_PATH } from "./elf-search-paths";
 
 const logger = createOpenBotLogger("prepare-voice");
 
+const WINDOWS_RUST_FLAGS_VARIABLE = "CARGO_TARGET_X86_64_PC_WINDOWS_MSVC_RUSTFLAGS";
+const STATIC_C_RUNTIME_FLAG = "-C target-feature=+crt-static";
+
 const SHERPA_ONNX_VERSION = "2.0.3";
 const SPEECH_DETECTOR_FILE = {
   url: `https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/${VOICE_SPEECH_DETECTOR}`,
@@ -127,7 +130,8 @@ async function prepareTinyAsrRuntime(targetKey: TinyAsrTarget): Promise<void> {
   const lock = await loadTinyAsrRuntimeLock();
   const libraryName = lock.libraries[targetKey];
   const destination = join(runtimeRoot, libraryName);
-  const marker = `${lock.commit}@${lock.recipeVersion}`;
+  const linksStaticRuntime = targetKey === "win32-x64";
+  const marker = `${lock.commit}@${lock.recipeVersion}${linksStaticRuntime ? "+crt-static" : ""}`;
   if (existsSync(tinyAsrMarker) && (await readFile(tinyAsrMarker, "utf8")).trim() === marker && existsSync(destination))
     return;
   const release = lock.artifactRelease;
@@ -159,6 +163,11 @@ async function prepareTinyAsrRuntime(targetKey: TinyAsrTarget): Promise<void> {
     );
   }
   logger.info(`Building ${libraryName} from pinned TinyASR commit ${lock.commit.slice(0, 10)}…`);
+  if (linksStaticRuntime) {
+    process.env[WINDOWS_RUST_FLAGS_VARIABLE] = [process.env[WINDOWS_RUST_FLAGS_VARIABLE], STATIC_C_RUNTIME_FLAG]
+      .filter(Boolean)
+      .join(" ");
+  }
   await buildTinyAsrSharedLibrary(destination);
   await writeFile(tinyAsrMarker, `${marker}\n`);
 }

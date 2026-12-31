@@ -28,6 +28,7 @@ export const messages = {
   "queue.item.steerFallback.routineRun": "Сейчас выполняется регулярная задача, поэтому сообщение ждёт в очереди.",
   "queue.item.steerFallback.agentRequest":
     "Сейчас выполняется запрос другого агента, поэтому сообщение ждёт в очереди.",
+  "queue.item.steerFallback.agentReport": "Агент сейчас читает отчёт, поэтому сообщение ждёт в очереди.",
   "queue.item.runAsTask": "Запустить в новой ветке",
   "queue.item.runAsTaskLabel": "Запустить сообщение в очереди {position} в новой ветке",
   "queue.item.deleteLabel": "Удалить сообщение {position} из очереди",

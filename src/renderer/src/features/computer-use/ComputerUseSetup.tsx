@@ -21,6 +21,7 @@ import {
   Monitor,
   MousePointer2,
   RefreshCw,
+  RotateCcw,
   SettingsSection,
   Skeleton,
   SwitchField,
@@ -64,6 +65,7 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
   const [savingAccess, setSavingAccess] = createSignal(false);
   const [accessError, setAccessError] = createSignal(false);
   const [busyPermission, setBusyPermission] = createSignal<MacPermissionId | null>(null);
+  const [resettingPermission, setResettingPermission] = createSignal<MacPermissionId | null>(null);
   const [restarting, setRestarting] = createSignal(false);
   const [restartError, setRestartError] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
@@ -137,6 +139,22 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
       if (!disposed) setOpenError(errorMessage(cause, t("computerUse.error.openSettings")));
     } finally {
       if (!disposed) setBusyPermission(null);
+    }
+  }
+
+  async function resetPermission(permission: MacPermissionId): Promise<void> {
+    if (busyPermission() || resettingPermission() || savingAccess()) return;
+    setResettingPermission(permission);
+    setError(null);
+    setOpenError(null);
+    const pushedBefore = pushedState;
+    try {
+      const next = newestState(await computerUsePort().computerUse.resetPermission(permission), pushedBefore);
+      if (!disposed) setState(next);
+    } catch (cause) {
+      if (!disposed) setOpenError(errorMessage(cause, t("computerUse.help.resetFailed")));
+    } finally {
+      if (!disposed) setResettingPermission(null);
     }
   }
 
@@ -267,9 +285,11 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
           fallback={
             <PermissionGroup
               busy={busyPermission()}
+              resetting={resettingPermission()}
               permissions={permissions()}
               stillMissing={stillMissing()}
               onOpen={openPermission}
+              onReset={resetPermission}
             />
           }
         >
@@ -280,9 +300,11 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
           >
             <PermissionGroup
               busy={busyPermission()}
+              resetting={resettingPermission()}
               permissions={permissions()}
               stillMissing={stillMissing()}
               onOpen={openPermission}
+              onReset={resetPermission}
             />
             {recheck()}
           </SettingsSection>
@@ -372,9 +394,11 @@ export function ComputerUseSetup(props: ComputerUseSetupProps) {
 
 function PermissionGroup(props: {
   busy: MacPermissionId | null;
+  resetting: MacPermissionId | null;
   permissions: ComputerUseState["permissions"];
   stillMissing: ReadonlySet<MacPermissionId>;
   onOpen: (permission: MacPermissionId) => Promise<void>;
+  onReset: (permission: MacPermissionId) => Promise<void>;
 }) {
   return (
     <ItemGroup class="settings-modal-card computer-use-card computer-use-permission-list">
@@ -383,9 +407,11 @@ function PermissionGroup(props: {
           <MacPermissionRow
             permission={permission}
             busy={props.busy === permission.id}
-            disabled={props.busy !== null}
+            resetting={props.resetting === permission.id}
+            disabled={props.busy !== null || props.resetting !== null}
             stillMissing={props.stillMissing.has(permission.id)}
             onOpen={(id) => void props.onOpen(id)}
+            onReset={(id) => void props.onReset(id)}
           />
         )}
       </For>
@@ -396,15 +422,21 @@ function PermissionGroup(props: {
 export function MacPermissionRow(props: {
   permission: ComputerUseState["permissions"][number];
   busy: boolean;
+  resetting?: boolean | undefined;
   disabled: boolean;
   stillMissing: boolean;
   onOpen: (permission: MacPermissionId) => void;
+  onReset?: ((permission: MacPermissionId) => void) | undefined;
 }) {
   const { t } = useText();
   const details = () => PERMISSION_DETAILS[props.permission.id];
   const stillMissing = () => (props.stillMissing ? t(details().stillMissing) : undefined);
   const newName = () =>
     props.permission.id === "accessibility" ? t("computerUse.permission.accessibility.newName") : undefined;
+  const resetHandler = () => {
+    const handler = props.onReset;
+    return handler ? () => handler(props.permission.id) : undefined;
+  };
   return (
     <PermissionRow
       icon={details().icon}
@@ -414,8 +446,10 @@ export function MacPermissionRow(props: {
       stillMissingDetail={newName()}
       granted={props.permission.granted}
       busy={props.busy}
+      resetting={props.resetting}
       disabled={props.disabled}
       onOpen={() => props.onOpen(props.permission.id)}
+      onReset={resetHandler()}
     />
   );
 }
@@ -428,8 +462,10 @@ export function PermissionRow(props: {
   stillMissingDetail?: string | undefined;
   granted: boolean;
   busy: boolean;
+  resetting?: boolean | undefined;
   disabled: boolean;
   onOpen: () => void;
+  onReset?: (() => void) | undefined;
 }) {
   const { t } = useText();
   const grantClass = () => (props.granted ? undefined : "computer-use-grant");
@@ -459,6 +495,19 @@ export function PermissionRow(props: {
             <CircleCheck aria-hidden="true" />
             {t("computerUse.granted")}
           </Badge>
+        </Show>
+        <Show when={!props.granted && Boolean(props.stillMissing && props.onReset)}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            loading={props.resetting}
+            disabled={props.disabled}
+            onClick={() => props.onReset?.()}
+          >
+            <RotateCcw aria-hidden="true" />
+            {t("computerUse.help.resetEntry")}
+          </Button>
         </Show>
         <Button
           type="button"

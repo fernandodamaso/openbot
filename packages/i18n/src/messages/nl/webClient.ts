@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot laadt langzamer dan normaal",
   "webClient.slowLoad.body": "Controleer je internetverbinding en laad de pagina daarna opnieuw.",
   "webClient.slowLoad.reload": "Opnieuw laden",
+  "webClient.oldBrowser.title": "Deze browser is te oud voor OpenBot",
+  "webClient.oldBrowser.body":
+    "Werk je browser of apparaat bij en open deze pagina daarna opnieuw. Is er geen update, gebruik OpenBot dan op een nieuwer apparaat.",
   "webClient.login.failed": "Inloggen mislukt.",
   "webClient.login.requestFailed": "Het accountverzoek is mislukt.",
   "webClient.login.sessionFailed": "Kan deze sessie niet controleren.",

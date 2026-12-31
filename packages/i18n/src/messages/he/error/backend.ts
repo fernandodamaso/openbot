@@ -82,6 +82,8 @@ export const messages = {
     "הדחיסה אינה מקטינה את הצ'אט הזה: אחרי שתי דחיסות הוא עדיין תופס {percent}% מחלון ההקשר של המודל, ולכן OpenBot מפסיק לדחוס אותו. כלים והנחיות תופסים את רוב החלון. יש לכבות את שרתי ה-MCP או את השליטה במחשב שהסוכן הזה לא צריך, או לבחור מודל עם חלון גדול יותר. אחר כך יש להתחיל צ'אט חדש.",
   "error.backend.contextCompactionStopped":
     "שתי דחיסות של הצ'אט הזה נכשלו ברצף, ולכן OpenBot מפסיק לדחוס אותו אוטומטית. כל ניסיון שולח את כל הצ'אט למודל וצורך ממגבלת התוכנית שלך. יש לבחור Compact now כדי לנסות שוב, או להתחיל צ'אט חדש.",
+  "error.backend.contextCompactionStoppedLocal":
+    "שתי דחיסות של הצ'אט הזה נכשלו ברצף, ולכן OpenBot מפסיק לדחוס אותו אוטומטית. יש לבחור Compact now כדי לנסות שוב, או להתחיל צ'אט חדש.",
   "error.backend.contextCompactionRetrying":
     "הספק לא הצליח לדחוס את הצ'אט הזה ומנסה שוב. הודעות חדשות בצ'אט הזה ממתינות עד שהדחיסה תסתיים. אם היא לא תסתיים בקרוב, OpenBot יעצור אותה וישלח את ההודעות שלך.",
   "error.backend.contextCompactionFailed": "דחיסת הצ'אט הזה נכשלה. הצ'אט לא השתנה. הודעות ממתינות נשלחות עכשיו לסוכן.",
@@ -462,6 +464,16 @@ export const messages = {
     "{provider} לא הצליח להגיע לשרת ה-MCP {name}. יש לפתוח את {name} בחנות, אפליקציות, ולוודא שהכתובת שלו נכונה ושהשרת פועל. לאחר מכן יש להתחיל צ׳אט חדש כדי לנסות שוב.",
   "error.backend.mcpServerNoToolListInProvider":
     "{provider} הגיע לשרת ה-MCP {name}, אבל לא קיבל רשימת כלים שאפשר להשתמש בה. יש לוודא שהאפליקציה שמריצה את השרת פתוחה, מוכנה ומעודכנת. יש להמתין דקה ואז לשלוח הודעה חדשה.",
+  "error.backend.mcpServerAccessRefusedInProvider":
+    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי השרת סירב לגישה. יש לפתוח אותו בחנות, אפליקציות, ולהתחבר שוב או לבדוק את המפתח שלו. ייתכן שהחשבון שלך לא יכול להשתמש בשרת הזה.",
+  "error.backend.mcpServerSignInNotRenewedInProvider":
+    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי OpenBot לא הצליח לחדש את ההתחברות. אם האזהרה חוזרת, יש לפתוח את השרת בחנות, אפליקציות, לבחור התנתקות ולהתחבר שוב.",
+  "error.backend.mcpServerAddressUnusableInProvider":
+    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, כי הכתובת שלו לא החזירה תשובה שמישה. יש לפתוח את השרת בחנות, אפליקציות, ולבדוק את הכתובת שלו.",
+  "error.backend.mcpServerNotStartedInProvider":
+    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}, ולכן הכלים שלו לא זמינים. {provider} ינסה שוב בהודעה מאוחרת יותר. אם האזהרה חוזרת, ייתכן שסוכן עם ספק אחר יכול להשתמש בשרת.",
+  "error.backend.mcpServerLastStartFailed":
+    "הבדיקה הצליחה, אבל ההפעלה האחרונה על ידי {provider} נכשלה. יש לשלוח הודעה חדשה כדי לנסות שוב. הסיבה הייתה: {reason}",
   "error.backend.mcpServerAnswerRefusedByProvider":
     "{provider} לא יכול להשתמש בשרת ה-MCP {name}, כי הוא לא מקבל תשובה של השרת. צ'אט חדש לא יעזור. ייתכן שסוכנים עם ספקים אחרים יכולים להשתמש בו.",
   "error.backend.mcpServerAnswerRefusedAtLastStart":

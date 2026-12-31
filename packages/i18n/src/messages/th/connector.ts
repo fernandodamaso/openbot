@@ -432,6 +432,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "อ่านอย่างเดียว",
   "connector.whatsapp.senderMentions": "เฉพาะเมื่อถูกกล่าวถึง",
   "connector.whatsapp.senderEveryMessage": "ทุกข้อความ",
+  "connector.whatsapp.everyMessageDetail":
+    "เอเจนต์อ่านทุกข้อความและตอบคำขอ คำทักทาย คำขอบคุณ และการคุยกันระหว่างผู้คนจะไม่ได้รับคำตอบ เมนชันหมายเลขเพื่อให้ได้รับคำตอบเสมอ",
   "connector.whatsapp.addContact": "เพิ่มผู้ติดต่อ",
   "connector.whatsapp.addGroup": "เพิ่มกลุ่ม",
   "connector.whatsapp.contactTitle": "เพิ่มผู้ติดต่อ",

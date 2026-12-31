@@ -146,6 +146,8 @@ export const messages = {
   "status.agent.addFolders": "允許 {agent} 更改 {folders} 中的檔案。",
   "status.agent.newAgentFolders": "建立代理 {agent}，並允許它更改 {folders} 中的檔案。",
   "status.agent.feedbackSending": "正在將你的回饋傳送給 OpenBot 團隊…",
+  "status.agent.workflowCreate": "使用列出的步驟建立工作流 {title}。",
+  "status.agent.workflowChange": "按列出的內容更改工作流 {title}。",
   "status.agent.workflowDelete": "刪除工作流 {title} 及其執行記錄和版本。其未完成的步驟會停止。",
   "status.agent.deleteAgents": "刪除 {agents} 及其聊天和檔案。此操作無法撤銷。",
   "status.agent.deleteAgentsWithProviderHistory":
@@ -181,6 +183,8 @@ export const messages = {
   "status.agent.meetStepName": "正在輸入訪客名稱 {guest}。",
   "status.agent.meetStepRequest": "正在以 {guest} 的身份請求加入 Google Meet。",
   "status.agent.meetRefused": "Google Meet 拒絕了訪客，且未說明原因。請選擇「Reconnect」重試。",
+  "status.agent.meetRecorded":
+    "Google Meet 正在錄製或轉寫此通話，因此助手無法加入。請讓主持人停止錄製或轉寫，然後選擇「Reconnect」。",
   "status.agent.meetNotStarted": "Google Meet 通話未能開始。請幾分鐘後重試。",
   "status.agent.meetStoppedAt": "Google Meet 在此步驟停止：{detail}",
   "status.agent.meetStoppedWaiting": "{guest} 等待加入時，Google Meet 已停止。",

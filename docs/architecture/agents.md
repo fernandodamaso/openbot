@@ -495,8 +495,16 @@ threads. `ThreadModels` (`src/backend/agent/thread-models.ts`) owns the table. I
 (`src/backend/agent/lane-models.ts`) with `RoutineModels`, so [Routine models](#routine-models) also says
 how a thread's run resolves its model, waits at a limit, uses a backup and handles a removed account.
 
+The finish check, its related checks and the title request of a thread or routine use the model that ran it
+(`AgentService.#sideRequestAgent`, #46359), with the same rules as the agent's main chat: a cheaper known model when
+there is one. When that model takes no such request (Muse refuses it, and a custom endpoint saved in OpenBot gets
+none, #35206), or the provider no longer lists it, the agent's model answers. Before, they used the agent's model, so a local
+server with one loaded model changed the model or the check ended with no answer.
+
 A person makes the choice when the thread starts or later. An agent makes it with the optional
-model parameters of `openbot.start_task`. Follow-ups and restarts keep the choice. A routine's thread
+model parameters of `openbot.start_task`. `providerAccountId` names the account, an id from `list_models` (#46453).
+Without it, OpenBot uses the default account of another provider or an account of its pool, and a refusal names the
+connected accounts that have the model. OpenBot does not choose one of them by itself. Follow-ups and restarts keep the choice. A routine's thread
 refuses a choice, because the routine owns its model.
 
 Clients read the choice in `model` of the agent task and set it through `agent.setTaskModel`. A joined
@@ -720,7 +728,14 @@ text or the draft. The host masks the answer, refuses an empty answer, a long an
 and adds it to the main chat as an assistant message with a `proactive-` turn ID. It does not
 start a turn, so routines, channels and chat apps do not see it. The host computer and the person's
 phones show it as a normal reply that opens the chat. If the agent has a running or queued turn,
-the host waits one minute and tries again until the deadline window ends. If the model is not
+the host waits one minute and tries again. It waits for at least half of the time between the due
+reminder and the last useful alert time, and for a longer lead until 30 minutes before that time
+(`workHoldEnd` in `src/backend/follow-ups/policy.ts`). Then it sends the private alert and does not
+write in the chat, so a long turn cannot hide a deadline (#46388). The host reads the message that the
+agent works on now only after its turn, so it compares the words of that message and of queued ones
+with the plan first. A message that names the plan delays the alert, at most until ten minutes before
+the last useful time, because the turn can finish or change the plan. No wording holds the alert
+longer, so one alert can come for a plan that such a message has just finished. If the model is not
 available or the answer is refused, the host sends the private alert instead. The host
 keeps the last 20 posts per person.
 For up to two days, a related message in that private chat can give the agent the latest
@@ -747,7 +762,14 @@ a promise if the next retry is too late or a spending limit blocks the review.
 The host can still review a message with several times. A promise to check in before
 a future event does not start another turn immediately.
 
-The host waits for a free model slot and gives foreground work priority. An explicit review
+The host waits for a free model slot and gives foreground work priority. A review that waits for the
+agent tries again each minute, and at once when a turn of that agent ends (`turnEnded` in
+`src/backend/follow-ups/service.ts`). In the last hour before a deadline, it runs beside the agent's
+work. The deadline is a time that the local date reader finds in any waiting message of that agent, or the time of an
+open item with no alert yet, so a correction from an earlier turn is read before the alert. When alerts
+are off, or the primary agent may not contact the person, no check runs beside the work. A message with
+a time that the reader does not find waits for the end of the turn. One of the three background slots always stays
+free, and budgets, the plan reserve and the retry times after a failure apply. An explicit review
 can include up to 12 of the person's last messages from the last week. That number applies to
 one request. All agents can review new work throughout the day. A pause keeps existing items.
 Deletion also stops the server from starting more reviews for that person.
@@ -884,6 +906,13 @@ a client keeps the agents that the client does not show, and refuses to add one.
 
 Only a person with server administration access can add mail or GitHub. Each connector is off
 by default. Mail cannot close a chat item. A matching reply in Sent closes a mail item.
+A reply matches only when the From or Reply-To address of the request is in its To, Cc or Bcc, so a
+forward to another person keeps the item open. A Sent copy with no recipients counts as a reply. When
+the request is not in its saved folder, the host finds it by its Message-ID and saves the new place.
+A request in Trash, Junk or Archive, or in a folder inside them, counts as removed. Gmail shows a move
+and an archive in the same way when the email already has the label, so there only a label that the
+email did not have on arrival counts as a move. A folder that the host cannot read makes the check
+fail, and the host tries again later (#46474).
 A closed pull request or a successful set of checks clears a failure. The host checks up to
 five linked pull requests each hour for seven days. It does not send the check results to a
 model. Each failure needs a current check of that same pull request before an alert.
@@ -1531,7 +1560,7 @@ a paused workflow.
   approval waits for the user; a rejection stops the run. An output shows a desktop notification or
   posts to a messaging place.
 - `WorkflowTriggers` (`workflow-triggers.ts`) gives schedule triggers to the routine timer as an
-  extra due source. An occurrence is skipped while the workflow has an open run, and missed
+  extra due source. An occurrence waits while the workflow has an open run, and missed
   occurrences become one run. A schedule trigger gives the next steps the run time in UTC and in
   the time zone of the trigger, the same "Local time of this run" line that a routine prompt has.
   A manual run of a schedule trigger gives its start time. A webhook trigger has a route of its own owner kind (`workflow`); see
@@ -1539,8 +1568,11 @@ a paused workflow.
 - A GitHub trigger starts a run for each event of the OpenBot GitHub App that matches it
   (`github-matching.ts`); see [Workflow GitHub triggers](events.md#workflow-github-triggers). A
   GitHub run blocks only its own issue or pull request: a second event for the same item waits, and
-  events for other items run at the same time. Schedule and webhook triggers keep one open run per
-  workflow. A GitHub output (`github-output.ts`) changes GitHub as the App's bot through
+  events for other items run at the same time, until the user chooses a rule in the run settings. The
+  rule "While a run is open" is one for each workflow (`concurrency_mode`): skip, wait in line, or run
+  at the same time up to a limit. While the user did not choose one (`concurrency_chosen` is 0), the
+  store computes it: wait in line, or up to 10 at the same time when the workflow has a GitHub trigger.
+  A schedule trigger then still keeps one open run. A GitHub output (`github-output.ts`) changes GitHub as the App's bot through
   `src/main/github-rest.ts`, with 10 actions. "Agent chooses" asks a model to choose labels or a
   person from the repository's own lists, and drops other values. `workflow_github_actions` keeps
   each change, so a restart does not post a comment, review or issue again. When a Discord mention
@@ -1550,14 +1582,16 @@ a paused workflow.
   and so starts no Actions. A file that it cannot copy keeps its Discord link, which expires.
 - An email trigger starts a run for each new email in a mailbox of the Email page that matches it
   (`email-matching.ts`): folder, sender (addresses or `@domain`), a word of the subject, and only
-  mail with files. The email watcher gives only mail that arrived in the last 24 hours and skips mail
+  mail with files. The watcher finds the mail on its own connection, and a second connection reads it.
+  When that read finds nothing or has a temporary error, `email-arrivals.ts` opens the folder again and
+  reads again, up to 7 times in 9 minutes. The watcher gives only mail of the last 24 hours and skips mail
   from the mailbox's own addresses. It also skips automatic replies (`Auto-Submitted: auto-replied`,
   `Precedence: auto_reply`) and other automatic mail from a mailbox of the same server, so two
   workflows cannot answer each other without end. The folder choice shows only the inbox and the
   folders that a sender rule of the Email page moves mail to, because the watcher sees only these.
-  Mail that arrives while OpenBot is off is not given. A workflow
-  keeps one open run: another email is skipped, and the same email (its `Message-ID`, or folder and
-  UID) starts no second run. The run payload is the email as data, not instructions, with at most
+  Mail that arrives while OpenBot is off is not given. While a run
+  is open, another email follows the rule of the workflow (by default it waits in line), and the same
+  email (its `Message-ID`, or folder and UID) starts no second run. The run payload is the email as data, not instructions, with at most
   `WORKFLOW_EMAIL_BODY_LIMIT` characters of text. An email output replies in the thread of the
   trigger email or sends a new email to the `To` addresses with a subject, and sends it or saves it as
   a draft. `To`, the subject and the message take `{{name}}` values, such as `{{from}}`. It uses the
@@ -1708,9 +1742,20 @@ a paused workflow.
   agent's own chat or in a side thread that the person opened or branched
   (`AgentTasks.isPersonThread`: origin `user`, no routine, no messaging link or channel). A routine or
   workflow run, an external chat, a thread that the agent started or an agent message gets a tool
-  failure: a run can carry text from outside, such as a webhook body, and a run can send messages and
-  post to outside services. Reads stay open. No tool waits for a run, so the guidance tells the agent
+  failure for `delete_workflow` and `run_workflow`: a run can carry text from outside, such as a webhook
+  body, and a run can send messages and post to outside services. Reads stay open. No tool waits for a run, so the guidance tells the agent
   to read the run once and report what still runs.
+- In such a turn, `edit_workflow` shows an approval card (`WorkflowEditApproval`, `ownerOnly`, also for
+  an agent with Full access). An external chat, a channel and a turn that serves one still get a tool failure.
+  The host checks the edit first, then lists each change from the two graphs (`workflow-change-list.ts`),
+  not from the text of the agent. Secrets in the list are masked. The card names an agent, a channel, a
+  connection and a mailbox; a messaging place stays an ID. When two of them have the same name, the card adds
+  the ID (`distinctName`), and it tells steps with the same name apart. A schedule is in the list only while the trigger runs on
+  it. In such a turn, `read_workflow` tells the agent (`editing`) to write its report before the card. After Approve, the host saves the graph that the
+  card listed, one time. When the revision or the title changed after the card opened, it saves nothing and
+  the agent makes a new proposal. An approval does not run the workflow and does not cover a later edit.
+  The list goes in `command` and the title in `reason` of the usual approval, so the Team API has no new
+  field: `workflowChangeApproval` (`packages/team-client`) reads it, and an older client shows it as text.
 - A team member's message on a server can use all workflow tools with the rights that the member has
   on Workflows (`workflow-access.ts`, the same rules as `workflows-v1`): a change or a delete needs the
   manage level for each step agent, before and after the change, a run needs the chat level, and only
@@ -1721,7 +1766,7 @@ a paused workflow.
 - `delete_workflow` also waits for the person's approval card (`awaitToolApproval` with `alwaysAsk`),
   also for an agent with Full access: a delete loses the runs and versions. A decline is a tool
   failure that tells the agent not to try again. The guidance tells the agent not to ask in chat
-  first, so the person answers once. `scripts/agent-workflow-gate-e2e.ts` checks both rules.
+  first, so the person answers once. `scripts/agent-workflow-gate-e2e.ts` checks these rules.
 
 ## CRM
 
@@ -2098,7 +2143,13 @@ does not change the thread. Archive is the task close; opening or sending to an 
 restores it. Rename sets a `user` title, which later messages do not change. Delete hides the thread
 at once and shows an Undo toast; when the toast ends, `AgentService.deleteTask` cancels the queued
 messages and deletes the thread with its conversation, attachments, event history and provider
-session. It refuses a thread with a running turn. The main thread has no archive, rename or delete.
+session. The provider's own copy goes last, in the background (`AgentRemoval.deleteChatHistory`, #46473),
+because a provider can need up to 15 seconds and a remote request stops at 15 seconds. A copy that the
+provider cannot delete stays, and the log gives the provider and the count. A Codex session is not in this
+step: the archive of the thread already archives it, and after the delete of the rows OpenBot cannot see
+its last own turn. Data retention also uses `deleteTask`, but keeps the provider's copy
+(`providerHistory: "keep"`). `deleteTask` refuses a thread with a running turn. The main thread has no
+archive, rename or delete.
 
 An agent reads its other conversations with `openbot.history_search` and `openbot.history_read`
 (`src/backend/agent/history-tools.ts`). Memory keeps facts, not a log of work, so these tools answer
@@ -2743,7 +2794,11 @@ cannot run after a corrected one, and it does not leave its turn while the actio
 one. The Gemini CLI answers each app form with `cancel` itself (`cancelsMcpForms`), so for a local (stdio) server
 OpenBot shows the form and answers the server (`mcp-stdio-forms.ts`). That card closes 165 seconds after the
 start of the tool call, before the 3-minute limit of the CLI. Two cards use the same path but come from Codex, which keeps waiting (`codexAsksItself`), so they have no
-limit: the permission to run an MCP tool, and the request to connect a ChatGPT app again. These hold
+limit: the permission to run an MCP tool, and the request to connect a ChatGPT app again. The second one has
+the 10-minute limit in a routine run, a workflow step and a channel routine run (`#runsUnattended`, #46305),
+because Codex holds all tool results while it waits and the later runs would be skipped. After the limit, the same
+request in that turn gets `cancel` at once. Equal requests of one turn (same app, account and reason) share one card,
+and its answer goes to each of them (`waitingCalls`). In a chat, that card still waits for the answer. These hold
 their turn until the answer: permission approvals, secret questions, app forms with a secret field, location
 and health cards, a question in a routine thread while the provider can wait, and a question in a chat with
 no route for a late answer.
@@ -3094,7 +3149,11 @@ A message to an agent that runs a turn follows the busy-message mode: "steer" ta
 running turn, "queue" starts it after the turn. The default is "steer" (`DEFAULT_BUSY_MESSAGE_MODE`).
 A user message does not steer into a turn that runs a request from another agent: it waits with the
 `steer-failed` mark and runs as its own turn, because the agent can answer only the other agent and
-end the turn (#20454). A manual Steer on the queued message still takes it into that turn. The desktop
+end the turn (#20454). The message of a person who shares a computer with the server also waits while the turn
+holds a report or an answer from an agent, because `user_computer` refuses a turn with such a message (#46227).
+It goes before the reports that wait directly in front of it, so it waits for one turn only.
+For the same reason, a message from an agent stays out of the turn of a person who shares a computer.
+A manual Steer on the queued message still takes it into that turn. The desktop
 shows "Not steered" and the reason for its own agents. A turn that reads an answer for a passed-on request counts as
 such a request: the queue lists that running delivery with `expectsReply: true` (`#listedDelivery`). The Team API does not send the mark in the main
 chat queue, so each client of a joined server finds the reason from the delivery that runs in the active turn

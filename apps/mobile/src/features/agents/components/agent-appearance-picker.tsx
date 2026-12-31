@@ -2,6 +2,7 @@ import type { ExpressionId } from "@norbert_bodziony/bloub";
 import {
   AVATAR_COLOR_CHOICES,
   AVATAR_EXPRESSIONS,
+  AVATAR_STYLES,
   type AvatarColorChoice,
   type AvatarColorPresetId,
   type AvatarStyle,
@@ -22,16 +23,19 @@ import { useThemeColor } from "heroui-native/hooks";
 import { memo, type ReactNode, useCallback, useMemo, useState } from "react";
 import { Pressable, View } from "react-native";
 import { AgentColorGlow } from "@/features/agents/components/agent-color-glow";
-import { AvatarThumbnail, BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
-import { UsageSegments } from "@/features/agents/components/usage-segments";
+import { AvatarThumbnail, BloubAvatarPreview, usePreparedThumbnails } from "@/features/agents/components/bloub-avatar";
 import { type AvatarFace, avatarSeedForStyledFace } from "@/features/agents/model/avatar-candidates";
+import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
+import { Disclosure } from "@/shared/components/disclosure";
+import { DisclosureChevron } from "@/shared/components/disclosure-icon";
 import { haptics } from "@/shared/lib/haptics";
 import { isAndroid } from "@/shared/lib/platform";
+import type { SaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
-import { RotateCcw, Shuffle } from "@/shared/ui/icons";
-import type { AgentPhotoProps } from "./agent-photo";
+import { ImagePlus, RotateCcw, Shuffle } from "@/shared/ui/icons";
+import { AgentPhoto, type AgentPhotoProps } from "./agent-photo";
 
-const PREVIEW_SIZE = 144;
+const PREVIEW_SIZE = 124;
 const GLOW_HEIGHT = 340;
 
 export const HUE_LABELS = {
@@ -66,21 +70,35 @@ export interface AgentColorValue {
   color: AvatarColor | null;
 }
 
+interface AppearancePhoto {
+  selected: boolean;
+  available: boolean;
+  draftUri: string | undefined;
+  failure: SaveFailure | null;
+  onSelect: () => void;
+  onChoose: () => void;
+  onRemove: () => void;
+}
+
 interface AgentAppearancePickerProps extends AgentPhotoProps {
   seed: string;
   hue: AvatarHue | null;
   color: AvatarColor | null;
   name: string;
   nameField: ReactNode;
-  photoField?: ReactNode;
-  showFaces?: boolean;
+  photo?: AppearancePhoto;
   colorGlow?: boolean;
   disabled: boolean;
   onSeedChange: (seed: string) => void;
   onColorChange: (value: AgentColorValue) => void;
 }
 
-const SHAPE_COLUMNS = 5;
+const VALUE_SIZE = 28;
+const STYLE_SIZE = 40;
+const SHAPE_SIZE = 36;
+const EYES_SIZE = 30;
+const STYLE_COLUMNS = 4;
+const SHAPE_COLUMNS = 7;
 const EYES_COLUMNS = 8;
 const COLOR_COLUMNS = 9;
 
@@ -93,8 +111,7 @@ export function AgentAppearancePicker({
   color,
   name,
   nameField,
-  photoField,
-  showFaces = true,
+  photo,
   colorGlow = false,
   disabled,
   onSeedChange,
@@ -108,8 +125,10 @@ export function AgentAppearancePicker({
   const { shape, expression } = bloubAvatarProfile(seed, null);
   const resetSeed = useMemo(() => avatarDefaultSeed(faceKey, style), [faceKey, style]);
 
+  const removePhoto = photo?.selected ? photo.onRemove : undefined;
   const selectSeed = useCallback(
     (next: string) => {
+      removePhoto?.();
       if (next === seed) return;
       const nextColor = avatarHeadColor(next, null);
       if (color === null && hue === null && nextColor !== targetColor) {
@@ -119,7 +138,7 @@ export function AgentAppearancePicker({
       }
       onSeedChange(next);
     },
-    [color, faceKey, hue, onColorChange, onSeedChange, seed, targetColor],
+    [color, faceKey, hue, onColorChange, onSeedChange, removePhoto, seed, targetColor],
   );
   const selectFace = useCallback(
     (change: Partial<AvatarFace> & { style?: AvatarStyle }) => {
@@ -134,6 +153,38 @@ export function AgentAppearancePicker({
     () => selectFace(randomAvatarFace({ shape, expression })),
     [expression, selectFace, shape],
   );
+
+  const [openPart, setOpenPart] = useState<LookPart | null>(null);
+  const togglePart = (part: LookPart) => setOpenPart((current) => (current === part ? null : part));
+  const valueHue = choiceHue(hue, color, targetColor);
+  const colorChoice = AVATAR_COLOR_CHOICES.find((choice) => isAvatarColorChoice(choice, hue, color));
+  const colorLabel =
+    hue === null && color === null
+      ? "mobile.agent.appearance.automatic"
+      : colorChoice && avatarColorChoiceLabel(colorChoice);
+  const optionPictures = useCallback(() => {
+    const picture = (face: AvatarFace, faceStyle: AvatarStyle, size: number) => ({
+      seed: avatarSeedForStyledFace(faceKey, face, faceStyle),
+      size,
+    });
+    return [
+      ...AVATAR_STYLES.map((option) => picture({ shape, expression }, option, STYLE_SIZE)),
+      ...SUPPORTED_AVATAR_SILHOUETTES.map((option) => picture({ shape: option, expression }, style, SHAPE_SIZE)),
+      ...AVATAR_EXPRESSIONS.map((option) => picture({ shape, expression: option }, style, EYES_SIZE)),
+    ];
+  }, [expression, faceKey, shape, style]);
+  usePreparedThumbnails(optionPictures, valueHue, color);
+  const faceOptions = {
+    faceKey,
+    style,
+    shape,
+    expression,
+    hue,
+    color,
+    shownColor: targetColor,
+    disabled,
+    onSelect: selectFace,
+  };
 
   return (
     <View className="gap-5">
@@ -157,42 +208,158 @@ export function AgentAppearancePicker({
         />
       </View>
       {nameField}
-      {photoField ? (
-        <AppearanceSection title={t("mobile.agent.appearance.photo")}>
-          <View className="flex-row flex-wrap items-center justify-center gap-2 p-2">{photoField}</View>
-        </AppearanceSection>
-      ) : null}
-      {showFaces ? (
-        <>
-          <AvatarStyleOptions style={style} disabled={disabled} onStyleChange={selectStyle} />
-          <AvatarShapeOptions
-            faceKey={faceKey}
-            style={style}
-            shape={shape}
-            expression={expression}
-            hue={hue}
-            color={color}
-            shownColor={targetColor}
-            disabled={disabled}
-            onSelect={selectFace}
-            canReset={seed !== resetSeed}
-            onReset={resetFace}
-            onShuffle={shuffleFace}
+      <SettingsSection
+        title={t("mobile.agent.appearance.look")}
+        failure={photo?.failure}
+        titleAction={
+          <>
+            {photo?.selected ? (
+              <HeadingAction
+                label={t("mobile.agent.photo.change")}
+                disabled={disabled}
+                icon="photo"
+                onPress={photo.onChoose}
+              />
+            ) : null}
+            {seed !== resetSeed ? (
+              <HeadingAction
+                label={t("mobile.agent.appearance.resetFace")}
+                disabled={disabled}
+                icon="reset"
+                onPress={resetFace}
+              />
+            ) : null}
+            <HeadingAction
+              label={t("mobile.agent.appearance.randomFace")}
+              disabled={disabled}
+              icon="shuffle"
+              onPress={shuffleFace}
+            />
+          </>
+        }
+      >
+        <LookRow
+          title={t("mobile.agent.appearance.styleHeading")}
+          valueLabel={t(photo?.selected ? "mobile.agent.appearance.photo" : STYLE_LABELS[style])}
+          value={
+            <AgentPhoto
+              agentId={agentId}
+              serverId={serverId}
+              imageUrl={photo?.selected ? photo.draftUri : null}
+              size={VALUE_SIZE}
+            >
+              <AvatarThumbnail seed={seed} hue={valueHue} color={color} size={VALUE_SIZE} keepsLast />
+            </AgentPhoto>
+          }
+          open={openPart === "style"}
+          onToggle={() => togglePart("style")}
+        >
+          <AvatarStyleOptions
+            {...faceOptions}
+            agentId={agentId}
+            serverId={serverId}
+            photo={photo}
+            onStyleChange={selectStyle}
           />
-          <AvatarEyesOptions
-            faceKey={faceKey}
-            style={style}
-            shape={shape}
-            expression={expression}
-            hue={hue}
-            color={color}
-            shownColor={targetColor}
-            disabled={disabled}
-            onSelect={selectFace}
-          />
+        </LookRow>
+        <LookRow
+          title={t("mobile.agent.appearance.shape")}
+          valueLabel={t("mobile.agent.appearance.shapeOption", {
+            number: SUPPORTED_AVATAR_SILHOUETTES.indexOf(shape) + 1,
+          })}
+          value={<AvatarThumbnail seed={seed} hue={valueHue} color={color} size={VALUE_SIZE} keepsLast part="body" />}
+          open={openPart === "shape"}
+          onToggle={() => togglePart("shape")}
+        >
+          <AvatarShapeOptions {...faceOptions} />
+        </LookRow>
+        <LookRow
+          title={t("mobile.agent.appearance.eyes")}
+          valueLabel={t("mobile.agent.appearance.eyesOption", { number: AVATAR_EXPRESSIONS.indexOf(expression) + 1 })}
+          value={<AvatarThumbnail seed={seed} hue={valueHue} color={color} size={VALUE_SIZE} keepsLast part="eyes" />}
+          open={openPart === "eyes"}
+          onToggle={() => togglePart("eyes")}
+        >
+          <AvatarEyesOptions {...faceOptions} />
+        </LookRow>
+        <LookRow
+          title={t("mobile.agent.appearance.colorHeading")}
+          valueLabel={colorLabel ? t(colorLabel) : undefined}
+          value={
+            <View style={{ width: VALUE_SIZE }} className="items-center">
+              {hue === null && color === null ? (
+                <AutomaticColorMark />
+              ) : (
+                <View className="size-6 rounded-full" style={{ backgroundColor: targetColor }} />
+              )}
+            </View>
+          }
+          open={openPart === "color"}
+          onToggle={() => togglePart("color")}
+        >
           <AvatarColorOptions hue={hue} color={color} disabled={disabled} onColorChange={onColorChange} />
-        </>
-      ) : null}
+        </LookRow>
+      </SettingsSection>
+    </View>
+  );
+}
+
+type LookPart = "style" | "shape" | "eyes" | "color";
+
+const STYLE_LABELS = {
+  plush: "mobile.agent.appearance.stylePlush",
+  flat: "mobile.agent.appearance.styleFlat",
+} as const satisfies Record<AvatarStyle, MobileTextKey>;
+
+function AutomaticColorMark() {
+  const { t } = useText();
+  const muted = useThemeColor("muted");
+  return (
+    <View
+      className="size-6 items-center justify-center rounded-full border"
+      style={{ borderColor: muted, borderStyle: "dashed" }}
+    >
+      <Typography type="body-xs" className="font-semibold text-foreground">
+        {t("mobile.agent.appearance.automaticShort")}
+      </Typography>
+    </View>
+  );
+}
+
+function LookRow({
+  title,
+  valueLabel,
+  value,
+  open,
+  onToggle,
+  children,
+}: {
+  title: string;
+  valueLabel?: string;
+  value: ReactNode;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  const muted = useThemeColor("muted");
+  return (
+    <View>
+      <SettingsRow
+        accessibilityLabel={valueLabel ? `${title}, ${valueLabel}` : title}
+        expanded={open}
+        onPress={onToggle}
+        trailing={
+          <View className="flex-row items-center gap-2">
+            {value}
+            <DisclosureChevron open={open} size={18} color={muted} closed="down" />
+          </View>
+        }
+      >
+        <Typography.Paragraph>{title}</Typography.Paragraph>
+      </SettingsRow>
+      <Disclosure open={open} className="px-2 pb-2">
+        {children}
+      </Disclosure>
     </View>
   );
 }
@@ -221,6 +388,8 @@ export function AppearanceSection({
   );
 }
 
+const HEADING_ICONS = { photo: ImagePlus, reset: RotateCcw, shuffle: Shuffle } as const;
+
 export function HeadingAction({
   label,
   icon,
@@ -228,12 +397,12 @@ export function HeadingAction({
   onPress,
 }: {
   label: string;
-  icon: "reset" | "shuffle";
+  icon: "photo" | "reset" | "shuffle";
   disabled: boolean;
   onPress: () => void;
 }) {
   const muted = useThemeColor("muted");
-  const Icon = icon === "reset" ? RotateCcw : Shuffle;
+  const Icon = HEADING_ICONS[icon];
   return (
     <Button
       isIconOnly
@@ -250,36 +419,6 @@ export function HeadingAction({
     </Button>
   );
 }
-
-const AvatarStyleOptions = memo(function AvatarStyleOptions({
-  style,
-  disabled,
-  onStyleChange,
-}: {
-  style: AvatarStyle;
-  disabled: boolean;
-  onStyleChange: (style: AvatarStyle) => void;
-}) {
-  const { t } = useText();
-  const options = useMemo(
-    () => [
-      { value: "plush" as const, label: t("mobile.agent.appearance.stylePlush") },
-      { value: "flat" as const, label: t("mobile.agent.appearance.styleFlat") },
-    ],
-    [t],
-  );
-  return (
-    <AppearanceSection title={t("mobile.agent.appearance.styleHeading")} plain>
-      <UsageSegments
-        options={options}
-        value={style}
-        disabled={disabled}
-        accessibilityLabel={t("mobile.agent.appearance.style")}
-        onChange={onStyleChange}
-      />
-    </AppearanceSection>
-  );
-});
 
 export function ChoiceCell({
   columns,
@@ -338,6 +477,81 @@ function choiceHue(hue: AvatarHue | null, color: AvatarColor | null, shownColor:
   return color === null && hue === null ? avatarHueForColor(shownColor) : hue;
 }
 
+const AvatarStyleOptions = memo(function AvatarStyleOptions({
+  faceKey,
+  style,
+  shape,
+  expression,
+  hue,
+  color,
+  shownColor,
+  disabled,
+  agentId,
+  serverId,
+  photo,
+  onStyleChange,
+}: Omit<FaceOptionsProps, "onSelect"> &
+  Pick<AgentPhotoProps, "agentId" | "serverId"> & {
+    photo: AppearancePhoto | undefined;
+    onStyleChange: (style: AvatarStyle) => void;
+  }) {
+  const { t } = useText();
+  const foreground = useThemeColor("foreground");
+  const thumbnailHue = choiceHue(hue, color, shownColor);
+  return (
+    <View
+      className="flex-row flex-wrap"
+      accessibilityRole="radiogroup"
+      accessibilityLabel={t("mobile.agent.appearance.style")}
+    >
+      {AVATAR_STYLES.map((option) => (
+        <ChoiceCell
+          key={option}
+          columns={STYLE_COLUMNS}
+          label={t(STYLE_LABELS[option])}
+          checked={option === style && !photo?.selected}
+          disabled={disabled}
+          onPress={() => onStyleChange(option)}
+        >
+          <View className="items-center gap-1">
+            <AvatarThumbnail
+              seed={avatarSeedForStyledFace(faceKey, { shape, expression }, option)}
+              hue={thumbnailHue}
+              color={color}
+              size={STYLE_SIZE}
+              keepsLast
+              animateColor={!isAndroid}
+            />
+            <Typography type="body-xs" numberOfLines={1} className="text-foreground">
+              {t(STYLE_LABELS[option])}
+            </Typography>
+          </View>
+        </ChoiceCell>
+      ))}
+      {photo ? (
+        <ChoiceCell
+          columns={STYLE_COLUMNS}
+          label={t(photo.available ? "mobile.agent.appearance.photo" : "mobile.agent.photo.add")}
+          checked={photo.selected}
+          disabled={disabled}
+          onPress={photo.available ? photo.onSelect : photo.onChoose}
+        >
+          <View className="items-center gap-1">
+            <AgentPhoto agentId={agentId} serverId={serverId} imageUrl={photo.draftUri} size={STYLE_SIZE}>
+              <View style={{ width: STYLE_SIZE, height: STYLE_SIZE }} className="items-center justify-center">
+                <ImagePlus color={foreground} size={24} />
+              </View>
+            </AgentPhoto>
+            <Typography type="body-xs" numberOfLines={1} className="text-foreground">
+              {t("mobile.agent.appearance.photo")}
+            </Typography>
+          </View>
+        </ChoiceCell>
+      ) : null}
+    </View>
+  );
+});
+
 const AvatarShapeOptions = memo(function AvatarShapeOptions({
   faceKey,
   style,
@@ -348,29 +562,8 @@ const AvatarShapeOptions = memo(function AvatarShapeOptions({
   shownColor,
   disabled,
   onSelect,
-  canReset,
-  onReset,
-  onShuffle,
-}: FaceOptionsProps & { canReset: boolean; onReset: () => void; onShuffle: () => void }) {
+}: FaceOptionsProps) {
   const { t } = useText();
-  const actions = (
-    <>
-      {canReset ? (
-        <HeadingAction
-          label={t("mobile.agent.appearance.resetFace")}
-          disabled={disabled}
-          icon="reset"
-          onPress={onReset}
-        />
-      ) : null}
-      <HeadingAction
-        label={t("mobile.agent.appearance.randomFace")}
-        disabled={disabled}
-        icon="shuffle"
-        onPress={onShuffle}
-      />
-    </>
-  );
   const seeds = useMemo(
     () =>
       SUPPORTED_AVATAR_SILHOUETTES.map((option) =>
@@ -380,32 +573,31 @@ const AvatarShapeOptions = memo(function AvatarShapeOptions({
   );
   const thumbnailHue = choiceHue(hue, color, shownColor);
   return (
-    <AppearanceSection title={t("mobile.agent.appearance.shape")} actions={actions}>
-      <View
-        className="flex-row flex-wrap"
-        accessibilityRole="radiogroup"
-        accessibilityLabel={t("mobile.agent.appearance.shape")}
-      >
-        {SUPPORTED_AVATAR_SILHOUETTES.map((option, index) => (
-          <ChoiceCell
-            key={option}
-            columns={SHAPE_COLUMNS}
-            label={t("mobile.agent.appearance.shapeOption", { number: index + 1 })}
-            checked={option === shape}
-            disabled={disabled}
-            onPress={() => onSelect({ shape: option })}
-          >
-            <AvatarThumbnail
-              seed={seeds[index] ?? faceKey}
-              hue={thumbnailHue}
-              color={color}
-              size={40}
-              animateColor={!isAndroid}
-            />
-          </ChoiceCell>
-        ))}
-      </View>
-    </AppearanceSection>
+    <View
+      className="flex-row flex-wrap"
+      accessibilityRole="radiogroup"
+      accessibilityLabel={t("mobile.agent.appearance.shape")}
+    >
+      {SUPPORTED_AVATAR_SILHOUETTES.map((option, index) => (
+        <ChoiceCell
+          key={option}
+          columns={SHAPE_COLUMNS}
+          label={t("mobile.agent.appearance.shapeOption", { number: index + 1 })}
+          checked={option === shape}
+          disabled={disabled}
+          onPress={() => onSelect({ shape: option })}
+        >
+          <AvatarThumbnail
+            seed={seeds[index] ?? faceKey}
+            hue={thumbnailHue}
+            color={color}
+            size={SHAPE_SIZE}
+            keepsLast
+            animateColor={!isAndroid}
+          />
+        </ChoiceCell>
+      ))}
+    </View>
   );
 });
 
@@ -427,32 +619,31 @@ const AvatarEyesOptions = memo(function AvatarEyesOptions({
   );
   const thumbnailHue = choiceHue(hue, color, shownColor);
   return (
-    <AppearanceSection title={t("mobile.agent.appearance.eyes")}>
-      <View
-        className="flex-row flex-wrap"
-        accessibilityRole="radiogroup"
-        accessibilityLabel={t("mobile.agent.appearance.eyes")}
-      >
-        {AVATAR_EXPRESSIONS.map((option, index) => (
-          <ChoiceCell
-            key={option}
-            columns={EYES_COLUMNS}
-            label={t("mobile.agent.appearance.eyesOption", { number: index + 1 })}
-            checked={option === expression}
-            disabled={disabled}
-            onPress={() => onSelect({ expression: option })}
-          >
-            <AvatarThumbnail
-              seed={seeds[index] ?? faceKey}
-              hue={thumbnailHue}
-              color={color}
-              size={30}
-              animateColor={!isAndroid}
-            />
-          </ChoiceCell>
-        ))}
-      </View>
-    </AppearanceSection>
+    <View
+      className="flex-row flex-wrap"
+      accessibilityRole="radiogroup"
+      accessibilityLabel={t("mobile.agent.appearance.eyes")}
+    >
+      {AVATAR_EXPRESSIONS.map((option, index) => (
+        <ChoiceCell
+          key={option}
+          columns={EYES_COLUMNS}
+          label={t("mobile.agent.appearance.eyesOption", { number: index + 1 })}
+          checked={option === expression}
+          disabled={disabled}
+          onPress={() => onSelect({ expression: option })}
+        >
+          <AvatarThumbnail
+            seed={seeds[index] ?? faceKey}
+            hue={thumbnailHue}
+            color={color}
+            size={EYES_SIZE}
+            keepsLast
+            animateColor={!isAndroid}
+          />
+        </ChoiceCell>
+      ))}
+    </View>
   );
 });
 
@@ -470,41 +661,35 @@ const AvatarColorOptions = memo(function AvatarColorOptions({
   const automatic = hue === null && color === null;
   const { t } = useText();
   return (
-    <AppearanceSection title={t("mobile.agent.appearance.colorHeading")}>
-      <View
-        className="flex-row flex-wrap"
-        accessibilityRole="radiogroup"
-        accessibilityLabel={t("mobile.agent.appearance.color")}
+    <View
+      className="flex-row flex-wrap"
+      accessibilityRole="radiogroup"
+      accessibilityLabel={t("mobile.agent.appearance.color")}
+    >
+      {AVATAR_COLOR_CHOICES.map((choice) => {
+        const checked = isAvatarColorChoice(choice, hue, color);
+        return (
+          <ChoiceCell
+            key={choice.swatch}
+            columns={COLOR_COLUMNS}
+            label={t(avatarColorChoiceLabel(choice))}
+            checked={checked}
+            disabled={disabled}
+            onPress={() => onColorChange({ hue: choice.hue, color: choice.color })}
+          >
+            <View className="size-6 rounded-full" style={{ backgroundColor: choice.swatch }} />
+          </ChoiceCell>
+        );
+      })}
+      <ChoiceCell
+        columns={COLOR_COLUMNS}
+        label={t("mobile.agent.appearance.automatic")}
+        checked={automatic}
+        disabled={disabled}
+        onPress={() => onColorChange({ hue: null, color: null })}
       >
-        {AVATAR_COLOR_CHOICES.map((choice) => {
-          const checked = isAvatarColorChoice(choice, hue, color);
-          return (
-            <ChoiceCell
-              key={choice.swatch}
-              columns={COLOR_COLUMNS}
-              label={t(avatarColorChoiceLabel(choice))}
-              checked={checked}
-              disabled={disabled}
-              onPress={() => onColorChange({ hue: choice.hue, color: choice.color })}
-            >
-              <View className="size-6 rounded-full" style={{ backgroundColor: choice.swatch }} />
-            </ChoiceCell>
-          );
-        })}
-        <ChoiceCell
-          columns={COLOR_COLUMNS}
-          label={t("mobile.agent.appearance.automatic")}
-          checked={automatic}
-          disabled={disabled}
-          onPress={() => onColorChange({ hue: null, color: null })}
-        >
-          <View className="size-6 items-center justify-center rounded-full border border-grouped-border">
-            <Typography type="body-xs" className="font-semibold text-foreground">
-              {t("mobile.agent.appearance.automaticShort")}
-            </Typography>
-          </View>
-        </ChoiceCell>
-      </View>
-    </AppearanceSection>
+        <AutomaticColorMark />
+      </ChoiceCell>
+    </View>
   );
 });

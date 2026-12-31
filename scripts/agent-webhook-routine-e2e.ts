@@ -7,6 +7,8 @@ import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS, type AgentEvent, routineConversationEvent } from "@openbot/contracts/ipc";
 import { decodeEventRoutines, type EventActivity, type EventRoutine } from "@openbot/contracts/ipc-events";
 import {
+  NOTION_VERIFY_SIGNATURE,
+  NOTION_WEBHOOK_FORMAT,
   STANDARD_WEBHOOKS_FORMAT,
   URL_TOKEN_WEBHOOK_FORMAT,
   WEBHOOK_DELIVERY_ID_HEADER,
@@ -157,6 +159,7 @@ const report: {
     pendingKeyGiven: boolean;
     pendingKeyAfterSchedule: boolean;
   };
+  notion?: { statuses: Record<string, number>; states: Record<string, string> };
   otherOwner?: {
     created: { secret: string | undefined; secretKey: string | undefined } | null;
     updated: { secret: string | undefined; secretKey: string | undefined } | null;
@@ -1044,6 +1047,65 @@ try {
   pass(
     "A URL token JSON body with no type starts a routine for webhook",
     senderStatuses.anyJson === 202 && anyJsonReceipt?.status === "started" && anyJsonReceipt.eventType === "webhook",
+  );
+
+  const notionStatuses: Record<string, number> = {};
+  const notionStates: Record<string, string> = {};
+  const notionVerify = (action: "start" | "poll" | "cancel") =>
+    Effect.runPromise(events.verifyNotionWebhook({ owner, id: webhookRoutineId, action }));
+  const notionSignature = (key: string, payload: string) =>
+    `sha256=${createHmac("sha256", key).update(payload).digest("hex")}`;
+  const notionToken = `secret_${randomBytes(32).toString("base64url")}`;
+  const notionSetup = JSON.stringify({ verification_token: notionToken });
+  const deliverNotion = async (key: string, payload: string) =>
+    (await deliverSender(NOTION_WEBHOOK_FORMAT, notionSignature(key, payload), payload)).status;
+  notionStatuses.windowClosed = await deliverNotion(notionToken, notionSetup);
+  await notionVerify("start");
+  notionStatuses.otherKey = await deliverNotion("not-the-token", notionSetup);
+  const notionEvent = (extra: { verification_token?: string } = {}) =>
+    JSON.stringify({ id: randomUUID(), type: "message.sent", timestamp: "2026-12-30T08:00:00.000Z", ...extra });
+  notionStatuses.eventWithToken = await deliverNotion(notionToken, notionEvent({ verification_token: notionToken }));
+  notionStates.afterRefusals = (await notionVerify("poll")).state;
+  notionStatuses.signedSetup = await deliverNotion(notionToken, notionSetup);
+  const notionReady = await notionVerify("poll");
+  notionStates.afterSignedSetup = notionReady.state;
+  const plantedToken = `secret_${randomBytes(32).toString("base64url")}`;
+  notionStatuses.secondToken = await deliverNotion(plantedToken, JSON.stringify({ verification_token: plantedToken }));
+  notionStatuses.event = await deliverNotion(notionToken, notionEvent());
+  await notionVerify("start");
+  const unsignedToken = `secret_${randomBytes(32).toString("base64url")}`;
+  notionStatuses.unsignedSetup = (
+    await deliverSender(
+      NOTION_WEBHOOK_FORMAT,
+      NOTION_VERIFY_SIGNATURE,
+      JSON.stringify({ verification_token: unsignedToken }),
+    )
+  ).status;
+  const unsignedReady = await notionVerify("poll");
+  await notionVerify("cancel");
+  report.notion = { statuses: notionStatuses, states: notionStates };
+  pass(
+    "Notion's setup request, signed with the token it delivers, gives the token while the window waits (#46253)",
+    notionStatuses.signedSetup === 200 && notionReady.state === "ready" && notionReady.token === notionToken,
+    JSON.stringify(report.notion),
+  );
+  pass("An event signed with that token starts the routine", notionStatuses.event === 202);
+  pass(
+    "A signed setup request is refused with no window, with another key, and after the first token",
+    notionStatuses.windowClosed === 401 &&
+      notionStatuses.otherKey === 401 &&
+      notionStatuses.eventWithToken === 401 &&
+      notionStates.afterRefusals === "waiting" &&
+      notionStatuses.secondToken === 401,
+    JSON.stringify(report.notion),
+  );
+  pass(
+    "A setup request with no signature still gives the token",
+    notionStatuses.unsignedSetup === 200 && unsignedReady.state === "ready" && unsignedReady.token === unsignedToken,
+  );
+  pass(
+    "A log line masks the Notion token",
+    !redactText(`token ${notionToken}`).includes(notionToken) && !redactText(unsignedToken).includes(unsignedToken),
   );
 
   const hasKey = async (agentId: string, name: string) =>

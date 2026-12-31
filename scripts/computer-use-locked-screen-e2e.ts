@@ -266,6 +266,9 @@ const HELPER_TIMEOUT =
   "the standard-user launch helper did not finish within 12s; a blocking shell dialog likely appeared on the session desktop";
 const ADMIN_LAUNCH_TIMEOUT = `Failed to launch: ${HELPER_TIMEOUT}`;
 const ADMIN_NAME_TIMEOUT = `App "Dynamo" was not found in shell:AppsFolder or by Windows PATH/association lookup: ${HELPER_TIMEOUT}`;
+const HELPER_NO_RESULT = "the standard-user launch helper exited with code 0x0 without a result";
+const ADMIN_LAUNCH_NO_RESULT = `Failed to launch: ${HELPER_NO_RESULT}`;
+const ADMIN_LAUNCH_NO_RESULT_NEW = `the launch failed: ${HELPER_NO_RESULT}.`;
 const LAUNCH_REFUSED = "Failed to launch: The system cannot find the file specified. (0x80070002)";
 const LAUNCH_ADVICE = "Do not launch it again before you call list_windows";
 const FINISH_CHECK_RESULT_CHARS = 240;
@@ -275,6 +278,8 @@ async function checkUnfinishedLaunches(client: LineClient): Promise<DynamicRecor
     ["a launch with no answer in time can be open already", LAUNCH_TIMEOUT, true],
     ["an administrator launch can be open already too", ADMIN_LAUNCH_TIMEOUT, true],
     ["an administrator launch by name says it too", ADMIN_NAME_TIMEOUT, true],
+    ["an administrator launch with no report can be open already", ADMIN_LAUNCH_NO_RESULT, true],
+    ["the new wording of a launch with no report says it too", ADMIN_LAUNCH_NO_RESULT_NEW, true],
     ["a refused launch keeps the driver answer", LAUNCH_REFUSED, false],
   ];
   const results: DynamicRecord[] = [];
@@ -286,6 +291,7 @@ async function checkUnfinishedLaunches(client: LineClient): Promise<DynamicRecor
     assert.equal(start.includes(LAUNCH_ADVICE), advised, `${name}: advice comes first`);
     assert.ok(first.includes(reason), `${name}: keeps the driver text`);
     assert.equal(String(answer.structured.message).includes(LAUNCH_ADVICE), advised, `${name}: structured message`);
+    assert.equal(first.includes("kill_app can refuse"), reason.includes(HELPER_NO_RESULT), `${name}: how to close it`);
     const code = advised ? "effect_unconfirmed" : "tool_invocation_failed";
     assert.equal(answer.structured.code, code, `${name}: code`);
     assert.ok(answer.texts.join("\n").length < CLIENT_COMPUTER_LIMITS.error, `${name}: fits a shared computer answer`);
@@ -301,6 +307,7 @@ async function checkRepeatedLaunches(client: LineClient, launches: DynamicRecord
   const cases: Array<[string, string, number]> = [
     ["a changed launch with no answer in time is not sent again", LAUNCH_TIMEOUT, 1],
     ["a changed administrator launch with no answer in time is not sent again", ADMIN_LAUNCH_TIMEOUT, 1],
+    ["a changed administrator launch with no report is not sent again", ADMIN_LAUNCH_NO_RESULT, 1],
     ["a changed launch that started nothing is sent as asked", LAUNCH_REFUSED, 2],
   ];
   const results: DynamicRecord[] = [];
@@ -576,7 +583,73 @@ async function checkBrowserRefusals(windows: LineClient, other: LineClient): Pro
   return results;
 }
 
+function snapshotRead(args: DynamicRecord): DynamicRecord {
+  const state = {
+    ...APP_WINDOW,
+    snapshot_id: args.snapshot,
+    ...(args.legacy === true ? { degraded: true, degraded_reason: `${LEGACY_READ}: a partial tree` } : {}),
+    ...(typeof args.since === "string" ? { since: args.since, since_status: "no_change" } : {}),
+  };
+  return { content: [text(TREE)], structuredContent: state };
+}
+
+const LEGACY_READ = "msaa_fallback_partial";
+
+async function checkLegacyClicks(windows: LineClient, other: LineClient): Promise<DynamicRecord[]> {
+  const results: DynamicRecord[] = [];
+  const token = (snapshot: string) => ({ element_token: `${snapshot}:1` });
+  const legacy = "s000000c1";
+  const unchanged = "s000000c2";
+  const modern = "s000000c3";
+  const viaSteps = "s000000c4";
+  const reused = "s000000c5";
+  for (const client of [windows, other]) {
+    await client.call("get_window_state", { snapshot: legacy, legacy: true });
+    await client.call("get_window_state", { snapshot: unchanged, since: legacy });
+    await client.call("get_window_state", { snapshot: modern });
+    await client.call("run_steps", { steps: [], snapshot: viaSteps, legacy: true });
+    await client.call("get_window_state", { snapshot: reused, legacy: true });
+    await client.call("get_window_state", { snapshot: reused });
+  }
+  const check = async (name: string, client: LineClient, tool: string, args: DynamicRecord, refused: boolean) => {
+    const answer = await client.call(tool, args);
+    assert.equal(answer.ok, !refused, name);
+    assert.equal(JSON.stringify(answer).includes("background_unavailable: OpenBot sent nothing"), refused, name);
+    results.push({ name });
+  };
+  const click = (snapshot: string, more: DynamicRecord = {}) => ({
+    tool: "click",
+    args: { ...token(snapshot), ...more },
+  });
+  const key = { press_key: { ...APP_WINDOW, key: "a" } };
+  const front = { delivery_mode: "foreground" };
+  const back = { delivery_mode: "background" };
+
+  await check("a background click on a legacy element is not sent", windows, "click", token(legacy), true);
+  await check("a click that names background is not sent", windows, "click", { ...token(legacy), ...back }, true);
+  await check("a read with no change keeps the mark", windows, "click", token(unchanged), true);
+  await check("a read at the end of a batch sets the mark", windows, "click", token(viaSteps), true);
+  await check("a foreground click is sent", windows, "click", { ...token(legacy), ...front }, false);
+  await check("another element is sent", windows, "click", token(modern), false);
+  await check("a new read under the same name drops the mark", windows, "click", token(reused), false);
+  await check("a click by position is sent", windows, "click", { ...APP_WINDOW, x: 1, y: 2 }, false);
+  await check("another action is sent", windows, "set_value", { ...token(legacy), value: "a" }, false);
+  await check("another platform sends the click", other, "click", token(legacy), false);
+
+  const batch = (steps: DynamicRecord[], more: DynamicRecord = {}) => ({ ...more, steps, observe: {} });
+  const mixed = batch([key, { click: token(legacy) }, click(modern)]);
+  await check("one legacy click stops the batch", windows, "run_steps", mixed, true);
+  await check("a batch in front is sent", windows, "run_steps", batch([click(legacy)], front), false);
+  await check("a step in front is sent", windows, "run_steps", batch([key, click(legacy, front)]), false);
+  const labelled = batch([key, click(legacy, { session: "own" })]);
+  await check("a step with its own session is not sent", windows, "run_steps", labelled, true);
+  await check("a step sets its own mode", windows, "run_steps", batch([click(legacy, back)], front), true);
+  await check("other steps are sent", windows, "run_steps", batch([key, click(modern)]), false);
+  return results;
+}
+
 function driverResult(tool: unknown, args: DynamicRecord): DynamicRecord {
+  if (typeof args.snapshot === "string") return snapshotRead(args);
   if (typeof args.browser === "string") return browserAnswer(args.browser);
   if (args.window_search === true) return windowSearch(tool, args);
   if (args.linux_windows === "untitled")
@@ -1218,6 +1291,9 @@ async function main(): Promise<void> {
     results.push(...(await checkPasswordHelper(kdeClient, linuxClient)));
     results.push(...(await checkBrowserRefusals(windowsClient, linuxClient)));
     results.push(...(await checkRecoveryReads(windowsClient, linuxClient, batches)));
+    const sentBefore = batches.length;
+    results.push(...(await checkLegacyClicks(windowsClient, linuxClient)));
+    assert.equal(batches.length - sentBefore, 5, "a refused batch does not reach the driver");
     results.push(...(await checkWindowControls(linuxClient, windowsClient)));
     await Effect.runPromise(macTap.listen({ upstream: address("driver"), tap: address("mac-tap") }));
     const macClient = new LineClient(address("mac-tap"));

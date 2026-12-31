@@ -406,22 +406,24 @@ import { sidebarAgentThreads } from "../agent-threads/sidebar-agent-threads";
 import { createTeammateThreadLoading, teammateThreads } from "../agent-threads/teammate-threads";
 import {
   agentErrorDetails,
+  agentErrorForServer,
   claimErrorToast,
   createTurnErrorBanners,
   isCompactionRefusal,
   isWarningNotice,
   mcpFailureFixableInMarketplace,
   readableAgentError,
-  remoteAgentError,
   runningThreadTurns,
 } from "../agents/agent-error-text";
 import { channelWorkFor, keepEqualRecord } from "../agents/agent-runtime-snapshot";
 import {
   agentTakeoverTabIds,
+  createMissingThreadListLoading,
   createNewestThreadLoading,
   createSideThreadWaitLoading,
   sideThreadToOpen,
   threadIdsOnScreen,
+  threadRoutineRuns,
   threadToOpenFromShownRow,
   withSideThreadAttention,
 } from "../agents/agent-thread-attention";
@@ -1806,6 +1808,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     request: () => hostRequest(),
     capabilities: () => workspace.state.capabilities,
     admin: () => canAdministerServer(workspace.state.host?.role),
+    agentError: (message) => agentErrorForServer(message, server()),
     onHostEvent: workspace.onHostEvent,
     setSpot: (input) => workspace.runtime.setWorkflowSpot(input),
     onReconnect(listener) {
@@ -3041,7 +3044,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
             key: `${serverId}:${event.agentId}`,
             agentName: agent.name,
             model: event.model,
-            reason: event.reason,
+            reason: agentErrorForServer(event.reason, server()),
             returnsInMinutes: event.returnsInMinutes,
           });
         return;
@@ -3049,7 +3052,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (event.type !== "error") return;
       if (event.agentId && serverId) {
         const key = composerDraftKey({ agentId: event.agentId, serverId });
-        const message = readableAgentError(remoteAgentError(event.message));
+        const message = readableAgentError(agentErrorForServer(event.message, server()));
         const closed = errorBanners.userClosedReroute(
           key,
           event.message,
@@ -3085,7 +3088,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         });
         return;
       }
-      const description = readableAgentError(remoteAgentError(event.message));
+      const description = readableAgentError(agentErrorForServer(event.message, server()));
       if (!claimErrorToast(description)) return;
       if (event.code === "mcp_server_not_started") {
         showMcpStartFailureToast(server()?.id ?? "", description, {
@@ -3602,6 +3605,10 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     const activity = sidebarActivity();
     const next = computeSidebarAgentStates({
       ...activity,
+      threadRoutineRuns:
+        workspace.state.status === "online"
+          ? threadRoutineRuns(agentThreads()?.tasks, activity.agentIds, activity.activeTurns)
+          : {},
       ...withSideThreadAttention(activity, agentThreads()?.tasks, activity.agentIds, threadWaits()),
       mutedAgentIds: muteSupported() ? mutedAgentIds(workspace.state.host?.hostId) : undefined,
     });
@@ -3620,6 +3627,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     waits: threadWaits,
   });
   createNewestThreadLoading({ tasks: () => agentThreads()?.tasks, agents: () => workspace.state.agents });
+  createMissingThreadListLoading({
+    tasks: () => agentThreads()?.tasks,
+    agentIds: () => {
+      const { agentIds, workingAgentIds } = sidebarActivity();
+      return agentIds.filter((agentId) => workingAgentIds.has(agentId));
+    },
+  });
   const shownTeammateThreads = createMemo(() => {
     const tasks = agentThreads()?.tasks;
     const tabs = agentThreads()?.tabs;
@@ -5486,7 +5500,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       onBack={closeHostPage}
                       ownChatColor={account().chatColor ?? undefined}
                       source={tasksSource}
-                      failureText={remoteAgentError}
+                      failureText={(text) => agentErrorForServer(text, server())}
                       responseStyle={responseStyle()}
                       turnStepLines={workspace.stepLines()}
                       mediaSource={runtime.attachmentMedia.withCopies}

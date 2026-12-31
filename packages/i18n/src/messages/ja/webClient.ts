@@ -12,6 +12,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot の読み込みにいつもより時間がかかっています",
   "webClient.slowLoad.body": "インターネット接続を確認してから、ページを再読み込みしてください。",
   "webClient.slowLoad.reload": "再読み込み",
+  "webClient.oldBrowser.title": "このブラウザは古いため OpenBot を使えません",
+  "webClient.oldBrowser.body":
+    "ブラウザまたはデバイスをアップデートしてから、このページをもう一度開いてください。アップデートがない場合は、新しいデバイスで OpenBot を使ってください。",
   "webClient.login.failed": "サインインに失敗しました。",
   "webClient.login.requestFailed": "アカウントのリクエストに失敗しました。",
   "webClient.login.sessionFailed": "このセッションを確認できませんでした。",

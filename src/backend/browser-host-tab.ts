@@ -50,6 +50,8 @@ export interface BrowserHostTab {
   blankBeforeReload?: boolean;
   keptSecrets?: readonly string[] | undefined;
   filledCard?: boolean;
+  cardMask?: "applying" | "applied" | undefined;
+  cardCover?: number;
   chargedCardFill?: { payment: string; numberField: string } | undefined;
   scriptedOrigins?: Set<string>;
   workerExposedOrigins?: Set<string>;

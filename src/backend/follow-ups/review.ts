@@ -72,6 +72,7 @@ export interface ReviewInput {
   }[];
   open: readonly FollowUpItem[];
   readsMail?: boolean;
+  besideWork?: boolean;
   current(): boolean;
 }
 
@@ -590,6 +591,12 @@ export function sharesSubject(evidence: string, text: string, minimum = 1) {
     if (++matches >= minimum) return true;
   }
   return false;
+}
+
+export function mentionsPlan(title: string, text: string) {
+  const object = planWords(title.slice(title.indexOf(" ") + 1));
+  const names = [...object].filter((word) => word.length > 1 && !/^\p{Script=Hiragana}+$/u.test(word));
+  return sharesSubject(names.join(" "), text);
 }
 
 export function continuesPlan(entries: readonly FollowUpEntry[], text: string, replyTo?: string | null): boolean {

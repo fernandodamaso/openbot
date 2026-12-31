@@ -166,6 +166,9 @@ export const messages = {
   },
   "error.import.transferPartSkipped":
     "לא ניתן היה לייבא חלקים מהקובץ. החלקים האחרים נמצאים בשרת הזה, לכן אל תייבאו את הקובץ שוב.",
+  "error.import.transferMessagesMissing":
+    "{name}: חלק מההודעות חסרות בקובץ או שלא ניתן לקרוא אותן. שאר ההודעות מיובאות. אין למחוק עדיין את המקור.",
+  "error.import.transferMessagesTooLarge": "{name}: חלק מההודעות גדולות מדי להעברה, ולכן אינן בקובץ.",
   "error.import.transferStalled": "ההעלאה נעצרה כי השרת לא ענה. בדוק את החיבור ונסה שוב.",
   "error.import.transferDiskFull": "אין מספיק מקום פנוי בדיסק של השרת עבור קובץ ההעברה. פנו מקום בשרת ואז נסו שוב.",
   "error.import.transferQuotaReached":

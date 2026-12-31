@@ -60,6 +60,7 @@ import {
   parseSpeechApiKey,
   parseSpeechInput,
   parseSpeechSettings,
+  parseTinyAsrPackRequest,
   parseVoiceApiKey,
   parseVoiceLiveStart,
   parseVoiceLiveStop,
@@ -199,6 +200,11 @@ export function voiceIpcHandlers({
       removeModel: payloadHandler(
         parseVoiceModelRequest,
         ({ modelId }): Promise<VoiceModelStatus> => runCauseEffect(voice.removeModel(modelId)),
+      ),
+      getTinyAsrPacks: handler((): Promise<string[]> => runCauseEffect(voice.getTinyAsrPacks())),
+      removeTinyAsrPack: payloadHandler(
+        parseTinyAsrPackRequest,
+        ({ packId }): Promise<string[]> => runCauseEffect(voice.removeTinyAsrPack(packId)),
       ),
       getSettings: handler((): VoiceSettingsState => voice.getSettings()),
       setSettings: payloadHandler(

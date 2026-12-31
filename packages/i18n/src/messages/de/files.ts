@@ -32,6 +32,10 @@ export const messages = {
     one: "{count} Datei",
     other: "{count} Dateien",
   },
+  "files.countMore": {
+    one: "{count}+ Datei",
+    other: "{count}+ Dateien",
+  },
   "files.chatCount": {
     one: "{count} Chat",
     other: "{count} Chats",
@@ -141,6 +145,7 @@ export const messages = {
   "files.storage.allFiles": "Alle Dateien",
   "files.storage.allFilesOn": "Alle Dateien auf {host}",
   "files.storage.allFilesDescription": "Dateien aller Agenten und Chats",
+  "files.storage.leftOut": "Einige Dateien werden nicht angezeigt. Diese Liste zeigt bis zu {limit} Dateien.",
   "files.storage.openBotOn": "OpenBot auf {host}",
   "files.storage.measuring": "Wird gemessen…",
   "files.storage.measureAgain": "Erneut messen",

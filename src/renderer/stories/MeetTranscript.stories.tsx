@@ -28,6 +28,7 @@ type Meeting = {
   last: string;
   thinking?: boolean;
   stopped?: boolean;
+  recorded?: boolean;
 };
 const discussion = [
   ["Maya", "The build is ready for review."],
@@ -76,11 +77,14 @@ function callMessages(meeting: Meeting): AgentMessage[] {
   messages.push(...lines);
   if (meeting.thinking) messages.push(status(`${id}-thinking`, sourceText("status.agent.meetThinking")));
   if (meeting.stopped) messages.push(status(`${id}-open`, sourceText("status.agent.meetStepOpen")));
+  if (meeting.recorded) messages.push(status(`${id}-recorded`, sourceText("status.agent.meetRecorded")));
   if (phase === "failed")
     messages.push(
       status(
         `${id}-failed`,
-        sourceText(count || meeting.stopped ? "status.agent.meetFailed" : "status.agent.meetDeclined"),
+        sourceText(
+          count || meeting.stopped || meeting.recorded ? "status.agent.meetFailed" : "status.agent.meetDeclined",
+        ),
       ),
     );
   if (phase === "ended") messages.push(status(`${id}-ended`, sourceText("status.agent.meetEnded")));
@@ -99,6 +103,7 @@ const states = {
   Interrupted: { phase: "failed", count: 9 },
   "Not admitted": { phase: "failed", count: 0 },
   "Stopped while opening": { phase: "failed", count: 0, stopped: true },
+  "Recorded call": { phase: "failed", count: 0, recorded: true },
 } as const;
 
 interface Options {
@@ -133,6 +138,7 @@ type Story = StoryObj<Options>;
 export const Live: Story = {};
 export const Thinking: Story = { args: { state: "Thinking" } };
 export const Joining: Story = { args: { state: "Joining" } };
+export const RecordedCall: Story = { args: { state: "Recorded call" } };
 export const NarrowChat: Story = { args: { narrow: true } };
 export const Controls: Story = {
   render: () => (

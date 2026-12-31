@@ -1,6 +1,6 @@
 import { type ComputerUsePermissionApp, LOCAL_SERVER_ID, type MacPermissionId } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
-import { Button, Check, GripVertical, IconButton, Monitor, MousePointer2, Settings, X } from "@openbot/ui";
+import { Button, Check, GripVertical, IconButton, Monitor, MousePointer2, RotateCcw, Settings, X } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal, onCleanup, onSettled, Show } from "solid-js";
 import { shortcutLabel } from "../../keyboard-shortcut-preference";
@@ -40,6 +40,8 @@ export function ComputerUsePermissionHelp(props: {
   const [granted, setGranted] = createSignal<boolean | null>(null);
   const [app, setApp] = createSignal<ComputerUsePermissionApp | null>(null);
   const [opening, setOpening] = createSignal(false);
+  const [resetting, setResetting] = createSignal(false);
+  const [resetDone, setResetDone] = createSignal(false);
   const name = () => app()?.name ?? (props.sunshine ? SUNSHINE_APP_NAME : OPENBOT_APP_NAME);
   const [error, setError] = createSignal<string | null>(null);
   let disposed = false;
@@ -88,7 +90,10 @@ export function ComputerUsePermissionHelp(props: {
     }
   }
 
-  const needsGuide = () => granted() === false && app() !== null;
+  const macos27Accessibility = () => permission === "accessibility" && app()?.macos27 === true;
+  const canDrag = () => granted() === false && app() !== null;
+  const needsGuide = () => canDrag() && !macos27Accessibility();
+  const canReset = () => granted() === false && app()?.canReset === true;
 
   function setGuideVisible(visible: boolean): void {
     void computerUsePort()
@@ -97,6 +102,23 @@ export function ComputerUsePermissionHelp(props: {
   }
 
   createEffect(needsGuide, setGuideVisible);
+
+  async function resetEntry(): Promise<void> {
+    if (resetting()) return;
+    setError(null);
+    setResetting(true);
+    try {
+      await computerUsePort().computerUse.resetPermission(permission);
+      if (!disposed) {
+        setResetDone(true);
+        void read();
+      }
+    } catch (cause) {
+      if (!disposed) setError(errorMessage(cause, t("computerUse.help.resetFailed")));
+    } finally {
+      if (!disposed) setResetting(false);
+    }
+  }
 
   async function openSettings(): Promise<void> {
     setError(null);
@@ -140,6 +162,16 @@ export function ComputerUsePermissionHelp(props: {
     window.removeEventListener("keydown", closeOnEscape);
   });
 
+  const headingText = () => {
+    if (granted()) return t("computerUse.help.enabled", { permission: t(help.title) });
+    if (macos27Accessibility()) return t("computerUse.help.macos27Title", { name: name() });
+    return t("computerUse.help.title", { permission: t(help.title) });
+  };
+  const macos27StepText = () =>
+    resetDone()
+      ? t("computerUse.help.resetDone", { name: name() })
+      : t("computerUse.help.macos27Drag", { name: name() });
+
   return (
     <main class="computer-use-help" aria-labelledby="computer-use-help-title">
       <div class="computer-use-help-actions">
@@ -153,7 +185,7 @@ export function ComputerUsePermissionHelp(props: {
           <Settings />
         </IconButton>
         <Show
-          when={needsGuide()}
+          when={canDrag()}
           fallback={
             <Show
               when={granted()}
@@ -200,9 +232,7 @@ export function ComputerUsePermissionHelp(props: {
       </div>
       <div class="computer-use-help-body">
         <h1 id="computer-use-help-title" aria-live="polite">
-          {granted()
-            ? t("computerUse.help.enabled", { permission: t(help.title) })
-            : t("computerUse.help.title", { permission: t(help.title) })}
+          {headingText()}
         </h1>
         <Show when={error()}>{(message) => <p role="alert">{message()}</p>}</Show>
         <Show
@@ -216,12 +246,30 @@ export function ComputerUsePermissionHelp(props: {
             </Show>
           }
         >
-          <p>{t("computerUse.help.enableApp", { name: name() })}</p>
-          <Show when={permission === "accessibility"}>
-            <p>{t("computerUse.permission.accessibility.newName")}</p>
+          <Show
+            when={macos27Accessibility()}
+            fallback={
+              <Show
+                when={!resetDone()}
+                fallback={<p aria-live="polite">{t("computerUse.help.resetDone", { name: name() })}</p>}
+              >
+                <p>{t("computerUse.help.enableApp", { name: name() })}</p>
+                <Show when={app()}>
+                  <p>{t("computerUse.help.ifMissing")}</p>
+                </Show>
+              </Show>
+            }
+          >
+            <p aria-live="polite">{macos27StepText()}</p>
           </Show>
-          <Show when={app()}>
-            <p>{t("computerUse.help.ifMissing")}</p>
+          <Show when={canReset()}>
+            <div class="computer-use-help-reset">
+              <span class="computer-use-help-reset-label">{t("computerUse.help.alreadyListed")}</span>
+              <Button type="button" variant="outline" size="xs" loading={resetting()} onClick={() => void resetEntry()}>
+                <RotateCcw aria-hidden="true" />
+                {t("computerUse.help.resetEntry")}
+              </Button>
+            </div>
           </Show>
         </Show>
       </div>

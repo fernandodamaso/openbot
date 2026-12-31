@@ -13,6 +13,9 @@ export const messages = {
   "webClient.slowLoad.title": "OpenBot 載入時間比平時長",
   "webClient.slowLoad.body": "請檢查網路連線，然後重新載入頁面。",
   "webClient.slowLoad.reload": "重新載入",
+  "webClient.oldBrowser.title": "此瀏覽器版本過舊，無法使用 OpenBot",
+  "webClient.oldBrowser.body":
+    "請更新瀏覽器或裝置系統，然後重新開啟此頁面。如果沒有可用更新，請在較新的裝置上使用 OpenBot。",
   "webClient.login.failed": "登入沒有成功。",
   "webClient.login.requestFailed": "帳號請求未成功。",
   "webClient.login.sessionFailed": "無法檢查此會話。",

@@ -1,10 +1,10 @@
 {
-  "version": "1.4.19",
+  "version": "1.4.20",
   "highlights": [
-    "Open the Dashboard pages that your agents made, ask for changes, comment on a part of a page and publish it, all from your phone.",
-    "Chats open with their messages in place, directly at the first new message, with no flash or jump.",
-    "End a voice conversation hands-free: say \"bye\" or \"hang up\", and the agent says goodbye and ends the call.",
-    "Auto low power mode saves battery at 15% or less. Choose the level and what it reduces in Settings > Low power mode.",
-    "Proactivity can check your Google or Outlook calendar for meetings, and you choose how much it alerts you (update your server first)."
+    "Voice mode answers sooner and starts to speak with the first words of the reply. You can also turn on Gemini live voice in Settings > Voice.",
+    "Live voice on Wear OS: tap Talk on an agent or a channel on your watch and speak. It will be available after Google approves the watch app.",
+    "Schedule shows a full month: see which agents run on each day, find failed runs, and filter by agent or status.",
+    "Dictation continues when you leave the chat, with buttons to mute, cancel and send at the edge of the screen.",
+    "The app starts faster, opens saved chats sooner, and stays smooth while many agents work."
   ]
 }

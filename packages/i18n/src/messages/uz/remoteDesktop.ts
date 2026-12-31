@@ -1,0 +1,91 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/remoteDesktop";
+
+export const messages = {
+  "remoteDesktop.controlFailed": "Masofaviy boshqaruv amalga oshmadi. Qayta ulaning va urinib koʻring.",
+  "remoteDesktop.startFailed": "Masofaviy boshqaruvni ishga tushirib boʻlmadi.",
+  "remoteDesktop.disconnectFailed": "Masofaviy boshqaruvni uzib boʻlmadi.",
+  "remoteDesktop.switchDisplayFailed": "Ulashilgan monitorni almashtirib boʻlmadi.",
+  "remoteDesktop.workspaceLabel": "Masofaviy boshqaruv",
+  "remoteDesktop.displayLabel": "Masofaviy ekran",
+  "remoteDesktop.selectDisplay": "Ekranni tanlash",
+  "remoteDesktop.backToOpenBot": "OpenBot ilovasiga qaytish",
+  "remoteDesktop.disconnect": "Uzish",
+  "remoteDesktop.viewerTitle": "Sunshine masofaviy ish stoli",
+  "remoteDesktop.viewerLoadFailed": "Moonlight koʻrish oynasini yuklab boʻlmadi.",
+  "remoteDesktop.streamNotReady":
+    "Server oqimni boshlamadi. Serverda Sunshine toʻxtab qolgan boʻlishi mumkin. Qayta urinib koʻring.",
+  "remoteDesktop.hostOfflineTitle": "Server oflayn",
+  "remoteDesktop.hostOfflineMessage": "Ish stolini ochishdan oldin serverga qayta ulaning.",
+  "remoteDesktop.openFailed": "Ish stolini ochib boʻlmadi",
+  "remoteDesktop.notSharingTitle": "{name} oʻz ekranini ulashmayapti",
+  "remoteDesktop.notSharingDescription":
+    "Server OpenBot dasturining ekranini yozib olishini bloklaydi. Oʻsha serverda Tizim sozlamalari → Maxfiylik va xavfsizlik → Ekran yozuvi boʻlimini oching, OpenBot dasturini yoqing, soʻng bu yerda qayta urinib koʻring.",
+  "remoteDesktop.setup.check.screenRecording": "Ekran yozuvi",
+  "remoteDesktop.setup.check.accessibility": "Maxsus imkoniyatlar",
+  "remoteDesktop.setup.check.service": "Sunshine xizmati",
+  "remoteDesktop.setup.check.displays": "Ekran mavjudligi",
+  "remoteDesktop.setup.check.guiSession": "macOS foydalanuvchi seansi",
+  "remoteDesktop.setup.state.notChecked": "Tekshirilmagan",
+  "remoteDesktop.setup.state.checking": "Tekshirilmoqda…",
+  "remoteDesktop.setup.state.allowed": "Ruxsat berilgan",
+  "remoteDesktop.setup.state.blocked": "Bloklangan",
+  "remoteDesktop.setup.state.unavailable": "Mavjud emas",
+  "remoteDesktop.setup.state.failed": "Tekshiruv muvaffaqiyatsiz",
+  "remoteDesktop.setup.state.available": "Mavjud",
+  "remoteDesktop.setup.checkFailed": "Masofaviy ish stoli sozlamalarini tekshirib boʻlmadi.",
+  "remoteDesktop.setup.openFailed": "macOS sozlamalarini ochib boʻlmadi.",
+  "remoteDesktop.setup.cleanupUnconfirmed": "Sinov ulanishi tozalash tasdiqlanishidan oldin tugadi.",
+  "remoteDesktop.setup.endSessionFirst":
+    "Sinovni boshlashdan oldin ushbu kompyuterning masofaviy ish stoli seansini tugating.",
+  "remoteDesktop.setup.startFailed": "Masofaviy ish stoli sinovini boshlab boʻlmadi.",
+  "remoteDesktop.setup.connectionLost": "Sinov ulanishi uzildi.",
+  "remoteDesktop.setup.hostUpdateRequired":
+    "Ruxsatlarni tekshirish va masofaviy ish stolini sinash uchun serverda OpenBot dasturini yangilang.",
+  "remoteDesktop.setup.permissions": "Ruxsatlar",
+  "remoteDesktop.setup.checked": "Tekshirildi",
+  "remoteDesktop.setup.checkAgain": "Qayta tekshirish",
+  "remoteDesktop.setup.grantAccess": "{name} uchun ruxsat berish",
+  "remoteDesktop.setup.grant": "Ruxsat berish",
+  "remoteDesktop.setup.grantHelp":
+    "Mac kompyuterida Sunshine hisobini kirgan holatda saqlang. Oʻsha hisobda Tizim sozlamalari → Maxfiylik va xavfsizlik boʻlimida ruxsat bering. “Ruxsat berish” yordamchi oynani ochadi. Sunshine.app ilovasini ruxsatlar roʻyxatiga sudrab oʻtkazing.",
+  "remoteDesktop.setup.restartRequired":
+    "Sunshine qayta ishga tushirilishi kerak. Faol masofaviy ish stoli seanslarini tugating, soʻng qayta tekshiring. Faol seanslar qayta ishga tushirilmaydi.",
+  "remoteDesktop.setup.showInFinder": "Sunshine ilovasini Finder oynasida koʻrsatish",
+  "remoteDesktop.setup.liveTest": "Jonli ulanish sinovi",
+  "remoteDesktop.setup.liveTestLocal": "Ushbu Mac kompyuterida tasvir, sichqoncha va klaviaturani sinang.",
+  "remoteDesktop.setup.liveTestRemote":
+    "Sinov serverda vaqtinchalik panelni ochadi. Avval boshqa masofaviy seanslar tugashi kerak. Kiritish panel ichida qoladi.",
+  "remoteDesktop.setup.testSummary":
+    "Video: {video} · Tasvir: {picture} · Sichqoncha: {mouse} · Klaviatura: {keyboard}",
+  "remoteDesktop.setup.received": "olindi",
+  "remoteDesktop.setup.notReceived": "olinmadi",
+  "remoteDesktop.setup.confirmed": "tasdiqlandi",
+  "remoteDesktop.setup.notConfirmed": "tasdiqlanmadi",
+  "remoteDesktop.setup.notTested": "sinalmagan",
+  "remoteDesktop.setup.waiting": "kutilmoqda",
+  "remoteDesktop.setup.testLocal": "Ushbu Mac kompyuterida sinash",
+  "remoteDesktop.setup.testRemote": "Masofaviy ish stolini sinash",
+  "remoteDesktop.setup.videoFailed": "Sinov video ulanishi amalga oshmadi.",
+  "remoteDesktop.setup.inputInstructions":
+    "Sinov panelidagi nishonni bosing, soʻng {code} kodini tering. Sichqoncha: {mouse}. Klaviatura: {keyboard}.",
+  "remoteDesktop.setup.videoOnly":
+    "Faqat video sinovi. Sichqoncha va klaviatura sinovi uchun yangilangan Sunshine muhiti kerak.",
+  "remoteDesktop.setup.pictureConfirmed": "Tasvir tasdiqlandi",
+  "remoteDesktop.setup.seeDesktop": "Ish stolimni koʻryapman",
+  "remoteDesktop.setup.seeTestPanel": "Sinov panelini koʻryapman",
+  "remoteDesktop.setup.finishTest": "Sinovni tugatish",
+  "remoteDesktop.host.questionTitle": "{name} ushbu kompyuterni boshqarmoqchi",
+  "remoteDesktop.host.questionDetail":
+    "{name} ekraningizni koʻradi va sichqoncha hamda klaviaturangizdan foydalana oladi. Agar 30 soniya ichida javob bermasangiz, OpenBot soʻrovni rad etadi.",
+  "remoteDesktop.host.allow": "Ruxsat berish",
+  "remoteDesktop.host.deny": "Rad etish",
+  "remoteDesktop.host.startedTitle": "Masofaviy boshqaruv boshlandi",
+  "remoteDesktop.host.startedBody": "{name} hozir ushbu kompyuterni boshqarmoqda.",
+  "remoteDesktop.host.publishedForPhoneTitle": "Telefoningiz ushbu kompyuterdan foydalana oladi",
+  "remoteDesktop.host.publishedForPhoneBody":
+    "OpenBot ushbu kompyuterni hisobingizdagi telefon uchun nashr etdi. Uni toʻxtatish uchun Server sozlamalari > Aʼzolar boʻlimida “Bu serverni nashr qilish” sozlamasini oʻchiring.",
+  "remoteDesktop.host.trayTooltip": "OpenBot: masofaviy boshqaruv yoqilgan",
+  "remoteDesktop.host.trayControlledBy": "{name} ushbu kompyuterni boshqarmoqda",
+  "remoteDesktop.host.stopAll": "Barcha masofaviy boshqaruvni toʻxtatish",
+} as const satisfies PartialTranslation<typeof source>;

@@ -16,10 +16,36 @@ struct LiveActivityAttributes: ActivityAttributes {
 private let voiceActivityLog = Logger(subsystem: "run.openbot.mobile", category: "VoiceIntent")
 
 enum ShortcutVoiceActivity {
-  private static let activityName = "VoiceCall"
-  private static let callLink = "openbot://voice-call"
+  enum Kind: String {
+    case call = "VoiceCall"
+    case dictation = "Dictation"
+
+    fileprivate var link: String {
+      switch self {
+      case .call: "openbot://voice-call"
+      case .dictation: "openbot://dictation"
+      }
+    }
+
+    fileprivate var endedKey: String {
+      switch self {
+      case .call: "mobile.chat.liveVoice.ended"
+      case .dictation: "mobile.chat.dictation.stopped"
+      }
+    }
+
+    fileprivate func props(id: String) -> [String: Any] {
+      switch self {
+      case .call: ["callId": id]
+      case .dictation:
+        ["dictationId": id, "recording": true, "controls": false, "levels": [Int](), "beat": 0]
+      }
+    }
+  }
+
   private static let avatarPrefix = "voice-call-shortcut-"
   private static let avatarPixels: CGFloat = 132
+  private static let relevance = 100.0
   private static let staleAfter: TimeInterval = 60
   private static let launchTime: TimeInterval = 25
 
@@ -88,13 +114,14 @@ enum ShortcutVoiceActivity {
     return SavedAvatar(file: name, photo: photo)
   }
 
-  private static func props(for agent: ShortcutDirectory.Agent, in directory: ShortcutDirectory) -> String? {
+  private static func props(
+    of kind: Kind, for agent: ShortcutDirectory.Agent, in directory: ShortcutDirectory
+  ) -> String? {
     let avatar = saveAvatar(of: agent)
-    let value: [String: Any] = [
-      "callId": "shortcut-\(UUID().uuidString)",
+    let shared: [String: Any] = [
       "name": agent.name,
       "status": ShortcutText.text("mobile.chat.liveVoice.phase.starting", in: directory),
-      "endedLabel": ShortcutText.text("mobile.chat.liveVoice.ended", in: directory),
+      "endedLabel": ShortcutText.text(kind.endedKey, in: directory),
       "startedAt": Date().timeIntervalSince1970 * 1000,
       "muted": false,
       "avatar": avatar?.file ?? "",
@@ -102,23 +129,25 @@ enum ShortcutVoiceActivity {
       "tint": "#FFFFFF",
       "dir": widgetsFolder?.absoluteString ?? "",
     ]
+    let value = shared.merging(kind.props(id: "shortcut-\(UUID().uuidString)")) { shared, _ in shared }
     guard let data = try? JSONSerialization.data(withJSONObject: value) else { return nil }
     return String(data: data, encoding: .utf8)
   }
 
   @discardableResult
-  static func start(for agent: ShortcutDirectory.Agent, in directory: ShortcutDirectory) -> Activity<
-    LiveActivityAttributes
-  >? {
+  static func start(
+    _ kind: Kind, for agent: ShortcutDirectory.Agent, in directory: ShortcutDirectory
+  ) -> Activity<LiveActivityAttributes>? {
     guard ActivityAuthorizationInfo().areActivitiesEnabled else {
       voiceActivityLog.error("Live Activities are off: no activity for the launch")
       return nil
     }
-    let state = LiveActivityAttributes.ContentState(name: activityName, props: props(for: agent, in: directory))
+    let state = LiveActivityAttributes.ContentState(
+      name: kind.rawValue, props: props(of: kind, for: agent, in: directory))
     do {
       let activity = try Activity.request(
-        attributes: LiveActivityAttributes(url: callLink),
-        content: ActivityContent(state: state, staleDate: Date().addingTimeInterval(staleAfter)),
+        attributes: LiveActivityAttributes(url: kind.link),
+        content: ActivityContent(state: state, staleDate: Date().addingTimeInterval(staleAfter), relevanceScore: relevance),
         pushType: nil
       )
       voiceActivityLog.notice("Started the voice Live Activity for the launch")
@@ -146,14 +175,20 @@ enum ShortcutVoiceActivity {
     }
   }
 
-  static var callRunning: Bool {
+  static func running(_ kind: Kind) -> Bool {
     Activity<LiveActivityAttributes>.activities.contains { activity in
-      activity.attributes.url == callLink && activity.activityState == .active
+      activity.attributes.url == kind.link && activity.activityState == .active
+    }
+  }
+
+  static func endLeftovers(_ kind: Kind) async {
+    for activity in Activity<LiveActivityAttributes>.activities where activity.attributes.url == kind.link {
+      await activity.end(nil, dismissalPolicy: .immediate)
     }
   }
 
   static func releaseAudioWithoutCall() {
-    guard !callRunning else { return }
+    guard !running(.call), !running(.dictation) else { return }
     do {
       try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
       voiceActivityLog.notice("Audio session released: no voice call runs")
@@ -166,6 +201,47 @@ enum ShortcutVoiceActivity {
   }
 }
 
+private final class EarlyAudio: @unchecked Sendable {
+  private static let format = AVAudioFormat(
+    commonFormat: .pcmFormatFloat32, sampleRate: 16_000, channels: 1, interleaved: false
+  )
+  private let lock = NSLock()
+  private var converter: AVAudioConverter?
+  private var samples = Data()
+  private var stopped = false
+
+  func stop() {
+    lock.lock()
+    defer { lock.unlock() }
+    stopped = true
+  }
+
+  func append(_ buffer: AVAudioPCMBuffer) {
+    lock.lock()
+    defer { lock.unlock() }
+    guard !stopped, let format = Self.format else { return }
+    if converter?.inputFormat != buffer.format { converter = AVAudioConverter(from: buffer.format, to: format) }
+    let capacity = AVAudioFrameCount(Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate) + 1
+    guard let converter, let output = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { return }
+    var given = false
+    converter.convert(to: output, error: nil) { _, status in
+      status.pointee = given ? .noDataNow : .haveData
+      defer { given = true }
+      return given ? nil : buffer
+    }
+    guard let channel = output.floatChannelData?[0] else { return }
+    samples.append(UnsafeBufferPointer(start: channel, count: Int(output.frameLength)))
+  }
+
+  func take() -> Data {
+    lock.lock()
+    defer { lock.unlock() }
+    let taken = samples
+    samples = Data()
+    return taken
+  }
+}
+
 @available(iOS 26.0, *)
 final class ShortcutMicrophoneHold: @unchecked Sendable {
   static let shared = ShortcutMicrophoneHold()
@@ -175,18 +251,28 @@ final class ShortcutMicrophoneHold: @unchecked Sendable {
   private let lock = NSLock()
   private var engine: AVAudioEngine?
   private var activity: Activity<LiveActivityAttributes>?
+  private var early: EarlyAudio?
+  private var request: [String: String]?
   private var generation = 0
   private var observer: NSObjectProtocol?
 
   private init() {
     observer = NotificationCenter.default.addObserver(forName: Self.captureWillOpen, object: nil, queue: nil) {
-      [weak self] _ in
-      self?.handOver()
+      [weak self] notification in
+      self?.handOver(to: notification.object as? NSMutableData)
     }
   }
 
+  func stopRecording() -> [String: String]? {
+    lock.lock()
+    defer { lock.unlock() }
+    guard let early else { return nil }
+    early.stop()
+    return request
+  }
+
   @discardableResult
-  func start(showing activity: Activity<LiveActivityAttributes>?) -> String {
+  func start(showing activity: Activity<LiveActivityAttributes>?, recording request: [String: String]? = nil) -> String {
     guard AVAudioApplication.shared.recordPermission == .granted else {
       voiceActivityLog.error("Microphone hold: no microphone permission")
       return "no-permission"
@@ -196,6 +282,7 @@ final class ShortcutMicrophoneHold: @unchecked Sendable {
       .defaultToSpeaker, .allowBluetoothHFP, .allowBluetoothA2DP, .mixWithOthers,
     ]
     let engine = AVAudioEngine()
+    let early = request == nil ? nil : EarlyAudio()
     do {
       try session.setCategory(.playAndRecord, mode: .default, options: options)
       try session.setActive(true)
@@ -205,7 +292,7 @@ final class ShortcutMicrophoneHold: @unchecked Sendable {
         voiceActivityLog.error("Microphone hold: no microphone")
         return "no-microphone"
       }
-      input.installTap(onBus: 0, bufferSize: 4_096, format: nil) { _, _ in }
+      input.installTap(onBus: 0, bufferSize: 4_096, format: nil) { buffer, _ in early?.append(buffer) }
       engine.prepare()
       try engine.start()
     } catch {
@@ -220,6 +307,8 @@ final class ShortcutMicrophoneHold: @unchecked Sendable {
     let previous = self.engine
     self.engine = engine
     self.activity = activity
+    self.early = early
+    self.request = request
     generation += 1
     let own = generation
     lock.unlock()
@@ -232,28 +321,33 @@ final class ShortcutMicrophoneHold: @unchecked Sendable {
     return "started"
   }
 
-  private func takeEngine(_ own: Int?) -> (AVAudioEngine, Activity<LiveActivityAttributes>?)? {
+  private func takeEngine(_ own: Int?) -> (AVAudioEngine, Activity<LiveActivityAttributes>?, EarlyAudio?)? {
     lock.lock()
     defer { lock.unlock() }
     guard let engine, own == nil || own == generation else { return nil }
     let activity = self.activity
+    let early = self.early
     self.engine = nil
     self.activity = nil
-    return (engine, activity)
+    self.early = nil
+    self.request = nil
+    return (engine, activity, early)
   }
 
-  private func handOver() {
-    guard let (engine, _) = takeEngine(nil) else { return }
+  private func handOver(to capture: NSMutableData?) {
+    guard let (engine, _, early) = takeEngine(nil) else { return }
     engine.inputNode.removeTap(onBus: 0)
     engine.stop()
-    voiceActivityLog.notice("Microphone hold handed over to the voice conversation")
+    let samples = early?.take() ?? Data()
+    capture?.append(samples)
+    voiceActivityLog.notice("Microphone hold handed over with \(samples.count / 64, privacy: .public) ms of speech")
   }
 
   private func giveUp(_ own: Int) {
-    guard let (engine, activity) = takeEngine(own) else { return }
+    guard let (engine, activity, _) = takeEngine(own) else { return }
     engine.inputNode.removeTap(onBus: 0)
     engine.stop()
-    voiceActivityLog.error("Microphone hold stopped: the voice conversation did not start")
+    voiceActivityLog.error("Microphone hold stopped: the capture did not start")
     guard let activity else { return }
     Task { await activity.end(nil, dismissalPolicy: .immediate) }
   }

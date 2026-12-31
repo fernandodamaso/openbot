@@ -29,6 +29,8 @@ export const messages = {
   "queue.item.steerFallback.routineRun": "Gerade läuft eine Routine, daher wartet die Nachricht in der Warteschlange.",
   "queue.item.steerFallback.agentRequest":
     "Gerade läuft eine Anfrage eines anderen Agenten, daher wartet die Nachricht in der Warteschlange.",
+  "queue.item.steerFallback.agentReport":
+    "Der Agent liest gerade einen Bericht, daher wartet die Nachricht in der Warteschlange.",
   "queue.item.runAsTask": "In neuem Thread ausführen",
   "queue.item.runAsTaskLabel": "Nachricht {position} aus der Warteschlange in einem neuen Thread ausführen",
   "queue.item.deleteLabel": "Nachricht {position} aus der Warteschlange löschen",

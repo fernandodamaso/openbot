@@ -1,5 +1,6 @@
 import { useEffect } from "react";
 import { supportLog, supportLogValue } from "@/features/support/model/support-log";
+import { useDictation } from "@/features/voice/model/dictation";
 import { registerPhoneAudioUse, returnPhoneAudioSoon } from "@/features/voice/model/phone-audio";
 import { replyReadingActive } from "@/features/voice/model/reply-voice";
 import { useVoiceCall } from "@/features/voice/model/voice-call";
@@ -22,7 +23,12 @@ export function useMediaPhoneAudio(playing: boolean): void {
 }
 
 function voiceInUse(): boolean {
-  return voiceDictationRunning() || replyReadingActive() || useVoiceCall.getState().request !== null;
+  return (
+    voiceDictationRunning() ||
+    replyReadingActive() ||
+    useVoiceCall.getState().request !== null ||
+    useDictation.getState().request !== null
+  );
 }
 
 export function restoreMediaPlaybackAudio(): void {

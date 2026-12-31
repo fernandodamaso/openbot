@@ -23,11 +23,18 @@ import {
   type ServerConnectionState,
   SPEECH_VOICES,
   type SpeechVoice,
+  WISPER_IDLE_BEHAVIORS,
+  WISPER_MODES,
+  WISPER_OVERLAY_STYLES,
+  type WisperIdleBehavior,
+  type WisperMode,
+  type WisperOverlayStyle,
   WORKFLOW_NODE_KINDS,
   type WorkflowNodeKind,
 } from "@openbot/contracts/ipc";
 import { isBoolean, isDynamicRecord, isFunction, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
 import { STUDIO_EXPLORE_CATEGORIES, type StudioExploreCategory } from "@openbot/contracts/studio-explore";
+import { TINYASR_PACKS } from "@openbot/contracts/tinyasr-models";
 import { normalizeEmailAddress } from "@openbot/contracts/validation";
 import { ANALYTICS_GENERATIONS } from "@openbot/telemetry";
 import {
@@ -186,6 +193,27 @@ const GLIDE_SETTINGS_KEYS = [
   "talk_key",
   "microphone_permission",
 ] as const;
+
+const WISPER_SETTINGS_KEYS = [
+  "enabled",
+  "talk_key",
+  "mode",
+  "microphone",
+  "keep_mic_warm",
+  "overlay_style",
+  "idle_behavior",
+  "done_hold_ms",
+  "press_enter",
+  "keep_in_clipboard",
+  "microphone_permission",
+  "model",
+  "language",
+  "preferred_languages",
+] as const;
+
+const TALK_KEY_KINDS = ["fn", "modifier_chord", "key", "reset"] as const;
+export type TalkKeyAnalyticsKind = (typeof TALK_KEY_KINDS)[number];
+const TINYASR_PACK_IDS = TINYASR_PACKS.map((pack) => pack.id);
 
 const GAME_STUDIO_ACTIONS = [
   "create",
@@ -508,6 +536,24 @@ interface DesktopAnalyticsEvents {
     on?: boolean;
     model?: AgentModelId | "automatic";
     reply_size?: number;
+    talk_key_kind?: TalkKeyAnalyticsKind;
+  };
+  wisper_settings_action: {
+    setting: (typeof WISPER_SETTINGS_KEYS)[number];
+    on?: boolean;
+    mode?: WisperMode;
+    overlay_style?: WisperOverlayStyle;
+    idle_behavior?: WisperIdleBehavior;
+    done_hold_ms?: number;
+    talk_key_kind?: TalkKeyAnalyticsKind;
+    custom_microphone?: boolean;
+    language_count?: number;
+  };
+  voice_pack_action: {
+    action: "download" | "remove";
+    pack_id: string;
+    result: AnalyticsResult;
+    language_count: number;
   };
   help_link_opened: {
     destination: (typeof HELP_DESTINATIONS)[number];
@@ -660,7 +706,19 @@ const EVENT_PROPERTY_ALLOWLIST = {
   mobile_connect_action: ["action", "result", "failure_code"],
   connector_action: ["connector", "action", "result", "failure_code"],
   computer_use_action: ["action", "permission"],
-  glide_settings_action: ["setting", "input_mode", "on", "model", "reply_size"],
+  glide_settings_action: ["setting", "input_mode", "on", "model", "reply_size", "talk_key_kind"],
+  wisper_settings_action: [
+    "setting",
+    "on",
+    "mode",
+    "overlay_style",
+    "idle_behavior",
+    "done_hold_ms",
+    "talk_key_kind",
+    "custom_microphone",
+    "language_count",
+  ],
+  voice_pack_action: ["action", "pack_id", "result", "language_count"],
   help_link_opened: ["destination"],
   channel_action: ["action", "result", "failure_code"],
   server_transfer_action: ["action", "result", "failure_code"],
@@ -819,6 +877,7 @@ const EVENT_ACTIONS: Partial<Record<AnalyticsEventName, readonly string[]>> = {
   mobile_connect_action: ["code_shown", "link_created", "connected", "cancelled", "revoked", "link_revoked"],
   connector_action: ["connect_started", "connected", "disconnected", "enabled", "disabled"],
   computer_use_action: ["permission_opened"],
+  voice_pack_action: ["download", "remove"],
   channel_action: ["created", "archived", "member_added"],
   server_transfer_action: ["export", "import", "copy"],
 };
@@ -847,7 +906,15 @@ const EVENT_ENUMS: Partial<Record<AnalyticsEventName, Readonly<Record<string, re
   game_studio_action: { problem: GAME_STUDIO_PROBLEMS, category: STUDIO_EXPLORE_CATEGORIES },
   first_morning_action: { group: FIRST_MORNING_GROUPS },
   credits_card_action: { card: ["hold", "approval"], media_kind: ["image", "video"] },
-  glide_settings_action: { setting: GLIDE_SETTINGS_KEYS, input_mode: GLIDE_INPUTS },
+  glide_settings_action: { setting: GLIDE_SETTINGS_KEYS, input_mode: GLIDE_INPUTS, talk_key_kind: TALK_KEY_KINDS },
+  wisper_settings_action: {
+    setting: WISPER_SETTINGS_KEYS,
+    mode: WISPER_MODES,
+    overlay_style: WISPER_OVERLAY_STYLES,
+    idle_behavior: WISPER_IDLE_BEHAVIORS,
+    talk_key_kind: TALK_KEY_KINDS,
+  },
+  voice_pack_action: { pack_id: TINYASR_PACK_IDS },
 };
 
 const PROPERTY_ENUMS: Readonly<Record<string, readonly string[]>> = {
@@ -984,6 +1051,8 @@ function sanitizeDesktopProperty(
   }
   if (key === "attachment_count" || key === "goal_count" || key === "agent_count") return safeInteger(value, 0, 100);
   if (key === "reply_size") return safeInteger(value, 10, 128);
+  if (key === "done_hold_ms") return safeInteger(value, 500, 10_000);
+  if (key === "language_count") return safeInteger(value, 0, 16);
   if (key === "delivery_count") return safeInteger(value, 0, 1_000);
   if (key === "result_count") return safeInteger(value, 0, 1_000_000);
   if (key === "turn_count") return safeInteger(value, 0, 100_000);
@@ -1006,6 +1075,7 @@ function sanitizeDesktopProperty(
       "resumed",
       "in_setup",
       "on",
+      "custom_microphone",
     ].includes(key)
   ) {
     return isBoolean(value) ? value : undefined;

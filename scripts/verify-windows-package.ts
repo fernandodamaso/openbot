@@ -17,6 +17,7 @@ import { verifyMainCodeFolder, verifyPackagedLibraries } from "./packaged-archiv
 const logger = createOpenBotLogger("verify-windows-package");
 
 const MICROSOFT_LIBRARY_SIGNERS = ["Microsoft Windows", "Microsoft Corporation"];
+const VISUAL_C_RUNTIME_DLL = /(?:vcruntime|msvcp|concrt|vccorlib)\d+(?:_\w+)?\.dll/i;
 
 if (process.platform !== "win32") {
   throw new Error("The Windows package verifier must run on Windows.");
@@ -115,6 +116,7 @@ await verifyPackagedLibraries(resolve(resourcesPath, "app.asar"));
 await verifyMainCodeFolder(resolve(resourcesPath, "app.asar"));
 
 await assertNoVoiceModels(resourcesPath);
+await verifyNoVisualCRuntime(appPath);
 
 const packageJson = JSON.parse(await readFile("package.json", "utf8"));
 if (!isDynamicRecord(packageJson)) throw new Error("package.json is not a JSON object.");
@@ -212,6 +214,19 @@ logger.info(`Verified ${appPath}`);
 logger.info(
   `OpenBot ${packageJson.version} · Windows x64 · metadata · GPL remote runtime · ASAR integrity · hardened fuses · launch`,
 );
+
+async function verifyNoVisualCRuntime(root: string): Promise<void> {
+  const problems: string[] = [];
+  for (const path of await nativeLibraries(root)) {
+    const dll = VISUAL_C_RUNTIME_DLL.exec((await readFile(path)).toString("latin1"))?.[0];
+    if (dll !== undefined) problems.push(`  ${path} loads ${dll}`);
+  }
+  if (problems.length > 0) {
+    throw new Error(
+      `The package loads libraries that a clean Windows installation does not have:\n${problems.join("\n")}`,
+    );
+  }
+}
 
 async function nativeLibraries(root: string): Promise<string[]> {
   const libraries = (await readdir(root, { recursive: true }))

@@ -150,3 +150,32 @@ index c6e948a79d1bb85122b21d8ddd61a5a842ca2e8d..ffb24867fe027993d826869650d83cb9
  function formatBytes(value, symbol = " KB") {
      return new Intl.NumberFormat("en").format((value / 1024).toFixed(2)) + symbol;
  }
+diff --git a/out/electronHttpExecutor.js b/out/electronHttpExecutor.js
+index 0ae9e1126e1dc136977914ef1bfd46709fc9db1b..aeae1d88034ef0c84115a6e0cedb3eee1e71fa07 100644
+--- a/out/electronHttpExecutor.js
++++ b/out/electronHttpExecutor.js
+@@ -39,6 +39,24 @@ class ElectronHttpExecutor extends builder_util_runtime_1.HttpExecutor {
+             }, 0);
+         });
+     }
++    async request(options, cancellationToken, data) {
++        const limit = new builder_util_runtime_1.CancellationToken(cancellationToken);
++        let timedOut = false;
++        const timer = setTimeout(() => {
++            timedOut = true;
++            limit.cancel();
++        }, options.timeout || 60 * 1000);
++        try {
++            return await super.request(options, limit, data);
++        }
++        catch (e) {
++            throw timedOut ? new Error("Request timed out: net::ERR_TIMED_OUT") : e;
++        }
++        finally {
++            clearTimeout(timer);
++            limit.dispose();
++        }
++    }
+     createRequest(options, callback) {
+         // fix (node 7+) for making electron updater work when using AWS private buckets, check if headers contain Host property
+         if (options.headers && options.headers.Host) {

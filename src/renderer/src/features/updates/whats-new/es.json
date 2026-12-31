@@ -1,5 +1,41 @@
 [
   {
+    "version": "0.98.1",
+    "date": "2026-12-31",
+    "notices": [
+      "Actualiza a 0.98.1 el servidor al que te has unido para usar las nuevas funciones y correcciones del servidor.",
+      "Si un flujo de trabajo debe descartar nuevos eventos mientras una ejecución está abierta, selecciona «Omitir el nuevo evento» de nuevo en los ajustes de ejecución de ese flujo de trabajo. Sin este paso, los nuevos eventos ahora esperan en cola."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Aprueba los cambios de un flujo de trabajo en el chat. Un agente puede proponerlos en un informe o en una rutina, y un toque en «Aprobar» guarda solo los cambios de la tarjeta.",
+          "Configura Wisper en un solo lugar. En Ajustes › Wisper puedes elegir un micrófono, tus idiomas y los modelos de voz. En un Mac, puedes usar la tecla fn como tecla para hablar.",
+          "Permite que los scripts locales solo lean el nombre, la imagen y el estado de un agente. Elige «Solo lectura» para los scripts locales en la sección «Acceso» del agente.",
+          "Usa OpenBot en uzbeko."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Un flujo de trabajo que se inicia con un correo, un webhook o un mensaje de chat ahora gestiona cada evento. Si una ejecución sigue abierta, el siguiente evento espera en cola, y lo ves en «En espera» dentro de «Ejecuciones»."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Un agente ChatGPT (Codex) con un servidor MCP local sigue funcionando cuando otro agente inicia su chat al mismo tiempo. En la versión 0.98.0, podía detenerse a mitad de su respuesta.",
+          "Los agentes de Gemini en macOS y Linux conservan sus herramientas de OpenBot cuando un chat se vuelve a abrir tras una pausa.",
+          "Una actualización también se instala con una conexión a internet inestable. Además, OpenBot vuelve a ofrecer la versión más reciente cuando una actualización no se instaló.",
+          "Los agentes en Windows vuelven a funcionar por sí solos cuando la parte de OpenBot que los inicia se bloquea. Antes, tenías que reiniciar OpenBot.",
+          "Las apps de Google siguen con la sesión iniciada cuando OpenBot no puede renovar el inicio de sesión durante un breve tiempo.",
+          "Los servidores grandes con muchos agentes, canales e hilos cargan más rápido."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.0",
     "date": "2026-12-30",
     "notices": [

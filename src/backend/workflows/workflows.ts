@@ -613,6 +613,10 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           summary.concurrency?.mode === "parallel"
             ? (summary.concurrency.limit ?? WORKFLOW_CONCURRENCY_DEFAULT_LIMIT)
             : 1;
+        const capsGitHub = (summary: WorkflowSummary): boolean =>
+          concurrencyMode(summary) !== "skip" && store.concurrencyChosen(summary.id);
+        const scheduledRunLimit = (summary: WorkflowSummary): number =>
+          store.concurrencyChosen(summary.id) ? runLimit(summary) : 1;
         const openRunCount = (workflowId: string) => runs.openRuns(workflowId).length;
         const runItemText = (run: StoredWorkflowRun): string | undefined => {
           const gh = github.runItem(run.id);
@@ -2078,6 +2082,9 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           if (removed && dependencies.removed) yield* dependencies.removed(workflowId);
         });
 
+        const drainAfterGraphChange = (workflowId: string): Effect.Effect<void, WorkflowFailed> =>
+          runs.queue.count(workflowId) > 0 ? locked(drainTriggerQueue(workflowId)) : Effect.void;
+
         const saveGraph = Effect.fn("Workflows.saveGraph")(function* (input: SaveWorkflowGraphInput, agentId?: string) {
           const result = yield* attempt(() =>
             store.saveGraph(input.workflowId, input.baseRevision, prepareGraph(input.graph), now()),
@@ -2086,6 +2093,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
             changed(input.workflowId, agentId);
             rearm();
             watchGitHub();
+            yield* drainAfterGraphChange(input.workflowId);
           }
           return result;
         });
@@ -2102,6 +2110,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           changed(input.workflowId);
           rearm();
           watchGitHub();
+          yield* drainAfterGraphChange(input.workflowId);
           return detail;
         });
 
@@ -2219,7 +2228,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               const trigger = detail?.graph.nodes.find((node) => node.id === input.nodeId);
               if (!detail || trigger?.kind !== "trigger" || trigger.fields.trigger !== "schedule") return;
               if (detail.summary.paused) return;
-              if (openRunCount(input.workflowId) >= runLimit(detail.summary)) return;
+              if (openRunCount(input.workflowId) >= scheduledRunLimit(detail.summary)) return;
               const scheduledFor = yield* attempt(input.claim);
               if (!scheduledFor) return;
               yield* begin(detail, trigger, {
@@ -2637,8 +2646,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         const startWaiting = Effect.fn("Workflows.startWaiting")(function* (workflowId: string) {
           const detail = store.detail(workflowId);
           if (detail?.summary.paused) return;
-          const capped =
-            detail?.summary.concurrency?.mode === "queue" || detail?.summary.concurrency?.mode === "parallel";
+          const capped = detail !== null && capsGitHub(detail.summary);
           for (const delivery of github.waiting(workflowId)) {
             if (github.runOpen(workflowId, delivery.item)) continue;
             if (capped && detail && openRunCount(workflowId) >= runLimit(detail.summary)) break;
@@ -2709,8 +2717,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                 }
                 const payload = workflowGitHubPayload(node.id, input.deliveryId, event, facts, delivery.receivedAt);
                 const detail = yield* attempt(() => store.detail(workflowId));
-                const capped =
-                  detail?.summary.concurrency?.mode === "queue" || detail?.summary.concurrency?.mode === "parallel";
+                const capped = detail !== null && (yield* attempt(() => capsGitHub(detail.summary)));
                 if (
                   github.itemBusy(workflowId, facts.item) ||
                   (capped && detail && openRunCount(workflowId) >= runLimit(detail.summary))

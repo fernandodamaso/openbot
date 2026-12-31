@@ -86,10 +86,14 @@ function errorCode(cause: unknown): string | undefined {
   return cause instanceof Error && "code" in cause && typeof cause.code === "string" ? cause.code : undefined;
 }
 
-function ioFailure(cause: unknown, subject: string): ClientComputerFailed {
+function refusedBySystem(subject: string): string {
+  return `The action was allowed and no approval request is waiting, but the system of that computer refused access to ${subject}. Tell the person this. The permissions of the file or folder, or security software, can be the cause.`;
+}
+
+function ioFailure(cause: unknown, subject: string, refused = subject): ClientComputerFailed {
   const code = errorCode(cause);
   if (code === "ENOENT") return failed("not-found", subject);
-  if (code === "EACCES" || code === "EPERM") return failed("failed", `No permission: ${subject}`);
+  if (code === "EACCES" || code === "EPERM") return failed("failed", refusedBySystem(refused));
   if (code === "EISDIR") return failed("failed", `${subject} is a folder. Use list_directory.`);
   return failed("failed", causeText(cause));
 }
@@ -237,6 +241,7 @@ function runShell(
   timeoutMs: number,
 ): Effect.Effect<RunOutcome, ClientComputerFailed> {
   const shell = shellCommand(machine);
+  const startFailure = (cause: unknown) => ioFailure(cause, shell.file, `${shell.file} or the folder ${cwd}`);
   return Effect.callback<RunOutcome, ClientComputerFailed>((resume) => {
     let child: ChildProcess;
     try {
@@ -248,7 +253,7 @@ function runShell(
         windowsHide: true,
       });
     } catch (cause) {
-      resume(Effect.fail(ioFailure(cause, shell.file)));
+      resume(Effect.fail(startFailure(cause)));
       return;
     }
     const output = new OutputCapture();
@@ -269,7 +274,7 @@ function runShell(
     };
     child.once("error", (cause) => {
       clearTimeout(deadline);
-      resume(Effect.fail(ioFailure(cause, shell.file)));
+      resume(Effect.fail(startFailure(cause)));
     });
     child.once("close", finish);
     child.once("exit", (code, signal) => {

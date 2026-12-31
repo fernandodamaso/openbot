@@ -157,6 +157,18 @@ export const TINYASR_PACKS: readonly TinyAsrPack[] = [
 
 export const TINYASR_TYPICAL_BYTES = TINYASR_DEFAULT_PACK.bytes + TINYASR_PARA_FILE.bytes;
 
+const PACK_BY_ID = new Map<string, TinyAsrPack>(TINYASR_PACKS.map((entry) => [entry.id, entry]));
+
+export function isTinyAsrPackId(value: unknown): value is string {
+  return typeof value === "string" && PACK_BY_ID.has(value);
+}
+
+export function tinyAsrPackById(id: string): TinyAsrPack | undefined {
+  return PACK_BY_ID.get(id);
+}
+
+export const TINYASR_DEFAULT_PACK_ID = TINYASR_DEFAULT_PACK.id;
+
 const PACK_BY_LANGUAGE = new Map<string, TinyAsrPack>();
 for (const entry of TINYASR_PACKS) {
   for (const language of entry.languages) {

@@ -31,6 +31,9 @@ export const messages = {
   "files.count": {
     other: "共 {count} 个文件",
   },
+  "files.countMore": {
+    other: "共 {count}+ 个文件",
+  },
   "files.chatCount": {
     other: "{count} 个聊天",
   },
@@ -125,6 +128,7 @@ export const messages = {
   "files.storage.allFiles": "所有文件",
   "files.storage.allFilesOn": "{host} 上的所有文件",
   "files.storage.allFilesDescription": "所有智能体和聊天的文件",
+  "files.storage.leftOut": "部分文件未显示。此列表最多显示 {limit} 个文件。",
   "files.storage.openBotOn": "位于 {host} 的 OpenBot",
   "files.storage.measuring": "计算占用中…",
   "files.storage.measureAgain": "再次计算",

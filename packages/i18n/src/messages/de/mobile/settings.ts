@@ -732,6 +732,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "{name} eine Nachricht senden",
   "mobile.settings.shortcuts.card.messagePrompt": "Nachricht an {name}",
   "mobile.settings.shortcuts.card.talk": "Mit {name} sprechen",
+  "mobile.settings.shortcuts.card.dictate": "{name} diktieren",
   "mobile.settings.shortcuts.changeAgent": "Agent wechseln",
   "mobile.settings.shortcuts.chooseAgent": "Wähle den Agenten, den die Kurzbefehle nutzen.",
   "mobile.settings.shortcuts.unavailable": "Agent nicht verfügbar",
@@ -740,6 +741,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "Mit Agent sprechen",
   "mobile.settings.shortcuts.talk.detail": "Startet ein Sprachgespräch mit {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Startet ein Sprachgespräch",
+  "mobile.settings.shortcuts.dictate.title": "Agent diktieren",
+  "mobile.settings.shortcuts.dictate.detail": "Nimmt eine Nachricht an {name} auf. Zum Senden erneut drücken.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Nimmt eine Nachricht auf. Zum Senden erneut drücken.",
   "mobile.settings.shortcuts.message.title": "Nachricht senden",
   "mobile.settings.shortcuts.message.detail": "Sendet an {name}, ohne die App zu öffnen",
   "mobile.settings.shortcuts.message.detailAny": "Sendet eine Nachricht, ohne die App zu öffnen",
@@ -750,6 +754,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Alle Agenten, mit Sprach- und Nachrichtentasten",
   "mobile.settings.shortcuts.talk.description":
     "Startet ein Sprachgespräch mit dem Agent, den du in OpenBot unter Einstellungen > Kurzbefehle gewählt hast.",
+  "mobile.settings.shortcuts.dictate.description":
+    "Nimmt eine Nachricht für den Agenten auf, den du in OpenBot unter Einstellungen > Kurzbefehle gewählt hast. Zum Stoppen und Senden erneut ausführen.",
   "mobile.settings.shortcuts.message.description":
     "Sendet eine Nachricht an den Agent, den du in OpenBot unter Einstellungen > Kurzbefehle gewählt hast. Die App öffnet sich nicht.",
   "mobile.settings.shortcuts.open.description":
@@ -773,6 +779,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "Chat öffnen",
   "mobile.settings.shortcuts.voice.failed": "OpenBot konnte das Sprachgespräch nicht starten.",
   "mobile.settings.shortcuts.voice.noVoice": "Richte das Sprachgespräch in OpenBot unter Einstellungen > Stimme ein.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot konnte das Diktat nicht starten.",
+  "mobile.settings.shortcuts.dictate.inCall": "Beende zuerst das Sprachgespräch und diktiere dann.",
   "mobile.settings.invite.title": "Freunde einladen",
   "mobile.settings.invite.heading": "Ein Ticket. Ein Freund.",
   "mobile.settings.invite.subtitle": "Reiße den Abschnitt an der Linie ab, um deine Einladung zu teilen.",

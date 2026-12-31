@@ -21,6 +21,7 @@ import {
   parseSpeechApiKey,
   parseSpeechInput,
   parseSpeechSettings,
+  parseTinyAsrPackRequest,
   parseVoiceApiKey,
   parseVoiceLiveStart,
   parseVoiceLiveStop,
@@ -81,6 +82,8 @@ function registerVoice(
     downloadModel: payloadHandler(parseVoiceModelRequest, () => READY),
     cancelModelDownload: payloadHandler(parseVoiceModelRequest, () => READY),
     removeModel: payloadHandler(parseVoiceModelRequest, () => READY),
+    getTinyAsrPacks: handler(() => ["en-ru-uk"]),
+    removeTinyAsrPack: payloadHandler(parseTinyAsrPackRequest, () => ["en-ru-uk"]),
     getSettings: handler(() => ({ ...SETTINGS, saved: true })),
     setSettings: payloadHandler(parseVoiceSettings, (settings) => settings),
     predictTurnEnd: payloadHandler(parseVoiceTurn, () => 0.9),
@@ -175,18 +178,23 @@ describe("IPC group registration", () => {
 it("only accepts browser profile access changes from the main frame of the main window", async () => {
   const state = { status: "ready", permissions: [], message: null, browserProfileAccess: false } as const;
   const change = vi.fn((browserProfileAccess: boolean) => Effect.succeed({ ...state, browserProfileAccess }));
+  const reset = vi.fn(() => Effect.void);
+  const openExternal = vi.fn(async () => undefined);
+  const onPermissionReset = vi.fn();
   registerIpcGroup(
     "computerUse",
     computerUseIpcHandlers({
       cuaDriver: { state: () => Effect.succeed(state), setBrowserProfileAccess: change },
       mainRendererIds: () => new Set([7]),
       hasScreenRecordingAccess: () => true,
-      openExternal: async () => undefined,
+      openExternal,
+      onPermissionReset,
       permissionHelp: {
-        rendererId: null,
+        rendererId: 19,
         show: () => Effect.void,
         close: () => undefined,
         permissionApp: () => Effect.succeed(null),
+        resetPermission: reset,
         startDrag: () => Effect.void,
         reveal: () => undefined,
         setGuideVisible: () => undefined,
@@ -203,4 +211,17 @@ it("only accepts browser profile access changes from the main frame of the main 
   expect(change).not.toHaveBeenCalled();
   await invoke(event, true);
   expect(change).toHaveBeenCalledWith(true);
+
+  const resetInvoke = registrations.get("computer-use:reset-permission");
+  if (!resetInvoke) throw new Error("Missing reset permission handler.");
+  expect(() => resetInvoke({ ...event, sender: { mainFrame, id: 8 } }, "accessibility")).toThrow(
+    "Expected the main or permission help window.",
+  );
+  expect(() => resetInvoke(event, "microphone")).toThrow("Unknown macOS permission.");
+  await resetInvoke({ senderFrame: mainFrame, sender: { mainFrame, id: 19 } }, "accessibility");
+  expect(reset).toHaveBeenCalledWith("accessibility", 19);
+  expect(openExternal).toHaveBeenCalled();
+  expect(onPermissionReset).toHaveBeenCalledWith(
+    expect.objectContaining({ permission: "accessibility", source: "help", result: "succeeded" }),
+  );
 });

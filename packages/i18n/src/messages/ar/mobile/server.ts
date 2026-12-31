@@ -1666,7 +1666,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.answerEveryMessage": "الرد على كل رسالة",
   "mobile.server.connectors.whatsapp.answerMentionsOnly": "الرد على الإشارات فقط",
   "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "كل رسالة: يقرأ الوكيل كل رسالة في هذه المجموعة، ويرد فقط عندما تكون الرسالة موجهة إليه.",
+    "كل رسالة: يقرأ الوكيل كل رسالة في هذه المجموعة ويرد على الطلبات. لا يرد على التحيات والشكر والمحادثات بين الأشخاص. اذكر الرقم لتحصل على رد دائمًا.",
   "mobile.server.connectors.whatsapp.addContact": "إضافة جهة اتصال",
   "mobile.server.connectors.whatsapp.addGroup": "إضافة مجموعة",
   "mobile.server.connectors.whatsapp.contactTitle": "إضافة جهة اتصال",

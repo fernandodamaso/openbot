@@ -11,9 +11,10 @@ import { Braces, IconButton, Listbox, Popover } from "@openbot/ui";
 import { createEffect, createMemo, createSignal, createUniqueId, Show, untrack } from "solid-js";
 import { referenceChipClasses } from "../../reference-chip";
 import { useText } from "../../text";
-import { addItem, KIND_LABEL } from "./WorkflowAddMenu";
+import { addItem } from "./WorkflowAddMenu";
 import { answerProblemText } from "./workflow-answer-parts";
 import { useBoard } from "./workflow-board";
+import { KIND_LABEL } from "./workflow-kinds";
 
 interface NameQuery {
   start: number;

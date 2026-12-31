@@ -17,6 +17,9 @@ MEMORY_GUARD_CONFIG=/etc/systemd/oomd.conf.d/50-openbot.conf
 MEMORY_RULES_FILE=50-openbot.conf
 TMP_MOUNT_UNIT=/usr/lib/systemd/system/tmp.mount
 TMP_MOUNT_FROM_FSTAB=/run/systemd/generator/tmp.mount
+FSTAB_FILE=/etc/fstab
+MEMINFO_FILE=/proc/meminfo
+TMPFS_HEADROOM_BYTES=$((64 * 1024 * 1024))
 REQUEST_UNITS=(openbot-update-request.path openbot-update-request.service)
 UNITS=(openbot.service openbot-update.service openbot-update.timer openbot-update-apply.service "${REQUEST_UNITS[@]}")
 BOAT_USER=user
@@ -350,6 +353,7 @@ check() {
   fi
   install_memory_guard "$INSTALL/app/resources/hosting" || echo "The memory guard is not installed." >&2
   keep_tmp_on_disk || echo "The next boot still puts /tmp in the memory." >&2
+  limit_dev_shm || echo "The /dev/shm memory limit is not set." >&2
   return "$staged"
 }
 
@@ -458,6 +462,9 @@ guard_memory_outside_openbot() {
   local memory_rules_changed=0
   install_memory_rules cron.service $'[Service]\nMemoryMax=50%\nMemorySwapMax=25%\nOOMPolicy=continue' || return 1
   install_memory_rules -.slice $'[Slice]\nManagedOOMSwap=kill' || return 1
+  install_memory_rules system.slice $'[Slice]\nMemoryMin=128M' || return 1
+  install_memory_rules systemd-oomd.service $'[Service]\nMemoryMin=64M' || return 1
+  install_memory_rules ssh.service $'[Service]\nMemoryMin=64M' || return 1
   [ "$memory_rules_changed" -eq 0 ] || systemctl daemon-reload
 }
 
@@ -481,11 +488,67 @@ install_memory_guard() {
   systemctl restart systemd-oomd.service
 }
 
+tmpfs_cap_bytes() {
+  local percent=$1 max_mib=$2 min_mib=$3 kib mib
+  [ -r "$MEMINFO_FILE" ] || return 1
+  kib=$(sed -n 's/^MemTotal:[[:space:]]*\([0-9][0-9]*\) kB$/\1/p' "$MEMINFO_FILE") || return 1
+  [[ $kib =~ ^[1-9][0-9]*$ ]] || return 1
+  mib=$((kib * percent / 100 / 1024))
+  [ "$mib" -le "$max_mib" ] || mib=$max_mib
+  [ "$mib" -ge "$min_mib" ] || mib=$min_mib
+  echo $((mib * 1024 * 1024))
+}
+
+limit_tmpfs_size() {
+  local mount_point=$1 max_bytes=$2 target fstype size used limit mib=$((1024 * 1024))
+  command -v findmnt >/dev/null 2>&1 || return 0
+  read -r target fstype size used < <(findmnt -b -n -o TARGET,FSTYPE,SIZE,USED --target "$mount_point" 2>/dev/null) || return 0
+  [ "$target" = "$mount_point" ] && [ "$fstype" = tmpfs ] || return 0
+  [[ $size =~ ^[0-9]+$ && $used =~ ^[0-9]+$ ]] || return 0
+  limit=$max_bytes
+  if [ $((used + TMPFS_HEADROOM_BYTES)) -gt "$limit" ]; then
+    limit=$((((used + TMPFS_HEADROOM_BYTES + mib - 1) / mib) * mib))
+  fi
+  [ "$size" -gt "$limit" ] || return 0
+  mount -o "remount,size=$limit" "$mount_point"
+}
+
+fstab_has_mount() {
+  local mount_point=$1
+  [ -r "$FSTAB_FILE" ] || return 1
+  awk -v target="$mount_point" '
+    /^[[:space:]]*(#|$)/ { next }
+    $2 == target { found = 1; exit }
+    END { exit(found ? 0 : 1) }
+  ' "$FSTAB_FILE"
+}
+
+limit_dev_shm() {
+  local cap
+  if self_hosted; then return 0; fi
+  if fstab_has_mount /dev/shm || [ -e "$UNIT_DIRECTORY/dev-shm.mount" ] || [ -L "$UNIT_DIRECTORY/dev-shm.mount" ]; then
+    return 0
+  fi
+  cap=$(tmpfs_cap_bytes 25 2048 256) || return 0
+  limit_tmpfs_size /dev/shm "$cap"
+}
+
+limit_masked_tmp() {
+  local cap
+  if self_hosted || [ -d "$RESTORE" ] || [ -e "$TMP_MOUNT_FROM_FSTAB" ]; then return 0; fi
+  [ "$(readlink "$UNIT_DIRECTORY/tmp.mount" 2>/dev/null || true)" = /dev/null ] || return 0
+  cap=$(tmpfs_cap_bytes 10 1024 128) || return 0
+  limit_tmpfs_size /tmp "$cap"
+}
+
 keep_tmp_on_disk() {
   if self_hosted || [ -d "$RESTORE" ] || [ ! -f "$TMP_MOUNT_UNIT" ]; then return 0; fi
-  if [ -e "$TMP_MOUNT_FROM_FSTAB" ] || [ -e "$UNIT_DIRECTORY/tmp.mount" ]; then return 0; fi
-  systemctl mask --quiet tmp.mount || return 1
-  echo "The next boot puts /tmp on the disk."
+  if [ -e "$TMP_MOUNT_FROM_FSTAB" ]; then return 0; fi
+  if [ ! -e "$UNIT_DIRECTORY/tmp.mount" ] && [ ! -L "$UNIT_DIRECTORY/tmp.mount" ]; then
+    systemctl mask --quiet tmp.mount || return 1
+    echo "The next boot puts /tmp on the disk."
+  fi
+  limit_masked_tmp || echo "The temporary /tmp memory limit is not set." >&2
 }
 
 install_pre_stop() {
@@ -655,6 +718,8 @@ trigger() {
   install_pre_stop "$source" || echo "The boat pre-stop hook is not installed." >&2
   install_boat_ignore || echo "The boat ignore file is not installed." >&2
   remove_lazy_harnesses || echo "The install-on-first-run agent commands of boat are not removed." >&2
+  limit_dev_shm || echo "The /dev/shm memory limit is not set." >&2
+  limit_masked_tmp || echo "The temporary /tmp memory limit is not set." >&2
   if command -v apparmor_parser >/dev/null && [ -d /sys/kernel/security/apparmor ]; then
     allow_sandbox_capabilities || echo "The AppArmor rule for the Claude sandbox is not installed." >&2
   fi

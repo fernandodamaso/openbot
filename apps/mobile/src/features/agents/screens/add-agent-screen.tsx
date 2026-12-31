@@ -1,8 +1,13 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import type { CreateAgentInput } from "@openbot/contracts/ipc";
 import { router } from "expo-router";
+import { Typography } from "heroui-native";
 import { useEffect, useRef, useState } from "react";
-import { AgentAppearancePicker, type AgentColorValue } from "@/features/agents/components/agent-appearance-picker";
+import {
+  AgentAppearancePicker,
+  type AgentColorValue,
+  HeadingAction,
+} from "@/features/agents/components/agent-appearance-picker";
 import { AgentRuntimeFields } from "@/features/agents/components/agent-runtime-fields";
 import { InstructionsLimit, instructionsTooLong } from "@/features/agents/components/instructions-limit";
 import { NewAgentNotice } from "@/features/agents/components/new-agent-notice";
@@ -30,7 +35,8 @@ export function AddAgentScreen() {
   const { t, errorMessage } = useText();
   const workspace = useMobileWorkspaceReader();
   const [serverId] = useState(() => workspace().activeServer.id);
-  const { readiness, check: checkReadiness } = useNewAgentReadiness(serverId);
+  const starting = useNewAgentReadiness(serverId);
+  const { readiness, check: checkReadiness } = starting;
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [runtime, setRuntime] = useState<AgentRuntimeChoice>({});
@@ -168,6 +174,7 @@ export function AddAgentScreen() {
       <NewAgentRuntimeFields
         serverId={serverId}
         saving={saving}
+        starting={starting}
         value={runtime}
         onChange={(value) => setRuntime((current) => ({ ...current, ...value }))}
       />
@@ -180,11 +187,13 @@ export function AddAgentScreen() {
 function NewAgentRuntimeFields({
   serverId,
   saving,
+  starting,
   value,
   onChange,
 }: {
   serverId: string;
   saving: boolean;
+  starting: ReturnType<typeof useNewAgentReadiness>;
   value: AgentRuntimeChoice;
   onChange: (value: AgentRuntimeChoice) => void;
 }) {
@@ -192,18 +201,48 @@ function NewAgentRuntimeFields({
   const { servers, canChooseNewAgentModel } = useMobileWorkspace();
   const server = servers.find((candidate) => candidate.id === serverId);
   if (!canChooseNewAgentModel(serverId)) return null;
+  const online = showsOnline(server);
+  const { automatic, automaticPending, defaultReadable, readiness } = starting;
+  const changed = value.provider !== undefined;
+  const shown = changed ? value : (automatic ?? value);
+  const emptyLabel = automatic
+    ? null
+    : automaticPending
+      ? t("common.loading")
+      : readiness.state === "blocked"
+        ? t("mobile.agent.runtime.unavailable")
+        : t("mobile.agent.runtime.hostDefault");
+  const action =
+    automatic && changed ? (
+      <HeadingAction
+        label={t(
+          readiness.state === "ready" ? "mobile.agent.runtime.useHostDefault" : "mobile.agent.appearance.automatic",
+        )}
+        icon="reset"
+        disabled={saving}
+        onPress={() => onChange({ provider: undefined, model: undefined, reasoningEffort: undefined })}
+      />
+    ) : automatic && readiness.state === "ready" ? (
+      <Typography type="body-xs" className="text-grouped-secondary">
+        {t("mobile.agent.runtime.hostDefault")}
+      </Typography>
+    ) : null;
   return (
     <AgentRuntimeFields
       serverId={serverId}
       modelPickerRoute="/add-agent/model-picker"
-      available={showsOnline(server)}
+      available={online}
       saving={saving}
-      hostDefault
+      hostDefault={{
+        emptyLabel,
+        action,
+        footer: online && !defaultReadable && !changed ? t("mobile.agent.runtime.hostDefaultUnknown") : undefined,
+      }}
       title={t("mobile.agent.groups.brain")}
-      provider={value.provider}
-      model={value.model}
-      reasoningEffort={value.reasoningEffort}
-      onChange={onChange}
+      provider={shown.provider}
+      model={shown.model}
+      reasoningEffort={shown.reasoningEffort}
+      onChange={(next) => onChange(changed || !automatic ? next : { ...automatic, ...next })}
     />
   );
 }

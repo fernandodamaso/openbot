@@ -26,12 +26,12 @@ import {
   insertAtSelection,
 } from "@openbot/ui/features/conversation/ComposerEditor";
 import { composerFilePreview } from "@openbot/ui/features/conversation/composer-file-preview";
-import { KIND_LABEL } from "@openbot/ui/features/workflows/WorkflowAddMenu";
 import { customStepName } from "@openbot/ui/features/workflows/workflow-board";
+import { KIND_LABEL } from "@openbot/ui/features/workflows/workflow-kinds";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, createStore, onCleanup, untrack } from "solid-js";
 import { toAgentMessages } from "../../app-message-projection";
-import { readableAgentError, remoteAgentError } from "../agents/agent-error-text";
+import { readableAgentError } from "../agents/agent-error-text";
 import {
   type BuilderChangeItem,
   graphChangeItems,
@@ -201,7 +201,7 @@ export function createWorkflowBuilderSession(options: {
     const last = state.conversation?.messages.at(-1);
     const notStarted = last?.author === "user" && last.delivery?.status === "failed" && !last.turnId;
     const reason = notStarted ? state.startError : state.task?.outcome === "failed" ? state.task.error : null;
-    return reason ? readableAgentError(remoteAgentError(reason)) : undefined;
+    return reason ? readableAgentError(host.agentError(reason)) : undefined;
   });
 
   const readConversation = (task: AgentTask) => {

@@ -557,6 +557,10 @@ export const messages = defineMessages("settings", {
   "settings.wisper.mode.description": "Choose whether to hold the key while speaking or press once to start and stop.",
   "settings.wisper.mode.hold": "Hold to talk",
   "settings.wisper.mode.toggle": "Press to toggle",
+  "settings.wisper.inputDevice.title": "Microphone",
+  "settings.wisper.inputDevice.description": "Choose which microphone Wisper records from.",
+  "settings.wisper.inputDevice.systemDefault": "System default",
+  "settings.wisper.inputDevice.unavailable": "Unavailable microphone",
   "settings.wisper.keepMicWarm.title": "Keep microphone warm",
   "settings.wisper.keepMicWarm.description":
     "Keep audio capture ready with a short pre-roll buffer so your first word is never cut off.",

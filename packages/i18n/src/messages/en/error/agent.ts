@@ -84,6 +84,8 @@ export const messages = defineMessages("error.agent", {
     'The selected agent model "{model}" is unavailable: {provider} does not list it. Use one of these values that {provider} lists for this model: {models}.',
   "error.agent.modelProviderMismatch": "The selected model does not belong to that provider.",
   "error.agent.modelNotListed": 'Model "{model}" is not available. Available models: {models}.',
+  "error.agent.modelOnOtherAccounts":
+    "{reason} Connected accounts that can run it: {accounts}. To use one, call start_task again with its provider and providerAccountId.",
   "error.agent.modelEndpointLoading": 'Model "{model}" is not available yet. {reason} Then try again.',
   "error.agent.endpointLoading": "{runner} reads the last change of this endpoint after its current task stops.",
   "error.agent.endpointWaitsForAgents":
@@ -113,9 +115,14 @@ export const messages = defineMessages("error.agent", {
   "error.agent.waitBeforeClearContext": "Wait for the active turn and queue to finish before starting a new chat.",
   "error.agent.stopBeforeClearContext":
     "The agent is working, or messages wait in its queue. Stop the agent and remove the waiting messages, or wait until it finishes. Then start a new chat.",
+  "error.agent.compactWhileWorking": "The agent is working. To compact the context, wait until it finishes or stop it.",
+  "error.agent.stopBeforeCompactContext":
+    "The agent is working or compacting its context, or messages wait in its queue. Stop the agent and remove the waiting messages, or wait until it finishes. Then compact the context.",
   "error.agent.waitBeforeCompactContext": "Wait for the active turn and queue to finish before compacting the context.",
   "error.agent.waitBeforeDeleteHistory": "Wait for the active turn and queue to finish before deleting the history.",
   "error.agent.compactContextUnavailable": "This agent cannot compact its context now.",
+  "error.agent.compactProviderUnavailable":
+    "The provider of this agent does not work now. Refresh the providers, then compact the context again.",
   "error.agent.unknown": "Unknown agent: {id}",
   "error.agent.onlyUserWidensSettings":
     "Only the user can give an agent Full access or turn Computer Use on. Ask the user to change it in the agent's settings.",

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, createHmac, randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer, request as httpRequest, type IncomingMessage, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
@@ -1320,10 +1320,10 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     const chiefRoute = await endpointOf(gateway, direct, "chief");
     const port = saved.value?.port;
     assert.ok(port);
-    assert.match(directRoute.url, new RegExp(`^http://127\\.0\\.0\\.1:${port}/mcp/[0-9a-f]{32}$`, "u"));
+    assert.match(directRoute.url, new RegExp(`^http://127\\.0\\.0\\.1:${port}/mcp/[0-9a-f]{16}$`, "u"));
     const codexDirect = codex.servers[codexMcpServerKey(direct)];
     assert.ok(codexDirect && "url" in codexDirect);
-    assert.match(codexDirect.url, new RegExp(`^http://127\\.0\\.0\\.1:${port}/mcp/[0-9a-f]{32}/[0-9a-f]{32}$`, "u"));
+    assert.match(codexDirect.url, new RegExp(`^http://127\\.0\\.0\\.1:${port}/mcp/[0-9a-f]{16}/[0-9a-f]{16}$`, "u"));
     assert.equal(codexDirect.url, chiefRoute.url);
     assert.deepEqual(codexDirect.http_headers, { Authorization: `Bearer ${chiefRoute.bearer}` });
     const redacted = `bearer ${directRoute.bearer}`;
@@ -1367,6 +1367,38 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
     research.name = "Renamed Bot";
     assert.equal(await titleOf(researchRoute), "Renamed Bot (OpenBot)");
     assert.equal(await titleOf(await endpointOf(gateway, direct, "removed-agent")), "OpenBot");
+    const proxySecret = saved.value?.secret;
+    assert.ok(proxySecret);
+    const longId = (text: string) => createHash("sha256").update(text).digest("hex").slice(0, 32);
+    const releasedRoute = (agentId: string | null) => {
+      const route = longId(`${direct.id}\u0000${direct.url}`);
+      const path = agentId === null ? route : `${route}/${longId(`agent\u0000${agentId}`)}`;
+      return {
+        url: `http://127.0.0.1:${port}/mcp/${path}`,
+        bearer: createHmac("sha256", proxySecret).update(path).digest("base64url"),
+      };
+    };
+    const releasedResearch = releasedRoute("agent-research");
+    assert.ok(releasedResearch.url.startsWith(directRoute.url));
+    assert.notEqual(releasedResearch.bearer, researchRoute.bearer);
+    const heldBearer = `held ${releasedResearch.bearer}`;
+    for (const masked of [
+      redactText(heldBearer),
+      gateway.redact(heldBearer),
+      gateway.redactForAgent(heldBearer),
+      gateway.redactModelText(heldBearer),
+    ])
+      assert.ok(
+        !masked.includes(releasedResearch.bearer),
+        "The bearer of an older address showed before its first use.",
+      );
+    assert.equal(await rawPost(releasedResearch.url, { authorization: `Bearer ${researchRoute.bearer}` }), 403);
+    assert.equal(await rawPost(researchRoute.url, { authorization: `Bearer ${releasedResearch.bearer}` }), 403);
+    assert.equal(await titleOf(releasedResearch), "Renamed Bot (OpenBot)");
+    assert.equal(await titleOf(releasedRoute(null)), "OpenBot");
+    assert.ok(!redactText(`held ${releasedRoute(null).bearer}`).includes(releasedRoute(null).bearer));
+    const releasedAddress = { served: true, agent: "Renamed Bot (OpenBot)", otherBearer: 403, bearerRedacted: true };
+
     const hitsBeforeCross = resource.hits.length;
     assert.equal(await rawPost(researchRoute.url, { authorization: `Bearer ${directRoute.bearer}` }), 403);
     assert.equal(await rawPost(directRoute.url, { authorization: `Bearer ${researchRoute.bearer}` }), 403);
@@ -1804,6 +1836,7 @@ async function proxyCases(auth: Awaited<ReturnType<typeof startAuthorizationServ
       getStream,
       emptyInitializedReply,
       clientIdentity,
+      releasedAddress,
       refused,
       midSessionRefresh,
       scopeTest,

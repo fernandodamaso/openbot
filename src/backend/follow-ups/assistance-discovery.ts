@@ -189,6 +189,7 @@ const runReview = Effect.fn("Assistance.review")(function* (
     key,
     body,
     investigation,
+    besideWork: input.besideWork,
     current: input.current,
     decode: (answer) => decodeAssistanceReview(answer, pair?.quotes ?? null),
   });
@@ -218,6 +219,7 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
     );
     store.write(memberId, { ...record, issue });
     host.save(memberId, { ...latest, pending, reviewAt: reviewSchedule(pending, iso(host.now())).next }, false);
+    if (issue === "capacity") host.waitForTurnEnd(memberId, agent.id, retryAt);
   };
   if (!choice || choice.selection !== saved.settings.selection) return defer("model");
   const local = localChanges(assistance, task, saved);

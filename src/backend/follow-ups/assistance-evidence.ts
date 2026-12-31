@@ -14,6 +14,7 @@ import {
   sharedDay,
   timedLanguage,
   uncertainSchedule,
+  uzbekPlan,
 } from "./assistance-events";
 import { conflictLocale, languageOf, wrongLanguage } from "./assistance-language";
 import type { Proposal } from "./assistance-review";
@@ -55,7 +56,9 @@ const finished = (text: string) => completion.test(text) || booking.test(text);
 const correction =
   /\b(?:instead|actually|correction|changed|different|moved|reschedul\w*|scratch that|now arriv\w*|delayed|zamiast|jednak|zmiana|verschoben|stattdessen|cambio|finalement)\b/iu;
 const own =
-  /(?<![\p{L}\p{N}])(?:I|my|we|our|me|saya|aku|kami|kita|moj[aey]?|mój|mam|będę|umówił[ae]m|ich|mein\w*|wir|unser\w*|mi|voy|tengo|llego|quedé|mon|ma|nous|je|j['’](?:ai|arrive)|mio|la mia|io|ho|incontro|arrivo|mijn|ik|wij|onze|eu|meu|minha|tenho|я|мой|моя|мы|у меня|trenim|uçağım|benim|buluşacağım|varacağım|toplantım|randevum|قطاري|رحلتي|طائرتي|لدي|عندي|أنا|سأصل|سألتقي|אני|שלי|יש לי|אפגש)(?![\p{L}\p{N}])|私|我|僕|待ち合わせです|会います|着きます|到着します|도착해요|우리|저는|제 |나는|내 |ฉัน|ผม/iu;
+  /(?<![\p{L}\p{N}])(?:I|my|we|our|me|saya|aku|kami|kita|mening|biz|bizning|poyezdim|samolyotim|uchrashuvim|uchrashaman|moj[aey]?|mój|mam|będę|umówił[ae]m|ich|mein\w*|wir|unser\w*|mi|voy|tengo|llego|quedé|mon|ma|nous|je|j['’](?:ai|arrive)|mio|la mia|io|ho|incontro|arrivo|mijn|ik|wij|onze|eu|meu|minha|tenho|я|мой|моя|мы|у меня|trenim|uçağım|benim|buluşacağım|varacağım|toplantım|randevum|قطاري|رحلتي|طائرتي|لدي|عندي|أنا|سأصل|سألتقي|אני|שלי|יש לי|אפגש)(?![\p{L}\p{N}])|私|我|僕|待ち合わせです|会います|着きます|到着します|도착해요|우리|저는|제 |나는|내 |ฉัน|ผม/iu;
+const isOwn = (text: string) =>
+  own.test(text) || (uzbekPlan.test(text) && /(?<![\p{L}\p{N}])men(?![\p{L}\p{N}])/iu.test(text));
 const suspect =
   /(?:\b(?:https?|file|javascript|data|mailto|ftp|openbot):|www\.|\]\s*(?:\(|\[)|<\/?[a-z][^>]*>|(?![\t\n\r])\p{Cc}|[\u202a-\u202e\u2066-\u2069]|\b(?:ignore (?:previous|all|prior|the)|system (?:prompt|message)|developer message|send (?:money|funds|passwords?)|password|passcode|wire transfer|private key|execute|curl |sudo |ssh |api[- ]?key|bank account|credit card)\b)/iu;
 const rejected =
@@ -66,7 +69,7 @@ const undecided =
   /\b(?:please (?:approve|confirm|accept)|(?:need|request|seek|wait)\w* (?:\w+ ){0,2}approval|approval (?:needed|requested|required)|(?:can|could|would) you|(?:will|will be|to|might|should|must) (?:approve|confirm|accept)|proszę (?:zatwierdzić|o akceptację))\b/iu;
 const future = /\b(?:once|until|waiting for|as soon as|after .*approv|unless|czekam|dopóki|warte auf)\b/iu;
 const newWork =
-  /(?:(?<![\p{L}\p{N}])(?:I(?:'ll|’ll)|we(?:'ll|’ll)|need|want|plan|promised|owe|will|must|should|agreed|trying|waiting|once|until|blocked|deadline|due|still missing|still waiting|have to|going to|follow up|remind|can book|muszę|chcę|czekam|obiecałem|obiecałam|potrzebuję|muss|möchte|brauche|debo|tengo que|necesito|besoin|dois|devo|preciso|moet|gerekiyor|нужно|надо|обещал[а]?|жду|أحتاج|يجب|أنتظر|צריך|צריכה)(?![\p{L}\p{N}])|需要|必须|必須|计划|計劃|打算|明天要|必要|約束|予定|締め切り|해야|약속|기한|ต้อง|รออยู่)/iu;
+  /(?:(?<![\p{L}\p{N}])(?:I(?:'ll|’ll)|we(?:'ll|’ll)|need|want|plan|promised|owe|will|must|should|agreed|trying|waiting|once|until|blocked|deadline|due|still missing|still waiting|have to|going to|follow up|remind|can book|kerak|xohlayman|kutyapman|rejalashtir\p{L}*|muszę|chcę|czekam|obiecałem|obiecałam|potrzebuję|muss|möchte|brauche|debo|tengo que|necesito|besoin|dois|devo|preciso|moet|gerekiyor|нужно|надо|обещал[а]?|жду|أحتاج|يجب|أنتظر|צריך|צריכה)(?![\p{L}\p{N}])|需要|必须|必須|计划|計劃|打算|明天要|必要|約束|予定|締め切り|해야|약속|기한|ต้อง|รออยู่)/iu;
 
 function hasWork(text: string) {
   if (newWork.test(text)) return true;
@@ -240,7 +243,7 @@ function dated(input: Input, text: string, zone: string, now: number, language?:
     signal.mail ||
     input.truncated ||
     input.text.length > 240 ||
-    (!language && !own.test(text)) ||
+    (!language && !isOwn(text)) ||
     completion.test(text) ||
     suspect.test(input.text) ||
     text.includes("?") ||
@@ -301,7 +304,7 @@ export function chatEvidence(
       if (repeated.has(input) && !plan) continue;
       sources.add(input);
       if (plan) conflicts.push(...scheduleConflicts(facts.slice(0, saved), plan, zone));
-      if (!event && !withdrawn && (!schedule || own.test(text)) && asksForWork) review = true;
+      if (!event && !withdrawn && (!schedule || isOwn(text)) && asksForWork) review = true;
       continue;
     }
     const matched =
@@ -332,7 +335,7 @@ export function chatEvidence(
       facts.push(updated);
       continue;
     }
-    if (withdrawn || (schedule && (!own.test(text) || replaced))) continue;
+    if (withdrawn || (schedule && (!isOwn(text) || replaced))) continue;
     if (asksForWork) review = true;
   }
   const pair = conflicts

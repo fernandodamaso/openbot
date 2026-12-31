@@ -32,6 +32,12 @@ import {
 } from "@openbot/contracts/ipc";
 import { replacedEmailSender } from "@openbot/team-client/email-host-calls";
 import {
+  addOlderPage,
+  type EmailSourceRefresh,
+  refreshedRows,
+  startSourceRefresh,
+} from "@openbot/team-client/email-list-refresh";
+import {
   type EmailListSource,
   type EmailSort,
   type EmailTagListing,
@@ -52,6 +58,7 @@ import {
   type EmailPlace,
   emailKey,
   folderLabel,
+  hasJunkFolder,
   listedMailboxId,
   placeMatches,
   placeSources,
@@ -91,6 +98,7 @@ interface CachedPlace {
   threads: EmailListItem[];
   sources: Source[];
   at: number;
+  checked: boolean;
 }
 
 interface CachedThread {
@@ -252,28 +260,9 @@ function newestFirst(items: Iterable<EmailListItem>): EmailListItem[] {
   return [...byKey.values()].sort((left, right) => Date.parse(right.at) - Date.parse(left.at));
 }
 
-function inSource(item: EmailListItem, source: Source): boolean {
-  return item.accountId === source.accountId && item.folderPath === source.folderPath;
-}
-
 function settleSource(source: Source, next: number | null, pages: number): void {
   source.next = next;
   source.pages = pages;
-}
-
-function refreshedSource(
-  current: readonly EmailListItem[],
-  source: Source,
-  page: EmailListPage,
-): { items: EmailListItem[]; next: number | null } {
-  const fresh = page.threads.map(toItem);
-  if (page.next === null) return { items: fresh, next: null };
-  const oldest = Math.min(...fresh.map((item) => Date.parse(item.at)));
-  const freshKeys = new Set(fresh.map((item) => item.key));
-  const kept = current.filter(
-    (item) => inSource(item, source) && !freshKeys.has(item.key) && Date.parse(item.at) < oldest,
-  );
-  return { items: [...fresh, ...kept], next: kept.length > 0 ? source.next : page.next };
 }
 
 function listInput(source: Source, query: string, before: number | null, place: EmailPlace): EmailListInput {
@@ -299,6 +288,7 @@ function placeExists(overview: EmailOverview, place: EmailPlace): boolean {
 }
 
 function placeInScope(overview: EmailOverview, place: EmailPlace, scope: string | null): boolean {
+  if (place.kind === "junk") return hasJunkFolder(overview, scope);
   if (scope !== null && place.kind === "folder" && place.accountId !== scope) return false;
   return placeExists(overview, place);
 }
@@ -405,6 +395,7 @@ export function createEmailController(
   let cacheEpoch = 0;
   let sources: Source[] = memory ? memory.sources.map((source) => ({ ...source })) : [];
   let listRun = 0;
+  let rowsUnchecked = false;
   let overviewRun = 0;
   let threadRun = 0;
   let disposed = false;
@@ -501,7 +492,12 @@ export function createEmailController(
     remember(
       places,
       key,
-      { threads: structuredClone([...shown]), sources: sources.map((source) => ({ ...source })), at: Date.now() },
+      {
+        threads: structuredClone([...shown]),
+        sources: sources.map((source) => ({ ...source })),
+        at: Date.now(),
+        checked: !rowsUnchecked,
+      },
       PLACE_CACHE_SIZE,
     );
   }
@@ -540,7 +536,7 @@ export function createEmailController(
     const items = newestFirst(pages.flatMap((page) => page.threads.map(toItem))).filter(
       (candidate) => !hidden.has(candidate.key) && placeMatches(place, candidate, null),
     );
-    remember(places, key, { threads: items, sources: targets, at: Date.now() }, PLACE_CACHE_SIZE);
+    remember(places, key, { threads: items, sources: targets, at: Date.now(), checked: true }, PLACE_CACHE_SIZE);
   }
 
   function warmPlace(overview: EmailOverview, place: EmailPlace, epoch: number): Promise<void> {
@@ -588,6 +584,55 @@ export function createEmailController(
     });
   }
 
+  function showWithKeptUnread(items: EmailListItem[], current: readonly EmailListItem[], run: number): EmailListItem[] {
+    const keptItem = current.find((entry) => entry.key === data.keptUnread);
+    if (keptItem && !items.some((entry) => entry.key === keptItem.key)) items.push(keptItem);
+    return showThreads(structuredClone(items), run);
+  }
+
+  function showRefreshed(refreshes: readonly EmailSourceRefresh<EmailListItem>[], run: number): EmailListItem[] {
+    const current = snapshot(data.threads);
+    rowsUnchecked = false;
+    const items = refreshes.flatMap((refresh) => {
+      const refreshed = refreshedRows(current, refresh);
+      settleSource(refresh.source, refreshed.next, Math.max(1, refresh.source.pages));
+      if (!refreshed.checked) rowsUnchecked = true;
+      return refreshed.rows;
+    });
+    return showWithKeptUnread(items, current, run);
+  }
+
+  async function checkOlderRows(
+    started: readonly EmailSourceRefresh<EmailListItem>[],
+    run: number,
+    query: string,
+    cacheKey: string | null,
+  ): Promise<void> {
+    let refreshes = started;
+    const failedSources = new Set<Source>();
+    while (true) {
+      flush();
+      const current = snapshot(data.threads);
+      const open = refreshes.filter(
+        (refresh) => !failedSources.has(refresh.source) && !refreshedRows(current, refresh).checked,
+      );
+      if (open.length === 0) return;
+      const reads = refreshes.map(async (refresh) => {
+        if (!open.includes(refresh)) return refresh;
+        try {
+          const page = await host.list(listInput(refresh.source, query, refresh.next, data.place));
+          return addOlderPage(refresh, page.threads.map(toItem), page.next);
+        } catch {
+          failedSources.add(refresh.source);
+          return refresh;
+        }
+      });
+      refreshes = await Promise.all(reads);
+      if (disposed || run !== listRun) return;
+      cachePlace(cacheKey, showRefreshed(refreshes, run));
+    }
+  }
+
   async function loadThreads(requested: LoadMode): Promise<void> {
     flush();
     let mode = requested;
@@ -617,9 +662,11 @@ export function createEmailController(
       });
       showThreads(structuredClone(cached.threads), run);
       flush();
-      if (Date.now() - cached.at < PLACE_FRESH_MS) return;
+      rowsUnchecked = false;
+      if (cached.checked && Date.now() - cached.at < PLACE_FRESH_MS) return;
       mode = "refresh";
     }
+    if (mode !== "more") rowsUnchecked = mode === "refresh";
     if (mode !== "more")
       sources = currentSources(overview, data.place, mode === "reset" ? [] : sources, {
         tag: data.tag,
@@ -667,17 +714,20 @@ export function createEmailController(
           pages.flatMap(({ page }) => page.threads.map(toItem)),
           run,
         );
+      } else if (mixed) {
+        for (const { source, page } of pages) settleSource(source, page.next, Math.max(1, source.pages));
+        rowsUnchecked = false;
+        shown = showWithKeptUnread(
+          pages.flatMap(({ page }) => page.threads.map(toItem)),
+          current,
+          run,
+        );
       } else {
-        const items = pages.flatMap(({ source, page }) => {
-          const refreshed = mixed
-            ? { items: page.threads.map(toItem), next: page.next }
-            : refreshedSource(current, source, page);
-          settleSource(source, refreshed.next, Math.max(1, source.pages));
-          return refreshed.items;
-        });
-        const keptItem = current.find((item) => item.key === data.keptUnread);
-        if (keptItem && !items.some((item) => item.key === keptItem.key)) items.push(keptItem);
-        shown = showThreads(items, run);
+        const refreshes = pages.map(({ source, page }) =>
+          startSourceRefresh(source, page.threads.map(toItem), page.next),
+        );
+        shown = showRefreshed(refreshes, run);
+        void checkOlderRows(refreshes, run, query, cacheKey);
       }
       cachePlace(cacheKey, shown);
       setData((draft) => {
@@ -692,6 +742,7 @@ export function createEmailController(
       });
       if (mode !== "reset") failed(error);
     }
+    if (mode === "more" && rowsUnchecked) void loadThreads("refresh");
   }
 
   async function loadOverview(): Promise<boolean> {
@@ -1627,7 +1678,7 @@ export function createEmailController(
       draft.accountScope = next;
       draft.allInboxes = false;
       draft.tag = null;
-      if (draft.place.kind === "folder" && (next === null || draft.place.accountId !== next)) {
+      if (draft.overview && !placeInScope(draft.overview, draft.place, next)) {
         draft.place = INBOX;
         draft.query = "";
         draft.keptUnread = null;

@@ -131,6 +131,7 @@ import {
   exportHistory,
   importChannelMessages,
   importHistory,
+  missingHistory,
   type TransferChannelHistory,
   type TransferHistoryAgents,
 } from "./instance-transfer-history";
@@ -583,7 +584,15 @@ export class InstanceTransferService {
       const webhookRoutines = yield* this.#readWebhookRoutines({ kind: "agent", id: agent.id });
       let history: string | null = null;
       if (input.includeHistory) {
-        const exported = yield* exportHistory(this.options.agents, agent.id, agent.name, prefix, keys, entries);
+        const exported = yield* exportHistory(
+          this.options.agents,
+          agent.id,
+          agent.name,
+          prefix,
+          keys,
+          entries,
+          warnings,
+        );
         history = exported.index;
         bytes += exported.bytes;
       }
@@ -643,7 +652,16 @@ export class InstanceTransferService {
       owner: string,
       prefix: string,
     ) {
-      const exported = yield* exportChannelMessages(port, resolveFile, channelId, owner, prefix, keys, entries);
+      const exported = yield* exportChannelMessages(
+        port,
+        resolveFile,
+        channelId,
+        owner,
+        prefix,
+        keys,
+        entries,
+        warnings,
+      );
       bytes += exported.bytes;
       return {
         ...(exported.parts.length > 0 ? { messages: exported.parts } : {}),
@@ -1241,6 +1259,8 @@ export class InstanceTransferService {
       if (image) avatars.set(agent.key, image);
       else warnings.push(sourceText("error.import.avatarSkipped", { name: agent.name }));
     }
+    const histories = agents.map(({ key, name, history }) => ({ name, index: history, prefix: agentPrefix(key) }));
+    warnings.unshift(...(yield* missingHistory(archive, histories, manifest.channels)));
     const existing = new Set(this.options.agents.listAgents().map((agent) => agent.name.toLowerCase()));
     const staged: StagedTransfer = {
       token: randomUUID(),
@@ -1403,7 +1423,7 @@ export class InstanceTransferService {
           },
           warnings,
         ),
-        () => warnings.push(sourceText("error.import.transferHistorySkipped", { name: agent.name })),
+        () => warnings.unshift(sourceText("error.import.transferHistorySkipped", { name: agent.name })),
       );
     }
     const channelIds = new Map<string, string>();

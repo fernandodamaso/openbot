@@ -125,6 +125,7 @@ export function meetLine(itemType: string | undefined, text: string, guest: stri
 
 export function isMeetFailureReason(text: string | undefined) {
   return (
+    text === sourceText("status.agent.meetRecorded") ||
     text === sourceText("error.backend.browserLowMemory") ||
     text === sourceText("error.backend.browserLowMemoryComputer") ||
     text === sourceText("error.backend.browserNoMemory") ||

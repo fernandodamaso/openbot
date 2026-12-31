@@ -804,6 +804,7 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.shortcuts.card.message": "Message {name}",
   "mobile.settings.shortcuts.card.messagePrompt": "Message to {name}",
   "mobile.settings.shortcuts.card.talk": "Talk to {name}",
+  "mobile.settings.shortcuts.card.dictate": "Dictate to {name}",
   "mobile.settings.shortcuts.changeAgent": "Change agent",
   "mobile.settings.shortcuts.chooseAgent": "Choose the agent that the shortcuts use.",
   "mobile.settings.shortcuts.unavailable": "Agent not available",
@@ -812,6 +813,9 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.shortcuts.talk.title": "Talk to Agent",
   "mobile.settings.shortcuts.talk.detail": "Starts a voice conversation with {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Starts a voice conversation",
+  "mobile.settings.shortcuts.dictate.title": "Dictate to Agent",
+  "mobile.settings.shortcuts.dictate.detail": "Records a message for {name}. Press again to send.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Records a message. Press again to send.",
   "mobile.settings.shortcuts.message.title": "Send Message",
   "mobile.settings.shortcuts.message.detail": "Sends to {name} without opening the app",
   "mobile.settings.shortcuts.message.detailAny": "Sends a message without opening the app",
@@ -822,6 +826,8 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.shortcuts.list.detail": "All agents, with voice and message buttons",
   "mobile.settings.shortcuts.talk.description":
     "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.",
+  "mobile.settings.shortcuts.dictate.description":
+    "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.",
   "mobile.settings.shortcuts.message.description":
     "Sends a message to the agent that you chose in OpenBot Settings > Shortcuts. The app does not open.",
   "mobile.settings.shortcuts.open.description":
@@ -845,6 +851,8 @@ export const messages = defineMessages("mobile.settings", {
   "mobile.settings.shortcuts.send.openChat": "Open chat",
   "mobile.settings.shortcuts.voice.failed": "OpenBot could not start the voice conversation.",
   "mobile.settings.shortcuts.voice.noVoice": "Set up the voice conversation in OpenBot Settings > Voice.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot could not start dictation.",
+  "mobile.settings.shortcuts.dictate.inCall": "End the voice conversation first, then dictate.",
   "mobile.settings.invite.title": "Invite friends",
   "mobile.settings.invite.heading": "One ticket. One friend.",
   "mobile.settings.invite.subtitle": "Tear the stub along the line to share your invite.",

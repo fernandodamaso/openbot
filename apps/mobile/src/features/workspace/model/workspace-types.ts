@@ -317,6 +317,7 @@ import type {
 import type { PlanLimits } from "@openbot/team-client/plan-limits";
 import type { RemoteDownloadWatch, RemoteFileUpload, RemoteLargeDownload } from "@openbot/team-client/remote-peer";
 import type {
+  HostDefaultModel,
   HostLocalServer,
   HostLocalServerList,
   MessagingConnectorPage,
@@ -845,6 +846,8 @@ export interface MobileWorkspaceContextValue {
   listEventActivity: (input: ListEventActivityInput, serverId: string) => Promise<EventActivity[]>;
   loadAgentModels: (serverId: string) => Promise<AgentModelOption[]>;
   loadAgentStatus: (serverId: string) => Promise<AgentStatus>;
+  canReadHostDefaultModel: (serverId: string) => boolean;
+  loadHostDefaultModel: (serverId: string) => Promise<HostDefaultModel>;
   loadAgentMemorySelection: (agentId: string, serverId: string) => Promise<AgentMemorySelectionState | null>;
   setAgentMemoryInclusion: (
     input: SetAgentMemoryInclusionInput,
@@ -1355,6 +1358,7 @@ type ServerCheckKey =
   | "canDeleteHostedSites"
   | "canManageEmail"
   | "canManageProviders"
+  | "canReadHostDefaultModel"
   | "canManageOpenBotMcp"
   | "canManageMcpServers"
   | "canRelayMcpSignIn"

@@ -273,6 +273,7 @@ export function useModelDictation({
   const endsOnPauseRef = useRef(endsOnPause);
   const readRetryDraftRef = useRef(readRetryDraft);
   const retryRef = useRef<(kept: CaptureSession, failure: unknown) => void>(() => {});
+  const limitStopRef = useRef<(current: CaptureSession) => void>(() => {});
   const finishRef = useRef<() => Promise<DictationEnd>>(() => Promise.resolve("complete"));
   useEffect(() => {
     onDraftRef.current = onDraft;
@@ -424,12 +425,13 @@ export function useModelDictation({
         const current = session.current;
         if (owner !== id || !current?.native) return;
         current.native = false;
-        if (error === "interrupted") {
+        const keepsRecording = Boolean(current.recording?.length && readRetryDraftRef.current);
+        if (error === "interrupted" && !keepsRecording) {
           current.scribe?.cancel();
           settle(false);
           return;
         }
-        if (error && phaseRef.current !== "stopping") {
+        if (error && error !== "interrupted" && phaseRef.current !== "stopping") {
           const notice =
             current.engine === "speech"
               ? speechCaptureNotice(error)
@@ -440,6 +442,11 @@ export function useModelDictation({
           return;
         }
         if (error) current.cutShort = true;
+        if (phaseRef.current !== "stopping" && error) {
+          current.stoppingAt = performance.now();
+          update("stopping");
+          limitStopRef.current(current);
+        }
         if (current.scribe) void current.scribe.finish().then(() => session.current === current && settle());
         else if (current.recording) {
           const pcm = concatBytes(current.recording);
@@ -469,7 +476,7 @@ export function useModelDictation({
     return () => {
       for (const subscription of subscriptions) subscription.remove();
     };
-  }, [fail, id, level, settle, showText, transcribeEarly, transcribeRecording]);
+  }, [fail, id, level, settle, showText, transcribeEarly, transcribeRecording, update]);
 
   const start = useCallback(
     (base: string): boolean => {
@@ -676,6 +683,7 @@ export function useModelDictation({
   );
 
   finishRef.current = finish;
+  limitStopRef.current = limitStop;
 
   const cancel = useCallback(
     (quiet = false) => {

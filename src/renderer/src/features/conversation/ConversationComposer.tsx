@@ -20,6 +20,7 @@ import {
   DEFAULT_CUSTOM_PROVIDER_HARNESS,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   localVoiceModelBytes,
+  type QueueDelivery,
   type QueueSnapshot,
   queueHoldWorker,
   routineRunsTurn,
@@ -349,6 +350,8 @@ export function ConversationComposer() {
     const start = startNewMainChat();
     return props.agent && start ? { agent: props.agent, start, working: Boolean(props.activeTurnId) } : undefined;
   };
+  const compactBusy = () =>
+    props.activeTurnId ? "working" : props.queue?.deliveries.some(isOpenDelivery) ? "queued" : undefined;
   const newChatMenuItem = () => {
     const action = newChat();
     return action && { ...action, disabled: context()?.compaction?.status === "running" };
@@ -1265,7 +1268,12 @@ export function ConversationComposer() {
             <div class="composer-primary-actions">
               <Show when={contextUsageView(context())}>
                 {(usage) => (
-                  <ContextUsageMeter newChat={newChat()} compact={props.onCompactAgentContext} usage={usage()} />
+                  <ContextUsageMeter
+                    newChat={newChat()}
+                    compact={props.onCompactAgentContext}
+                    busy={compactBusy()}
+                    usage={usage()}
+                  />
                 )}
               </Show>
               <Show when={attachmentBusy() && props.runtime?.cancelImportFiles} keyed>
@@ -1312,14 +1320,12 @@ export function ConversationComposer() {
   }
 }
 
+function isOpenDelivery({ status }: QueueDelivery): boolean {
+  return status === "queued" || status === "starting" || status === "running";
+}
+
 function openWaitItems(waits: readonly AgentWait[], queue: QueueSnapshot | undefined): OpenWaitItem[] {
-  const pending = new Set(
-    queue?.deliveries
-      .filter(
-        (delivery) => delivery.status === "queued" || delivery.status === "starting" || delivery.status === "running",
-      )
-      .map((delivery) => delivery.id),
-  );
+  const pending = new Set(queue?.deliveries.filter(isOpenDelivery).map((delivery) => delivery.id));
   return waits.map((wait) => ({
     id: wait.id,
     note: wait.note,

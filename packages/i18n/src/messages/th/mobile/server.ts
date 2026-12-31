@@ -1312,7 +1312,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.answerEveryMessage": "ตอบทุกข้อความ",
   "mobile.server.connectors.whatsapp.answerMentionsOnly": "ตอบเฉพาะเมื่อถูกกล่าวถึง",
   "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "ทุกข้อความ: เอเจนต์อ่านทุกข้อความในกลุ่มนี้ และตอบเฉพาะเมื่อข้อความนั้นถึงเอเจนต์",
+    "ทุกข้อความ: เอเจนต์อ่านทุกข้อความในกลุ่มนี้และตอบคำขอ คำทักทาย คำขอบคุณ และการคุยกันระหว่างผู้คนจะไม่ได้รับคำตอบ เมนชันหมายเลขเพื่อให้ได้รับคำตอบเสมอ",
   "mobile.server.connectors.whatsapp.addContact": "เพิ่มรายชื่อติดต่อ",
   "mobile.server.connectors.whatsapp.addGroup": "เพิ่มกลุ่ม",
   "mobile.server.connectors.whatsapp.contactTitle": "เพิ่มรายชื่อติดต่อ",

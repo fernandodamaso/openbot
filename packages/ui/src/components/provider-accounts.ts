@@ -109,6 +109,16 @@ export function isPlanlessAccount(accountId: string, provider: string): boolean 
   return isApiKeyAccount(accountId, provider) && !keyAccountsHavePlan(provider);
 }
 
+export function choosableBesidePool(
+  account: Pick<ProviderAccountStatus, "id" | "usesApiKey">,
+  provider: string,
+): boolean {
+  return (
+    isPlanlessAccount(account.id, provider) ||
+    (Boolean(account.usesApiKey) && account.id !== DEFAULT_PROVIDER_ACCOUNT_ID)
+  );
+}
+
 function keyAccountsHavePlan(provider: string): boolean {
   return isAgentProvider(provider) && agentProviderDescriptor(provider).keyAccountsHavePlan === true;
 }

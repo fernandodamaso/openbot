@@ -58,7 +58,13 @@ import { downloadWhatsAppMedia, playsAsVoiceMessage } from "./whatsapp-media";
 import { whatsAppApprovalMenu } from "./whatsapp-menu";
 import { WHATSAPP_TEXT_LIMIT, whatsAppChunks, whatsAppText } from "./whatsapp-render";
 import type { WhatsAppConnectionHandle, WhatsAppRuntime } from "./whatsapp-runtime";
-import { allowsContact, isReadOnlyChat, lacksCountryCode, whatsAppNumberForms } from "./whatsapp-senders";
+import {
+  allowsContact,
+  answersEveryMessage,
+  isReadOnlyChat,
+  lacksCountryCode,
+  whatsAppNumberForms,
+} from "./whatsapp-senders";
 import type { WhatsAppSocket } from "./whatsapp-session";
 import { WhatsAppTransport } from "./whatsapp-transport";
 
@@ -81,6 +87,8 @@ const MENTION_LOOKUP_TIMEOUT_MS = 5_000;
 const MENTION_TOKENS = /```[\s\S]*?(?:```|$)|`[^`\n]+`|(?<![A-Za-z0-9@])@(\+?[0-9]{5,20})(?![A-Za-z0-9])/gu;
 const SAVED_HISTORY_NOTE =
   "WhatsApp sends no older messages to OpenBot. OpenBot has only the messages that it received after the number was linked and the chat was allowed, for 90 days, also those that the user sent from the phone or another linked device. An outgoing message is from this number: the user, or OpenBot. Fewer messages here does not mean that the connection has a problem: tell the user what OpenBot can read.";
+const EVERY_MESSAGE_NOTE =
+  "In a group with everyMessage, each message reaches the agent, also without a mention. The agent answers requests. Greetings, thanks and chat between people get no answer and no reaction: this is not a fault. When the user asks why such a message got no answer, say this, and that a message that mentions the number always asks for an answer.";
 
 const REACTIONS: Record<StatusReaction, string> = {
   received: "👀",
@@ -494,8 +502,9 @@ class WhatsAppAdapter implements MessagingAdapter {
           name: yield* this.placeName(group),
           kind: "channel",
           ...(rules.readOnly.has(group) ? { readOnly: true as const } : {}),
+          ...(answersEveryMessage(rules, group) ? { everyMessage: true as const } : {}),
         });
-      return { places };
+      return places.some((place) => place.everyMessage) ? { places, note: EVERY_MESSAGE_NOTE } : { places };
     });
   }
 

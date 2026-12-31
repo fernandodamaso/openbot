@@ -5,7 +5,13 @@ import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/prom
 import { join } from "node:path";
 import { gunzipSync } from "node:zlib";
 import type { VoiceModelStatus } from "@openbot/contracts/ipc";
-import { type TinyAsrGzFile, tinyAsrFilesForLanguages } from "@openbot/contracts/tinyasr-models";
+import {
+  TINYASR_DEFAULT_PACK_ID,
+  TINYASR_PACKS,
+  type TinyAsrGzFile,
+  tinyAsrFilesForLanguages,
+  tinyAsrPackById,
+} from "@openbot/contracts/tinyasr-models";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Exit, Fiber, Result, Scope } from "effect";
@@ -52,6 +58,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
   #status: Omit<VoiceModelStatus, "modelId"> = { phase: "missing", progress: null, message: null };
   #preparation: Fiber.Fiber<TinyAsrModelStatus, VoiceOperationError> | null = null;
   #removal: Fiber.Fiber<TinyAsrModelStatus, VoiceOperationError> | null = null;
+  #packRemoval: Fiber.Fiber<string[], VoiceOperationError> | null = null;
   readonly #scope = Scope.makeUnsafe();
   #abortController: AbortController | null = null;
   #stopping = false;
@@ -80,7 +87,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     this: TinyAsrModelService,
     explicitLanguage?: string | null,
   ) {
-    if (this.#status.phase === "downloading" || this.#removal) return this.#copyStatus();
+    if (this.#status.phase === "downloading" || this.#removal || this.#packRemoval) return this.#copyStatus();
     if (this.#status.phase === "error" && !(yield* this.#isComplete(this.#requiredFiles(explicitLanguage))))
       return this.#copyStatus();
     return yield* this.#readStatus(explicitLanguage);
@@ -94,9 +101,13 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     options?: { background?: boolean | undefined },
   ) {
     const background = options?.background === true;
-    while (this.#removal || this.#preparation) {
+    while (this.#removal || this.#packRemoval || this.#preparation) {
       if (this.#removal) {
         yield* Fiber.await(this.#removal);
+        continue;
+      }
+      if (this.#packRemoval) {
+        yield* Fiber.await(this.#packRemoval);
         continue;
       }
       const preparation = this.#preparation;
@@ -192,6 +203,47 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     return this.#copyStatus();
   }).bind(this);
 
+  readonly downloadedPackIds = Effect.fn("TinyAsrModel.downloadedPackIds")(function* (this: TinyAsrModelService) {
+    const ids: string[] = [];
+    for (const entry of TINYASR_PACKS) {
+      if (yield* this.#isVerified(entry)) ids.push(entry.id);
+    }
+    return ids;
+  }).bind(this);
+
+  readonly removePack = Effect.fn("TinyAsrModel.removePack")(function* (
+    this: TinyAsrModelService,
+    packId: string,
+    endHost: Effect.Effect<void>,
+  ) {
+    const entry = tinyAsrPackById(packId);
+    if (!entry || entry.id === TINYASR_DEFAULT_PACK_ID) return yield* this.downloadedPackIds();
+    while (this.#removal || this.#packRemoval) {
+      if (this.#removal) yield* Fiber.await(this.#removal);
+      if (this.#packRemoval) yield* Fiber.await(this.#packRemoval);
+    }
+    const fiber = yield* Effect.forkIn(
+      Effect.gen({ self: this }, function* () {
+        if (this.#preparation) yield* this.cancel();
+        yield* endHost;
+        const unpackedPath = join(this.#directory, entry.unpackedName);
+        const markerPath = `${unpackedPath}.sha256`;
+        yield* tinyAsrIO(() => rm(unpackedPath, { force: true }));
+        yield* tinyAsrIO(() => rm(markerPath, { force: true }));
+        this.#verified.delete(entry.unpackedName);
+        yield* this.#readStatus();
+        return yield* this.downloadedPackIds();
+      }).pipe(Effect.uninterruptible),
+      this.#scope,
+      { startImmediately: true },
+    );
+    this.#packRemoval = fiber;
+    fiber.addObserver(() => {
+      if (this.#packRemoval === fiber) this.#packRemoval = null;
+    });
+    return yield* Fiber.join(fiber);
+  }).bind(this);
+
   readonly remove = Effect.fn("TinyAsrModel.remove")(function* (
     this: TinyAsrModelService,
     endHost: Effect.Effect<void>,
@@ -199,6 +251,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     if (this.#removal) return yield* Fiber.join(this.#removal);
     const fiber = yield* Effect.forkIn(
       Effect.gen({ self: this }, function* () {
+        if (this.#packRemoval) yield* Fiber.await(this.#packRemoval);
         if (this.#preparation) yield* this.cancel();
         yield* endHost;
         const removed = yield* Effect.result(tinyAsrIO(() => rm(this.#directory, { recursive: true, force: true })));
@@ -224,6 +277,7 @@ export class TinyAsrModelService extends EventEmitter<TinyAsrModelEvents> {
     this.#stopping = true;
     this.#abortController?.abort();
     if (this.#preparation) yield* Fiber.await(this.#preparation);
+    if (this.#packRemoval) yield* Fiber.await(this.#packRemoval);
     if (this.#removal) yield* Fiber.await(this.#removal);
     yield* Scope.close(this.#scope, Exit.void);
   }, Effect.uninterruptible).bind(this);

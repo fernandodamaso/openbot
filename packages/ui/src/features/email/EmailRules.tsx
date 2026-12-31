@@ -97,7 +97,7 @@ function FolderPicker(props: {
               <DropdownMenu.Item
                 class="email-move-item"
                 style={{ "--email-depth": String(entry.depth) }}
-                disabled={!entry.folder.selectable}
+                disabled={entry.group || !entry.folder.selectable}
                 onSelect={() => props.onPick(entry.folder.path)}
               >
                 <FolderMark icon={entry.folder.icon} />
@@ -172,7 +172,7 @@ export function EmailRulesDialog(props: { view: EmailViewState; onClose: () => v
   const folder = () => {
     const accountId = account();
     if (accountId === null) return null;
-    const selectable = view.tree(accountId).filter((entry) => entry.folder.selectable);
+    const selectable = view.tree(accountId).filter((entry) => !entry.group && entry.folder.selectable);
     const chosen = chosenFolder();
     return selectable.find((entry) => entry.folder.path === chosen)?.folder.path ?? selectable[0]?.folder.path ?? null;
   };

@@ -196,7 +196,7 @@ async function main(): Promise<void> {
     recordCases("failed-private-tab-returns-session");
 
     phase("sign-in-window");
-    const signIns = new LocalSignInWindows();
+    const signIns = new LocalSignInWindows(argument("page-preload"));
     await usesOneCleanSession("sign-in window", async (visit, index) => {
       const created = nextWindow();
       const opened = runCauseEffect(signIns.open({ serverId: "server", tabId: `tab-${index}` }, `${origin}/`));

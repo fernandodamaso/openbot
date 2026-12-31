@@ -221,6 +221,10 @@ export function appendComposerDraft(chat: ChatDraftTarget, text: string): void {
   writeDraft(chat, outboxChatKey(chat), (current) => (current.trim() ? `${current.trimEnd()}\n${text}` : text));
 }
 
+export function setComposerDraft(chat: ChatDraftTarget, text: string): void {
+  writeDraft(chat, outboxChatKey(chat), text);
+}
+
 export function getComposerDraft(chat: ChatDraftTarget): string {
   return useComposerDrafts.getState().drafts[outboxChatKey(chat)]?.text ?? "";
 }

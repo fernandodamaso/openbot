@@ -756,6 +756,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "Написать {name}",
   "mobile.settings.shortcuts.card.messagePrompt": "Сообщение для {name}",
   "mobile.settings.shortcuts.card.talk": "Поговорить с агентом {name}",
+  "mobile.settings.shortcuts.card.dictate": "Диктовать агенту {name}",
   "mobile.settings.shortcuts.changeAgent": "Сменить агента",
   "mobile.settings.shortcuts.chooseAgent": "Выберите агента для быстрых команд.",
   "mobile.settings.shortcuts.unavailable": "Агент недоступен",
@@ -764,6 +765,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "Поговорить с агентом",
   "mobile.settings.shortcuts.talk.detail": "Начинает голосовой разговор с агентом {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Начинает голосовой разговор",
+  "mobile.settings.shortcuts.dictate.title": "Диктовать агенту",
+  "mobile.settings.shortcuts.dictate.detail": "Записывает сообщение для {name}. Нажмите ещё раз, чтобы отправить.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Записывает сообщение. Нажмите ещё раз, чтобы отправить.",
   "mobile.settings.shortcuts.message.title": "Отправить сообщение",
   "mobile.settings.shortcuts.message.detail": "Отправляет агенту {name}, не открывая приложение",
   "mobile.settings.shortcuts.message.detailAny": "Отправляет сообщение, не открывая приложение",
@@ -774,6 +778,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Все агенты, с кнопками голоса и сообщений",
   "mobile.settings.shortcuts.talk.description":
     "Начинает голосовой разговор с агентом, выбранным в OpenBot: Настройки > Быстрые команды.",
+  "mobile.settings.shortcuts.dictate.description":
+    "Записывает сообщение для агента, выбранного в OpenBot: Настройки > Быстрые команды. Запустите ещё раз, чтобы остановить и отправить.",
   "mobile.settings.shortcuts.message.description":
     "Отправляет сообщение агенту, выбранному в OpenBot: Настройки > Быстрые команды. Приложение не открывается.",
   "mobile.settings.shortcuts.open.description":
@@ -798,6 +804,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "Открыть чат",
   "mobile.settings.shortcuts.voice.failed": "OpenBot не удалось начать голосовой разговор.",
   "mobile.settings.shortcuts.voice.noVoice": "Настройте голосовой разговор в OpenBot: Настройки > Голос.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot не удалось начать диктовку.",
+  "mobile.settings.shortcuts.dictate.inCall": "Сначала завершите голосовой разговор, затем диктуйте.",
   "mobile.settings.invite.title": "Пригласить друзей",
   "mobile.settings.invite.heading": "Один билет. Один друг.",
   "mobile.settings.invite.subtitle": "Оторвите корешок по линии, чтобы поделиться приглашением.",

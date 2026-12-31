@@ -29,6 +29,15 @@ const runId = argument("run-id");
 const { phase, recordCases, passedReport, reportFailure } = fixtureProgress(runId);
 const SESSION_VALUE = "fixture-session";
 const TOKEN_VALUE = "fixture-token";
+const LOCATION_STATE = "navigator.permissions.query({ name: 'geolocation' }).then((state) => state.state)";
+const PASSKEY_REQUEST = `(() => {
+  const stop = new AbortController();
+  const answer = navigator.credentials
+    .get({ publicKey: { challenge: new Uint8Array(32) }, signal: stop.signal })
+    .then(() => "signed in", (error) => error.name);
+  stop.abort();
+  return answer;
+})()`;
 
 let selfPageLoads = 0;
 const server = createServer((request, response) => {
@@ -88,6 +97,13 @@ const server = createServer((request, response) => {
     response.end(JSON.stringify({ error: "invalid_grant" }));
     return;
   }
+  if (url.pathname === "/passkey") {
+    const frame = url.searchParams.get("frame") ?? "";
+    response.end(
+      `<!doctype html><meta charset="utf-8"><title>Passkey</title><iframe allow="publickey-credentials-get *; geolocation *" src="${frame}/home"></iframe>`,
+    );
+    return;
+  }
   if (url.pathname === "/other") {
     response.setHeader("Set-Cookie", "other=fixture; Path=/; SameSite=None; Secure");
     response.end("<!doctype html><title>Other</title>");
@@ -99,7 +115,7 @@ const server = createServer((request, response) => {
 
 let browser: BrowserHost | undefined;
 let window: BrowserWindow | undefined;
-const signIns = new LocalSignInWindows();
+const signIns = new LocalSignInWindows(argument("page-preload"));
 
 void launchFixture(fixtureRoot, main);
 
@@ -380,6 +396,45 @@ async function main(): Promise<void> {
     recordCases("restart-restores-leave-guard");
     await runCauseEffect(signIns.discard());
     await selfOpened;
+
+    if (process.platform !== "win32") {
+      phase("passkey");
+      const passkeyCreated = nextWindow();
+      const frameOrigin = `http://frame.localhost:${fixturePort}`;
+      const passkeyOpened = runCauseEffect(
+        signIns.open(
+          { ...target, tabId: "passkey-tab" },
+          `${otherOrigin}/passkey?frame=${encodeURIComponent(frameOrigin)}`,
+        ),
+      );
+      const passkeyContents = (await passkeyCreated).webContents;
+      await loaded(passkeyContents);
+      const passkeyPopupCreated = nextWindow();
+      await passkeyContents.executeJavaScript(`void window.open(${JSON.stringify(`${otherOrigin}/home`)}); true`, true);
+      const passkeyPopup = (await passkeyPopupCreated).webContents;
+      await loaded(passkeyPopup);
+      const passkeyFrame = passkeyContents.mainFrame.frames.find((frame) => frame.origin === frameOrigin);
+      assert(passkeyFrame, "Missing the frame of the other site.");
+      assert.deepEqual(
+        {
+          window: await passkeyContents.executeJavaScript(PASSKEY_REQUEST),
+          popup: await passkeyPopup.executeJavaScript(PASSKEY_REQUEST),
+          frame: await passkeyFrame.executeJavaScript(PASSKEY_REQUEST),
+        },
+        { window: "NotAllowedError", popup: "NotAllowedError", frame: "NotAllowedError" },
+        "A passkey request with no window to answer it was not refused at once.",
+      );
+      assert.equal(await passkeyFrame.executeJavaScript("typeof require"), "undefined");
+      assert.equal(await passkeyPopup.executeJavaScript(LOCATION_STATE), "denied");
+      assert.equal(await passkeyFrame.executeJavaScript(LOCATION_STATE), "denied");
+      await runCauseEffect(signIns.discard());
+      await passkeyOpened;
+      recordCases(
+        "passkey-refused-in-window-popup-and-frame",
+        "frame-no-node-require",
+        "popup-and-frame-permission-refused",
+      );
+    }
 
     phase("site-scope");
     const siteOrigin = `http://account.shop.localhost:${fixturePort}`;

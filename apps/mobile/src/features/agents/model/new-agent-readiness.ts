@@ -4,9 +4,11 @@ import {
   type AgentProviderId,
   type AgentProviderRef,
   type AgentProviderStatus,
+  type AgentReasoningEffort,
   CUSTOM_PROVIDER_HARNESSES,
   defaultProviderModel,
   firstChatModel,
+  fixedModelSettings,
   isAgentProvider,
   PICKER_PROVIDERS,
 } from "@openbot/contracts/ipc";
@@ -22,6 +24,16 @@ export interface NewAgentHost {
 export interface NewAgentModelChoice {
   provider: AgentProviderId;
   model: AgentModelId;
+}
+
+export interface HostDefaultChoice {
+  provider: AgentProviderRef | null;
+  model: AgentModelId | null;
+  effort: AgentReasoningEffort | null;
+}
+
+export interface NewAgentRuntime extends NewAgentModelChoice {
+  reasoningEffort: AgentReasoningEffort | undefined;
 }
 
 export type NewAgentReadiness =
@@ -71,6 +83,34 @@ export function newAgentReadiness(host: NewAgentHost): NewAgentReadiness {
   const otherModels = savedEndpoints.length > 0 || Boolean(models?.some((model) => model.provider === "acp"));
   if (!refused || otherModels) return { state: "ready", other: null };
   return { state: "blocked", other: null, freeModels: providers.some((row) => row.id === "opencode") };
+}
+
+export function automaticRuntime(
+  readiness: NewAgentReadiness,
+  hostDefault: HostDefaultChoice | undefined,
+  models: readonly AgentModelOption[] | undefined,
+): NewAgentRuntime | null {
+  if (readiness.state === "blocked" || !models) return null;
+  if (readiness.state === "other") {
+    const { provider, model } = readiness.other;
+    const option = models.find((candidate) => candidate.provider === provider && candidate.id === model);
+    return { provider, model, reasoningEffort: option && startingEffort(option) };
+  }
+  const provider = hostDefault?.provider;
+  if (!hostDefault || !provider || !isAgentProvider(provider)) return null;
+  const offered = models.filter((model) => model.provider === provider && model.listing !== "kept");
+  const chosen = offered.find((option) => option.id === hostDefault.model);
+  const option = chosen ?? offered.find(({ id }) => id === defaultProviderModel(provider)) ?? firstChatModel(offered);
+  if (!option) return null;
+  return { provider, model: option.id, reasoningEffort: startingEffort(option, chosen ? hostDefault.effort : null) };
+}
+
+function startingEffort(
+  option: AgentModelOption,
+  wanted: AgentReasoningEffort | null = null,
+): AgentReasoningEffort | undefined {
+  if (fixedModelSettings(option)) return undefined;
+  return wanted && option.supportedReasoningEfforts.includes(wanted) ? wanted : option.defaultReasoningEffort;
 }
 
 function turnedOffProviders(providers: readonly AgentProviderStatus[]): ReadonlySet<AgentProviderRef> {

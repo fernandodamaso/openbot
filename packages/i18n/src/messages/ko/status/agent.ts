@@ -154,6 +154,8 @@ export const messages = {
   "status.agent.addFolders": "{agent}이(가) {folders}의 파일을 변경하도록 허용합니다.",
   "status.agent.newAgentFolders": "에이전트 {agent}을(를) 만들고 {folders}의 파일을 변경하도록 허용합니다.",
   "status.agent.feedbackSending": "피드백을 OpenBot 팀에 보내는 중…",
+  "status.agent.workflowCreate": "나열된 단계로 워크플로 {title}을(를) 만듭니다.",
+  "status.agent.workflowChange": "워크플로 {title}을(를) 나열된 대로 변경합니다.",
   "status.agent.workflowDelete":
     "워크플로 {title}을(를) 실행 기록 및 버전과 함께 삭제합니다. 진행 중인 단계는 중지됩니다.",
   "status.agent.deleteAgents": "{agents}을(를) 채팅 및 파일과 함께 삭제합니다. 되돌릴 수 없습니다.",
@@ -194,6 +196,8 @@ export const messages = {
   "status.agent.meetStepRequest": "{guest}(으)로 Google Meet 참여를 요청하는 중입니다.",
   "status.agent.meetRefused":
     "Google Meet에서 이유를 알리지 않고 게스트의 참여를 거부했습니다. 다시 시도하려면 ‘Reconnect’를 선택하세요.",
+  "status.agent.meetRecorded":
+    "Google Meet에서 이 통화를 녹화하거나 텍스트로 변환하고 있어 에이전트가 참여할 수 없습니다. 호스트에게 녹화 또는 텍스트 변환을 중지해 달라고 요청한 다음 ‘Reconnect’를 선택하세요.",
   "status.agent.meetNotStarted": "Google Meet 통화가 시작되지 않았습니다. 몇 분 후에 다시 시도하세요.",
   "status.agent.meetStoppedAt": "Google Meet이 이 단계에서 중지되었습니다: {detail}",
   "status.agent.meetStoppedWaiting": "{guest}이(가) 참여를 기다리는 동안 Google Meet이 중지되었습니다.",

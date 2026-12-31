@@ -46,6 +46,7 @@ import { setShareSheetOpener } from "@/features/share/model/share-sheet-opener";
 import { AssistantLauncher } from "@/features/shortcuts/assistant-launcher";
 import { AssistantPanelHost } from "@/features/shortcuts/assistant-panel-controller";
 import type { ShortcutOpenTarget } from "@/features/shortcuts/model/shortcut-target";
+import { handleShortcutDictation, openShortcutDictation } from "@/features/shortcuts/shortcut-dictation";
 import { ShortcutVoiceCallStarter, startShortcutVoiceCall } from "@/features/shortcuts/shortcut-voice-call";
 import { logShortcutVoice, setShortcutNavigator } from "@/features/shortcuts/shortcuts-native";
 import { ScreenError } from "@/features/support/components/screen-error";
@@ -326,6 +327,11 @@ function AuthenticatedStack() {
         whenUnlocked(() => startShortcutVoiceCall(target.agentId, target.serverId, target.background));
         return;
       }
+      if (target.screen === "dictation") {
+        logShortcutVoice("Shortcut dictation open reached the app");
+        whenUnlocked(() => openShortcutDictation(target));
+        return;
+      }
       whenUnlocked(() => {
         closeDrawer();
         if (router.canDismiss()) router.dismissAll();
@@ -335,6 +341,7 @@ function AuthenticatedStack() {
     [closeDrawer, openFromOutside],
   );
   useEffect(() => setShortcutNavigator(openShortcutTarget), [openShortcutTarget]);
+  useEffect(handleShortcutDictation, []);
   useEffect(() => setShareSheetOpener(() => whenUnlocked(() => router.push("/share"))), []);
   useEffect(() => (isAndroid ? watchAndroidShares() : undefined), []);
   useMcpSignInReturns();

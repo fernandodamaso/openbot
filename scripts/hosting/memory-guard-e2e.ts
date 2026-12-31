@@ -188,6 +188,17 @@ async function runSteps(
   expect("install: the swap limit of cron is a quarter of the memory", limits.swap, "0.25");
   expect("install: cron continues after a kill", await property("cron.service", "OOMPolicy"), "continue");
   expect("install: the swap rule is on the whole machine", await property("-.slice", "ManagedOOMSwap"), "kill");
+  expect(
+    "install: system.slice protects system services",
+    await property("system.slice", "MemoryMin"),
+    String(128 * 1024 * 1024),
+  );
+  expect(
+    "install: systemd-oomd has its memory minimum",
+    await property("systemd-oomd.service", "MemoryMin"),
+    String(64 * 1024 * 1024),
+  );
+  expect("install: ssh has its memory minimum", await property("ssh.service", "MemoryMin"), String(64 * 1024 * 1024));
 
   const started = await oomdStart();
   const second = await installGuard();

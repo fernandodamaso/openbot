@@ -11,9 +11,15 @@ const WISPER_BAR_COUNT = 21;
 
 const HISTORY_COUNT = WISPER_BAR_COUNT + 1;
 const PUSH_INTERVAL_S = 0.06;
-const IDLE_FRAME_MS = 50;
+const IDLE_FRAME_MS = 33;
 const COLOR_REFRESH_MS = 500;
 const COLOR_TRANSITION_MS = 350;
+
+function seedRecordingHistory(target: Float32Array): void {
+  for (let index = 0; index < target.length; index += 1) {
+    target[index] = 0.14 + 0.06 * Math.sin(index * 0.55);
+  }
+}
 
 export interface WisperBarSampler {
   level: number;
@@ -82,8 +88,8 @@ export function WisperPill(props: {
       cachedColor = "";
       colorTransitionUntil = performance.now() + COLOR_TRANSITION_MS;
       if (next === "recording" && prev !== "recording") {
-        history.fill(0);
-        displayed.fill(0);
+        seedRecordingHistory(history);
+        displayed.set(history);
         liveEnergy = 0;
         runningPeak = 0.55;
         peakSincePush = 0;
@@ -149,8 +155,8 @@ export function WisperPill(props: {
         while (sincePush >= PUSH_INTERVAL_S) {
           sincePush -= PUSH_INTERVAL_S;
           history.copyWithin(0, 1);
-          const breath = 0.02 + 0.015 * Math.sin(wavePhase * 0.7);
-          history[HISTORY_COUNT - 1] = clamp(breath + peakSincePush * 0.9, 0, 0.96);
+          const breath = 0.14 + 0.07 * Math.sin(wavePhase * 0.9);
+          history[HISTORY_COUNT - 1] = clamp(breath + peakSincePush * 0.84, 0, 0.96);
           peakSincePush = liveEnergy * 0.65;
         }
       } else {
@@ -173,7 +179,7 @@ export function WisperPill(props: {
     ctx.fillStyle = barColor;
     const drawShadow = !documentDrawsOnCpu();
 
-    const barWidth = Math.max(2, Math.round((activePhase === "idle" ? 2 : 2.5) * dpr));
+    const barWidth = Math.max(2, Math.round((activePhase === "idle" ? 2.75 : 2.5) * dpr));
     const radius = barWidth / 2;
     const minHeight = barWidth;
     const maxHeight = Math.max(minHeight, pixelHeight - Math.round(2 * dpr));
@@ -199,15 +205,17 @@ export function WisperPill(props: {
       let alpha = 0.45;
 
       if (activePhase === "idle") {
-        const tide = reduced ? 0.16 : 0.14 + 0.14 * Math.sin(wavePhase - u * 4.5);
-        const breath = reduced ? 1 : 0.82 + 0.18 * Math.sin(wavePhase * 0.45);
-        target = clamp(tide * breath * (0.35 + 0.65 * Math.sin(u * Math.PI)), 0, 0.42);
-        alpha = clamp(0.32 + Math.sin(u * Math.PI) * 0.36 + target * 0.42, 0.26, 0.82);
+        const crest = reduced ? 0.58 : 0.5 + 0.5 * Math.sin(wavePhase - u * 5.8);
+        const ripple = reduced ? 0.5 : 0.5 + 0.5 * Math.sin(wavePhase * 1.4 + u * 2.6);
+        const curve = crest * 0.78 + ripple * 0.22;
+        const envelope = 0.42 + 0.58 * Math.sin(u * Math.PI);
+        target = clamp((0.18 + 0.82 * curve ** 1.35) * envelope, 0.16, 0.96);
+        alpha = clamp(0.45 + Math.sin(u * Math.PI) * 0.25 + target * 0.32, 0.42, 0.96);
       } else if (activePhase === "recording") {
         const isLeading = i === HISTORY_COUNT - 1;
         const sample = isLeading ? Math.max(liveEnergy, history[i] ?? 0) : (history[i] ?? 0);
         target = clamp(sample, 0, 0.96);
-        alpha = clamp((0.18 + 0.82 * leftEdge) * rightEdge * (0.42 + target * 0.58), 0, 1);
+        alpha = clamp((0.18 + 0.82 * leftEdge) * rightEdge * (0.48 + target * 0.52), 0, 1);
       } else if (activePhase === "transcribing") {
         const captured = history[i] ?? 0.14;
         const beam = reduced ? 0.55 : Math.exp(-(((u - sweepPos) / 0.17) ** 2));
@@ -276,8 +284,13 @@ export function WisperPill(props: {
 
   function startWave(): void {
     if (waveFrame !== undefined) return;
-    history.fill(0);
-    displayed.fill(0);
+    if (activePhase === "recording") {
+      seedRecordingHistory(history);
+      displayed.set(history);
+    } else {
+      history.fill(0);
+      displayed.fill(0.45);
+    }
     liveEnergy = 0;
     runningPeak = 0.55;
     peakSincePush = 0;

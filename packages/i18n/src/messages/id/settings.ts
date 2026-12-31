@@ -562,6 +562,10 @@ export const messages = {
     "Pilih apakah menahan tombol saat berbicara atau menekan sekali untuk mulai dan berhenti.",
   "settings.wisper.mode.hold": "Tahan untuk bicara",
   "settings.wisper.mode.toggle": "Tekan untuk alih",
+  "settings.wisper.inputDevice.title": "Mikrofon",
+  "settings.wisper.inputDevice.description": "Pilih mikrofon yang digunakan Wisper untuk merekam.",
+  "settings.wisper.inputDevice.systemDefault": "Bawaan sistem",
+  "settings.wisper.inputDevice.unavailable": "Mikrofon tidak tersedia",
   "settings.wisper.keepMicWarm.title": "Jaga mikrofon tetap siap",
   "settings.wisper.keepMicWarm.description":
     "Menjaga tangkapan audio siap dengan penyangga awal singkat agar kata pertama tidak terpotong.",

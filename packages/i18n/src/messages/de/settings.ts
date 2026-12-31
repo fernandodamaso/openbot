@@ -572,6 +572,10 @@ export const messages = {
     "Wähle, ob du die Taste beim Sprechen gedrückt hältst oder einmal zum Starten und Stoppen drückst.",
   "settings.wisper.mode.hold": "Gedrückt halten",
   "settings.wisper.mode.toggle": "Einmal drücken",
+  "settings.wisper.inputDevice.title": "Mikrofon",
+  "settings.wisper.inputDevice.description": "Wähle, über welches Mikrofon Wisper aufnimmt.",
+  "settings.wisper.inputDevice.systemDefault": "Systemstandard",
+  "settings.wisper.inputDevice.unavailable": "Nicht verfügbares Mikrofon",
   "settings.wisper.keepMicWarm.title": "Mikrofon warm halten",
   "settings.wisper.keepMicWarm.description":
     "Hält die Audioaufnahme mit kurzem Vorpuffer bereit, damit dein erstes Wort nie abgeschnitten wird.",

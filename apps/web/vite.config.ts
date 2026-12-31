@@ -3,8 +3,11 @@ import { fileURLToPath } from "node:url";
 import solidPlugin from "@solidjs/vite-plugin";
 import tailwindcss from "@tailwindcss/vite";
 import { defineConfig, type Plugin } from "vite";
+import { appTranslation } from "../../packages/i18n/src/app-catalogs";
+import { localeDirection, TRANSLATED_LOCALES } from "../../packages/i18n/src/locale";
 import { lazyLanguageCatalogs } from "../../packages/i18n/src/vite-plugin";
 import { WEB_APPEARANCE_BOOT_SCRIPT } from "../../src/renderer/src/features/web-client/web-appearance-boot";
+import { oldBrowserScript } from "../../src/renderer/src/features/web-client/web-old-browser-notice";
 import { rendererWebAlias } from "../auth-api/renderer-preview-alias";
 import { OPENBOT_SECURITY_HEADERS } from "../auth-api/src/lib/site-metadata";
 import { WEB_HEADERS, WEB_TITLE } from "./metadata";
@@ -17,6 +20,11 @@ function webShell(): Plugin {
         { tag: "title", children: WEB_TITLE },
         { tag: "meta", attrs: { name: "robots", content: WEB_HEADERS["X-Robots-Tag"] } },
         { tag: "script", children: WEB_APPEARANCE_BOOT_SCRIPT, injectTo: "head-prepend" },
+        {
+          tag: "script",
+          children: oldBrowserScript(TRANSLATED_LOCALES, appTranslation, localeDirection),
+          injectTo: "body",
+        },
       ];
     },
     generateBundle() {

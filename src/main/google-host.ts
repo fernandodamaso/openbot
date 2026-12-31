@@ -1,6 +1,7 @@
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Semaphore } from "effect";
-import { type CentralAuthOperationError, hasAuthCode } from "./central-auth-effects";
+import { GoogleRenewalUnavailable } from "../backend/google-mcp-sign-in";
+import { authOutage, type CentralAuthOperationError, hasAuthCode } from "./central-auth-effects";
 import { TeamStoreError } from "./team-store";
 
 interface GoogleHostTicket {
@@ -46,6 +47,13 @@ export function googleHost(options: GoogleHostOptions): GoogleHost {
       ),
     );
 
+  const outageOrRefusal = (failure: { readonly cause: unknown }) => {
+    const outage = registeredHost() || options.signedIn() ? authOutage(failure) : null;
+    return outage === null
+      ? refusal()
+      : new GoogleRenewalUnavailable(sourceText("error.backend.googleSignInUnavailable"), outage !== "rate_limited");
+  };
+
   const setUp = Effect.fn("GoogleSignIn.setUpHost")(
     function* (refusedCredential: string | null) {
       const current = registeredHost();
@@ -57,7 +65,7 @@ export function googleHost(options: GoogleHostOptions): GoogleHost {
       if (Result.isFailure(registration)) {
         options.warn("This host could not be registered for the Google sign-in.", registration.failure.cause);
         const lasting = options.signedIn() ? lastingRefusal(registration.failure) : null;
-        return yield* Effect.fail(lasting ?? refusal());
+        return yield* Effect.fail(lasting ?? outageOrRefusal(registration.failure));
       }
       const registered = registeredHost();
       if (!registered) return yield* Effect.fail(refusal());
@@ -75,7 +83,7 @@ export function googleHost(options: GoogleHostOptions): GoogleHost {
     }
     if (Result.isSuccess(issued)) return issued.success;
     options.warn("The host ticket for the Google sign-in is not available.", issued.failure.cause);
-    return yield* Effect.fail(refusal());
+    return yield* Effect.fail(outageOrRefusal(issued.failure));
   });
 
   return {

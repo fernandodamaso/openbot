@@ -872,9 +872,11 @@ interface Report {
   relayPlanContinuation: RelayPlanContinuation | null;
   cursorPlanContinuation: RelayPlanContinuation | null;
   cursorLateSteps: Record<string, string | null>;
+  cursorCommands: Record<string, { status: string | null; error: string | null }>;
   checkedRelay: RelayPlanContinuation | null;
   checkedOpenCode: RelayPlanContinuation | null;
   antigravityStepList: RelayPlanContinuation | null;
+  antigravitySubagents: RelayPlanContinuation | null;
   kiroToolSchema: KiroCase[];
 }
 
@@ -884,6 +886,7 @@ const RELAY_REQUEST = "DISPATCH the report job";
 const UNANSWERED_REQUEST = "Stay silent";
 const CURSOR_VERSION = "2026.12.02-5c6ebdc";
 const ANTIGRAVITY_VERSION = "1.6.1";
+const ANTIGRAVITY_WAKING_AFTER_PROMPT = "1.5.14";
 const SETTLED = ["completed", "failed", "interrupted", "cancelled"];
 
 async function runRelayPlanContinuation(
@@ -891,8 +894,13 @@ async function runRelayPlanContinuation(
   provider: "acp" | "cursor" | "antigravity" | "opencode",
   model: string,
   finishCheck = false,
+  antigravityVersion = ANTIGRAVITY_VERSION,
 ): Promise<RelayPlanContinuation> {
-  const root = join(parent, `${provider}-relay${finishCheck ? "-check" : ""}`);
+  const wakesAfterPrompt = antigravityVersion === ANTIGRAVITY_WAKING_AFTER_PROMPT;
+  const root = join(
+    parent,
+    `${provider}-relay${finishCheck ? "-check" : ""}${wakesAfterPrompt ? "-waking-after-prompt" : ""}`,
+  );
   const executable = join(root, "bin", "relay");
   const log = join(root, "relay.jsonl");
   const release = join(root, "release");
@@ -900,8 +908,8 @@ async function runRelayPlanContinuation(
   await installFakeAgent(executable, "acp-plan-relay", {
     FAKE_LOG: log,
     FAKE_RELEASE: release,
-    FAKE_VERSION: provider === "antigravity" ? ANTIGRAVITY_VERSION : CURSOR_VERSION,
-    ...(provider === "antigravity" ? { FAKE_AGENT_VERSION: ANTIGRAVITY_VERSION } : {}),
+    FAKE_VERSION: provider === "antigravity" ? antigravityVersion : CURSOR_VERSION,
+    ...(provider === "antigravity" ? { FAKE_AGENT_VERSION: antigravityVersion } : {}),
   });
   process.env.OPENBOT_CURSOR_PATH = executable;
   process.env.OPENBOT_ANTIGRAVITY_PATH = executable;
@@ -1147,12 +1155,14 @@ async function runRelayPlanContinuation(
       for (const kind of ["NOTES", "QUOTE", "PLAN", "PRICE"]) nextSteps.push(await readNotesTurns(kind));
       return { ...NOTHING_CONTINUED, nextSteps };
     }
+    if (wakesAfterPrompt) {
+      const channelWork = [...(await workInChannel("SUBAGENT")), ...(await workInChannel("BLANK", "SUBAGENT"))];
+      return { ...NOTHING_CONTINUED, channelWork };
+    }
     if (provider === "antigravity") {
       for (const kind of ["STEPS", "OPENSTEPS", "CLOSEDSTEPS", "CLOSEDWORKEDSTEPS", "WORKEDSTEPS", "RESULTSTEPS"])
         nextSteps.push(await readNotesTurns(kind));
-      const channelWork: ChannelWork[] = [];
-      for (const kind of ["SUBAGENT", "COMMAND", "REPLY"]) channelWork.push(...(await workInChannel(kind)));
-      channelWork.push(...(await workInChannel("BLANK", "SUBAGENT")));
+      const channelWork = [...(await workInChannel("COMMAND")), ...(await workInChannel("REPLY"))];
       return { ...NOTHING_CONTINUED, nextSteps, channelWork };
     }
     const agent = await createAgent("Relay");
@@ -1272,9 +1282,11 @@ const report: Report = {
   relayPlanContinuation: null,
   cursorPlanContinuation: null,
   cursorLateSteps: {},
+  cursorCommands: {},
   checkedRelay: null,
   checkedOpenCode: null,
   antigravityStepList: null,
+  antigravitySubagents: null,
   kiroToolSchema: [],
 };
 const clients: AgentClient[] = [];
@@ -1821,6 +1833,31 @@ try {
   assert.equal(followUp.error, null, "Cursor follow-up after a provider error: no turn error.");
   assert.equal(followUp.reply.trim(), CURSOR_FOLLOW_UP, "Cursor follow-up after a provider error: the agent's reply.");
 
+  const declineCommand = ({ id }: { id: string | number }) => cursorClient.respond(id, { decision: "decline" });
+  const readCommand = (n: { method: string; params: unknown }) => {
+    const step = n.method === "item/completed" ? getRecord(n.params, "item") : null;
+    const stepId = getString(step, "type") === "toolCall" ? getString(step, "id") : null;
+    if (stepId) report.cursorCommands[stepId] = { status: getString(step, "status"), error: getString(step, "error") };
+  };
+  cursorClient.on("request", declineCommand);
+  cursorClient.on("notification", readCommand);
+  await runTurn(cursorClient, cursorThread, { text: "COMMANDRESULTS", timeoutMs: 10_000 });
+  cursorClient.off("request", declineCommand);
+  cursorClient.off("notification", readCommand);
+  report.cursorLateSteps = {};
+  const finished = { status: "completed", error: null };
+  assert.deepEqual(
+    report.cursorCommands,
+    {
+      "no-result": { status: "failed", error: sourceText("error.provider.cursorCommandNoResult") },
+      declined: finished,
+      "no-output": finished,
+      "exit-1": finished,
+      stdin: finished,
+    },
+    "Cursor: only a command that ended with no result, and that nobody declined, is a failed step.",
+  );
+
   for (const { name: flavorName, provider, flavor } of COPILOT_FLAVORS) {
     const copilot = new AcpAgentClient({ executable: cursor, version: "1.0.129", source: "managed" }, 20_000, {
       provider,
@@ -1877,6 +1914,13 @@ try {
   report.checkedOpenCode = await runRelayPlanContinuation(root, "opencode", "relay", true);
   report.cursorPlanContinuation = await runRelayPlanContinuation(root, "cursor", "relay");
   report.antigravityStepList = await runRelayPlanContinuation(root, "antigravity", "relay");
+  report.antigravitySubagents = await runRelayPlanContinuation(
+    root,
+    "antigravity",
+    "relay",
+    false,
+    ANTIGRAVITY_WAKING_AFTER_PROMPT,
+  );
   for (const { kind, desktop, phone, preview } of report.antigravityStepList.nextSteps) {
     const laterResult = new Map([
       ["WORKEDSTEPS", "I marked OPS-12 as done."],
@@ -1890,13 +1934,13 @@ try {
   const reply = "The notes say hello.";
   const stepsWithoutAnswer = sourceText("error.provider.channelStepsWithoutAnswer", { provider: "Gemini" });
   assert.deepEqual(
-    report.antigravityStepList.channelWork,
+    [...report.antigravitySubagents.channelWork, ...report.antigravityStepList.channelWork],
     [
       { kind: "SUBAGENT", state: "completed", error: null, shown: [], failures: 0 },
-      { kind: "COMMAND", state: "completed", error: null, shown: [reply], failures: 0 },
-      { kind: "REPLY", state: "completed", error: null, shown: [reply], failures: 0 },
       { kind: "BLANK", state: "failed", error: stepsWithoutAnswer, shown: [], failures: 1 },
       { kind: "BLANK", state: "completed", error: null, shown: [reply], failures: 1 },
+      { kind: "COMMAND", state: "completed", error: null, shown: [reply], failures: 0 },
+      { kind: "REPLY", state: "completed", error: null, shown: [reply], failures: 0 },
     ],
     "Gemini: only a blank answer with no work left stops the channel task, and Continue runs it again.",
   );

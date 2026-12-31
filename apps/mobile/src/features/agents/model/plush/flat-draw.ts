@@ -1,7 +1,7 @@
 import { BotEngine, EXPRESSION_BY_ID, SHAPE_BY_ID } from "@norbert_bodziony/bloub";
 import { bloubAvatarProfile } from "@openbot/brand/bloub-avatar";
 import { type AvatarMood, avatarMoodPresentation } from "@openbot/brand/bloub-avatar-motion";
-import { BlendMode, type SkCanvas, Skia } from "@shopify/react-native-skia";
+import { BlendMode, type SkCanvas, Skia, type SkPaint } from "@shopify/react-native-skia";
 import { saturationMatrix } from "./plush-draw";
 import { type Matrix, matrixOf, PLUSH_BODY_SCALE, VIEW_BOX } from "./plush-felt";
 
@@ -13,7 +13,7 @@ export function flatGeometryKey(seed: string, mood: AvatarMood = "idle"): string
 interface FlatFrame {
   body: string;
   bodyAlpha: number;
-  eyes: { d: string; alpha: number; matrix: Matrix }[];
+  eyes: { d: string; alpha: number; matrix: Matrix; w: number; h: number }[];
 }
 
 const MAX_CACHED_FRAMES = 128;
@@ -31,7 +31,7 @@ export function flatRestFrame(seed: string, mood: AvatarMood = "idle"): FlatFram
   const frame = {
     body: sample.bodyPath,
     bodyAlpha: sample.bodyAlpha,
-    eyes: sample.eyes.map((eye) => ({ d: eye.d, alpha: eye.alpha, matrix: matrixOf(eye.matrix) })),
+    eyes: sample.eyes.map((eye) => ({ d: eye.d, alpha: eye.alpha, matrix: matrixOf(eye.matrix), w: eye.w, h: eye.h })),
   };
   const oldest = frames.keys().next().value;
   if (frames.size >= MAX_CACHED_FRAMES && oldest !== undefined) frames.delete(oldest);
@@ -39,8 +39,36 @@ export function flatRestFrame(seed: string, mood: AvatarMood = "idle"): FlatFram
   return frame;
 }
 
+export function flatUnit(size: number): number {
+  return size / (VIEW_BOX * PLUSH_BODY_SCALE);
+}
+
+export function drawFlatEyes(canvas: SkCanvas, frame: FlatFrame, size: number) {
+  const paint = Skia.Paint();
+  paint.setAntiAlias(true);
+  paint.setColor(Skia.Color("white"));
+  canvas.save();
+  canvas.translate(size / 2, size / 2);
+  canvas.scale(flatUnit(size), flatUnit(size));
+  drawEyePaths(canvas, frame, paint);
+  canvas.restore();
+}
+
+function drawEyePaths(canvas: SkCanvas, frame: FlatFrame, paint: SkPaint) {
+  for (const eye of frame.eyes) {
+    const path = Skia.Path.MakeFromSVGString(eye.d);
+    if (!path || eye.alpha <= 0.001) continue;
+    const [a, b, c, d, e, f] = eye.matrix;
+    paint.setAlphaf(eye.alpha);
+    canvas.save();
+    canvas.concat(Skia.Matrix([a, c, e, b, d, f, 0, 0, 1]));
+    canvas.drawPath(path, paint);
+    canvas.restore();
+  }
+}
+
 export function drawFlat(canvas: SkCanvas, frame: FlatFrame, color: string, size: number, saturation = 1) {
-  const scale = size / (VIEW_BOX * PLUSH_BODY_SCALE);
+  const scale = flatUnit(size);
   canvas.save();
   canvas.translate(size / 2, size / 2);
   canvas.scale(scale, scale);
@@ -58,16 +86,7 @@ export function drawFlat(canvas: SkCanvas, frame: FlatFrame, color: string, size
   const hole = Skia.Paint();
   hole.setAntiAlias(true);
   hole.setBlendMode(BlendMode.DstOut);
-  for (const eye of frame.eyes) {
-    const path = Skia.Path.MakeFromSVGString(eye.d);
-    if (!path || eye.alpha <= 0.001) continue;
-    const [a, b, c, d, e, f] = eye.matrix;
-    hole.setAlphaf(eye.alpha);
-    canvas.save();
-    canvas.concat(Skia.Matrix([a, c, e, b, d, f, 0, 0, 1]));
-    canvas.drawPath(path, hole);
-    canvas.restore();
-  }
+  drawEyePaths(canvas, frame, hole);
   canvas.restore();
   canvas.restore();
 }

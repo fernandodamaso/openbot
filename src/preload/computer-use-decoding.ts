@@ -133,11 +133,18 @@ export function decodeComputerUsePermissionApp(value: unknown): ComputerUsePermi
   if (
     !isDynamicRecord(value) ||
     !isString(value.name) ||
-    (value.iconDataUrl !== null && !isString(value.iconDataUrl))
+    (value.iconDataUrl !== null && !isString(value.iconDataUrl)) ||
+    (value.macos27 !== undefined && typeof value.macos27 !== "boolean") ||
+    (value.canReset !== undefined && typeof value.canReset !== "boolean")
   ) {
     throw new Error("Invalid Computer Use application.");
   }
-  return { name: value.name, iconDataUrl: value.iconDataUrl };
+  return {
+    name: value.name,
+    iconDataUrl: value.iconDataUrl,
+    ...(value.macos27 !== undefined ? { macos27: value.macos27 } : {}),
+    ...(value.canReset !== undefined ? { canReset: value.canReset } : {}),
+  };
 }
 
 function decodeComputerUsePermission(value: unknown): ComputerUsePermission {

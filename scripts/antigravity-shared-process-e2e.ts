@@ -33,6 +33,7 @@ import {
 const OUT = resolve(import.meta.dirname, "../.openbot-build/antigravity-shared-process-e2e");
 const { values: options } = parseArgs({ options: { agy: { type: "string" }, "agy-version": { type: "string" } } });
 const SHARED_VERSION = "1.6.5";
+const SHARED_PROCESS = "OPENBOT_GEMINI_SHARED_PROCESS";
 const REFUSED_SERVER = "refusedapp";
 const SLOW_MCP_MS = 1_200;
 const NETWORK_LINE =
@@ -53,6 +54,7 @@ interface LogEntry {
 
 const root = await mkdtemp(join(tmpdir(), "openbot-antigravity-shared-process-e2e-"));
 process.env.GEMINI_HOME = join(root, "gemini");
+process.env[SHARED_PROCESS] = "1";
 const clients: AgentClient[] = [];
 const servers: Server[] = [];
 const report: { passed: boolean; steps: string[]; failure?: string } = { passed: false, steps: [] };
@@ -273,14 +275,33 @@ async function mcpServers(): Promise<void> {
 }
 
 async function ownProcesses(): Promise<void> {
-  const off = { OPENBOT_GEMINI_SHARED_PROCESS: "0" };
   for (const agent of [
     await open("old-cli", { version: "1.6.0" }),
-    await open("switched-off", { context: { providerEnvironment: () => off } }),
+    await open("switched-off", { context: { providerEnvironment: () => ({ [SHARED_PROCESS]: "0" }) } }),
+    await open("default", { context: { providerEnvironment: () => ({ [SHARED_PROCESS]: "" }) } }),
   ]) {
     const chats = [await agent.chat(), await agent.chat()];
     assert.notEqual(await agent.processOf(chats[0] ?? ""), await agent.processOf(chats[1] ?? ""));
   }
+}
+
+async function reopenedChat(): Promise<void> {
+  const agent = await open("reopened", { context: { providerEnvironment: () => ({ [SHARED_PROCESS]: "" }) } });
+  const chats: string[] = [];
+  for (let index = 0; index < 6; index += 1) {
+    const chat = await agent.chat();
+    chats.push(chat);
+    await runTurn(agent.client, chat, { ...TURN, text: "hello" });
+  }
+  const [first = ""] = chats;
+  const { reply } = await runTurn(agent.client, first, { ...TURN, text: "again" });
+  assert.equal(reply, `answer ${first}`);
+  assert.deepEqual(
+    (await agent.entries("resume")).map((entry) => entry.sessionId),
+    [first],
+    "The idle chat opens again.",
+  );
+  assert.equal(new Set(await Promise.all(chats.map(agent.processOf))).size, 6, "A reopened chat has its own process.");
 }
 
 const cliLogs = async () =>
@@ -369,7 +390,8 @@ try {
     step("a refused sign-in names its cause and keeps the open chats", refusedSignIn),
     step("a chat does not show the failure of another chat", sharedLog),
     step("chats share only with MCP servers that connect quickly", mcpServers),
-    step("an old CLI and the switch give each chat its own process", ownProcesses),
+    step("each chat has its own process by default, with an old CLI, and with the switch off", ownProcesses),
+    step("a chat that opens again has its own process by default", reopenedChat),
     ...(options.agy ? [step("the real CLI keeps two chats apart", () => realCli(resolve(options.agy ?? "")))] : []),
   ]);
   report.passed = true;

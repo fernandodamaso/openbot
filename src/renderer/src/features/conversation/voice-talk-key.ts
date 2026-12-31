@@ -75,3 +75,33 @@ export function setVoiceTalkKey(
   const saved = key && !sameTalkKey(key, defaultScopeTalkKey(platform, scope)) ? key : null;
   preferences[scope].save(saved);
 }
+
+const FN_KEY_POLL_MS = 25;
+
+export function watchDesktopFnKey(onChange: (down: boolean) => void): () => void {
+  const readFnKey = window.openbot?.wisper?.fnKeyDown;
+  if (!readFnKey) return () => undefined;
+  let active = true;
+  let inFlight = false;
+  let wasDown = false;
+  const poll = () => {
+    if (!active || inFlight) return;
+    inFlight = true;
+    void readFnKey()
+      .then((down) => {
+        if (!active || down === wasDown) return;
+        wasDown = down;
+        onChange(down);
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        inFlight = false;
+      });
+  };
+  poll();
+  const timer = setInterval(poll, FN_KEY_POLL_MS);
+  return () => {
+    active = false;
+    clearInterval(timer);
+  };
+}

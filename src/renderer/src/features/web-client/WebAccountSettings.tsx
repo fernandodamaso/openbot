@@ -11,7 +11,7 @@ import "@openbot/ui/features/settings/notification-rules.css";
 import "@openbot/ui/features/referral/referral.css";
 import type { AppLanguage } from "@openbot/contracts/app-language";
 import type { AvatarColor, CentralAuthUser, ServerSummary } from "@openbot/contracts/ipc";
-import { type AppTextKey, LANGUAGE_NAMES } from "@openbot/i18n";
+import type { AppTextKey } from "@openbot/i18n";
 import {
   Button,
   CreditCard,
@@ -72,6 +72,7 @@ import { MotionSwitches } from "../settings/MotionSwitches";
 import { createProfileActivityStore } from "../settings/profile-activity-store";
 import { renderProfileShareImage } from "../settings/profile-share-image";
 import { SettingsKeyboardTab } from "../settings/SettingsKeyboardTab";
+import { PreferredLanguagesRow } from "../settings/VoiceLanguageRow";
 import { VoiceLanguagesDialog } from "../settings/VoiceLanguagesDialog";
 import type { UsagePort } from "../usage/usage-port";
 import type { WebAccountCalls } from "./web-account";
@@ -152,7 +153,7 @@ export interface WebAccountSettingsProps {
 
 export default function WebAccountSettings(props: WebAccountSettingsProps) {
   const [reportsEnabled, setReportsEnabled] = createSignal(webReportsEnabled());
-  const { t, format, errorMessage } = useText();
+  const { t, errorMessage } = useText();
   const saveChatColor = (color: AvatarColor | null) =>
     void props.calls
       .setChatColor(color)
@@ -489,37 +490,20 @@ export default function WebAccountSettings(props: WebAccountSettingsProps) {
                 onChange={setWebLiveModel}
               />
               <Show when={webGeminiLive() || spokenLanguages().length > 0}>
-                <Item class="settings-modal-row">
-                  <ItemContent>
-                    <ItemTitle>{t("settings.voice.languages.title")}</ItemTitle>
-                    <ItemDescription>{t("settings.voice.languages.liveDescription")}</ItemDescription>
-                  </ItemContent>
-                  <ItemActions>
-                    <span class="voice-languages-value">
-                      {spokenLanguages().length > 0
-                        ? format.list(spokenLanguages().map((language) => t(LANGUAGE_NAMES[language])))
-                        : t("settings.voice.language.automatic")}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      type="button"
-                      aria-label={t("settings.voice.languages.edit")}
-                      disabled={!webLiveVoice() && !webGeminiLive()}
-                      onClick={() => setEditsLanguages(true)}
-                    >
-                      {t("common.edit")}
-                    </Button>
-                    <Show when={editsLanguages()}>
-                      <VoiceLanguagesDialog
-                        chosen={spokenLanguages()}
-                        canBeAutomatic={webGeminiLive()}
-                        onChange={setWebLiveLanguages}
-                        onClose={() => setEditsLanguages(false)}
-                      />
-                    </Show>
-                  </ItemActions>
-                </Item>
+                <PreferredLanguagesRow
+                  languages={spokenLanguages()}
+                  description={t("settings.voice.languages.liveDescription")}
+                  disabled={!webLiveVoice() && !webGeminiLive()}
+                  onEdit={() => setEditsLanguages(true)}
+                />
+                <Show when={editsLanguages()}>
+                  <VoiceLanguagesDialog
+                    chosen={spokenLanguages()}
+                    canBeAutomatic={webGeminiLive()}
+                    onChange={setWebLiveLanguages}
+                    onClose={() => setEditsLanguages(false)}
+                  />
+                </Show>
               </Show>
               <Show when={props.liveVoiceAccount}>
                 {(choice) => (

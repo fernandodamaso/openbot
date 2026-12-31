@@ -87,6 +87,18 @@ function groupMessages(messages: readonly ListedMessage[], own: EmailOwner): Lis
   return [...grouped.values()];
 }
 
+export function messagesGroupedWith(
+  messages: readonly ListedMessage[],
+  own: EmailOwner,
+  given: ReadonlySet<ListedMessage>,
+): Set<ListedMessage> {
+  return new Set(
+    groupMessages(messages, own)
+      .filter((group) => group.some((message) => given.has(message)))
+      .flat(),
+  );
+}
+
 function summarizeThread(
   accountId: string,
   folderPath: string,

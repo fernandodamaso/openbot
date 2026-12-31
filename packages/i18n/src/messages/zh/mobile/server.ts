@@ -1200,7 +1200,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.answerEveryMessage": "回复每条消息",
   "mobile.server.connectors.whatsapp.answerMentionsOnly": "仅回复提及",
   "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "每条消息：智能体读取此群组中的每条消息，只在消息是给它的时候回复。",
+    "每条消息：智能体读取此群组中的每条消息，请求会得到回复。问候、感谢和人与人之间的聊天不会得到回复。提及这个号码，就一定会得到回复。",
   "mobile.server.connectors.whatsapp.addContact": "添加联系人",
   "mobile.server.connectors.whatsapp.addGroup": "添加群组",
   "mobile.server.connectors.whatsapp.contactTitle": "添加联系人",

@@ -1094,7 +1094,7 @@ export class DelegatedSubagentRunner {
       );
     }
     const sandbox = readOnly ? "read-only" : codexSandboxMode(parent);
-    const workspaceOnly = !useTools || workspaceAccessEnforced(parent);
+    const workspaceOnly = useTools && workspaceAccessEnforced(parent);
     const excludedFolders = useTools ? workspaceExcludedFolders(parent) : [];
     const startThread = client
       .request(

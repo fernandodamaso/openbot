@@ -11,7 +11,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { Button, Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Pressable, View } from "react-native";
 import {
   AgentAccessFields,
@@ -46,7 +46,7 @@ import {
 import { AgentInformation } from "@/features/agents/components/agent-information";
 import { AgentInstructionsFileEditor } from "@/features/agents/components/agent-instructions-file";
 import { AgentMemorySourceField } from "@/features/agents/components/agent-memory-source-field";
-import { type AgentPhotoDraft, AgentPhotoPicker } from "@/features/agents/components/agent-photo-picker";
+import { type AgentPhotoDraft, useAgentPhotoPicker } from "@/features/agents/components/agent-photo-picker";
 import { AgentPublish } from "@/features/agents/components/agent-publish";
 import { AgentRuntimeFields, useProviderAccounts } from "@/features/agents/components/agent-runtime-fields";
 import { AgentSessionSettingsSection } from "@/features/agents/components/agent-session-settings";
@@ -229,8 +229,8 @@ function AgentForm({
   const showAdvanced = showBehavior || showWorkspace || showChatActions;
   const [edits, setEdits] = useState<AgentEdits>({});
   const foreground = useThemeColor("foreground");
-  const [photo, setPhoto] = useState<AgentPhotoDraft | null | undefined>();
-  const [pickingPhoto, setPickingPhoto] = useState(false);
+  const [photoDraft, setPhotoDraft] = useState<AgentPhotoDraft | null>(null);
+  const [usesPhoto, setUsesPhoto] = useState<boolean | undefined>();
   const [saving, setSaving] = useState(false);
   const pending = useRef(false);
   const { failure, fail, clear } = useSaveFailure();
@@ -255,7 +255,25 @@ function AgentForm({
   const avatarSeed = edits.avatarSeed ?? agent.avatarSeed;
   const avatarHue = edits.avatarHue === undefined ? agent.avatarHue : edits.avatarHue;
   const avatarColor = edits.avatarColor === undefined ? agent.avatarColor : edits.avatarColor;
-  const photoChanged = photo !== undefined && (photo !== null || Boolean(agent.avatarUrl));
+  const hasPhoto = usesPhoto ?? Boolean(agent.avatarUrl);
+  const photoChanged = usesPhoto === true || (usesPhoto === false && Boolean(agent.avatarUrl));
+  const shownDraftUri = usesPhoto ? photoDraft?.uri : undefined;
+  const {
+    choose: choosePhoto,
+    picking: pickingPhoto,
+    failure: photoFailure,
+    clearFailure: clearPhotoFailure,
+  } = useAgentPhotoPicker({
+    cropRoute: {
+      pathname: "/agent-info/[agentId]/crop-photo",
+      params: { agentId: agent.id, serverId: agent.serverId },
+    },
+    disabled: saving,
+    onChange: (value) => {
+      setPhotoDraft(value);
+      showPhoto(true);
+    },
+  });
   const dirty =
     photoChanged ||
     name.trim() !== agent.name ||
@@ -278,6 +296,11 @@ function AgentForm({
 
   useDiscardGuard(dirty || saving || pickingPhoto, { busy: () => pending.current || pickingPhoto });
 
+  function showPhoto(shown: boolean | undefined) {
+    setUsesPhoto(shown);
+    clearPhotoFailure();
+    clear();
+  }
   function change(value: AgentEdits) {
     setEdits((current) => ({ ...current, ...value }));
     clear();
@@ -296,26 +319,6 @@ function AgentForm({
     },
     [clear],
   );
-  const hasPhoto = photo === undefined ? Boolean(agent.avatarUrl) : Boolean(photo);
-  const photoField = useMemo(
-    () => (
-      <AgentPhotoPicker
-        hasPhoto={hasPhoto}
-        cropRoute={{
-          pathname: "/agent-info/[agentId]/crop-photo",
-          params: { agentId: agent.id, serverId: agent.serverId },
-        }}
-        disabled={saving || pickingPhoto}
-        onChange={(value) => {
-          setPhoto(value);
-          clear();
-        }}
-        onBusyChange={setPickingPhoto}
-      />
-    ),
-    [hasPhoto, agent.id, agent.serverId, saving, pickingPhoto, clear],
-  );
-
   async function submit(): Promise<void> {
     if (nameMissing) {
       setTriedSave(true);
@@ -365,10 +368,9 @@ function AgentForm({
         );
       }
       if (!accountChanged && edits.model !== undefined) void queryClient.invalidateQueries({ queryKey: accountsKey });
-      if (photoChanged) {
-        await setAgentAvatar(agent.id, photo ?? null, agent.serverId);
-        setPhoto(undefined);
-      }
+      if (photoChanged) await setAgentAvatar(agent.id, hasPhoto ? photoDraft : null, agent.serverId);
+      setPhotoDraft(null);
+      setUsesPhoto(undefined);
       void haptics.notification("success");
     } catch (cause) {
       fail(cause, errorMessage(cause, t("mobile.agent.edit.failed")));
@@ -492,14 +494,21 @@ function AgentForm({
         <AgentAppearancePicker
           agentId={agent.id}
           serverId={agent.serverId}
-          imageUrl={photo === undefined ? undefined : (photo?.uri ?? null)}
+          imageUrl={hasPhoto ? shownDraftUri : null}
           seed={avatarSeed}
           hue={avatarHue}
           color={avatarColor}
           name={name}
           nameField={null}
-          showFaces={!hasPhoto}
-          photoField={photoField}
+          photo={{
+            selected: hasPhoto,
+            available: photoDraft !== null || Boolean(agent.avatarUrl),
+            draftUri: hasPhoto ? shownDraftUri : photoDraft?.uri,
+            failure: photoFailure,
+            onSelect: () => showPhoto(photoDraft ? true : undefined),
+            onChoose: choosePhoto,
+            onRemove: () => showPhoto(agent.avatarUrl ? false : undefined),
+          }}
           disabled={saving || pickingPhoto}
           onSeedChange={changeAvatarSeed}
           onColorChange={changeAvatarColor}

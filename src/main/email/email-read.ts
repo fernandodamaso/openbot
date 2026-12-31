@@ -416,17 +416,24 @@ const findMessageUid = Effect.fn("EmailRead.findUid")(function* (
   return [...(found || [])].sort((left, right) => right - left)[0] ?? null;
 });
 
-function refreshOpenMailbox(session: ImapSession, folderPath: string): Effect.Effect<void, EmailError> {
+export function refreshOpenMailbox(
+  session: ImapSession,
+  folderPath: string,
+  reopen: boolean,
+): Effect.Effect<void, EmailError> {
   if (!session.client.mailbox || session.client.mailbox.path !== folderPath) return Effect.void;
-  return session.withMailbox(folderPath, () => session.call((client) => client.noop()));
+  return session.withMailbox(folderPath, () =>
+    Effect.asVoid(session.call<unknown>((client) => (reopen ? client.mailboxOpen(folderPath) : client.noop()))),
+  );
 }
 
 export const readArrivalMessage = Effect.fn("EmailRead.arrival")(function* (
   session: ImapSession,
   arrival: { folderPath: string; uid: number | null; messageId: string | null },
   owner: EmailOwner,
+  again: boolean,
 ) {
-  yield* refreshOpenMailbox(session, arrival.folderPath);
+  yield* refreshOpenMailbox(session, arrival.folderPath, again);
   const uid =
     arrival.uid ?? (arrival.messageId ? yield* findMessageUid(session, arrival.folderPath, arrival.messageId) : null);
   if (uid === null) return null;

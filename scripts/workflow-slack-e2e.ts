@@ -256,8 +256,9 @@ try {
     (await runCauseEffect(workflows.receiveSlack(repeated))) === "started",
   );
   check(
-    "another mention, while the run is open, is skipped",
-    (await runCauseEffect(workflows.receiveSlack(mentionOf("deploy once more")))) === "skipped",
+    "another mention, while the run is open, waits in line",
+    (await runCauseEffect(workflows.receiveSlack(mentionOf("deploy once more")))) === "started" &&
+      (await runCauseEffect(workflows.queue({ workflowId: deploy, limit: 10 }))).total === 1,
   );
   check(
     "the repeated mention made no second run",

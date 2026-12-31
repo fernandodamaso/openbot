@@ -611,6 +611,7 @@ export const messages = {
   "mobile.settings.shortcuts.card.message": "{name} een bericht sturen",
   "mobile.settings.shortcuts.card.messagePrompt": "Bericht aan {name}",
   "mobile.settings.shortcuts.card.talk": "Met {name} praten",
+  "mobile.settings.shortcuts.card.dictate": "Dicteren aan {name}",
   "mobile.settings.shortcuts.changeAgent": "Agent wijzigen",
   "mobile.settings.shortcuts.chooseAgent": "Kies de agent die de opdrachten gebruiken.",
   "mobile.settings.shortcuts.unavailable": "Agent niet beschikbaar",
@@ -619,6 +620,9 @@ export const messages = {
   "mobile.settings.shortcuts.talk.title": "Praat met agent",
   "mobile.settings.shortcuts.talk.detail": "Start een spraakgesprek met {name}",
   "mobile.settings.shortcuts.talk.detailAny": "Start een spraakgesprek",
+  "mobile.settings.shortcuts.dictate.title": "Dicteren aan agent",
+  "mobile.settings.shortcuts.dictate.detail": "Neemt een bericht voor {name} op. Druk nogmaals om te versturen.",
+  "mobile.settings.shortcuts.dictate.detailAny": "Neemt een bericht op. Druk nogmaals om te versturen.",
   "mobile.settings.shortcuts.message.title": "Stuur bericht",
   "mobile.settings.shortcuts.message.detail": "Stuurt naar {name} zonder de app te openen",
   "mobile.settings.shortcuts.message.detailAny": "Stuurt een bericht zonder de app te openen",
@@ -629,6 +633,8 @@ export const messages = {
   "mobile.settings.shortcuts.list.detail": "Alle agents, met spraak- en berichtknoppen",
   "mobile.settings.shortcuts.talk.description":
     "Start een spraakgesprek met de agent die je in OpenBot koos bij Instellingen > Opdrachten.",
+  "mobile.settings.shortcuts.dictate.description":
+    "Neemt een bericht op voor de agent die je hebt gekozen in OpenBot Instellingen > Opdrachten. Voer opnieuw uit om te stoppen en te versturen.",
   "mobile.settings.shortcuts.message.description":
     "Stuurt een bericht naar de agent die je in OpenBot koos bij Instellingen > Opdrachten. De app wordt niet geopend.",
   "mobile.settings.shortcuts.open.description":
@@ -652,6 +658,8 @@ export const messages = {
   "mobile.settings.shortcuts.send.openChat": "Open chat",
   "mobile.settings.shortcuts.voice.failed": "OpenBot kon het spraakgesprek niet starten.",
   "mobile.settings.shortcuts.voice.noVoice": "Stel het spraakgesprek in via OpenBot Instellingen > Stem.",
+  "mobile.settings.shortcuts.dictate.failed": "OpenBot kon het dicteren niet starten.",
+  "mobile.settings.shortcuts.dictate.inCall": "Beëindig eerst het spraakgesprek en dicteer dan.",
   "mobile.settings.invite.title": "Vrienden uitnodigen",
   "mobile.settings.invite.heading": "Eén ticket. Eén vriend.",
   "mobile.settings.invite.subtitle": "Scheur het strookje langs de lijn af om je uitnodiging te delen.",

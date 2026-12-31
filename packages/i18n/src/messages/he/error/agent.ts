@@ -75,6 +75,8 @@ export const messages = {
     'מודל הסוכן שנבחר "{model}" אינו זמין: {provider} אינו מפרסם אותו. יש להשתמש באחד מהערכים ש-{provider} מפרסם עבור המודל הזה: {models}.',
   "error.agent.modelProviderMismatch": "המודל שנבחר אינו שייך לספק הזה.",
   "error.agent.modelNotListed": 'המודל "{model}" אינו זמין. המודלים הזמינים: {models}.',
+  "error.agent.modelOnOtherAccounts":
+    "{reason} חשבונות מחוברים שיכולים להריץ אותו: {accounts}. כדי להשתמש באחד מהם, יש לקרוא שוב ל-start_task עם ה-provider וה-providerAccountId שלו.",
   "error.agent.modelEndpointLoading": "המודל ״{model}״ עדיין אינו זמין. {reason} לאחר מכן יש לנסות שוב.",
   "error.agent.endpointLoading": "{runner} קורא את השינוי האחרון של נקודת הקצה הזו כשהמשימה הנוכחית שלו מסתיימת.",
   "error.agent.endpointWaitsForAgents":
@@ -103,9 +105,14 @@ export const messages = {
   "error.agent.waitBeforeClearContext": "יש להמתין לסיום התור הפעיל ולריקון התור לפני תחילת צ'אט חדש.",
   "error.agent.stopBeforeClearContext":
     "הסוכן עובד עכשיו, או שהודעות ממתינות בתור שלו. צריך לעצור את הסוכן ולמחוק את ההודעות הממתינות, או לחכות שיסיים. אחר כך אפשר להתחיל צ'אט חדש.",
+  "error.agent.compactWhileWorking": "הסוכן עובד עכשיו. כדי לדחוס את ההקשר, צריך לחכות שיסיים או לעצור אותו.",
+  "error.agent.stopBeforeCompactContext":
+    "הסוכן עובד עכשיו או דוחס את ההקשר שלו, או שהודעות ממתינות בתור שלו. צריך לעצור את הסוכן ולמחוק את ההודעות הממתינות, או לחכות שיסיים. אחר כך אפשר לדחוס את ההקשר.",
   "error.agent.waitBeforeCompactContext": "יש להמתין לסיום התור הפעיל ולריקון התור לפני דחיסת ההקשר.",
   "error.agent.waitBeforeDeleteHistory": "יש להמתין לסיום התור הפעיל ולריקון התור לפני מחיקת ההיסטוריה.",
   "error.agent.compactContextUnavailable": "הסוכן הזה לא יכול לדחוס את ההקשר שלו כעת.",
+  "error.agent.compactProviderUnavailable":
+    "הספק של הסוכן הזה לא עובד כרגע. יש לרענן את הספקים, ואז לדחוס שוב את ההקשר.",
   "error.agent.unknown": "סוכן לא מוכר: {id}",
   "error.agent.onlyUserWidensSettings":
     "רק המשתמש יכול לתת לסוכן גישה מלאה או להפעיל שליטה במחשב. יש לבקש מהמשתמש לשנות זאת בהגדרות הסוכן.",

@@ -2,6 +2,7 @@ export const PATH_WATCH_INTERVAL_MS = 5_000;
 export const TRANSPORT_PROGRESS_MIN_BYTES = 1_000;
 export const REMOTE_REQUEST_MAX_WAIT_MILLISECONDS = 5 * 60_000;
 export const BUSY_HOST_WAIT_MS = 60_000;
+export const RESTARTS_KEPT_FOR_RECOVERY = 3;
 const PATH_SILENCE_MS = 12_000;
 const RELAY_UPGRADE_DELAYS_MS = [60_000, 180_000, 540_000] as const;
 
@@ -16,6 +17,24 @@ export interface PathWatchStep {
   silent: boolean;
   routeChanged: boolean;
   upgradeDue: boolean;
+}
+
+interface CandidateStats {
+  candidateType?: unknown;
+}
+
+export function toPathReading(
+  pair: { id?: unknown; bytesReceived?: unknown; responsesReceived?: unknown },
+  local: CandidateStats | null | undefined,
+  remote: CandidateStats | null | undefined,
+): PathReading {
+  const bytesReceived = Number(pair.bytesReceived) || 0;
+  return {
+    pairId: String(pair.id),
+    received: bytesReceived + (Number(pair.responsesReceived) || 0),
+    bytesReceived,
+    relayed: local?.candidateType === "relay" || remote?.candidateType === "relay",
+  };
 }
 
 const QUIET: PathWatchStep = { silent: false, routeChanged: false, upgradeDue: false };

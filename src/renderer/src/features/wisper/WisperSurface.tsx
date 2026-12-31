@@ -43,6 +43,9 @@ interface RecordedAudio {
 }
 
 interface WarmMicController {
+  setDevice: (deviceId: string | null) => void;
+  activeDeviceId: () => string | null;
+  isBusy: () => boolean;
   warm: () => Promise<void>;
   beginCapture: () => number;
   startRecording: (captureId: number) => Promise<boolean>;
@@ -50,6 +53,24 @@ interface WarmMicController {
   cancelRecording: (captureId: number, keepWarmAfter: boolean) => void;
   readSample: () => WisperBarSampler;
   release: () => void;
+}
+
+async function openMicrophoneStream(deviceId: string | null): Promise<MediaStream> {
+  const base: MediaTrackConstraints = {
+    channelCount: 1,
+    echoCancellation: true,
+    noiseSuppression: true,
+    autoGainControl: true,
+  };
+  if (!deviceId) return navigator.mediaDevices.getUserMedia({ audio: base });
+  try {
+    return await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: deviceId } } });
+  } catch (error) {
+    if (error instanceof DOMException && (error.name === "OverconstrainedError" || error.name === "NotFoundError")) {
+      return navigator.mediaDevices.getUserMedia({ audio: base });
+    }
+    throw error;
+  }
 }
 
 function createWarmMic(): WarmMicController {
@@ -68,6 +89,8 @@ function createWarmMic(): WarmMicController {
   let usingWorklet = false;
   let warmPromise: Promise<void> | null = null;
   let openGeneration = 0;
+  let targetDeviceId: string | null = null;
+  let openedDeviceId: string | null = null;
 
   let activeCaptureId = 0;
   let recording = false;
@@ -112,22 +135,17 @@ function createWarmMic(): WarmMicController {
   }
 
   async function ensureOpen(): Promise<void> {
-    if (isLive() && audioContext && audioContext.state !== "closed") {
+    if (isLive() && openedDeviceId === targetDeviceId && audioContext && audioContext.state !== "closed") {
       if (audioContext.state === "suspended") await audioContext.resume().catch(() => undefined);
       return;
     }
-    if (warmPromise) return warmPromise;
+    if (warmPromise && openedDeviceId === targetDeviceId) return warmPromise;
     release();
     const generation = openGeneration;
+    const requestedDeviceId = targetDeviceId;
+    openedDeviceId = requestedDeviceId;
     const opening = (async () => {
-      const nextStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          channelCount: 1,
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-      });
+      const nextStream = await openMicrophoneStream(requestedDeviceId);
       if (generation !== openGeneration) {
         for (const track of nextStream.getTracks()) track.stop();
         return;
@@ -214,6 +232,7 @@ function createWarmMic(): WarmMicController {
   function release(): void {
     openGeneration += 1;
     warmPromise = null;
+    openedDeviceId = null;
     recording = false;
     flushResolve?.();
     flushResolve = undefined;
@@ -251,6 +270,17 @@ function createWarmMic(): WarmMicController {
     }
   }
 
+  function setDevice(deviceId: string | null): void {
+    if (targetDeviceId === deviceId) return;
+    targetDeviceId = deviceId;
+    if (!recording && !starting) release();
+  }
+
+  function activeDeviceId(): string | null {
+    const track = stream?.getAudioTracks().find((candidate) => candidate.readyState === "live");
+    return track?.getSettings().deviceId ?? null;
+  }
+
   async function warm(): Promise<void> {
     await ensureOpen();
   }
@@ -273,9 +303,16 @@ function createWarmMic(): WarmMicController {
     return activeCaptureId;
   }
 
+  let starting = false;
+
   async function startRecording(captureId: number): Promise<boolean> {
     if (captureId !== activeCaptureId) return false;
-    await ensureOpen();
+    starting = true;
+    try {
+      await ensureOpen();
+    } finally {
+      starting = false;
+    }
     if (captureId !== activeCaptureId) return false;
     recordedChunks.length = 0;
     recordedSamples = 0;
@@ -348,7 +385,10 @@ function createWarmMic(): WarmMicController {
       recordedChunks.length = 0;
       recordedSamples = 0;
       liveRecordedSamples = 0;
-      if (!keepWarmAfter) release();
+      if (!keepWarmAfter || openedDeviceId !== targetDeviceId) {
+        release();
+        if (keepWarmAfter) void warm().catch(() => undefined);
+      }
       return { samples: merged, liveSamples };
     }
 
@@ -363,14 +403,20 @@ function createWarmMic(): WarmMicController {
       recording = false;
       const blobs = fallbackBlobs.slice();
       fallbackBlobs.length = 0;
-      if (!keepWarmAfter) release();
+      if (!keepWarmAfter || openedDeviceId !== targetDeviceId) {
+        release();
+        if (keepWarmAfter) void warm().catch(() => undefined);
+      }
       if (blobs.length === 0) return empty;
       const samples = await recordingToSamples(new Blob(blobs, { type: recorder.mimeType || "audio/webm" }));
       return { samples, liveSamples: samples.length };
     }
 
     recording = false;
-    if (!keepWarmAfter) release();
+    if (!keepWarmAfter || openedDeviceId !== targetDeviceId) {
+      release();
+      if (keepWarmAfter) void warm().catch(() => undefined);
+    }
     return empty;
   }
 
@@ -390,7 +436,10 @@ function createWarmMic(): WarmMicController {
     }
     mediaRecorder = null;
     fallbackBlobs.length = 0;
-    if (!keepWarmAfter) release();
+    if (!keepWarmAfter || openedDeviceId !== targetDeviceId) {
+      release();
+      if (keepWarmAfter) void warm().catch(() => undefined);
+    }
   }
 
   function readSample(): WisperBarSampler {
@@ -423,7 +472,18 @@ function createWarmMic(): WarmMicController {
     return { level, bands };
   }
 
-  return { warm, beginCapture, startRecording, stopRecording, cancelRecording, readSample, release };
+  return {
+    setDevice,
+    activeDeviceId,
+    isBusy: () => recording || starting,
+    warm,
+    beginCapture,
+    startRecording,
+    stopRecording,
+    cancelRecording,
+    readSample,
+    release,
+  };
 }
 
 function wordCount(text: string): number {
@@ -452,12 +512,20 @@ export function WisperSurface() {
   const [pillFace, setPillFace] = createSignal<HTMLElement | undefined>(undefined);
   let pillHandle: WisperPillHandle | undefined;
   let currentId = 0;
+  let failedId = 0;
   let suspended = false;
+
+  function reportDismissed(id: number): void {
+    const outcome = id === failedId ? "failed" : undefined;
+    if (id === failedId) failedId = 0;
+    void port.wisper.dismissed(outcome ? { id, outcome } : id).catch(() => undefined);
+  }
 
   onSettled(() => {
     const glideSync = announceGlideListening();
     const mic = createWarmMic();
     let keepMicWarm = true;
+    let microphoneId: string | null = null;
     let doneHoldMs: WisperDoneHoldMs = DEFAULT_DONE_HOLD_MS;
     let activeCaptureId = 0;
     let finishedId = 0;
@@ -469,6 +537,29 @@ export function WisperSurface() {
     let lastTimerTenth = -1;
     let tickFrame: number | undefined;
     let hideTimer: ReturnType<typeof setTimeout> | undefined;
+    let disposed = false;
+    let pendingDeviceRecheck = false;
+
+    const handleDeviceChange = () => {
+      if (disposed || !keepMicWarm || suspended || !microphoneId) return;
+      if (mic.isBusy()) {
+        pendingDeviceRecheck = true;
+        return;
+      }
+      pendingDeviceRecheck = false;
+      if (mic.activeDeviceId() === microphoneId) return;
+      const wanted = microphoneId;
+      void navigator.mediaDevices
+        ?.enumerateDevices()
+        .then((devices) => {
+          if (disposed || !keepMicWarm || suspended || mic.isBusy() || microphoneId !== wanted) return;
+          if (devices.some((device) => device.kind === "audioinput" && device.deviceId === wanted)) {
+            mic.release();
+            void mic.warm().catch(() => undefined);
+          }
+        })
+        .catch(() => undefined);
+    };
 
     function warmResources(): void {
       if (suspended) return;
@@ -539,7 +630,7 @@ export function WisperSurface() {
         setClosingId(undefined);
         setShown(true);
         pillHandle?.setActive(true);
-        if (id > 0) void port.wisper.dismissed(id).catch(() => undefined);
+        if (id > 0) reportDismissed(id);
         return;
       }
       setClosingId(id || 1);
@@ -547,6 +638,7 @@ export function WisperSurface() {
 
     function showBriefError(id: number, message: string): void {
       if (id !== currentId) return;
+      failedId = id;
       setErrorText(message);
       setPhase("error");
       clearHideTimer();
@@ -555,12 +647,14 @@ export function WisperSurface() {
 
     function applyConfig(event: Extract<WisperStateEvent, { kind: "config" }>): void {
       keepMicWarm = event.keepMicWarm;
+      microphoneId = event.microphoneId;
       doneHoldMs = event.doneHoldMs;
+      mic.setDevice(microphoneId);
       setOverlayStyle(event.overlayStyle);
       setIdleBehavior(event.idleBehavior);
       if (event.bottomInset !== undefined) setBottomInset(event.bottomInset);
 
-      if (keepMicWarm && !suspended) {
+      if (keepMicWarm && !suspended && phase() !== "recording") {
         warmResources();
       } else if (!keepMicWarm && phase() !== "recording") {
         mic.release();
@@ -580,6 +674,7 @@ export function WisperSurface() {
     async function beginSession(event: Extract<WisperStateEvent, { kind: "start" }>): Promise<void> {
       clearHideTimer();
       currentId = event.id;
+      failedId = 0;
       finishedId = 0;
       const captureId = mic.beginCapture();
       activeCaptureId = captureId;
@@ -609,6 +704,7 @@ export function WisperSurface() {
         if (!started) {
           finishedId = event.id;
           mic.cancelRecording(captureId, keepMicWarm && !suspended);
+          if (pendingDeviceRecheck) handleDeviceChange();
           glideSync.set(false);
           showBriefError(event.id, t("settings.wisper.error.microphone"));
           return;
@@ -617,6 +713,7 @@ export function WisperSurface() {
         if (currentId !== event.id || finishedId === event.id) return;
         finishedId = event.id;
         mic.cancelRecording(captureId, keepMicWarm && !suspended);
+        if (pendingDeviceRecheck) handleDeviceChange();
         glideSync.set(false);
         const denied =
           cause instanceof DOMException && (cause.name === "NotAllowedError" || cause.name === "SecurityError");
@@ -638,6 +735,7 @@ export function WisperSurface() {
 
       try {
         const { samples, liveSamples } = await mic.stopRecording(captureId, keepMicWarm && !suspended);
+        if (pendingDeviceRecheck) handleDeviceChange();
         if (id !== currentId) return;
         if (liveSamples < VOICE_AUDIO_LIMITS.sampleRate * 0.15 || samplesAreSilent(samples)) {
           settleToIdle(id);
@@ -689,6 +787,7 @@ export function WisperSurface() {
       if (id !== currentId || finishedId === id) return;
       finishedId = id;
       mic.cancelRecording(activeCaptureId, keepMicWarm && !suspended);
+      if (pendingDeviceRecheck) handleDeviceChange();
       glideSync.set(false);
       settleToIdle(id);
     }
@@ -730,9 +829,13 @@ export function WisperSurface() {
       cancelSession(event.id);
     });
 
+    navigator.mediaDevices?.addEventListener("devicechange", handleDeviceChange);
+
     void port.wisper.overlayReady().catch(() => undefined);
 
     return () => {
+      disposed = true;
+      navigator.mediaDevices?.removeEventListener("devicechange", handleDeviceChange);
       unsubscribe();
       clearHideTimer();
       stopTick();
@@ -748,7 +851,7 @@ export function WisperSurface() {
       setPhase("idle");
       setShown(true);
       pillHandle?.setActive(true);
-      if (id > 0) void port.wisper.dismissed(id).catch(() => undefined);
+      if (id > 0) reportDismissed(id);
       return;
     }
     pillHandle?.setActive(false);
@@ -757,7 +860,7 @@ export function WisperSurface() {
     setDoneStyle("normal");
     setBarrelRoll(false);
     setPhase("idle");
-    void port.wisper.dismissed(id).catch(() => undefined);
+    reportDismissed(id);
   }
 
   return (

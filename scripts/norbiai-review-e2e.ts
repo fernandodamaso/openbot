@@ -754,6 +754,20 @@ function main(): void {
     });
     assert(corrected.claudeCalls[0]?.prompt.includes("Enregistrer"));
     assert.equal(corrected.posted().data.status, "pass");
+    const siblingFrench = "packages/i18n/src/messages/fr/other.ts";
+    const crossLocaleRejected = run(notes, {
+      comments: [previous(commit2Sha, [{ ...blocker, file: siblingFrench }])],
+      responses: [resolution({ ...fix, file: CHINESE, line: 3 })],
+      exitCode: 1,
+    });
+    assert.equal(crossLocaleRejected.posted().data.status, "error");
+    const siblingCorrected = run(notes, {
+      comments: [previous(commit2Sha, [{ ...blocker, file: siblingFrench }])],
+      responses: [resolution(fix)],
+    });
+    assert(siblingCorrected.claudeCalls[0]?.prompt.includes("Enregistrer"));
+    assert(!siblingCorrected.claudeCalls[0]?.prompt.includes("測試"));
+    assert.equal(siblingCorrected.posted().data.status, "pass");
     check("resolve-skipped-file", "Showed the text correction for an open finding in a translation.");
 
     const unrelated = commit({

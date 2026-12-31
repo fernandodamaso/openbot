@@ -1135,8 +1135,8 @@ export function createComputerUseHighlightWindow(bounds: Rectangle): BrowserWind
   return window;
 }
 
-const HELP_WIDTH = 356;
-const HELP_HEIGHT = 164;
+const HELP_WIDTH = 368;
+const HELP_HEIGHT = 196;
 const SETTINGS_LIST_LEFT = 243;
 const SETTINGS_LIST_RIGHT = 20;
 const SETTINGS_LIST_TOP = { "screen-recording": 112, accessibility: 88 };

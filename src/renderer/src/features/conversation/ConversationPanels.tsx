@@ -126,7 +126,7 @@ import { type CodexLivePort, createCodexLiveConversation } from "./stores/codex-
 import { createGeminiLiveConversation, type GeminiLivePort } from "./stores/gemini-live-conversation-store";
 import { MAX_SIDE_SPLITS } from "./stores/panels-store";
 import type { VoiceChat, VoiceConversationKind } from "./stores/voice-session-store";
-import { useVoiceTalkKey } from "./voice-talk-key";
+import { useVoiceTalkKey, watchDesktopFnKey } from "./voice-talk-key";
 import { useVoiceControls } from "./voice-talk-mode";
 
 const loadAgentSettingsPanel = () => import("./AgentSettingsPanel");
@@ -357,6 +357,7 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
       ...(openProviders ? [{ text: t("conversation.voice.signInAgainLink"), onOpen: openProviders }] : []),
     ];
   });
+  const watchFnKey = () => (props.platform === "darwin" ? watchDesktopFnKey : undefined);
   return (
     <Show when={pillAgent()}>
       {(agent) => (
@@ -373,6 +374,7 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
           {...controls}
           onTalkLost={talkLost}
           talkKey={talkKey()}
+          watchFnKey={watchFnKey()}
           onInterrupt={conversation.interrupt}
           onEnd={endVoiceConversation}
           speed={replySpeed()}

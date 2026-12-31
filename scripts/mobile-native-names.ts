@@ -42,6 +42,9 @@ export const NATIVE_NAMES = {
   "Talk to Agent": "mobile.settings.shortcuts.talk.title",
   "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.":
     "mobile.settings.shortcuts.talk.description",
+  "Dictate to Agent": "mobile.settings.shortcuts.dictate.title",
+  "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.":
+    "mobile.settings.shortcuts.dictate.description",
 } as const satisfies KeyOfEnglishText;
 
 export const NATIVE_NAMES_FILE = "apps/mobile/plugins/native-names.json";

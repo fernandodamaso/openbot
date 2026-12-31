@@ -498,6 +498,8 @@ export const messages = {
   "connector.whatsapp.senderReadOnly": "Hanya baca",
   "connector.whatsapp.senderMentions": "Hanya sebutan",
   "connector.whatsapp.senderEveryMessage": "Semua pesan",
+  "connector.whatsapp.everyMessageDetail":
+    "Agen membaca setiap pesan dan menjawab permintaan. Salam, ucapan terima kasih, dan obrolan antarorang tidak dijawab. Sebut nomor ini agar selalu mendapat jawaban.",
   "connector.whatsapp.addContact": "Tambah kontak",
   "connector.whatsapp.addGroup": "Tambah grup",
   "connector.whatsapp.contactTitle": "Tambahkan kontak",

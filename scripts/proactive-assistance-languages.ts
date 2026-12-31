@@ -186,6 +186,20 @@ export const schedules = {
     place: "Berlin",
     elsewhere: "Lizbon",
   },
+  uz: {
+    joined: "Ertaga poyezdim soat 14:20 da Berlinga yetib boradi va soat 13:35 da Berlinda Kay bilan uchrashaman.",
+    another: [
+      "Samolyotim ertaga soat 14:20 da Toshkentga qoʻnadi.",
+      "Ertaga soat 13:35 da Toshkentda uchrashuvim bor.",
+    ],
+    arrival: "Poyezdim ertaga soat 14:20 da Berlinga yetib boradi.",
+    meeting: "Ertaga soat 13:35 da Berlinda Kay bilan uchrashaman.",
+    message: "Poyezdingiz uchrashuv boshlanganidan 45 daqiqa keyin yetib boradi.",
+    draft: "Poyezdim yetib borgandan keyin uchrasha olamizmi?",
+    tentative: "Ehtimol, ertaga soat 13:35 da Berlinda Kay bilan uchrasharman.",
+    place: "Berlin",
+    elsewhere: "Lissabon",
+  },
   zh: {
     joined: "明天我的火车14点20分到达柏林，但我13点35分在柏林和凯见面。",
     another: ["我的航班明天14:20抵达上海。", "我明天13:35在上海开会。"],

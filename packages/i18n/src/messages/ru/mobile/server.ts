@@ -1457,7 +1457,7 @@ export const messages = {
   "mobile.server.connectors.whatsapp.answerEveryMessage": "Отвечать на каждое сообщение",
   "mobile.server.connectors.whatsapp.answerMentionsOnly": "Отвечать только на упоминания",
   "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Каждое сообщение: агент читает каждое сообщение в этой группе и отвечает, только когда сообщение адресовано ему.",
+    "Каждое сообщение: агент читает каждое сообщение в этой группе и отвечает на просьбы. Приветствия, благодарности и разговоры между людьми остаются без ответа. Упомяните номер, чтобы всегда получать ответ.",
   "mobile.server.connectors.whatsapp.addContact": "Добавить контакт",
   "mobile.server.connectors.whatsapp.addGroup": "Добавить группу",
   "mobile.server.connectors.whatsapp.contactTitle": "Добавить контакт",
