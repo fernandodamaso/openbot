@@ -1200,7 +1200,7 @@ export const messages = {
   "settings.shortcuts.command.back": "Zpět",
   "settings.shortcuts.command.forward": "Vpřed",
   "settings.shortcuts.command.toggleSidebar": "Zobrazit nebo skrýt postranní panel",
-  "settings.shortcuts.command.toggleSidePanel": "Zobrazit nebo skrýt boční panel",
+  "settings.shortcuts.command.toggleSidePanel": "Zobrazit nebo skrýt pravý panel",
   "settings.shortcuts.command.showShortcuts": "Zobrazit klávesové zkratky",
   "settings.shortcuts.command.openSettings": "Otevřít nastavení",
   "settings.shortcuts.command.stopAllAgents": "Zastavit všechny agenty",
