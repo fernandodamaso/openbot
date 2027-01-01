@@ -18,15 +18,14 @@ import {
   type GeminiLiveVoiceEvent,
 } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import { LIVE_VOICE_THREADS_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-v1";
-import { matchingSourceKeys, sourceText } from "@openbot/i18n/source";
-import { redactText } from "@openbot/logging";
+import { sourceText } from "@openbot/i18n/source";
 import type { Effect } from "effect";
 import type { LiveVoiceOwner } from "../../backend/agent/live-voice";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
-import { memberSender, readJson, requireAdmin, requireAgentLevel, validInput } from "./request-helpers";
+import { memberSender, readJson, requireAdmin, requireAgentLevel, userFacing, validInput } from "./request-helpers";
 import type { TeamLiveVoiceSessions } from "./route-live-voice";
 
 export interface TeamApiGeminiLiveVoice {
@@ -82,16 +81,6 @@ export interface GeminiLiveVoiceRouteOptions {
   hiddenAgentIds: ReadonlySet<string>;
   sessions: TeamLiveVoiceSessions;
   hasEventConnection(teamSessionId: string, memberId: string): boolean;
-}
-
-async function userFacing<T>(run: Promise<T>): Promise<T> {
-  try {
-    return await run;
-  } catch (error) {
-    if (error instanceof Error && matchingSourceKeys(error.message).length > 0)
-      throw new HttpError(409, redactText(error.message));
-    throw error;
-  }
 }
 
 export async function routeGeminiLiveVoice(

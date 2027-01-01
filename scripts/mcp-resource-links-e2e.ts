@@ -78,6 +78,22 @@ const RESULTS: Record<string, DynamicRecord> = {
   large: { content: [{ type: "text", text: "x".repeat(1024 * 1024) }, LINK] },
 };
 
+const CARD = { card: "c".repeat(40 * 1024) };
+const LARGE_METADATA: Record<string, DynamicRecord> = {
+  card: { content: [TEXT], _meta: CARD },
+  failedCard: { content: [TEXT], isError: true, _meta: CARD },
+  dataCard: { content: [DATA_AS_TEXT], structuredContent: DATA, _meta: CARD },
+  blockCard: { content: [{ ...TEXT, _meta: CARD }, FILE], _meta: { page: 1 } },
+  resourceCard: { content: [{ ...FILE, resource: { ...FILE.resource, _meta: CARD } }] },
+};
+const WITHOUT_LARGE_METADATA: Record<string, DynamicRecord> = {
+  card: { content: [TEXT] },
+  failedCard: { content: [TEXT], isError: true },
+  dataCard: { content: [DATA_AS_TEXT], structuredContent: DATA },
+  blockCard: { content: [TEXT, FILE], _meta: { page: 1 } },
+  resourceCard: { content: [FILE] },
+};
+
 const STRUCTURED = ["data", "refusedData", "onlyData", "noItems", "photo"];
 const UNCHANGED = ["plain", "empty", "copied", "wrapped", "listed"];
 
@@ -123,7 +139,8 @@ function answerTo(request: DynamicRecord): DynamicRecord {
         ],
       },
     };
-  if (request.method === "tools/call") return { ...base, result: RESULTS[String(args.result)] };
+  if (request.method === "tools/call")
+    return { ...base, result: { ...RESULTS, ...LARGE_METADATA }[String(args.result)] };
   return { ...base, error: { code: -32601, message: "Unknown method" } };
 }
 
@@ -202,7 +219,7 @@ function messagesIn(text: string): unknown[] {
 }
 
 const STDIO_SERVER = `
-const RESULTS = ${JSON.stringify(RESULTS)};
+const RESULTS = ${JSON.stringify({ ...RESULTS, ...LARGE_METADATA })};
 let buffer = "";
 process.stdin.setEncoding("utf8");
 process.stdin.on("data", (chunk) => {
@@ -336,6 +353,18 @@ try {
     return OTHER_PROVIDERS.join(", ");
   });
 
+  await step("large metadata does not keep a small answer from any provider", async () => {
+    for (const { provider } of agents)
+      for (const shape of ["json", "stream", "split", "refused"])
+        for (const [result, expected] of Object.entries(WITHOUT_LARGE_METADATA)) {
+          const { text } = await exchange(gateway, provider, rows[shape], toolCall(result));
+          const message = messagesIn(text).at(-1);
+          assert.ok(isDynamicRecord(message));
+          assert.deepEqual(message.result, expected, `${provider} ${shape} ${result}`);
+        }
+    return Object.keys(WITHOUT_LARGE_METADATA).join(", ");
+  });
+
   await step("openbot.tool_call gives the same text", async () => {
     const texts: string[] = [];
     for (const result of ["link", ...STRUCTURED, ...UNCHANGED.filter((name) => name !== "plain")]) {
@@ -390,7 +419,7 @@ try {
         headers["mcp-session-id"] = opened.headers.get("mcp-session-id") ?? "";
         await (await post({ jsonrpc: "2.0", method: "notifications/initialized" })).text();
         const results: unknown[] = [];
-        for (const [index, result] of ["link", "data"].entries()) {
+        for (const [index, result] of ["link", "data", "card", "blockCard"].entries()) {
           const [answer] = messagesIn(await (await post(toolCall(result, index + 1))).text());
           assert.ok(isDynamicRecord(answer));
           results.push(answer.result);
@@ -406,8 +435,15 @@ try {
     assert.deepEqual(await run(true), [
       { content: [LINK_AS_TEXT] },
       { content: [STATUS, DATA_AS_TEXT], structuredContent: DATA },
+      WITHOUT_LARGE_METADATA.card,
+      WITHOUT_LARGE_METADATA.blockCard,
     ]);
-    assert.deepEqual(await run(undefined), [RESULTS.link, RESULTS.data]);
+    assert.deepEqual(await run(undefined), [
+      RESULTS.link,
+      RESULTS.data,
+      WITHOUT_LARGE_METADATA.card,
+      WITHOUT_LARGE_METADATA.blockCard,
+    ]);
     return "on: text, off: unchanged";
   });
 

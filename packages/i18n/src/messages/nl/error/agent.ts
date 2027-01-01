@@ -130,6 +130,8 @@ export const messages = {
   "error.agent.waitBeforeDeleteHistory":
     "Wacht tot de actieve beurt en de wachtrij klaar zijn voordat je de geschiedenis wist.",
   "error.agent.compactContextUnavailable": "Deze agent kan de context nu niet comprimeren.",
+  "error.agent.endpointReloadWaits":
+    "{provider} herstart wanneer de lopende taken klaar zijn. Probeer het daarna opnieuw.",
   "error.agent.compactProviderUnavailable":
     "De aanbieder van deze agent werkt nu niet. Vernieuw de aanbieders en comprimeer de context daarna opnieuw.",
   "error.agent.unknown": "Onbekende agent: {id}",
@@ -361,4 +363,10 @@ export const messages = {
   "error.agent.subagentStartFailed": "De subagent-thread kon niet worden gestart.",
   "error.agent.subagentDisconnected": "De provider van de subagent is verbroken.",
   "error.agent.subagentFailed": "De subagent is mislukt.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} kan op deze computer geen alleen-lezen-taak met tools uitvoeren. Gebruik een ChatGPT- of Claude-model voor de subagent, start hem zonder tools of laat de agent de taak zelf doen.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} kan op deze computer geen alleen-lezen-taak met tools uitvoeren. Gebruik een ChatGPT- of Claude-model voor de subagent of laat de agent de taak zelf doen.",
+  "error.agent.subagentNoAnswer":
+    "De subagent is gestopt zonder antwoord. Een deel van het werk is misschien al gedaan.",
 } as const satisfies PartialTranslation<typeof source>;

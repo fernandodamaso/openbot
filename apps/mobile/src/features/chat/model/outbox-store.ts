@@ -67,6 +67,7 @@ class OutboxRepeatUnsafeError extends Error {
 
 interface OutboxStoreOptions {
   storage: OutboxStorage | null;
+  messageSaved?: () => Promise<void>;
   deliver: OutboxDeliverer;
   describeError: (error: unknown) => string;
   reportFailure: (error: unknown, message: OutboxMessage) => void;
@@ -257,6 +258,7 @@ export class OutboxStore {
           );
       }
       await this.persist();
+      await this.options.messageSaved?.();
     } catch {
       if (!this.messages.some((item) => item.clientMessageId === message.clientMessageId)) {
         await storage.removeFiles(message.clientMessageId).catch(() => undefined);

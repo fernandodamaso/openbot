@@ -121,6 +121,11 @@ function calendarTerms(language?: string) {
         if (name && /\p{L}/u.test(name)) months.set(words(name), i + 1);
       }
     }
+    if (lang === "cs") {
+      weekdays.set("neděli", 0);
+      weekdays.set("středu", 3);
+      weekdays.set("sobotu", 6);
+    }
   }
   return { relative: [...relative].sort(([a], [b]) => b.length - a.length), weekdays, months, past };
 }

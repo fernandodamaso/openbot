@@ -106,6 +106,7 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "รอให้รอบที่กำลังทำงานและคิวเสร็จสิ้นก่อนย่อบริบท",
   "error.agent.waitBeforeDeleteHistory": "รอให้รอบที่กำลังทำงานและคิวเสร็จสิ้นก่อนลบประวัติ",
   "error.agent.compactContextUnavailable": "เอเจนต์นี้ย่อบริบทตอนนี้ไม่ได้",
+  "error.agent.endpointReloadWaits": "{provider} จะเริ่มใหม่เมื่องานที่กำลังทำเสร็จสิ้น ลองอีกครั้งหลังจากนั้น",
   "error.agent.compactProviderUnavailable": "ผู้ให้บริการของเอเจนต์นี้ไม่ทำงานในขณะนี้ รีเฟรชผู้ให้บริการ แล้วย่อบริบทอีกครั้ง",
   "error.agent.unknown": "ไม่รู้จักเอเจนต์: {id}",
   "error.agent.onlyUserWidensSettings":
@@ -306,4 +307,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "เริ่มเธรดของเอเจนต์ย่อยไม่สำเร็จ",
   "error.agent.subagentDisconnected": "ผู้ให้บริการของเอเจนต์ย่อยขาดการเชื่อมต่อ",
   "error.agent.subagentFailed": "เอเจนต์ย่อยทำงานล้มเหลว",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} ทำงานแบบอ่านอย่างเดียวที่ใช้เครื่องมือบนคอมพิวเตอร์เครื่องนี้ไม่ได้ ใช้โมเดล ChatGPT หรือ Claude กับเอเจนต์ย่อย เริ่มเอเจนต์ย่อยโดยไม่ใช้เครื่องมือ หรือให้เอเจนต์ทำงานนั้นเอง",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} ทำงานแบบอ่านอย่างเดียวที่ใช้เครื่องมือบนคอมพิวเตอร์เครื่องนี้ไม่ได้ ใช้โมเดล ChatGPT หรือ Claude กับเอเจนต์ย่อย หรือให้เอเจนต์ทำงานนั้นเอง",
+  "error.agent.subagentNoAnswer": "เอเจนต์ย่อยจบการทำงานโดยไม่มีคำตอบ งานบางส่วนอาจทำเสร็จไปแล้ว",
 } as const satisfies PartialTranslation<typeof source>;

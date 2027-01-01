@@ -1209,6 +1209,41 @@ export const messages = {
   "mobile.server.connectors.telegram.disconnectDeleted":
     "Es el último chat, así que el Orquestador de Telegram y sus conversaciones se eliminan de OpenBot.",
   "mobile.server.connectors.whatsapp.title": "WhatsApp",
+  "mobile.server.connectors.whatsapp.whoCanWrite": "Quién puede escribir",
+  "mobile.server.connectors.whatsapp.whoAnswers": "Quién responde",
+  "mobile.server.connectors.whatsapp.addSender": "Añadir una persona o un grupo",
+  "mobile.server.connectors.whatsapp.onlyYou": "Solo tú",
+  "mobile.server.connectors.whatsapp.requestsNote": "Aprueba solo si la persona te dio el mismo código.",
+  "mobile.server.connectors.whatsapp.otherPeople": "Otras personas",
+  "mobile.server.connectors.whatsapp.otherNoReply": "Sin respuesta",
+  "mobile.server.connectors.whatsapp.otherCode": "Reciben un código",
+  "mobile.server.connectors.whatsapp.replies": "Respuestas",
+  "mobile.server.connectors.whatsapp.workingMessageDescription": "Solo lo recibe tu chat «Envíate un mensaje».",
+  "mobile.server.connectors.whatsapp.statusReactions": "Reaccionar con 👀 y ✅",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Enviar los fallos de grupos solo a mí",
+  "mobile.server.connectors.whatsapp.sendersEmpty": "Solo tú puedes escribir.",
+  "mobile.server.connectors.whatsapp.note": "Tú escribes en tu chat «Envíate un mensaje».",
+  "mobile.server.connectors.whatsapp.replyDetail": "Los agentes responden a esta persona.",
+  "mobile.server.connectors.whatsapp.mentionsDetail": "Responde cuando alguien menciona el número o le responde.",
+  "mobile.server.connectors.whatsapp.senderSearch": "Buscar personas y grupos",
+  "mobile.server.connectors.whatsapp.senderGone": "Esta persona o este grupo ya no está en la lista.",
+  "mobile.server.connectors.whatsapp.sendersNoMatch": "Ninguna persona ni grupo tiene este nombre.",
+  "mobile.server.connectors.whatsapp.numberGone": "Este número ya no está vinculado.",
+  "mobile.server.connectors.whatsapp.statusMessagesOther":
+    "Cuando otras personas reciben un código, sus chats directos también reciben tu propio texto de «Asignada a un compañero» y un mensaje breve cuando una solicitud se detiene o termina sin respuesta.",
+  "mobile.server.connectors.whatsapp.accessReply": "Puede dar tareas",
+  "mobile.server.connectors.whatsapp.accessMentions": "Solo menciones",
+  "mobile.server.connectors.whatsapp.accessEvery": "Cada mensaje",
+  "mobile.server.connectors.whatsapp.accessRead": "Solo lectura",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "El agente lee cada mensaje de este grupo y responde a las solicitudes.",
+  "mobile.server.connectors.whatsapp.readOnlyDetail":
+    "Los agentes pueden leer este chat y OpenBot nunca escribe en él.",
+  "mobile.server.connectors.whatsapp.chats": { one: "{count} chat", other: "{count} chats" },
+  "mobile.server.connectors.whatsapp.waiting": {
+    one: "{count} persona quiere escribir",
+    other: "{count} personas quieren escribir",
+  },
   "mobile.server.connectors.whatsapp.description":
     "Vincula un número de WhatsApp a este servidor. El Orquestador de WhatsApp consulta al agente adecuado y responde.",
   "mobile.server.connectors.whatsapp.attention": {
@@ -1217,10 +1252,6 @@ export const messages = {
   },
   "mobile.server.connectors.whatsapp.numbersTitle": "Números",
   "mobile.server.connectors.whatsapp.linkNumber": "Vincular un número",
-  "mobile.server.connectors.whatsapp.ownNumberNote":
-    "Tu chat «Envíate un mensaje» y las personas que permitas pueden contactar con OpenBot.",
-  "mobile.server.connectors.whatsapp.dedicatedNote":
-    "Tu chat «Envíate un mensaje» y las personas que permitas pueden contactar con OpenBot. Las demás reciben un código para dártelo.",
   "mobile.server.connectors.whatsapp.helpLoggedOut":
     "WhatsApp quitó este servidor de los dispositivos vinculados. Vuelve a vincular el número.",
   "mobile.server.connectors.whatsapp.helpError":
@@ -1232,27 +1263,13 @@ export const messages = {
   "mobile.server.connectors.whatsapp.retryAt":
     "WhatsApp pidió a OpenBot que esperara. Lo intentará de nuevo a las {time}.",
   "mobile.server.connectors.whatsapp.linkAgain": "Volver a vincular",
-  "mobile.server.connectors.whatsapp.ownNumber": "Número personal",
-  "mobile.server.connectors.whatsapp.ownNumberDescription":
-    "Solo pueden escribir tu chat «Envíate un mensaje» y las personas que permitas. Las demás no reciben respuesta. Si está desactivado, OpenBot responde a las personas desconocidas con un código.",
   "mobile.server.connectors.whatsapp.workingMessage": "Mensaje «Trabajando en ello…»",
-  "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot lo envía mientras el agente trabaja y luego lo sustituye por la respuesta. Una solicitud que espera a otra anterior también recibe un mensaje de espera. Solo tu chat «Envíate un mensaje» recibe estos mensajes; los demás chats y grupos no. Si «Número personal» está desactivado, un chat directo sigue recibiendo tu propio texto de «Asignada a un compañero» y un mensaje breve cuando una solicitud se detiene o termina sin respuesta. Desactívalo para enviar solo la respuesta.",
-  "mobile.server.connectors.whatsapp.statusReactions": "Reacciones de estado",
-  "mobile.server.connectors.whatsapp.statusReactionsDescription":
-    "OpenBot reacciona con 👀 cuando llega un mensaje y con ✅ cuando la respuesta está lista. Desactívalas para no enviar reacciones.",
-  "mobile.server.connectors.whatsapp.privateGroupFailures": "Enviar en privado los avisos de error de los grupos",
-  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
-    "OpenBot envía el aviso, el nombre del grupo y la hora a «Envíate un mensaje». El grupo no recibe el aviso ni la reacción ❌.",
   "mobile.server.connectors.whatsapp.failureLanguage": "Idioma del aviso",
-  "mobile.server.connectors.whatsapp.orchestratorTitle": "Orquestador de WhatsApp",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Este agente recibe los mensajes para OpenBot de todos tus números vinculados. Responde él mismo a los cortos, asigna el resto del trabajo al agente adecuado y responde en WhatsApp.",
   "mobile.server.connectors.whatsapp.orchestratorNone":
     "Añade el Orquestador de WhatsApp o WhatsApp no recibirá respuesta.",
   "mobile.server.connectors.whatsapp.addAgent": "Añadir el Orquestador de WhatsApp",
-  "mobile.server.connectors.whatsapp.note":
-    "En tu número personal, escribe en tu chat «Envíate un mensaje». Las personas que permitas escriben al número.",
   "mobile.server.connectors.whatsapp.linkTitle": "Vincular WhatsApp",
   "mobile.server.connectors.whatsapp.linkDescription":
     "Selecciona el número y luego vincula este servidor desde WhatsApp en tu teléfono.",
@@ -1303,23 +1320,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Es el último número, así que el Orquestador de WhatsApp y sus conversaciones se eliminan de OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Mantener vinculado",
-  "mobile.server.connectors.whatsapp.sendersTitle": "Quién puede escribir a {number}",
-  "mobile.server.connectors.whatsapp.sendersDescription":
-    "Estos contactos y grupos pueden asignar trabajo a tus agentes.",
-  "mobile.server.connectors.whatsapp.sendersEmpty": "Solo tú puedes escribir. Añade un contacto o un grupo.",
   "mobile.server.connectors.whatsapp.sendersLimit": "Un número puede permitir hasta {count} contactos y grupos.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Este número está en pausa. Para añadir un grupo, activa primero «{setting}».",
   "mobile.server.connectors.whatsapp.senderGroup": "Grupo",
   "mobile.server.connectors.whatsapp.removeSender": "Quitar",
-  "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Solo lectura",
-  "mobile.server.connectors.whatsapp.makeReadOnly": "Hacer solo lectura",
-  "mobile.server.connectors.whatsapp.allowWork": "Permitir dar tareas",
-  "mobile.server.connectors.whatsapp.readOnlyDetail":
-    "Solo lectura: los agentes pueden leer este chat y OpenBot nunca escribe en él.",
-  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · Cada mensaje",
-  "mobile.server.connectors.whatsapp.answerEveryMessage": "Responder a cada mensaje",
-  "mobile.server.connectors.whatsapp.answerMentionsOnly": "Responder solo a menciones",
-  "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Cada mensaje: el agente lee cada mensaje de este grupo y responde a las solicitudes. Los saludos, los agradecimientos y las charlas entre personas no reciben respuesta. Menciona el número para recibir siempre una respuesta.",
   "mobile.server.connectors.whatsapp.addContact": "Añadir contacto",
   "mobile.server.connectors.whatsapp.addGroup": "Añadir grupo",
   "mobile.server.connectors.whatsapp.contactTitle": "Añadir un contacto",
@@ -1338,10 +1343,6 @@ export const messages = {
   "mobile.server.connectors.whatsapp.groupsEmpty": "Este número no está en ningún grupo.",
   "mobile.server.connectors.whatsapp.groupsNoMatch": "Ningún grupo tiene este nombre.",
   "mobile.server.connectors.whatsapp.groupAdded": "Añadido",
-  "mobile.server.connectors.whatsapp.requestsTitle": "Solicitudes para {number}",
-  "mobile.server.connectors.whatsapp.requestsDescription":
-    "Estas personas escribieron al número y recibieron un código. Aprueba a una persona solo si te dio el mismo código. Si rechazas una solicitud, la persona puede volver a escribir para recibir un código nuevo.",
-  "mobile.server.connectors.whatsapp.requestsEmpty": "No hay solicitudes.",
   "mobile.server.connectors.whatsapp.requestDetail": "Código {code} · {number}",
   "mobile.server.connectors.whatsapp.approve": "Aprobar",
   "mobile.server.connectors.whatsapp.deny": "Rechazar",
@@ -1759,6 +1760,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Ningún proveedor ha informado aún de sus límites.",
   "mobile.server.planLimits.notReported": "Sin datos de uso",
   "mobile.server.planLimits.readFailed": "No se pudo leer el uso",
+  "mobile.server.planLimits.verifyAccount": "Google debe verificar esta cuenta. Verifícala en un navegador.",
   "mobile.server.planLimits.sameAccount": "Misma cuenta que {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Otras personas pueden abrir este chat, por eso aquí no se muestran algunas cuentas. «Límites del plan», encima de la lista de agentes, muestra todas las cuentas que puedes ver.",

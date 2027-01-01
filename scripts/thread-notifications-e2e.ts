@@ -850,6 +850,13 @@ try {
       serverId: SERVER,
       channelId: CHANNEL,
     });
+    const withSide = { ...known, channelSideThread: () => ({ id: "side", parentChannelId: CHANNEL }) };
+    assert.deepEqual(await outsideDestination(target(CHANNEL_THREAD), withSide), {
+      type: "channel",
+      serverId: SERVER,
+      channelId: CHANNEL,
+      sideThreadId: "side",
+    });
     assert.deepEqual(await outsideDestination(target(MAIN_THREAD), known), { type: "chat", agentId: AGENT });
     assert.deepEqual(await outsideDestination(target(null), known), { type: "chat", agentId: AGENT });
     assert.deepEqual(await outsideDestination({ agentId: AGENT, serverId: null, threadId: SIDE_THREAD }, known), {

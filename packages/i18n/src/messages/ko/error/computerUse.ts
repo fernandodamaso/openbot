@@ -21,6 +21,8 @@ export const messages = {
   "error.computerUse.promptInTheWay":
     "macOS 메시지가 그 위치를 가리고 있습니다. 메시지에 응답한 뒤 다시 요청해 주세요.",
   "error.computerUse.backgroundDrag": "이 창에서 드래그하려면 포인터를 움직여야 해서 작업을 멈췄습니다.",
+  "error.computerUse.protectedApp":
+    "OpenBot, 비밀번호 관리자, 터미널, 시스템 설정과 도구는 제어할 수 없습니다. 이 단계는 직접 진행해 주세요.",
   "error.computerUse.limit": "작업을 일시 중지했습니다. 계속하려면 요청해 주세요.",
   "error.computerUse.noDriver": "이 컴퓨터에는 컴퓨터 제어 드라이버가 없어요.",
   "error.computerUse.socketPathTooLong":

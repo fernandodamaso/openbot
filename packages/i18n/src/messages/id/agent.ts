@@ -6,15 +6,10 @@ export const messages = {
   "agent.setup.nameFallback": "Agen baru",
   "agent.setup.titleAdditional": "Buat agen baru",
   "agent.setup.titleFirst": "Buat agen pertama Anda",
-  "agent.setup.color": "Warna agen",
-  "agent.setup.colorAutomatic": "Warna agen otomatis",
-  "agent.setup.colorOption": "Warna agen {color}",
   "agent.setup.face": "Wajah agen",
   "agent.setup.faceOption": "Wajah agen {number}",
   "agent.setup.name": "Nama",
   "agent.setup.purpose": "Apa yang perlu dibantu agen ini?",
-  "agent.setup.purposePlaceholder":
-    "Merencanakan perjalanan, membandingkan pilihan, atau membantu pekerjaan sehari-hari.",
   "agent.description.tooLong":
     "Persingkat deskripsi menjadi {limit} karakter. Deskripsi yang lebih panjang tidak disimpan.",
   "agent.instructions.length": "{length} / {limit}",
@@ -26,35 +21,6 @@ export const messages = {
   "agent.setup.runsOn": "Berjalan di {name}",
   "agent.setup.runsOnThisComputer": "Berjalan di komputer ini",
   "agent.setup.runsOnThisMac": "Berjalan di Mac ini",
-  "agent.setup.suggestions": "Saran",
-  "agent.setup.suggestion.label": "{name}. {description}",
-  "agent.setup.suggestion.inboxHelper.name": "Asisten Kotak Masuk",
-  "agent.setup.suggestion.inboxHelper.description":
-    "Menyusun draf balasan dan memastikan tindak lanjut tidak terlewat.",
-  "agent.setup.suggestion.inboxHelper.purpose":
-    "Buat draf balasan email yang jelas dengan gaya saya, ringkas utas panjang, dan pantau tindak lanjut.",
-  "agent.setup.suggestion.tripPlanner.name": "Perencana Perjalanan",
-  "agent.setup.suggestion.tripPlanner.description":
-    "Membandingkan pilihan dan membuat rencana perjalanan yang praktis.",
-  "agent.setup.suggestion.tripPlanner.purpose":
-    "Bandingkan pilihan perjalanan dan ubah ide awal saya menjadi rencana perjalanan harian yang praktis.",
-  "agent.setup.suggestion.personalOrganizer.name": "Asisten Pribadi",
-  "agent.setup.suggestion.personalOrganizer.description":
-    "Mengubah catatan, urusan, dan tugas menjadi rencana sederhana.",
-  "agent.setup.suggestion.personalOrganizer.purpose":
-    "Susun catatan, urusan, dan tugas saya yang belum tertata menjadi prioritas yang jelas dan langkah berikutnya yang sederhana.",
-  "agent.setup.suggestion.shoppingScout.name": "Pemandu Belanja",
-  "agent.setup.suggestion.shoppingScout.description": "Membandingkan produk, harga, dan ulasan sebelum saya membeli.",
-  "agent.setup.suggestion.shoppingScout.purpose":
-    "Bandingkan produk, harga, dan ulasan agar saya dapat memutuskan apa yang perlu dibeli tanpa terlalu banyak riset.",
-  "agent.setup.suggestion.writingPartner.name": "Rekan Menulis",
-  "agent.setup.suggestion.writingPartner.description": "Menyusun draf pesan dan dokumen dengan bahasa yang alami.",
-  "agent.setup.suggestion.writingPartner.purpose":
-    "Bantu saya menyusun dan memperbaiki pesan serta dokumen dengan bahasa yang jelas dan alami.",
-  "agent.setup.suggestion.learningCoach.name": "Pembimbing Belajar",
-  "agent.setup.suggestion.learningCoach.description": "Menjelaskan topik yang sulit dan menyusun rencana belajar.",
-  "agent.setup.suggestion.learningCoach.purpose":
-    "Jelaskan topik yang sulit dengan jelas dan susun rencana belajar sesuai kemampuan dan tujuan saya.",
   "agent.deleteUndo.title": "{name} dihapus",
   "agent.deleteUndo.action": "Urungkan",
   "agent.screenAsk.title": "Tanyakan tentang layar",

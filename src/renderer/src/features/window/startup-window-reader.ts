@@ -42,7 +42,7 @@ const TARGETS: Record<SheetName, string> = {
   asked: ".message-bubble-colored .ui-bubble-content",
   answer: ".ui-bubble-variant-muted .ui-bubble-content",
   composer: ".composer",
-  card: `${PAGE} :is(.message-attachment, .awaiting-replies, .first-agent-suggestion-card, .ui-input, .ui-textarea)`,
+  card: `${PAGE} :is(.message-attachment, .awaiting-replies, .first-agent-group, .ui-input, .ui-textarea)`,
 };
 
 const MOST: Record<SheetName, number> = {

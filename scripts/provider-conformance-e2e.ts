@@ -629,6 +629,49 @@ const THINK_TAG_TURNS: readonly ReplyTurn[] = [
     shown: ["commentary: ", "commentary: Plan.", "final_answer: Full answer."],
   },
 ];
+const RETRY_NOTE = `commentary: ${sourceText("status.provider.modelAttemptRetried", { provider: "OpenCode" })}`;
+const RETRY_NOTE_TURNS: readonly ReplyTurn[] = [
+  {
+    steps: ["Cut one.", RETRIED_ATTEMPT, "Cut two.", RETRIED_ATTEMPT, "Cut three.", RETRIED_ATTEMPT, "Full answer."],
+    streamed: "Cut one.Cut two.Cut three.Full answer.",
+    shown: [
+      "commentary: Cut one.",
+      RETRY_NOTE,
+      "commentary: Cut two.",
+      "commentary: ",
+      "commentary: Cut three.",
+      "commentary: ",
+      "final_answer: Full answer.",
+    ],
+  },
+  {
+    steps: [
+      "Cut one.",
+      RETRIED_ATTEMPT,
+      "I read the file.",
+      ...FINISHED_COMMAND,
+      "Cut two.",
+      RETRIED_ATTEMPT,
+      CHECK_THOUGHT,
+      "Full answer.",
+    ],
+    streamed: "Cut one.I read the file.Cut two.Check.Full answer.",
+    shown: [
+      "commentary: Cut one.",
+      RETRY_NOTE,
+      "commentary: I read the file.",
+      "commentary: Cut two.",
+      "commentary: Check.",
+      "commentary: ",
+      "final_answer: Full answer.",
+    ],
+  },
+  {
+    steps: ["Cut one.", RETRIED_ATTEMPT, "Cut two.", RETRIED_ATTEMPT],
+    streamed: "Cut one.Cut two.",
+    shown: ["commentary: Cut one.", RETRY_NOTE, "commentary: Cut two."],
+  },
+];
 const OPEN_THOUGHT = "Plan the escape of each backslash";
 
 const FOLDER_SERVER = `
@@ -666,6 +709,7 @@ interface DriverResult {
   shortReplies?: ShownReply[];
   noUpdateCalls?: ShownReply[];
   thinkTags?: ShownReply[];
+  retryNotes?: ShownReply[];
   mcpServers?: Record<string, McpServersResult>;
   busyFolder?: Record<string, BusyFolderResult>;
   contextReadings?: Record<string, ContextReadings>;
@@ -1209,6 +1253,9 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
       ? [...(await shownReplies(client, thread, beta, THINK_TAG_TURNS)), await stoppedThought(client, thread, beta)]
       : undefined;
 
+  const retryNotes =
+    driver.provider === "opencode" ? await shownReplies(client, thread, beta, RETRY_NOTE_TURNS) : undefined;
+
   const toolsInAutoMode = driver.autoMode ? [await toolAnswers(client, thread, beta)] : undefined;
 
   const waiting = runTurn(client, thread, { model: beta, text: "wait" });
@@ -1305,6 +1352,7 @@ async function conform(driver: DriverCase): Promise<DriverResult> {
     ...(shortReplies ? { shortReplies } : {}),
     ...(noUpdateCalls ? { noUpdateCalls } : {}),
     ...(thinkTags ? { thinkTags } : {}),
+    ...(retryNotes ? { retryNotes } : {}),
     ...(mcpServers ? { mcpServers } : {}),
     ...(busyFolder ? { busyFolder } : {}),
     ...(context ? { contextReadings: context } : {}),

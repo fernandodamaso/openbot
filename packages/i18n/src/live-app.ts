@@ -1,6 +1,7 @@
 import { localeDirection, resolveLocale, type TranslatedLocale } from "./locale";
 import { createTranslate, type PartialTranslation } from "./message";
 import { messages as ar } from "./messages/ar/liveApp";
+import { messages as cs } from "./messages/cs/liveApp";
 import { messages as de } from "./messages/de/liveApp";
 import { messages as en } from "./messages/en/liveApp";
 import { messages as es } from "./messages/es/liveApp";
@@ -23,6 +24,7 @@ import { messages as zhHant } from "./messages/zh-Hant/liveApp";
 const translations: Record<TranslatedLocale, PartialTranslation<typeof en>> = {
   en,
   ar,
+  cs,
   de,
   es,
   fr,

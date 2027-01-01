@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { Spinner, Typography } from "heroui-native";
 import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
+import { useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import { haptics } from "@/shared/lib/haptics";
 import { useText } from "@/shared/lib/text";
@@ -20,6 +21,7 @@ export function ChatChannelWorkRow({
   serverId: string;
 }) {
   const { t } = useText();
+  const { channelStore } = useMobileWorkspaceActions();
   const accent = useCSSVariable("--openbot-accent-text");
   const label = t(
     activity.phase === "waiting" ? "mobile.chat.channelWork.waiting" : "mobile.chat.channelWork.working",
@@ -36,7 +38,9 @@ export function ChatChannelWorkRow({
         style={({ pressed }) => ({ borderCurve: "continuous", opacity: pressed ? 0.6 : 1 })}
         onPress={() => {
           void haptics.selection();
-          router.push(waitingChannelHref(channel.id, serverId, agentId, activity));
+          const side = activity.threadId ? channelStore.threadOfContext(serverId, activity.threadId) : null;
+          const target = { id: channel.id, sideThreadId: side?.id ?? null };
+          router.push(waitingChannelHref(target, serverId, agentId, activity));
         }}
       >
         {activity.phase === "waiting" ? null : <Spinner size="sm" color={String(accent)} />}

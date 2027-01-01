@@ -1,6 +1,6 @@
 import type { AgentTask } from "@openbot/contracts/ipc";
 import { isAgentTaskActive } from "@openbot/team-client/agent-tasks";
-import { Archive, ArchiveRestore, Button, MessageCircleQuestionMark, MessageSquare, X } from "@openbot/ui";
+import { Archive, ArchiveRestore, Button, MessageSquare, X } from "@openbot/ui";
 import { AgentTaskMark, type AgentTaskWait } from "@openbot/ui/features/conversation/AgentTasks";
 import { UiBlockCard } from "@openbot/ui/features/conversation/ui-blocks/UiBlockCard";
 import { useText } from "@openbot/ui/text";
@@ -107,7 +107,6 @@ export function TaskAnswerCard(props: { agentName: string; onAnswer?: (() => voi
     <UiBlockCard
       class="tasks-panel-answer"
       status="pending"
-      icon={<MessageCircleQuestionMark />}
       title={t("conversation.tasks.panel.answerTitle", { name: props.agentName })}
       waiting
       waitingLabel={t("conversation.tasks.state.waitingAnswer")}

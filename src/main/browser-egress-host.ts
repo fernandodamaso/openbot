@@ -12,6 +12,7 @@ interface BrowserEgressHostEvents {
 interface EgressPeer {
   membershipId: string | null;
   channelOpen: boolean;
+  pathLost: boolean;
   mux: BrowserEgressMux | null;
   order: number;
 }
@@ -28,6 +29,8 @@ export class BrowserEgressHost extends EventEmitter<BrowserEgressHostEvents> {
     bridge.on("egressClosed", this.#onClosed);
     bridge.on("egressData", this.#onData);
     bridge.on("disconnected", this.#onDisconnected);
+    bridge.on("pathLost", this.#onPathLost);
+    bridge.on("pathRestored", this.#onPathRestored);
   }
 
   readonly peerMemberChanged = (peerId: string, membershipId: string | null): void => {
@@ -39,7 +42,7 @@ export class BrowserEgressHost extends EventEmitter<BrowserEgressHostEvents> {
       return;
     }
     if (peer?.membershipId === membershipId) return;
-    const next = peer ?? { membershipId: null, channelOpen: false, mux: null, order: 0 };
+    const next = peer ?? { membershipId: null, channelOpen: false, pathLost: false, mux: null, order: 0 };
     if (next.mux) this.#closeMux(next);
     next.membershipId = membershipId;
     this.#peers.set(peerId, next);
@@ -67,6 +70,8 @@ export class BrowserEgressHost extends EventEmitter<BrowserEgressHostEvents> {
     this.#bridge.off("egressClosed", this.#onClosed);
     this.#bridge.off("egressData", this.#onData);
     this.#bridge.off("disconnected", this.#onDisconnected);
+    this.#bridge.off("pathLost", this.#onPathLost);
+    this.#bridge.off("pathRestored", this.#onPathRestored);
     for (const peer of this.#peers.values()) if (peer.mux) this.#closeMux(peer);
     this.#peers.clear();
   }
@@ -74,12 +79,19 @@ export class BrowserEgressHost extends EventEmitter<BrowserEgressHostEvents> {
   #current(membershipId: string): BrowserEgressMux | null {
     let best: EgressPeer | null = null;
     for (const peer of this.#peers.values())
-      if (peer.membershipId === membershipId && peer.mux && (!best || peer.order > best.order)) best = peer;
+      if (peer.membershipId === membershipId && peer.mux && !peer.pathLost && (!best || peer.order > best.order))
+        best = peer;
     return best?.mux ?? null;
   }
 
   readonly #onOpen = (peerId: string): void => {
-    const peer = this.#peers.get(peerId) ?? { membershipId: null, channelOpen: false, mux: null, order: 0 };
+    const peer = this.#peers.get(peerId) ?? {
+      membershipId: null,
+      channelOpen: false,
+      pathLost: false,
+      mux: null,
+      order: 0,
+    };
     if (peer.mux) this.#closeMux(peer);
     peer.channelOpen = true;
     this.#peers.set(peerId, peer);
@@ -105,6 +117,22 @@ export class BrowserEgressHost extends EventEmitter<BrowserEgressHostEvents> {
       this.#closeMux(peer);
       this.emit("changed");
     }
+  };
+
+  readonly #onPathLost = (peerId: string): void => {
+    const peer = this.#peers.get(peerId);
+    if (!peer || peer.pathLost) return;
+    peer.pathLost = true;
+    if (peer.mux) this.emit("changed");
+  };
+
+  readonly #onPathRestored = (peerId: string): void => {
+    const peer = this.#peers.get(peerId);
+    if (!peer?.pathLost) return;
+    peer.pathLost = false;
+    if (!peer.mux) return;
+    if (peer.membershipId !== null) this.emit("connected", peer.membershipId);
+    this.emit("changed");
   };
 
   #update(peerId: string, peer: EgressPeer): void {

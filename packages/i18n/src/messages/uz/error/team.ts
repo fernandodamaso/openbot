@@ -154,6 +154,8 @@ export const messages = {
     "Ushbu server Codex jonli ovozini qoʻllab-quvvatlamaydi. Uni ishlatayotgan kompyuterda OpenBot dasturini yangilang.",
   "error.team.geminiLiveVoiceUnsupported":
     "Ushbu server Gemini jonli ovozini qoʻllab-quvvatlamaydi. Uni ishlatayotgan kompyuterda OpenBot dasturini yangilang.",
+  "error.team.layeredVoiceUnsupported":
+    "Bu server tezkor ovozni qoʻllab-quvvatlamaydi. Uni ishga tushirgan kompyuterda OpenBotni yangilang.",
   "error.team.voiceTranscriptionUnsupported":
     "Ushbu server ovozli kiritishni qoʻllab-quvvatlamaydi. Uni ishlatayotgan kompyuterda OpenBot dasturini yangilang.",
   "error.team.clientBrowserUnsupported":

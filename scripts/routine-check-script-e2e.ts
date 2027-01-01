@@ -168,6 +168,7 @@ const callTool = (
       agentId,
       () => false,
       () => "not_person",
+      () => false,
     ),
   );
 
@@ -305,6 +306,29 @@ async function wakeOnFailure(): Promise<CaseDetails> {
     const run = await scheduledRun(fixture, everyFiveMinutes(fixture, "feed-check.sh"));
     assertWoke(run);
     return details(fixture, run, "A script that exits with an error wakes the agent.");
+  } finally {
+    fixture.close();
+  }
+}
+
+async function restoresRunPermission(): Promise<CaseDetails> {
+  const fixture = await openFixture();
+  try {
+    const script = await writeScript(scriptsFolder(fixture), "feed-check.sh", `echo '${SKIP_LINE}'`);
+    await chmod(script, 0o640);
+    const routine = everyFiveMinutes(fixture, "feed-check.sh");
+    const run = await scheduledRun(fixture, routine);
+    assertSkipped(run);
+    assert.equal((await stat(script)).mode & 0o777, 0o740, "Only the owner gets the run permission.");
+    await mkdir(join(scriptsFolder(fixture), "folder-check"), { mode: 0o600 });
+    const folderRun = await scheduledRun(fixture, everyFiveMinutes(fixture, "folder-check"));
+    assertWoke(folderRun);
+    assert.equal(
+      (await stat(join(scriptsFolder(fixture), "folder-check"))).mode & 0o777,
+      0o600,
+      "Only a file gets the run permission.",
+    );
+    return details(fixture, run, "A script that lost its run permission runs again and skips the model.");
   } finally {
     fixture.close();
   }
@@ -899,6 +923,7 @@ const CASES: [string, () => Promise<CaseDetails>][] = [
   ["large check script output is truncated with head and tail kept", largeOutputIsTruncatedCleanly],
   ["a failed script wakes the agent", wakeOnFailure],
   ["a failed script passes its reason and redacted stderr to the prompt", failureReasonAndStderrReachPrompt],
+  ["a script without the run permission gets it back and runs", restoresRunPermission],
   ["a .ps1 script runs and can skip the model", powerShellScript],
   ["a missing script wakes the agent", wakeOnMissingScript],
   ["a link out of the scripts folder wakes the agent", wakeOnLinkOutOfFolder],

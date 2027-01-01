@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.99.0",
+    "date": "2027-01-01",
+    "notices": [
+      "Atualize para a versão 0.99.0 o servidor em que você entrou, para usar os novos recursos e correções do servidor.",
+      "Se um agente Claude mudou do Opus para outro modelo, selecione o Opus de novo. O Opus voltou ao menu de modelos para os planos Claude Max e Ultra."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Deixe um agente trabalhar em outro dos seus computadores. Isto é experimental. Adicione um VPS, um PC ou um notebook em Configurações de servidor › Compartilhamento e, depois, selecione-o no seletor de modelo de um agente Claude ou ChatGPT. O trabalho continua quando este computador entra em suspensão.",
+          "Converse com agentes Claude, GPT e Gemini com “Voz rápida”. Um modelo rápido responde em instantes enquanto seu agente faz o trabalho. Ative em Configurações › Voz.",
+          "Permita que agentes em um servidor em que você entrou naveguem pelo seu computador. Ative “Navegar pelo meu computador” nas configurações de um agente. Isso vale para todos os agentes desse servidor.",
+          "Volte a uma data anterior em um chat longo com um agente. Clique em um marcador de data na lateral do chat.",
+          "Conecte o Google Search Console em Loja › Apps. Os agentes podem ler seus cliques, impressões e posições na Pesquisa Google.",
+          "Dê aos seus agentes o novo estilo de avatar Brilho. Em Padrões dos agentes, você pode escolher um estilo para todos os agentes.",
+          "Use o OpenBot em tcheco."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "As configurações de notificação ficaram mais simples. Escolha uma vez sobre o que o OpenBot avisa você e adicione uma exceção para um servidor, um agente ou um canal. Você também pode pausar todas as notificações por 1 hora ou até amanhã.",
+          "Todos os cartões do chat têm o mesmo design limpo. Perguntas, permissões e logins ficam mais fáceis de ler e responder.",
+          "Uma resposta a um e-mail agora começa com as mesmas pessoas em Cc. Para responder só ao remetente, clique em “Responder só a …” na linha Cc.",
+          "O nome de um novo agente cria o avatar dele. Você também pode escolher um rosto da lista ou receber um aleatório.",
+          "O app de desktop lê as respostas em voz alta com o Pokka Mini por padrão. Ele começa a falar mais cedo. Se você já selecionou ou baixou um modelo de voz, o OpenBot mantém esse modelo."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Os agentes voltam a dar respostas mais curtas e naturais. Desde a 0.97.0, eles costumavam acrescentar tabelas, avisos e contexto que você não tinha pedido.",
+          "O Glide para com erro com menos frequência. Quando um app recusa um passo, o Glide tenta outro caminho ou diz qual passo você deve fazer.",
+          "Os agentes Claude podem abrir de novo arquivos grandes de apps conectados, como um PDF digitalizado do Google Drive.",
+          "Os fluxos de trabalho de e-mail não perdem mais os e-mails que o servidor de e-mail devolve com atraso. Eles também funcionam com 163.com e servidores de e-mail semelhantes.",
+          "O Wisper adiciona um espaço entre os textos que você dita em sequência. Em um Mac, ele não escreve mais um texto duas vezes em alguns editores da web.",
+          "O chat não pula mais quando você abre outro agente ou canal com o painel lateral aberto."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.1",
     "date": "2026-12-31",
     "notices": [

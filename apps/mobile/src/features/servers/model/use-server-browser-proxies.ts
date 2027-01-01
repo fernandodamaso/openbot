@@ -25,7 +25,7 @@ export interface BrowserProxyChoice {
   profileIds: readonly string[];
 }
 
-function useBrowserComputerName() {
+export function useBrowserComputerName() {
   const { t } = useText();
   return (computer: Pick<BrowserProxyComputer, "mine" | "name">) => {
     if (computer.mine) return t("mobile.server.browserProxies.yourComputer");

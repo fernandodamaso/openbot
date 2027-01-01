@@ -180,6 +180,7 @@ export const STORY_MODELS: ClientAgentModelOption[] = [
     supportedReasoningEfforts: ["medium", "high", "xhigh"],
     fastServiceTier: "priority",
     ultrafastServiceTier: "ultrafast",
+    cyberAccessPrograms: ["standard", "daybreakBlue", "daybreakRed"],
   },
   {
     provider: "claude",

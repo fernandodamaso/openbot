@@ -13,7 +13,7 @@ import { type ProviderPreference, runnableStartingChoice } from "./model-choice"
 import { type GenerationObserver, ProfileGenerationFailed } from "./profile-generation";
 import { ProviderOperationFailed } from "./provider-runtime";
 import { formattedScreenAnswer } from "./screen-answer-format";
-import { answerWithinLimit } from "./screen-answer-limit";
+import { answerWithinLimit, screenAnswerLimits } from "./screen-answer-limit";
 import { redactScreenAnswer, screenInkObserver } from "./screen-assistant-ink";
 import {
   automaticScreenModel,
@@ -209,21 +209,20 @@ export class ScreenAssistantController {
         provider,
         (outputSchema) =>
           answerWithinLimit({
-            attempt: (watched) =>
+            attempt: (watched, keepsClient) =>
               this.#options.isStopping()
                 ? Effect.fail(profileBusy())
-                : this.#options.warmGenerations.generate(
-                    provider,
-                    model,
-                    prompt,
-                    watched,
-                    paths,
+                : this.#options.warmGenerations.generateWith(provider, model, prompt, {
+                    hooks: watched,
+                    images: paths,
+                    keepsClient,
+                    mode: "screen",
                     outputSchema,
-                    "screen",
-                    input.taskId,
-                  ),
+                    taskId: input.taskId,
+                  }),
             observe,
             isLost: isLostProvider,
+            limits: screenAnswerLimits(provider),
           }),
         () => !streamedPreview,
       ),

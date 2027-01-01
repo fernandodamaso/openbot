@@ -93,6 +93,7 @@ import {
 } from "effect";
 import type { WorkflowStepCard } from "../agent/attention-registry";
 import type { QueuedWait } from "../agent/delivery-content";
+import type { OutsideWorkAccess } from "../agent/outside-work-marks";
 import { isNoUpdateAnswer } from "../agent/routine-quiet-runs";
 import type { AgentProvider } from "../agent-client";
 import { coalescedPasses } from "../coalesced-passes";
@@ -492,10 +493,13 @@ interface WorkflowsShape {
   >;
   scheduledTriggers(): Effect.Effect<(ScheduledWorkflowTrigger & { timezone: string })[], WorkflowFailed>;
   get(workflowId: string): Effect.Effect<WorkflowDetail, WorkflowFailed>;
-  create(input: CreateWorkflowInput, agentId?: string): Effect.Effect<WorkflowDetail, WorkflowFailed>;
+  create(
+    input: CreateWorkflowInput & OutsideWorkAccess,
+    agentId?: string,
+  ): Effect.Effect<WorkflowDetail, WorkflowFailed>;
   createCopy(input: CreateWorkflowInput): Effect.Effect<WorkflowDetail, WorkflowFailed>;
-  rename(input: RenameWorkflowInput): Effect.Effect<WorkflowSummary, WorkflowFailed>;
-  setPaused(input: SetWorkflowPausedInput): Effect.Effect<WorkflowSummary, WorkflowFailed>;
+  rename(input: RenameWorkflowInput & OutsideWorkAccess): Effect.Effect<WorkflowSummary, WorkflowFailed>;
+  setPaused(input: SetWorkflowPausedInput & OutsideWorkAccess): Effect.Effect<WorkflowSummary, WorkflowFailed>;
   setConcurrency(input: SetWorkflowConcurrencyInput): Effect.Effect<WorkflowSummary, WorkflowFailed>;
   queue(input: WorkflowQueueInput): Effect.Effect<WorkflowQueuePage, WorkflowFailed>;
   runQueued(input: WorkflowQueuedInput): Effect.Effect<WorkflowRunDetail, WorkflowFailed>;
@@ -506,12 +510,15 @@ interface WorkflowsShape {
     mayStop?: (agentIds: readonly string[]) => boolean,
   ): Effect.Effect<WorkflowStopAllRunsResult, WorkflowFailed>;
   remove(workflowId: string): Effect.Effect<void, WorkflowFailed>;
-  saveGraph(input: SaveWorkflowGraphInput, agentId?: string): Effect.Effect<WorkflowSaveResult, WorkflowFailed>;
+  saveGraph(
+    input: SaveWorkflowGraphInput & OutsideWorkAccess,
+    agentId?: string,
+  ): Effect.Effect<WorkflowSaveResult, WorkflowFailed>;
   versions(workflowId: string): Effect.Effect<WorkflowVersion[], WorkflowFailed>;
   restoreVersion(input: WorkflowVersionInput): Effect.Effect<WorkflowDetail, WorkflowFailed>;
   versionGraph(input: WorkflowVersionInput): Effect.Effect<WorkflowGraph, WorkflowFailed>;
   startRun(
-    input: StartWorkflowRunInput,
+    input: StartWorkflowRunInput & OutsideWorkAccess,
     runInput?: string,
     starter?: WorkflowRunStarter,
     reportedRunIds?: readonly string[],
@@ -540,7 +547,7 @@ interface WorkflowsShape {
   mediaCredits(only?: WorkflowCatalogSource): Effect.Effect<WorkflowMediaCredits>;
   mediaCatalog(only?: WorkflowCatalogSource): Effect.Effect<WorkflowMediaCatalog>;
   mediaPrice(request: WorkflowMediaPriceRequest): Effect.Effect<WorkflowMediaPrice>;
-  runStep(input: RunWorkflowStepInput): Effect.Effect<WorkflowStep, WorkflowFailed>;
+  runStep(input: RunWorkflowStepInput & OutsideWorkAccess): Effect.Effect<WorkflowStep, WorkflowFailed>;
   stopStep(stepId: string): Effect.Effect<void, WorkflowFailed>;
   stopRun(runId: string): Effect.Effect<void, WorkflowFailed>;
   retryStep(input: RetryWorkflowStepInput): Effect.Effect<WorkflowStep, WorkflowFailed>;
@@ -2008,9 +2015,17 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           return detail;
         };
 
-        const create = Effect.fn("Workflows.create")(function* (input: CreateWorkflowInput, agentId?: string) {
+        const create = Effect.fn("Workflows.create")(function* (
+          input: CreateWorkflowInput & OutsideWorkAccess,
+          agentId?: string,
+        ) {
           const detail = yield* attempt(() =>
-            store.create(input.graph ? { ...input, graph: prepareGraph(input.graph) } : input, now()),
+            runs.outsideWork.save(
+              "workflow",
+              input.outsideWork,
+              () => store.create(input.graph ? { ...input, graph: prepareGraph(input.graph) } : input, now()),
+              ({ summary }) => summary.id,
+            ),
           );
           return announceCreated(detail, agentId);
         });
@@ -2022,16 +2037,32 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
           return announceCreated(detail);
         });
 
-        const rename = Effect.fn("Workflows.rename")(function* (input: RenameWorkflowInput) {
-          const summary = yield* attempt(() => store.rename(input.workflowId, input.title, now()));
+        const rename = Effect.fn("Workflows.rename")(function* (input: RenameWorkflowInput & OutsideWorkAccess) {
+          const summary = yield* attempt(() =>
+            runs.outsideWork.save(
+              "workflow",
+              input.outsideWork,
+              () => store.rename(input.workflowId, input.title, now()),
+              ({ id }) => id,
+            ),
+          );
           changed(summary.id);
           return summary;
         });
 
-        const setPaused = Effect.fn("Workflows.setPaused")(function* (input: SetWorkflowPausedInput) {
+        const setPaused = Effect.fn("Workflows.setPaused")(function* (
+          input: SetWorkflowPausedInput & OutsideWorkAccess,
+        ) {
           return yield* locked(
             Effect.gen(function* () {
-              const summary = yield* attempt(() => store.setPaused(input.workflowId, input.paused, now()));
+              const summary = yield* attempt(() =>
+                runs.outsideWork.save(
+                  "workflow",
+                  input.outsideWork && !input.paused,
+                  () => store.setPaused(input.workflowId, input.paused, now()),
+                  ({ id }) => id,
+                ),
+              );
               changed(summary.id);
               rearm();
               watchGitHub();
@@ -2085,9 +2116,17 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         const drainAfterGraphChange = (workflowId: string): Effect.Effect<void, WorkflowFailed> =>
           runs.queue.count(workflowId) > 0 ? locked(drainTriggerQueue(workflowId)) : Effect.void;
 
-        const saveGraph = Effect.fn("Workflows.saveGraph")(function* (input: SaveWorkflowGraphInput, agentId?: string) {
+        const saveGraph = Effect.fn("Workflows.saveGraph")(function* (
+          input: SaveWorkflowGraphInput & OutsideWorkAccess,
+          agentId?: string,
+        ) {
           const result = yield* attempt(() =>
-            store.saveGraph(input.workflowId, input.baseRevision, prepareGraph(input.graph), now()),
+            runs.outsideWork.save(
+              "workflow",
+              input.outsideWork,
+              () => store.saveGraph(input.workflowId, input.baseRevision, prepareGraph(input.graph), now()),
+              ({ ok }) => (ok ? input.workflowId : null),
+            ),
           );
           if (result.ok) {
             changed(input.workflowId, agentId);
@@ -2180,7 +2219,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         });
 
         const startRun = Effect.fn("Workflows.startRun")(function* (
-          input: StartWorkflowRunInput,
+          input: StartWorkflowRunInput & OutsideWorkAccess,
           runInput?: string,
           starter?: WorkflowRunStarter,
           reportedRunIds?: readonly string[],
@@ -2210,12 +2249,19 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
                   "refused",
                   sourceText("error.workflow.runInputInvalid", { fields: answerProblemNames(problems) }),
                 );
-              const { run } = yield* begin(detail, from, {
-                source: "manual",
-                scheduledFor: null,
-                idempotencyKey: starter ? agentRunKey(input.requestId, starter) : `manual:${input.requestId}`,
-                payload: runInput ?? null,
-              });
+              const { run } = yield* begin(
+                detail,
+                from,
+                {
+                  source: "manual",
+                  scheduledFor: null,
+                  idempotencyKey: starter ? agentRunKey(input.requestId, starter) : `manual:${input.requestId}`,
+                  payload: runInput ?? null,
+                },
+                (started) => {
+                  if (input.outsideWork) runs.outsideWork.mark("workflow-run", started.id);
+                },
+              );
               return runDetail(run);
             }),
           );
@@ -2853,7 +2899,7 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
         const mediaPrice = (request: WorkflowMediaPriceRequest): Effect.Effect<WorkflowMediaPrice> =>
           dependencies.mediaPrice?.(request) ?? Effect.succeed({ credits: null });
 
-        const runStep = Effect.fn("Workflows.runStep")(function* (input: RunWorkflowStepInput) {
+        const runStep = Effect.fn("Workflows.runStep")(function* (input: RunWorkflowStepInput & OutsideWorkAccess) {
           return yield* locked(
             Effect.gen(function* () {
               const detail = yield* attempt(() => detailOf(input.workflowId));
@@ -2876,19 +2922,25 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               const inputs = soloInputs(detail.graph, node.id, answered);
               markPendingSweep();
               const step = yield* attempt(() =>
-                runs.addStep(
-                  {
-                    workflowId: input.workflowId,
-                    runId: null,
-                    nodeId: node.id,
-                    kind: node.kind,
-                    requestId: input.requestId,
-                    agentId: nodeAgentId(node),
-                    status: "running",
-                    input: stepInput(node, input.workflowId, inputs, detail.graph, answered),
-                    ...stepRecord(detail.graph, node, answered),
-                  },
-                  now(),
+                runs.outsideWork.save(
+                  "workflow-run",
+                  input.outsideWork,
+                  () =>
+                    runs.addStep(
+                      {
+                        workflowId: input.workflowId,
+                        runId: null,
+                        nodeId: node.id,
+                        kind: node.kind,
+                        requestId: input.requestId,
+                        agentId: nodeAgentId(node),
+                        status: "running",
+                        input: stepInput(node, input.workflowId, inputs, detail.graph, answered),
+                        ...stepRecord(detail.graph, node, answered),
+                      },
+                      now(),
+                    ),
+                  ({ id }) => id,
                 ),
               );
               changed(input.workflowId);
@@ -2944,7 +2996,10 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               idempotencyKey: `retry:${requestId}`,
               payload: failedRun.payload,
             },
-            (started) => github.copyRun(failedRun.id, started.id, started.startedAt),
+            (started) => {
+              github.copyRun(failedRun.id, started.id, started.startedAt);
+              if (runs.startedOutside(failedRun.id)) runs.outsideWork.mark("workflow-run", started.id);
+            },
             new Map(done),
           );
           const step = latestSteps(run.id).get(node.id) ?? runs.steps(run.id).at(-1);
@@ -2975,27 +3030,39 @@ class Workflows extends Context.Service<Workflows, WorkflowsShape>()("openbot/ba
               const graph = run?.graph ?? current;
               const latest = run ? latestSteps(run.id) : runs.latestDone(failed.workflowId);
               const step = yield* attempt(() =>
-                runs.addStep(
-                  {
-                    workflowId: failed.workflowId,
-                    runId: failed.runId,
-                    nodeId: failed.nodeId,
-                    kind: failed.kind,
-                    requestId: input.requestId,
-                    agentId: nodeAgentId(node),
-                    status: "running",
-                    input:
-                      node.kind === "agent" ||
-                      (node.kind === "output" &&
-                        [node, { ...node, fields: failed.settings ?? {} }].some(
-                          (attempt) => workflowFarTriggersRead(graph, attempt).length > 0,
-                        ))
-                        ? stepInput(node, failed.workflowId, soloInputs(graph, failed.nodeId, latest), graph, latest)
-                        : failed.input,
-                    ...stepRecord(graph, node, latest),
-                    ...(node.kind === "condition" ? { sources: failed.sources } : {}),
-                  },
-                  now(),
+                runs.outsideWork.save(
+                  "workflow-run",
+                  failed.runId === null && runs.startedOutside(failed.id),
+                  () =>
+                    runs.addStep(
+                      {
+                        workflowId: failed.workflowId,
+                        runId: failed.runId,
+                        nodeId: failed.nodeId,
+                        kind: failed.kind,
+                        requestId: input.requestId,
+                        agentId: nodeAgentId(node),
+                        status: "running",
+                        input:
+                          node.kind === "agent" ||
+                          (node.kind === "output" &&
+                            [node, { ...node, fields: failed.settings ?? {} }].some(
+                              (attempt) => workflowFarTriggersRead(graph, attempt).length > 0,
+                            ))
+                            ? stepInput(
+                                node,
+                                failed.workflowId,
+                                soloInputs(graph, failed.nodeId, latest),
+                                graph,
+                                latest,
+                              )
+                            : failed.input,
+                        ...stepRecord(graph, node, latest),
+                        ...(node.kind === "condition" ? { sources: failed.sources } : {}),
+                      },
+                      now(),
+                    ),
+                  ({ id }) => id,
                 ),
               );
               changed(failed.workflowId);

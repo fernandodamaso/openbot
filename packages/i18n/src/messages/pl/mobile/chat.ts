@@ -271,6 +271,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "Cofnij",
   "mobile.chat.backdrop.dismiss": "Zamknij",
   "mobile.chat.attachment.sharingUnavailable": "Udostępnianie plików jest niedostępne na tym urządzeniu.",
+  "mobile.chat.attachment.missing": "Już niedostępny. Załącz go ponownie.",
   "mobile.chat.attachment.unavailable": "Załącznik jest niedostępny. Spróbuj ponownie.",
   "mobile.chat.attachment.downloadStopped":
     "Pobieranie zostało przerwane. Rozpocznie się ponownie po połączeniu z serwerem.",

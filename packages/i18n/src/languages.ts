@@ -9,6 +9,7 @@ export interface AppLanguageOption {
 const labels: Record<AppLanguage, string> = {
   system: "System default",
   ar: "العربية",
+  cs: "Čeština",
   de: "Deutsch",
   es: "Español",
   en: "English",

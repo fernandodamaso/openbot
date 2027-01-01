@@ -129,6 +129,8 @@ export const messages = {
   "error.agent.waitBeforeDeleteHistory":
     "Espera a que terminen el turno activo y la cola antes de eliminar el historial.",
   "error.agent.compactContextUnavailable": "Este agente no puede compactar su contexto ahora.",
+  "error.agent.endpointReloadWaits":
+    "{provider} se reinicia cuando terminen sus tareas en curso. Inténtalo de nuevo después.",
   "error.agent.compactProviderUnavailable":
     "El proveedor de este agente no funciona ahora. Actualiza los proveedores y vuelve a compactar el contexto.",
   "error.agent.unknown": "Agente desconocido: {id}",
@@ -346,4 +348,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "No se pudo iniciar el hilo del subagente.",
   "error.agent.subagentDisconnected": "Se desconectó el proveedor del subagente.",
   "error.agent.subagentFailed": "El subagente falló.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} no puede hacer una tarea de solo lectura con herramientas en este equipo. Usa un modelo de ChatGPT o Claude para el subagente, inícialo sin herramientas o deja que el agente haga la tarea.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} no puede hacer una tarea de solo lectura con herramientas en este equipo. Usa un modelo de ChatGPT o Claude para el subagente o deja que el agente haga la tarea.",
+  "error.agent.subagentNoAnswer": "El subagente terminó sin respuesta. Es posible que ya haya hecho parte del trabajo.",
 } as const satisfies PartialTranslation<typeof source>;

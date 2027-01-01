@@ -4,6 +4,7 @@ import { sourceText } from "@openbot/i18n/source";
 import { z } from "zod";
 import { BROWSER_DYNAMIC_TOOLS, BROWSER_TOOL_DEFINITIONS, OPENBOT_BROWSER_NAMESPACE } from "../browser-tools";
 import type { DynamicToolNamespace } from "../local-mcp-bridge";
+import type { ListedMcpTool } from "../mcp-probe";
 import { MISSING_KEY_FOLDER_RULE } from "../missing-key-folder-rule";
 import { OPENBOT_DYNAMIC_TOOLS, OPENBOT_TOOL_DEFINITIONS } from "../openbot-tools";
 import { calledToolName, type DynamicToolCallParams, isRecord, qualifiedToolName } from "../protocol";
@@ -32,6 +33,7 @@ const DIRECT_NAMES = new Set([
   "remember",
   "react_to_user_message",
 ]);
+const OPENCODE_DIRECT_NAMES: ReadonlySet<string> = new Set([...DIRECT_NAMES, "list_agents", "send_message"]);
 
 const BROWSER_SCRIPT_TOOL = requireTool(`${OPENBOT_BROWSER_NAMESPACE}.run_script`);
 const LEGACY_BROWSER_ACT_DEFINITION = BROWSER_TOOL_DEFINITIONS.find((definition) => definition.name === "act");
@@ -182,9 +184,9 @@ const kimiCallShape = {
 
 const TOOL_SEARCH_DESCRIPTION = "Search catalog; call via tool_call.";
 
-function toolDefinitions(catalog: typeof BUILTIN_TOOL_CATALOG) {
+function toolDefinitions(catalog: typeof BUILTIN_TOOL_CATALOG, directNames: ReadonlySet<string> = DIRECT_NAMES) {
   return [
-    ...OPENBOT_TOOL_DEFINITIONS.filter((tool) => DIRECT_NAMES.has(tool.name)),
+    ...OPENBOT_TOOL_DEFINITIONS.filter((tool) => directNames.has(tool.name)),
     {
       name: "tool_search",
       description: `${TOOL_SEARCH_DESCRIPTION} ${catalogNames(catalog)}`,
@@ -225,6 +227,8 @@ const OWN_WEB_SEARCH_TOOL_DEFINITIONS = toolDefinitions(OWN_WEB_SEARCH_CATALOG);
 const ALL_DYNAMIC_TOOLS = dynamicTools(ALL_TOOL_DEFINITIONS);
 const OWN_WEB_SEARCH_DYNAMIC_TOOLS = dynamicTools(OWN_WEB_SEARCH_TOOL_DEFINITIONS);
 const CODEX_DYNAMIC_TOOLS = dynamicTools(toolDefinitions(CODEX_CATALOG));
+const OPENCODE_DYNAMIC_TOOLS = dynamicTools(toolDefinitions(OWN_WEB_SEARCH_CATALOG, OPENCODE_DIRECT_NAMES));
+const CUSTOM_OPENCODE_DYNAMIC_TOOLS = dynamicTools(toolDefinitions(BUILTIN_TOOL_CATALOG, OPENCODE_DIRECT_NAMES));
 const KIMI_DYNAMIC_TOOLS = dynamicTools(
   visibleToolDefinitions("kimi").map((definition) =>
     definition.name === "tool_call" ? { ...definition, shape: kimiCallShape } : definition,
@@ -329,7 +333,11 @@ export function visibleToolDefinitions(provider: AgentProviderId, capabilities?:
     : base;
 }
 
-export function visibleDynamicTools(provider: AgentProviderId, capabilities?: DirectToolCapabilities) {
+export function visibleDynamicTools(
+  provider: AgentProviderId,
+  capabilities?: DirectToolCapabilities,
+  customOpenCode = false,
+) {
   const base =
     provider === "codex"
       ? CODEX_DYNAMIC_TOOLS
@@ -337,9 +345,13 @@ export function visibleDynamicTools(provider: AgentProviderId, capabilities?: Di
         ? KIMI_DYNAMIC_TOOLS
         : provider === "antigravity"
           ? ANTIGRAVITY_DYNAMIC_TOOLS
-          : OWN_WEB_SEARCH_PROVIDERS.has(provider)
-            ? OWN_WEB_SEARCH_DYNAMIC_TOOLS
-            : ALL_DYNAMIC_TOOLS;
+          : provider === "opencode"
+            ? OPENCODE_DYNAMIC_TOOLS
+            : customOpenCode
+              ? CUSTOM_OPENCODE_DYNAMIC_TOOLS
+              : OWN_WEB_SEARCH_PROVIDERS.has(provider)
+                ? OWN_WEB_SEARCH_DYNAMIC_TOOLS
+                : ALL_DYNAMIC_TOOLS;
   if (!hasToolRestrictions(capabilities)) return base;
   return base.flatMap((namespace) => {
     if (namespace.name === OPENBOT_DYNAMIC_TOOLS.name) {
@@ -439,6 +451,9 @@ export const OPENCODE_DEFERRED_MCP_NOTE =
 export const ANTIGRAVITY_DEFERRED_MCP_NOTE =
   'The tools of your MCP servers are not in this catalog. When one is not in your tool list, read its schema in <appDataDir>/mcp/<server>/<tool>.json and run it with openbot.tool_call: {"name":"<server>.<tool>","arguments":{...}}. When arguments have a list of objects or a key with a space, colon or parenthesis, send them as a JSON string.';
 
+export const RUNNER_DEFERRED_MCP_NOTE =
+  "The tools of your MCP servers run on the OpenBot computer. openbot.tool_search and openbot.tool_describe give them in appTools, with their input schemas. Run one with openbot.tool_call {name, arguments}.";
+
 function words(text: string): string[] {
   return text
     .toLowerCase()
@@ -478,16 +493,18 @@ function searchText(text: string): SearchText {
 }
 
 function searchIndex(catalog: typeof BUILTIN_TOOL_CATALOG): SearchIndex {
-  const cached = searchIndexes.get(catalog);
-  if (cached) return cached;
-  const fields = catalog.map((entry) => ({ name: searchText(entry.name), description: searchText(entry.description) }));
+  const index = searchIndexes.get(catalog) ?? indexTools(catalog);
+  searchIndexes.set(catalog, index);
+  return index;
+}
+
+function indexTools(tools: readonly { readonly name: string; readonly description: string }[]): SearchIndex {
+  const fields = tools.map((entry) => ({ name: searchText(entry.name), description: searchText(entry.description) }));
   const documents = new Map<string, number>();
   for (const { name, description } of fields)
     for (const term of new Set([...name.stems, ...description.stems]))
       documents.set(term, (documents.get(term) ?? 0) + 1);
-  const index = { fields, documents };
-  searchIndexes.set(catalog, index);
-  return index;
+  return { fields, documents };
 }
 
 function termWeight(index: SearchIndex, term: string): number {
@@ -895,9 +912,9 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
       ? result
       : { ...result, note: BROWSER_SEARCH_NOTE };
   }
-  const parsed = describeSchema.safeParse(params.arguments);
-  if (!parsed.success) throw new Error(sourceText("error.agent.toolRequestInvalid"));
-  const names = [...new Set([...(parsed.data.names ?? []), ...(parsed.data.name ? [parsed.data.name] : [])])];
+  if (!describeSchema.safeParse(params.arguments).success)
+    throw new Error(sourceText("error.agent.toolRequestInvalid"));
+  const names = describedNames(params);
   const entries = new Set<(typeof catalog)[number]>();
   const notFound: string[] = [];
   for (const name of names) {
@@ -912,6 +929,29 @@ export function discoverTools(params: DynamicToolCallParams, provider: AgentProv
     guidance: toolGuidanceFor([...entries]),
     ...(notFound.length > 0 ? { notFound, note: unknownToolNamesText(notFound) } : {}),
   };
+}
+
+export function describedNames(params: DynamicToolCallParams): string[] {
+  const parsed = params.tool === "tool_describe" ? describeSchema.safeParse(params.arguments) : null;
+  if (!parsed?.success) return [];
+  return [...new Set([...(parsed.data.names ?? []), ...(parsed.data.name ? [parsed.data.name] : [])])];
+}
+
+export function searchAppTools(params: DynamicToolCallParams, tools: readonly ListedMcpTool[]) {
+  const search = searchTerms(params);
+  if (!search) return [];
+  const index = indexTools(tools);
+  return index.fields
+    .flatMap((fields, position) => {
+      const tool = tools[position];
+      const score = searchScore(index, fields, search.terms);
+      return tool && score > 0 ? [{ tool, score }] : [];
+    })
+    .sort((left, right) => right.score - left.score)
+    .slice(0, search.limit ?? 5)
+    .map(({ tool }, position) =>
+      position < READY_SEARCH_RESULTS ? tool : { name: tool.name, description: tool.description.slice(0, 180) },
+    );
 }
 
 function isDiscoveryTool(name: string): boolean {

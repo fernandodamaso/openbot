@@ -1,7 +1,11 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DEFAULT_SPEECH_SETTINGS, type SelectionSpeechControls, SPEECH_MODEL_ID } from "@openbot/contracts/ipc";
+import {
+  DEFAULT_SPEECH_SETTINGS,
+  POKKA_MINI_SPEECH_MODEL_ID,
+  type SelectionSpeechControls,
+} from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import { afterEach, expect, it, vi } from "vitest";
 import { decodeSelectionSpeech } from "../preload/shortcut-decoding";
@@ -57,7 +61,9 @@ function reader(controls: SelectionSpeechControls | null, keySaved: boolean) {
       unregister: vi.fn(),
     },
     shortcutInUse: () => false,
+    watchKeyDown: () => null,
     speech: {
+      getDefaults: () => ({ modelId: POKKA_MINI_SPEECH_MODEL_ID, recommendedModelId: POKKA_MINI_SPEECH_MODEL_ID }),
       getSettings: () => ({ ...DEFAULT_SPEECH_SETTINGS, modelId: "elevenlabs-v3" }),
       prepareLocalModel: () => Effect.succeed("ready" as const),
       savedKeys: () => ({ elevenlabs: keySaved, xai: false }),
@@ -128,7 +134,7 @@ it("keeps the text on this computer while the reader has no model choice of its 
   await speech.speak({ id: await readingId(send), text: "Read this." });
   expect(speakLocal).toHaveBeenCalledOnce();
   expect(speakCloud).not.toHaveBeenCalled();
-  expect(send.mock.calls[0]?.[1]).toMatchObject({ modelId: SPEECH_MODEL_ID });
+  expect(send.mock.calls[0]?.[1]).toMatchObject({ modelId: POKKA_MINI_SPEECH_MODEL_ID });
 });
 
 it("does not start a cloud reading without a saved key", async () => {

@@ -215,6 +215,7 @@ export const messages = {
   "email.compose.removeRecipient": "إزالة {address}",
   "email.compose.invalidRecipient": "{address} ليس عنوان بريد إلكتروني صالحًا",
   "email.compose.replyAll": "الرد على الكل",
+  "email.compose.replyOnly": "الرد على {name} فقط",
   "email.compose.attach": "إرفاق ملفات",
   "email.compose.subject": "الموضوع",
   "email.compose.message": "الرسالة",

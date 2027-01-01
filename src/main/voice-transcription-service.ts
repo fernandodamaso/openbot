@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { setsConversationLanguage } from "@openbot/contracts/conversation-language";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import {
   AUTOMATIC_VOICE_LANGUAGE,
@@ -30,6 +31,7 @@ import {
   type VoiceStreamTranscript,
   type VoiceTranscriptionContext,
   type VoiceTranscriptionResult,
+  voiceAutoUpdateEnabled,
 } from "@openbot/contracts/ipc";
 import {
   TINYASR_LID_FILE,
@@ -96,11 +98,12 @@ export const MODEL_ENGINES: Record<LocalVoiceModelId, VoiceTranscriptionEngine> 
   "sense-voice-small": "sense-voice",
   "zipformer-thai": "zipformer-transducer",
   "lomasub-open": "whisper",
+  "cohere-transcribe-2-nano": "cohere-transcribe",
 };
 const MULTILINGUAL_MODELS: readonly LocalVoiceModelId[] = ["tinyasr", "parakeet-tdt-0.6b-v3", "whisper-turbo"];
 const LANGUAGE_ENGINES: readonly VoiceTranscriptionEngine[] = ["tinyasr", "whisper", "cohere-transcribe"];
 const LEADING_SILENCE_SAMPLES: Record<LocalVoiceModelId, number> = {
-  tinyasr: 0,
+  tinyasr: 16_000,
   "parakeet-tdt-0.6b-v3": 0,
   "parakeet-unified-en-0.6b": 0,
   "bark-3.0-plus": 4_000,
@@ -111,8 +114,12 @@ const LEADING_SILENCE_SAMPLES: Record<LocalVoiceModelId, number> = {
   "sense-voice-small": 0,
   "zipformer-thai": 0,
   "lomasub-open": 0,
+  "cohere-transcribe-2-nano": 0,
 };
-const TRAILING_SILENCE_SAMPLES: Partial<Record<LocalVoiceModelId, number>> = { "parakeet-unified-en-0.6b": 8_000 };
+const TRAILING_SILENCE_SAMPLES: Partial<Record<LocalVoiceModelId, number>> = {
+  tinyasr: 8_000,
+  "parakeet-unified-en-0.6b": 8_000,
+};
 
 const MODEL_LANGUAGES: Partial<Record<LocalVoiceModelId, string>> = { "lomasub-open": "th" };
 
@@ -128,14 +135,17 @@ function hostLanguage(modelId: LocalVoiceModelId, language: VoiceSettings["langu
 const RECOGNIZER_IDLE_MS = 300_000;
 const TINYASR_IDLE_MS = 1_800_000;
 const SPEECH_CHECK_IDLE_MS = 60_000;
+const SPOKEN_LANGUAGES_WAIT_MS = 30_000;
 const HOST_THREADS = transcriptionHostThreads();
 const WAV_HEADER_BYTES = 44;
+const MISSED_SPEECH_MINIMUM_SECONDS = 1.2;
 const BYTES_PER_SECOND = 32_000;
 const MAXIMUM_STREAM_BYTES = VOICE_AUDIO_LIMITS.maximumSeconds * BYTES_PER_SECOND;
 
 interface VoiceTranscriptionEvents {
   modelStatus: [status: VoiceModelStatus];
   streamTranscript: [transcript: VoiceStreamTranscript];
+  settings: [settings: VoiceSettings];
 }
 
 interface ActiveStream {
@@ -149,7 +159,7 @@ const RUNTIME_UNAVAILABLE_MESSAGE = sourceText("error.voice.runtimeUnavailable")
 interface ManagedVoiceModel {
   readonly directory: string;
   getStatus(explicitLanguage?: string | null): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
-  prepare(explicitLanguage?: string | null): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
+  prepare(): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
   cancel(): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
   remove(endHost: Effect.Effect<void>): Effect.Effect<VoiceModelStatus, VoiceOperationError>;
   removeRetiredFiles(): Effect.Effect<void, VoiceOperationError>;
@@ -210,9 +220,11 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly #fetch: typeof fetch;
   readonly #transcription: VoiceHostSlot;
   readonly #liveCheck: VoiceHostSlot;
+  #callId: string | null = null;
   readonly #openStreamSocket: OpenVoiceStreamSocket;
   #stream: ActiveStream | null = null;
   #busy = false;
+  #conversationLanguage: string | undefined;
   #autoInstallArmed = false;
   #autoInstallSuppressed: boolean;
   #liveCheckActive = false;
@@ -244,6 +256,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       const service = new VoiceModelService<Id>({
         modelId,
         directory: options.modelDirectories[modelId],
+        autoUpdateEnabled: () => voiceAutoUpdateEnabled(this.#preferences.get()),
         ...(modelFetch === undefined ? {} : { fetch: modelFetch }),
       });
       service.on("status", (status) => this.emit("modelStatus", status));
@@ -269,6 +282,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       "sense-voice-small": model("sense-voice-small"),
       "zipformer-thai": model("zipformer-thai"),
       "lomasub-open": model("lomasub-open"),
+      "cohere-transcribe-2-nano": model("cohere-transcribe-2-nano"),
     };
   }
 
@@ -279,11 +293,13 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
   readonly getRecordingModelStatus = Effect.fn("VoiceTranscription.getRecordingModelStatus")(function* (
     this: VoiceTranscriptionService,
   ) {
-    const { modelId, saved } = this.#preferences.get();
+    const { modelId } = this.#preferences.get();
     const selected = yield* this.#status(modelId);
-    if (modelId !== "tinyasr" || (saved && selected.phase === "ready")) return selected;
+    if (modelId !== "tinyasr" || selected.phase === "ready") return selected;
     const whisper = yield* this.#status("whisper-turbo");
-    return whisper.phase === "ready" ? whisper : selected;
+    if (whisper.phase === "ready") return whisper;
+    const parakeet = yield* this.#status("parakeet-tdt-0.6b-v3");
+    return parakeet.phase === "ready" ? parakeet : selected;
   }).bind(this);
 
   readonly getModelStatuses = Effect.fn("VoiceTranscription.getModelStatuses")(function* (
@@ -310,6 +326,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       this.#shuttingDown ||
       !this.#autoInstallEnabled?.() ||
       this.#autoInstallSuppressed ||
+      !voiceAutoUpdateEnabled(this.#preferences.get()) ||
       this.#preferences.get().modelId !== "tinyasr" ||
       !this.#hasRuntimeFor("tinyasr")
     )
@@ -321,6 +338,22 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     );
   }).bind(this);
 
+  readonly addSpokenLanguages = Effect.fn("VoiceTranscription.addSpokenLanguages")(function* (
+    this: VoiceTranscriptionService,
+    languages: readonly string[],
+  ) {
+    const { modelId, language } = this.#preferences.get();
+    if (this.#shuttingDown || modelId !== "tinyasr" || language !== AUTOMATIC_VOICE_LANGUAGE || !languages.length)
+      return true;
+    const fiber = yield* this.#tinyAsr
+      .addLanguages(languages)
+      .pipe(Effect.ignore, Effect.forkIn(this.#scope, { startImmediately: true }));
+    return yield* Fiber.join(fiber).pipe(
+      Effect.as(true),
+      Effect.timeoutOrElse({ duration: SPOKEN_LANGUAGES_WAIT_MS, orElse: () => Effect.succeed(false) }),
+    );
+  }).bind(this);
+
   readonly downloadModel = Effect.fn("VoiceTranscription.downloadModel")(function* (
     this: VoiceTranscriptionService,
     modelId: VoiceModelId,
@@ -329,8 +362,11 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     if (!isLocalVoiceModelId(modelId)) return this.#cloudStatus(modelId);
     const missing = this.#runtimeMissing(modelId);
     if (missing) return missing;
-    if (modelId === "tinyasr") yield* this.#clearAutoInstallSuppression();
-    return yield* this.#models[modelId].prepare(explicitLanguage);
+    if (modelId === "tinyasr") {
+      yield* this.#clearAutoInstallSuppression();
+      return yield* this.#tinyAsr.prepare(explicitLanguage);
+    }
+    return yield* this.#models[modelId].prepare();
   }).bind(this);
 
   readonly cancelModelDownload = Effect.fn("VoiceTranscription.cancelModelDownload")(function* (
@@ -382,8 +418,16 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     this: VoiceTranscriptionService,
     settings: VoiceSettings,
   ) {
+    const previous = this.#preferences.get();
     const saved = yield* this.#preferences.set(settings);
-    if (saved.modelId === "tinyasr") yield* this.refreshDefaultModelStatus();
+    this.emit("settings", saved);
+    if (saved.modelId === "tinyasr") {
+      if (!voiceAutoUpdateEnabled(previous) && voiceAutoUpdateEnabled(saved)) {
+        yield* this.#clearAutoInstallSuppression();
+        if (this.#autoInstallArmed) yield* this.ensureDefaultModel();
+      }
+      yield* this.refreshDefaultModelStatus();
+    }
     return saved;
   }).bind(this);
 
@@ -421,6 +465,7 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
       meetModel?: VoiceModelId,
       context?: VoiceTranscriptionContext,
       recordingModel?: VoiceModelId,
+      spokenLanguages?: readonly string[],
     ): Effect.Effect<HeardTranscript, VoiceOperationError> =>
       this.#whileBusy(() =>
         Effect.gen({ self: this }, function* () {
@@ -448,7 +493,14 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
           const pcm = meetModel ? audio : audio.slice(WAV_HEADER_BYTES);
           const audioSeconds = (pcm.byteLength / BYTES_PER_SECOND).toFixed(1);
           return yield* Effect.gen({ self: this }, function* () {
-            const heard = yield* this.#request(pcm, modelId, language, context ? { context } : undefined);
+            const ownMicrophone = !meetModel && !recordingModel && !spokenLanguages;
+            const { language: heardLanguage, ...heard } = yield* this.#request(pcm, modelId, language, {
+              context,
+              spokenLanguages,
+              ...(ownMicrophone ? { expectedLanguage: this.#conversationLanguage } : {}),
+            });
+            if (ownMicrophone && heardLanguage && setsConversationLanguage(heard.text))
+              this.#conversationLanguage = heardLanguage;
             if (heard.text.length > INPUT_LIMITS.messageText)
               return yield* new VoiceOperationError({ cause: new Error("The voice transcript is too long.") });
             logger.info(`Voice transcription of ${audioSeconds}s completed in ${Date.now() - startedAt}ms.`);
@@ -503,6 +555,22 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
 
   hasClearSpeech(audio: Uint8Array): Effect.Effect<boolean> {
     return this.#hasSpeech(audio.slice(WAV_HEADER_BYTES), true);
+  }
+
+  hasAnySpeech(audio: Uint8Array): Effect.Effect<boolean> {
+    return this.#hasSpeech(audio.slice(WAV_HEADER_BYTES));
+  }
+
+  missedClearSpeech(audio: Uint8Array): Effect.Effect<boolean> {
+    const seconds = (audio.byteLength - WAV_HEADER_BYTES) / BYTES_PER_SECOND;
+    if (seconds < MISSED_SPEECH_MINIMUM_SECONDS) return Effect.succeed(false);
+    return this.hasClearSpeech(audio).pipe(
+      Effect.tap((clear) =>
+        Effect.sync(() => {
+          if (clear) logger.warn(`Voice transcription of ${seconds.toFixed(1)}s of clear speech gave no words.`);
+        }),
+      ),
+    );
   }
 
   readonly checkSpeech = Effect.fn("VoiceTranscription.checkSpeech")(function* (
@@ -758,6 +826,23 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     );
   }
 
+  callStarted(callId: string): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      this.#callId = callId;
+      this.#transcription.hold(true);
+      this.#liveCheck.hold(true);
+      const { modelId } = this.#preferences.get();
+      return isLocalVoiceModelId(modelId) ? this.#loadInAdvance(modelId) : Effect.void;
+    });
+  }
+
+  callEnded(callId: string): void {
+    if (this.#callId !== callId) return;
+    this.#callId = null;
+    this.#transcription.hold(false);
+    this.#liveCheck.hold(false);
+  }
+
   #loadInAdvance(modelId: LocalVoiceModelId): Effect.Effect<void> {
     if (this.#transcription.isLoaded(modelId)) return Effect.void;
     const startedAt = Date.now();
@@ -842,8 +927,12 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     return [...new Set(selected.filter(Boolean))];
   }
 
-  #tinyAsrCandidates(language: VoiceSettings["language"]): readonly TinyAsrCandidate[] {
-    const requested = language !== AUTOMATIC_VOICE_LANGUAGE ? [language] : this.#tinyAsrTargetLanguages();
+  #tinyAsrCandidates(
+    language: VoiceSettings["language"],
+    spokenLanguages: readonly string[],
+  ): readonly TinyAsrCandidate[] {
+    const requested =
+      language !== AUTOMATIC_VOICE_LANGUAGE ? [language] : [...this.#tinyAsrTargetLanguages(), ...spokenLanguages];
     const candidates: TinyAsrCandidate[] = [];
     const seen = new Set<string>();
     for (const entry of requested) {
@@ -871,13 +960,18 @@ export class VoiceTranscriptionService extends EventEmitter<VoiceTranscriptionEv
     pcm: Uint8Array,
     modelId: LocalVoiceModelId,
     language: VoiceSettings["language"],
-    options?: { context?: VoiceTranscriptionContext | undefined },
+    options?: {
+      context?: VoiceTranscriptionContext | undefined;
+      spokenLanguages?: readonly string[] | undefined;
+      expectedLanguage?: string | undefined;
+    },
   ): Effect.Effect<HeardTranscript, VoiceOperationError> {
     const tinyAsrFields =
       modelId === "tinyasr"
         ? {
             tinyAsrLibraryPath: this.#tinyAsrLibraryPath,
-            tinyAsrCandidates: this.#tinyAsrCandidates(language),
+            tinyAsrCandidates: this.#tinyAsrCandidates(language, options?.spokenLanguages ?? []),
+            ...(options?.expectedLanguage ? { tinyAsrExpectedLanguage: options.expectedLanguage } : {}),
             tinyAsrLidFile: TINYASR_LID_FILE.unpackedName,
             tinyAsrParaFile: TINYASR_PARA_FILE.unpackedName,
           }
@@ -1000,6 +1094,7 @@ class VoiceHostSlot {
   readonly #pending = new Map<number, PendingRequest>();
   readonly #orphaned = new Map<number, NodeJS.Timeout>();
   #idleTimer: NodeJS.Timeout | null = null;
+  #held = false;
 
   constructor(
     private readonly spawnHost: () => VoiceTranscriptionHostProcess,
@@ -1099,8 +1194,14 @@ class VoiceHostSlot {
     pending.settle(result);
   }
 
+  hold(held: boolean): void {
+    this.#held = held;
+    this.#scheduleIdleStop();
+  }
+
   #scheduleIdleStop(): void {
     this.#cancelIdleStop();
+    if (this.#held) return;
     if (this.liveCheckShuttingDown?.() || !this.#host || this.#pending.size > 0 || this.#orphaned.size > 0) return;
     const idleMs =
       this.#hostModelId === null
@@ -1170,8 +1271,8 @@ function cloudProvider(modelId: CloudVoiceModelId): DictationKeyProvider {
   return CLOUD_MODELS.find((model) => model.id === modelId)?.provider ?? "elevenlabs";
 }
 
-function heardTranscript({ text, skippedRepeatLoop }: HeardTranscript): HeardTranscript {
-  return skippedRepeatLoop ? { text, skippedRepeatLoop } : { text };
+function heardTranscript({ text, language, skippedRepeatLoop }: HeardTranscript): HeardTranscript {
+  return { text, ...(language ? { language } : {}), ...(skippedRepeatLoop ? { skippedRepeatLoop } : {}) };
 }
 
 function responseResult(response: VoiceTranscriptionResponse): Effect.Effect<HostAnswer, VoiceOperationError> {

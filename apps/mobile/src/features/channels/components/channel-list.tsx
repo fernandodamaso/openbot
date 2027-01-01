@@ -2,13 +2,14 @@ import { coordinatorText } from "@openbot/contracts/coordinator-text";
 import type { ChannelSummary } from "@openbot/contracts/ipc";
 import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import * as Crypto from "expo-crypto";
-import { Link, router } from "expo-router";
+import { type Href, Link, router } from "expo-router";
 import { Typography } from "heroui-native";
 import { memo, type ReactNode, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
 import { AndroidRowMenu, folderPinAction, OpenRowMenu } from "@/features/agents/components/agent-context-menu";
 import { AgentPinSwipeRow } from "@/features/agents/components/agent-pin-swipe-row";
 import { AgentUnreadBadge } from "@/features/agents/components/agent-unread-badge";
+import { AgentWaitBadge, agentListStateLabel } from "@/features/agents/components/agent-wait-badge";
 import { AvatarCutout } from "@/features/agents/components/avatar-cutout";
 import { ChatDragArea, DRAG_AVATAR_SIZE, useChatDrag, useHoldMenu } from "@/features/agents/components/chat-drag";
 import { ChatLinkPressable } from "@/features/agents/components/chat-link-pressable";
@@ -46,6 +47,8 @@ import { fitTallScript } from "@/shared/lib/tall-script";
 import { currentText, useText } from "@/shared/lib/text";
 import { typeScale } from "@/shared/lib/type-scale";
 import { ChannelAvatar } from "./channel-avatar";
+import { useChannelWaitReason } from "./use-channel-requests";
+import { useUnreadChannelThreads } from "./use-channel-threads";
 
 function useChannelMenuActions(channel: ChannelSummary, serverId: string, sectionMenuMounted = true) {
   const { t } = useText();
@@ -125,14 +128,16 @@ function useChannelMenuActions(channel: ChannelSummary, serverId: string, sectio
   };
 }
 
-function ChannelContextMenuLink({
+export function ChannelContextMenuLink({
   channel,
   serverId,
+  href,
   dormant,
   children,
 }: {
   channel: ChannelSummary;
   serverId: string;
+  href: Href;
   dormant: boolean;
   children: ReactNode;
 }) {
@@ -155,13 +160,13 @@ function ChannelContextMenuLink({
   const light = useChatRowLight(dormant);
   if (light)
     return (
-      <Link href={{ pathname: "/channel/[channelId]", params: { channelId: channel.id, serverId } }} asChild>
+      <Link href={href} asChild>
         <Link.Trigger>{children}</Link.Trigger>
         <Link.Menu>{null}</Link.Menu>
       </Link>
     );
   return (
-    <Link href={{ pathname: "/channel/[channelId]", params: { channelId: channel.id, serverId } }} asChild>
+    <Link href={href} asChild>
       <Link.Trigger>{children}</Link.Trigger>
       <Link.Menu>
         <Link.MenuAction
@@ -199,7 +204,7 @@ function ChannelContextMenuLink({
   );
 }
 
-function ChannelAndroidMenu({
+export function ChannelAndroidMenu({
   channel,
   serverId,
   onClose,
@@ -289,6 +294,23 @@ function OpenChannelMenu({
   );
 }
 
+export function useChannelRowPreview(channel: ChannelSummary, serverId: string) {
+  const { t, sourceText } = useText();
+  const unreadThreads = useUnreadChannelThreads(serverId, channel);
+  const lastMessage = useMemo(
+    () =>
+      channel.lastMessage
+        ? markdownPreviewText(coordinatorText(channel.lastMessage.author, channel.lastMessage.text, sourceText))
+        : t("mobile.channel.list.noMessages"),
+    [channel.lastMessage, t, sourceText],
+  );
+  return {
+    unreadThreads,
+    preview: unreadThreads ? t("mobile.agent.list.unreadThreads", { count: unreadThreads.count }) : lastMessage,
+    shownAt: unreadThreads?.newest.updatedAt ?? channel.lastMessage?.at ?? channel.createdAt,
+  };
+}
+
 export const ChannelListRow = memo(function ChannelListRow({
   channel,
   serverId,
@@ -304,7 +326,7 @@ export const ChannelListRow = memo(function ChannelListRow({
   leftInset?: number;
   rightInset?: number;
 }) {
-  const { t, format, sourceText } = useText();
+  const { t, format } = useText();
   const rowBackground = useChatRowBackground(channel.id);
   const { toggleChannelPin } = useChatPinToggle();
   const isPinned = useMobileWorkspaceSelector(({ pinnedChannelIds }) => pinnedChannelIds.includes(channel.id));
@@ -334,13 +356,15 @@ export const ChannelListRow = memo(function ChannelListRow({
     ),
   }));
   const holdMenu = useHoldMenu(drag, () => setMenuKey((key) => key + 1));
-  const previewLine = useMemo(
-    () =>
-      channel.lastMessage
-        ? markdownPreviewText(coordinatorText(channel.lastMessage.author, channel.lastMessage.text, sourceText))
-        : t("mobile.channel.list.noMessages"),
-    [channel.lastMessage, t, sourceText],
-  );
+  const { unreadThreads, preview: previewLine, shownAt } = useChannelRowPreview(channel, serverId);
+  const wait = useChannelWaitReason(serverId, channel.id);
+  let href: Href = { pathname: "/channel/[channelId]", params: { channelId: channel.id, serverId } };
+  if (wait) href = wait.href;
+  else if (unreadThreads)
+    href = {
+      pathname: "/channel-thread/[threadId]",
+      params: { threadId: unreadThreads.newest.id, channelId: channel.id, serverId },
+    };
   const title = channel.title.trim();
   const unread = channel.unreadCount > 0;
   const togglePin = (withHaptic = true) => toggleChannelPin(channel, serverId, { haptic: withHaptic });
@@ -357,14 +381,24 @@ export const ChannelListRow = memo(function ChannelListRow({
       {pinned ? (
         <AvatarCutout
           size={size}
-          badge={unread ? <AgentUnreadBadge count={channel.unreadCount} avatarSize={size} /> : null}
+          badge={
+            wait ? (
+              <AgentWaitBadge reason={wait.reason} />
+            ) : unread ? (
+              <AgentUnreadBadge count={channel.unreadCount} avatarSize={size} />
+            ) : null
+          }
         >
           {channelAvatar}
         </AvatarCutout>
       ) : (
         <>
           {channelAvatar}
-          {unread ? <AgentUnreadBadge count={channel.unreadCount} avatarSize={size} ringColor={rowBackground} /> : null}
+          {wait ? (
+            <AgentWaitBadge reason={wait.reason} ringColor={rowBackground} />
+          ) : unread ? (
+            <AgentUnreadBadge count={channel.unreadCount} avatarSize={size} ringColor={rowBackground} />
+          ) : null}
         </>
       )}
     </View>
@@ -375,7 +409,11 @@ export const ChannelListRow = memo(function ChannelListRow({
       chatId={channel.id}
       accessibilityRole="button"
       accessibilityLabel={
-        unread ? `${openLabel}, ${t("mobile.channel.list.unread", { count: channel.unreadCount })}` : openLabel
+        wait
+          ? agentListStateLabel(t, openLabel, wait.reason, 0)
+          : unread
+            ? `${openLabel}, ${t("mobile.channel.list.unread", { count: channel.unreadCount })}`
+            : openLabel
       }
       accessibilityActions={[
         {
@@ -421,7 +459,7 @@ export const ChannelListRow = memo(function ChannelListRow({
                 name={channel.name}
                 title={title}
                 folderPinned={folderPinned}
-                trailing={<ChatRowTime label={formatUpdatedAt(channel.lastMessage?.at ?? channel.createdAt, format)} />}
+                trailing={<ChatRowTime label={formatUpdatedAt(shownAt, format)} />}
               />
               <Typography.Paragraph
                 className="text-text-secondary"
@@ -438,7 +476,7 @@ export const ChannelListRow = memo(function ChannelListRow({
   );
   const content = isAndroid ? (
     <View className={pinned ? "w-full" : undefined}>
-      <Link href={{ pathname: "/channel/[channelId]", params: { channelId: channel.id, serverId } }} asChild>
+      <Link href={href} asChild>
         <Link.Trigger>{trigger}</Link.Trigger>
       </Link>
       {menuKey > 0 ? (
@@ -446,7 +484,7 @@ export const ChannelListRow = memo(function ChannelListRow({
       ) : null}
     </View>
   ) : (
-    <ChannelContextMenuLink channel={channel} serverId={serverId} dormant={dormant}>
+    <ChannelContextMenuLink channel={channel} serverId={serverId} href={href} dormant={dormant}>
       {trigger}
     </ChannelContextMenuLink>
   );

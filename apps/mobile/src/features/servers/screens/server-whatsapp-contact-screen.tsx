@@ -12,6 +12,7 @@ import { SheetSaveAction } from "@/shared/components/sheet-save-action";
 import { useText } from "@/shared/lib/text";
 
 const PHONE_PLACEHOLDER = "+44 7700 900123";
+const NAME_PLACEHOLDER = "Ada Lovelace";
 
 export function ServerWhatsAppContactScreen() {
   const { t } = useText();
@@ -65,11 +66,8 @@ export function ServerWhatsAppContactScreen() {
         isRequired
         editable={!action.busy}
         value={phone}
-        hint={t(
-          invalid
-            ? "mobile.server.connectors.whatsapp.phoneInvalid"
-            : "mobile.server.connectors.whatsapp.phoneDescription",
-        )}
+        hint={t("mobile.server.connectors.whatsapp.phoneDescription")}
+        error={invalid ? t("mobile.server.connectors.whatsapp.phoneInvalid") : undefined}
         onChangeText={(value) => {
           setPhone(value);
           setInvalid(false);
@@ -78,6 +76,7 @@ export function ServerWhatsAppContactScreen() {
       />
       <SheetFormField
         label={t("mobile.server.connectors.whatsapp.contactName")}
+        placeholder={NAME_PLACEHOLDER}
         autoCorrect={false}
         maxLength={MESSAGING_LIMITS.name}
         editable={!action.busy}

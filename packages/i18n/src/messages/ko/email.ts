@@ -195,6 +195,7 @@ export const messages = {
   "email.compose.removeRecipient": "{address} 삭제",
   "email.compose.invalidRecipient": "{address}은(는) 올바른 이메일 주소가 아닙니다",
   "email.compose.replyAll": "전체 답장",
+  "email.compose.replyOnly": "{name}에게만 답장",
   "email.compose.attach": "파일 첨부",
   "email.compose.subject": "제목",
   "email.compose.message": "메시지",

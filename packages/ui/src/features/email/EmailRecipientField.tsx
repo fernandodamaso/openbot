@@ -1,6 +1,7 @@
 import { isEmailAddress } from "@openbot/contracts/ipc";
 import { Button, IconButton, Input, X } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
+import type { JSX } from "@solidjs/web";
 import { For, flush } from "solid-js";
 import { recipientsIn, typedRecipients, withRecipients } from "./email-model";
 
@@ -27,6 +28,7 @@ export function RecipientField(props: {
   placeholder?: string;
   invalid?: boolean;
   disabled?: boolean;
+  action?: JSX.Element;
   inputRef?: (input: HTMLInputElement) => void;
   onChange: (value: RecipientValue) => void;
 }) {
@@ -144,6 +146,7 @@ export function RecipientField(props: {
           onBlur={commit}
         />
       </div>
+      {props.action}
     </div>
   );
 }

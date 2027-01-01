@@ -20,7 +20,10 @@ import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-pr
 import { supportsTeamCapability } from "@openbot/contracts/team-protocol/current";
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import type { LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-v1";
-import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/notification-rules-v1";
+import {
+  NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY,
+  NOTIFICATION_RULES_CAPABILITY,
+} from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { SERVER_SAFE_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/server-safe-mode-v1";
 import { SYNC_CAPABILITY } from "@openbot/contracts/team-protocol/sync-v1";
 import { runTeamEffect } from "@openbot/team-client";
@@ -180,6 +183,7 @@ export interface WebHostNotificationRules {
   agents: ClientAgentSummary[];
   channels: ChannelSummary[];
   rules: NotificationRules | null;
+  onlyMyAgents: boolean;
 }
 
 export function createWebHostConnections(options: {
@@ -699,7 +703,7 @@ export function createWebHostConnections(options: {
     async notificationRulesSettings(hostId) {
       const { entry, request } = hostRequest(hostId);
       if (!entry.capabilities?.includes(NOTIFICATION_RULES_CAPABILITY))
-        return { agents: [], channels: [], rules: null };
+        return { agents: [], channels: [], rules: null, onlyMyAgents: false };
       await settleAgents(entry);
       const [rules, channels] = await Promise.all([
         runTeamEffect(readNotificationRules(request).pipe(Effect.mapError((error) => error.cause))),
@@ -707,7 +711,12 @@ export function createWebHostConnections(options: {
           .listChannels()
           .catch((): ChannelSummary[] => []),
       ]);
-      return { agents: entry.agents, channels, rules };
+      return {
+        agents: entry.agents,
+        channels,
+        rules,
+        onlyMyAgents: entry.capabilities.includes(NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY),
+      };
     },
     async setNotificationDefaults(hostId, input) {
       const request = rulesRequest(hostId);

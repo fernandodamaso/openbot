@@ -2,9 +2,11 @@ import {
   type AgentAutomationLevel,
   type AgentBackupModels,
   type AgentSummary,
+  type CyberAccessProgram,
   isAgentAutomationLevel,
   isAgentBackupModels,
   isAgentCompactionSize,
+  isCyberAccessProgram,
   isServerNotificationLevel,
   ownAgentAutomationLevel,
   type ServerNotificationLevel,
@@ -27,6 +29,7 @@ interface TransferPreferences {
   compactChatsAt?: number;
   fastMode?: boolean;
   ultrafast?: boolean;
+  cyberAccessProgram?: CyberAccessProgram;
   backupModels?: AgentBackupModels;
   hidden?: boolean;
   hiddenWorks?: boolean;
@@ -76,6 +79,7 @@ export const readPreferences = Effect.fn("InstanceTransfer.readPreferences")(fun
     ...(agent.compactChatsAt === undefined ? {} : { compactChatsAt: agent.compactChatsAt }),
     ...(agent.fastMode === undefined ? {} : { fastMode: agent.fastMode }),
     ...(agent.ultrafast ? { ultrafast: true } : {}),
+    ...(agent.cyberAccessProgram ? { cyberAccessProgram: agent.cyberAccessProgram } : {}),
     ...(agent.backupModels ? { backupModels: agent.backupModels } : {}),
     ...(agent.hiddenAt ? { hidden: true, hiddenWorks: true } : {}),
     ...(level ? { notificationLevel: level } : {}),
@@ -116,6 +120,7 @@ export const applyPreferences = Effect.fn("InstanceTransfer.applyPreferences")(f
   if (isAgentCompactionSize(value.compactChatsAt)) update.compactChatsAt = value.compactChatsAt;
   if (typeof value.fastMode === "boolean") update.fastMode = value.fastMode;
   if (value.fastMode === true && value.ultrafast === true) update.ultrafast = true;
+  if (isCyberAccessProgram(value.cyberAccessProgram)) update.cyberAccessProgram = value.cyberAccessProgram;
   const savedAutomation = isAgentAutomationLevel(value.automationLevel)
     ? value.automationLevel
     : typeof value.allowAutomation === "boolean"

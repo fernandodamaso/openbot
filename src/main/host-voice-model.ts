@@ -40,16 +40,19 @@ export function createMeetModels(
   path: string,
   voice: () => Pick<VoiceModels, "getModelStatuses">,
   server?: () => Pick<VoiceServerService, "meetModel">,
+  defaultModel: MeetModelId | (() => MeetModelId) = DEFAULT_MEET_MODEL_ID,
 ) {
-  const preference = new PreferenceStore<{ modelId: MeetModelId }>({
+  const resolveDefault = typeof defaultModel === "function" ? defaultModel : () => defaultModel;
+  const preference = new PreferenceStore<{ modelId: MeetModelId | null }>({
     path,
-    defaultValue: { modelId: DEFAULT_MEET_MODEL_ID },
+    defaultValue: { modelId: null },
     decode: (value) =>
       isDynamicRecord(value) && value.version === 1 && isMeetModelId(value.modelId) ? { modelId: value.modelId } : null,
   });
   return {
     load: () => preference.load(),
-    defaultModel: () => preference.get().modelId,
+    defaultModel: () => preference.get().modelId ?? resolveDefault(),
+    fallbackModel: () => resolveDefault(),
     save: (modelId: MeetModelId) => preference.set({ modelId }),
     available: () =>
       voice()

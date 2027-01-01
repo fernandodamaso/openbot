@@ -11,7 +11,17 @@ export interface SettingLinkCardProps {
   icon?: JSX.Element | undefined;
 }
 
+function visiblePath(title: string, path: readonly string[]): readonly string[] {
+  if (path.length <= 1) return path;
+  const last = path[path.length - 1];
+  if (last && last.trim().toLocaleLowerCase() === title.trim().toLocaleLowerCase()) {
+    return path.slice(0, -1);
+  }
+  return path;
+}
+
 export function SettingLinkCard(props: SettingLinkCardProps) {
+  const path = () => visiblePath(props.title, props.path);
   return (
     <UiBlockCard
       class="setting-link-card"
@@ -21,7 +31,7 @@ export function SettingLinkCard(props: SettingLinkCardProps) {
       title={props.title}
       subtitle={
         <span class="setting-link-path">
-          <For each={props.path}>
+          <For each={path()}>
             {(part, index) => (
               <>
                 <Show when={index() > 0}>

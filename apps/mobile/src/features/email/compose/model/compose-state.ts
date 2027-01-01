@@ -31,6 +31,8 @@ export interface ComposeSource {
   replyTo: EmailMessageRef | null;
   threadRefs: EmailMessageRef[];
   replyAll: string[];
+  replyName: string;
+  inheritedBcc: string[];
   savedDraft: Promise<EmailDraftRef | null> | null;
   editable: boolean;
   initial: ComposeSnapshot;

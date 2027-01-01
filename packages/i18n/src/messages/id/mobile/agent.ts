@@ -493,6 +493,15 @@ export const messages = {
   "mobile.agent.taskLimit.default": "Bawaan ({count})",
   "mobile.agent.taskLimit.oneTurn":
     "{provider} menjalankan satu giliran pada satu waktu. Utas agen ini saling menunggu.",
+  "mobile.agent.browserComputer.label": "Jelajahi lewat komputer saya",
+  "mobile.agent.browserComputer.memberLabel": "Jelajahi lewat komputer anggota",
+  "mobile.agent.browserComputer.online":
+    "{computer} sedang online. Semua agen di server ini menjelajah lewat komputer tersebut.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} sedang offline. Agen menjelajah dari server sampai komputer itu online lagi.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Agen menjelajah dari server. Untuk memakai komputer Anda, aktifkan ini di aplikasi desktop OpenBot.",
+  "mobile.agent.browserComputer.failed": "Gagal mengubah koneksi browser.",
   "mobile.agent.browserProfile.label": "Profil browser",
   "mobile.agent.browserProfile.shared": "Bersama",
   "mobile.agent.browserProfile.own": "Hanya agen ini",
@@ -873,6 +882,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude menjawab lebih cepat, tetapi biaya tiap token lebih tinggi. Dengan langganan Claude, mode cepat selalu memakai kredit penggunaan meski kuota paket Anda masih tersedia.",
   "mobile.agent.fastMode.confirm": "Aktifkan",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Menggunakan OpenAI Daybreak pada model yang didukung untuk akun ini. Perubahan berlaku pada giliran berikutnya.",
+  "mobile.agent.daybreak.standard": "Standard",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Padatkan konteks",
   "mobile.agent.compact.compacting": "Memulai pemadatan…",
   "mobile.agent.compact.footer": "Penyedia mempersingkat konteks obrolan ini. Pesan tetap ada.",

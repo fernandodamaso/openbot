@@ -122,6 +122,8 @@ export const messages = {
   "error.agent.waitBeforeDeleteHistory":
     "Дождитесь, пока завершатся текущий ход и очередь, прежде чем удалять историю.",
   "error.agent.compactContextUnavailable": "Этот агент сейчас не может сжать свой контекст.",
+  "error.agent.endpointReloadWaits":
+    "{provider} перезапустится после завершения текущих задач. Повторите попытку после этого.",
   "error.agent.compactProviderUnavailable":
     "Провайдер этого агента сейчас не работает. Обновите провайдеров, затем снова сожмите контекст.",
   "error.agent.unknown": "Агент с таким ID не найден: {id}",
@@ -337,4 +339,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "Не удалось запустить ветку субагента.",
   "error.agent.subagentDisconnected": "Провайдер субагента отключился.",
   "error.agent.subagentFailed": "Ошибка субагента.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} не может выполнить на этом компьютере задачу только для чтения с инструментами. Используйте для субагента модель ChatGPT или Claude, запустите его без инструментов или поручите задачу самому агенту.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} не может выполнить на этом компьютере задачу только для чтения с инструментами. Используйте для субагента модель ChatGPT или Claude или поручите задачу самому агенту.",
+  "error.agent.subagentNoAnswer": "Субагент завершил работу без ответа. Возможно, часть работы уже сделана.",
 } as const satisfies PartialTranslation<typeof source>;

@@ -5,6 +5,9 @@ import { createModePreference } from "../../send-shortcut-preference";
 const talk = createModePreference<VoiceTalkMode>("openbot:voice-talk-mode", (stored) =>
   stored === "open" ? "open" : "push",
 );
+const fastTalk = createModePreference<VoiceTalkMode>("openbot:fast-voice-talk-mode", (stored) =>
+  stored === "push" ? "push" : "open",
+);
 
 interface TalkEvents {
   muted(): boolean;
@@ -90,8 +93,8 @@ interface TalkSession {
   cancelTalking(): void;
 }
 
-export function useVoiceControls(session: TalkSession) {
-  const mode = talk.mode;
+export function useVoiceControls(session: TalkSession, fast: boolean) {
+  const { mode, save } = fast ? fastTalk : talk;
   createEffect(mode, session.setTalkMode);
   return {
     get talkMode() {
@@ -100,7 +103,7 @@ export function useVoiceControls(session: TalkSession) {
     get talking() {
       return session.talking();
     },
-    onTalkModeChange: talk.save,
+    onTalkModeChange: save,
     onTalkStart: session.startTalking,
     onTalkEnd: session.stopTalking,
     onTalkCancel: session.cancelTalking,

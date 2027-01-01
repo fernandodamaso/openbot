@@ -129,73 +129,75 @@ export function BillingPanel(props: BillingPanelProps): JSX.Element {
                   </AlertActions>
                 </Alert>
               </Show>
-              <div class="billing-toolbar">
-                <Text variant="caption" tone="muted">
-                  {t("billing.servers.title")}
-                </Text>
-                <Show when={state().hasCustomer}>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={props.store.state.pending !== null}
-                    aria-busy={managing() ? "true" : undefined}
-                    onClick={() => void props.store.openPortal({ flow: "manage" })}
-                  >
-                    <CreditCard aria-hidden="true" />
-                    {managing() ? t("billing.opening") : t("billing.manage")}
-                  </Button>
+              <div class="billing-plans" data-settings-row="billing.servers.title">
+                <div class="billing-toolbar">
+                  <Text variant="caption" tone="muted">
+                    {t("billing.servers.title")}
+                  </Text>
+                  <Show when={state().hasCustomer}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={props.store.state.pending !== null}
+                      aria-busy={managing() ? "true" : undefined}
+                      onClick={() => void props.store.openPortal({ flow: "manage" })}
+                    >
+                      <CreditCard aria-hidden="true" />
+                      {managing() ? t("billing.opening") : t("billing.manage")}
+                    </Button>
+                  </Show>
+                </div>
+                <Show when={props.onAddServer}>
+                  {(add) => (
+                    <Button variant="outline" onClick={() => add()()}>
+                      {t("settings.hostedServers.add")}
+                    </Button>
+                  )}
+                </Show>
+                <For each={managedServers()} keyed={(server) => server.serverId}>
+                  {(server) => {
+                    const plan = () => state().servers.find((entry) => entry.serverId === server().serverId);
+                    return (
+                      <Show when={plan()}>
+                        {(current) => (
+                          <Show when={props.hostedServers}>
+                            {(hosting) => (
+                              <BillingManagedServer
+                                server={server()}
+                                plan={current()}
+                                paidThrough={current().currentPeriodEnd ?? 0}
+                                billing={props.store}
+                                hosting={hosting()}
+                              />
+                            )}
+                          </Show>
+                        )}
+                      </Show>
+                    );
+                  }}
+                </For>
+                <Show
+                  when={state().servers.some((server) => !server.serverId || !managedIds().includes(server.serverId))}
+                  fallback={
+                    <Show when={state().servers.length === 0}>
+                      <div class="billing-empty">
+                        <Text tone="muted">{t("billing.empty")}</Text>
+                      </div>
+                    </Show>
+                  }
+                >
+                  <ItemGroup class="billing-servers" role="list">
+                    <For
+                      each={state().servers.filter(
+                        (server) => !server.serverId || !managedIds().includes(server.serverId),
+                      )}
+                    >
+                      {(server) => <BillingServerRow server={server} store={props.store} />}
+                    </For>
+                  </ItemGroup>
                 </Show>
               </div>
-              <Show when={props.onAddServer}>
-                {(add) => (
-                  <Button variant="outline" onClick={() => add()()}>
-                    {t("settings.hostedServers.add")}
-                  </Button>
-                )}
-              </Show>
-              <For each={managedServers()} keyed={(server) => server.serverId}>
-                {(server) => {
-                  const plan = () => state().servers.find((entry) => entry.serverId === server().serverId);
-                  return (
-                    <Show when={plan()}>
-                      {(current) => (
-                        <Show when={props.hostedServers}>
-                          {(hosting) => (
-                            <BillingManagedServer
-                              server={server()}
-                              plan={current()}
-                              paidThrough={current().currentPeriodEnd ?? 0}
-                              billing={props.store}
-                              hosting={hosting()}
-                            />
-                          )}
-                        </Show>
-                      )}
-                    </Show>
-                  );
-                }}
-              </For>
-              <Show
-                when={state().servers.some((server) => !server.serverId || !managedIds().includes(server.serverId))}
-                fallback={
-                  <Show when={state().servers.length === 0}>
-                    <div class="billing-empty">
-                      <Text tone="muted">{t("billing.empty")}</Text>
-                    </div>
-                  </Show>
-                }
-              >
-                <ItemGroup class="billing-servers" role="list">
-                  <For
-                    each={state().servers.filter(
-                      (server) => !server.serverId || !managedIds().includes(server.serverId),
-                    )}
-                  >
-                    {(server) => <BillingServerRow server={server} store={props.store} />}
-                  </For>
-                </ItemGroup>
-              </Show>
             </>
           )}
         </Match>

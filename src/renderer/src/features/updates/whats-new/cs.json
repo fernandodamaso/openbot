@@ -1,0 +1,3221 @@
+[
+  {
+    "version": "0.99.0",
+    "date": "2027-01-01",
+    "notices": [
+      "Aktualizujte svůj připojený server na verzi 0.99.0, abyste mohli využívat nové funkce a opravy serveru.",
+      "Pokud agent Claude přešel z Opus na jiný model, vyberte Opus znovu. Opus je zpět v nabídce modelů pro plány Claude Max a Ultra."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nechte agenta pracovat na jiném z vašich počítačů. Tato funkce je experimentální. Přidejte VPS, PC nebo notebook v Nastavení serveru › Sdílení a pak ho vyberte ve výběru modelů u agenta Claude nebo ChatGPT. Práce pokračuje, i když tento počítač usne.",
+          "Mluvte s agenty Claude, GPT a Gemini v režimu Rychlý hlas. Rychlý model odpoví za chvíli, zatímco váš agent pracuje. Zapněte ho v Nastavení › Hlas.",
+          "Nechte agenty na připojeném serveru procházet web přes váš počítač. Zapněte „Procházet přes můj počítač“ v nastavení agenta. Platí pro všechny agenty na tomto serveru.",
+          "V dlouhém chatu s agentem přejděte na starší datum. Klikněte na značku data na okraji chatu.",
+          "Připojte Google Search Console v Marketplace › Aplikace. Agenti mohou číst vaše kliknutí, zobrazení a pozice ve Vyhledávání Google.",
+          "Dejte svým agentům nový styl avatara Zářivý. V části Výchozí nastavení agentů můžete nastavit jeden styl pro všechny agenty.",
+          "Používejte OpenBot v češtině."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Nastavení oznámení je jednodušší. Jednou vyberte, o čem vás má OpenBot informovat, a přidejte výjimku pro server, agenta nebo kanál. Všechna oznámení můžete také pozastavit na 1 hodinu nebo do zítřka.",
+          "Všechny karty v chatu mají jednotný čistý vzhled. Otázky, oprávnění a přihlášení se lépe čtou a snáze na ně odpovíte.",
+          "Odpověď na e-mail nyní začíná se stejnými lidmi v Kopii. Pokud chcete odpovědět pouze odesílateli, klikněte v řádku Kopie na „Odpovědět pouze …“.",
+          "Avatar nového agenta vzniká z jeho jména. Můžete také vybrat obličej ze seznamu nebo dostat náhodný.",
+          "Desktopová aplikace ve výchozím nastavení čte odpovědi nahlas pomocí Pokka Mini. Začne mluvit dříve. Pokud jste už model hlasu vybrali nebo stáhli, OpenBot ho zachová."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agenti opět dávají kratší a přirozenější odpovědi. Od verze 0.97.0 do nich často přidávali tabulky, upozornění a souvislosti, o které jste nežádali.",
+          "Glide se méně často zastaví s chybou. Když aplikace krok odmítne, Glide zkusí jiný postup nebo vám řekne, jaký krok máte udělat.",
+          "Agenti Claude opět otevírají velké soubory z připojených aplikací, například naskenované PDF z Google Drive.",
+          "E-mailová workflow už nepřehlížejí e-maily, které poštovní server vrací se zpožděním. Fungují také s 163.com a podobnými poštovními servery.",
+          "Wisper přidává mezeru mezi texty, které diktujete za sebou. Na Macu už v některých webových editorech nezapisuje text dvakrát.",
+          "Chat už neskáče, když otevřete jiného agenta nebo kanál, zatímco je otevřený boční panel."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.98.1",
+    "date": "2026-12-31",
+    "notices": [
+      "Aktualizujte svůj připojený server na verzi 0.98.1, abyste mohli využívat nové funkce a opravy serveru.",
+      "Pokud má workflow zahazovat nové události, když běží otevřené spuštění, vyberte znovu „Přeskočit novou událost“ v nastavení spuštění daného workflow. Bez tohoto kroku nyní nové události čekají ve frontě."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Schvalujte změny workflow přímo v chatu. Agent je může navrhnout v hlášení nebo v rutině a jedno klepnutí na Schválit uloží pouze změny na dané kartě.",
+          "Nastavte si Wisper na jednom místě. V Nastavení › Wisper můžete vybrat mikrofon, své jazyky a řečové modely. Na Macu můžete jako klávesu pro mluvení použít klávesu fn.",
+          "Umožněte místním skriptům číst pouze jméno, obrázek a stav agenta. V oprávněních agenta vyberte pro místní skripty možnost Pouze zobrazení.",
+          "Používejte OpenBot v uzbečtině."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Workflow spouštěné e-mailem, webhookem nebo zprávou v chatu nyní zpracuje každou událost. Když je spuštění stále otevřené, další událost čeká ve frontě a uvidíte ji v sekci Spuštění pod položkou Čekající."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent ChatGPT (Codex) s místním MCP serverem pokračuje v práci, i když jiný agent současně zahájí svůj chat. Ve verzi 0.98.0 se mohl zastavit uprostřed odpovědi.",
+          "Agenti Gemini na macOS a Linuxu si zachovávají své nástroje OpenBot, když se chat po přestávce znovu otevře.",
+          "Aktualizace se nainstaluje i při nestabilním internetovém připojení. OpenBot také znovu nabídne nejnovější verzi, pokud se aktualizace nenainstalovala.",
+          "Agenti na Windows začnou znovu sami pracovat, když zamrzne část OpenBotu, která je spouští. Dříve bylo nutné OpenBot restartovat.",
+          "Aplikace Google zůstanou přihlášené, když OpenBot krátkodobě nemůže obnovit přihlášení.",
+          "Velké servery s mnoha agenty, kanály a vlákny se načítají rychleji."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.98.0",
+    "date": "2026-12-30",
+    "notices": [
+      "Aktualizujte svůj připojený server na verzi 0.98.0, abyste mohli využívat nové funkce a opravy serveru.",
+      "Pokud sdílíte aplikaci s místnostmi, sdíleným seznamem, žebříčkem nebo průzkumem, otevřete její okno sdílení v App Studio a zkontrolujte velikost využití. V tarifu Zdarma se tyto části pozastaví, jakmile vyčerpáte malý měsíční bezplatný limit.",
+      "Pokud vlastníte licenci Team, zkontrolujte v Nastavení › Fakturace, zda mají licenci správné osoby. OpenBot přiděluje licence nejprve vám a poté členům vašich serverů.",
+      "Pokud používáte zkratku Control+Mezerník k jiné akci, například ke přepínání jazyka klávesnice, změňte zkratku pro Glide v Nastavení › Glide."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Otevřete Glide nad libovolnou aplikací pomocí Control+Mezerník na Macu nebo Ctrl+Mezerník na Windows a Linuxu. Mluvte nebo pište a získejte odpovědi, nákresy na obrazovce i pomoc s klikáním a psaním.",
+          "Objevujte aplikace, které vytvořili ostatní v App Studio. Otevřete Prozkoumat, vyzkoušejte aplikaci a vytvořte si vlastní verzi, pokud to její autor povolil.",
+          "Spravujte sdílenou aplikaci v jednom okně. Zkopírujte odkaz, publikujte nové úpravy, vyberte měsíční velikost využití nebo ukončete sdílení.",
+          "Přidělujte licence Team lidem podle e-mailu v Nastavení › Fakturace. Licenci můžete převést na jinou osobu a povolit dalším členům správu licencí.",
+          "Diktujte pomocí TinyASR, malého řečového modelu pro 65 jazyků, který běží přímo na vašem počítači. Nové instalace jej používají ve výchozím nastavení a vybrat jej můžete v Nastavení › Hlas.",
+          "Diktujte do jakékoli aplikace na tomto počítači pomocí Wisper. Zapněte jej v Nastavení › Wisper, kde najdete také klávesu pro mluvení.",
+          "Připojte Notion v Marketplace › Aplikace. Agenti mohou pracovat s Notion AI a odpovídat na komentáře a úkoly v Notion.",
+          "Dovolte důvěryhodnému agentovi upravovat zákazníky v CRM bez schválení. Na stránce CRM v části Návrhy vyberte pro agenta možnost „Upravovat zákazníky“."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Sdílené aplikace z App Studio už nevyprší. Zůstávají online, dokud neukončíte jejich sdílení, nesmažete aplikaci nebo nesmažete svůj účet.",
+          "App Studio má opět panely a každá aplikace má vlastní ikonu. Aplikace, které sdílíte, jsou v sekci Online a pravá strana se otevře pouze tehdy, když aplikace běží.",
+          "Lišta stránek začíná s menším počtem tlačítek. Vyberte Další pro otevření všech ostatních stránek a připnutím stránku přidáte na lištu.",
+          "Workflow již neodešle e-mail, který obsahuje heslo nebo klíč uložený v OpenBotu. Uloží e-mail do Konceptů a sdělí vám důvod.",
+          "OpenBot se spouští rychleji, plynuleji posouvá dlouhé chaty a rychleji se připojuje k připojeným serverům. Využívá také méně CPU a paměti."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Dlouhé vlákno znovu zobrazuje odpovědi agenta poté, co se OpenBot zavřel během jeho práce. Žádná zpráva se neztratila.",
+          "Odeslaný e-mail se nyní uloží do Odeslaných, i když první pokus selže. OpenBot to zkusí znovu a e-mail nikdy neodešle podruhé.",
+          "Chat ChatGPT již znovu neposílá obrázky ze zastavené zprávy. Dříve mohla další odpověď trvat velmi dlouho nebo vůbec nepřijít.",
+          "Když mikrofon během hlasového hovoru přestane fungovat, OpenBot jej znovu otevře a hovor pokračuje.",
+          "Připojený server se po krátkém výpadku sítě znovu připojí sám. Dříve bylo nutné vybrat Zkusit znovu.",
+          "Agenti opět otevírají webové stránky v prohlížeči OpenBot. Od verze 0.97.0 mohl agent s Ovládáním počítače hlásit, že není k dispozici žádný prohlížeč.",
+          "V hlasové konverzaci již psaní, klikání nebo jiný hluk nezpůsobují, že OpenBot poslouchá i poté, co přestanete mluvit. Vaše zpráva se k agentovi dostane dříve."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.97.0",
+    "date": "2026-12-29",
+    "notices": [
+      "Aktualizujte svůj připojený server na verzi 0.97.0, abyste mohli využívat nové funkce a opravy serveru.",
+      "Pokud jste před touto verzí duplikovali agenta s režimem „Nejprve se zeptat“, nastavte u kopie v jejím nastavení v části Oprávnění opět „Nejprve se zeptat“. Vaše stávající chaty a soubory nejsou dotčeny."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Používejte v desktopové aplikaci více účtů OpenBot. Otevřete nabídku serveru vlevo dole pro přepnutí účtu nebo přidání dalšího.",
+          "Pište na připojený server, i když je offline. OpenBot vaše zprávy podrží a odešle je postupně, jakmile bude server znovu dostupný.",
+          "Zobrazte všechny čekající otázky a žádosti o schválení na jednom místě. V postranním panelu vyberte „Potřebuje vás“, abyste odpověděli přímo ze seznamu nebo otevřeli chat.",
+          "Připojte poštovní schránky Outlook.com, Hotmail, Live a Microsoft 365 v sekci E-mail. Zadejte svou adresu, vyberte Připojit a přihlaste se na stránce Microsoft.",
+          "Uspořádejte karty Nástěnky do panelů a přidávejte na karty akční tlačítka. Přetáhněte kartu na panel, vyhledávejte napříč všemi panely nebo požádejte agenta o přidání tlačítka.",
+          "Vytvářejte průzkumy a hry pro více hráčů v App Studio. Sbírejte odpovědi průzkumu do tabulky, zvěte přátele kódem místnosti nebo ukažte na libovolnou část aplikace a upravte ji.",
+          "Agenti mohou delegovat úkoly dalším připojeným poskytovatelům a modelům. Průběh v reálném čase a loga poskytovatelů se zobrazují přímo v chatu.",
+          "Přetáhněte Dynamic Island na libovolné místo na každém monitoru. Na MacBooku s výřezem jej přetažením uvolněte jako plovoucí nebo vraťte k hornímu středu, kde se přichytí.",
+          "Agenti nyní dostávají text hlasových zpráv z WhatsApp pomocí vašeho nainstalovaného řečového modelu. S agentem na WhatsApp můžete mluvit místo psaní."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Desktopová aplikace nyní instaluje aktualizace automaticky, když nejste u počítače a je připojen k napájení. Počká, dokud neprobíhá žádná práce, a tuto funkci můžete vypnout v Nastavení › Aktualizace.",
+          "K jedné zprávě můžete přiložit až 50 souborů. Dříve byl limit 10.",
+          "OpenBot se spouští rychleji, rychleji načítá obrázky v chatu i náhledy v Knihovně a při dlouhých relacích využívá méně CPU a paměti.",
+          "Ovládání počítače vás nyní požádá, abyste sami zapnuli vzdálené ladění Chrome na adrese chrome://inspect/#remote-debugging, aby agent mohl používat váš přihlášený Chrome."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Duplikování agenta s režimem „Nejprve se zeptat“ nyní toto nastavení zachová i na kopii. Dříve kopie začínala s režimem „Plný přístup“.",
+          "Zprávy odeslané během práce agenta nyní zůstávají ve správném pořadí na konci chatu místo toho, aby se zobrazovaly nad dřívějšími hlášeními rutin.",
+          "Zprávy se již neztrácejí, když poskytovatel odmítne přihlášení nebo dosáhne limitu bezplatného modelu. Čekají ve frontě, dokud se nepřihlásíte nebo nevyberete jiný model.",
+          "Rutiny, které opakovaně selhávají, nyní zpomalí a pozastaví se s jedním přehledným oznámením a tlačítkem pro opravu příčiny.",
+          "Běžný text se již nezobrazuje jako skrytý, když má uložené heslo nebo klíč API délku 1 až 3 znaky."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.9",
+    "date": "2026-12-27",
+    "notices": ["Aktualizujte svůj připojený server na verzi 0.96.9, abyste mohli využívat opravy serveru."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "OpenBot se spouští rychleji a zůstává plynulejší, zatímco agenti píší. V dlouhých chatech a kanálech také využívá méně CPU.",
+          "Agent dokáže dokončit požadavek, který vyžaduje několik spuštění workflow. Dříve se po prvním spuštění zastavil a čekal na novou zprávu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agenti s Ovládáním počítače mohou opět pořizovat snímky obrazovky. Na některých Macích verze 0.96.8 každý snímek obrazovky odmítla.",
+          "Aplikace se k připojenému serveru znovu připojí sama, když se spojení přeruší během přihlašování. Dříve bylo nutné kliknout na Zkusit znovu.",
+          "Velmi dlouhá odpověď již nezpůsobuje zamrznutí okna.",
+          "Soubor v chatu zůstává dostupný i po jeho úpravě v jiné aplikaci, například v Excelu. Pokud soubor již hlásí „Tento soubor již není k dispozici“, přiložte jej znovu.",
+          "Rutina zobrazí „Selhalo“ spolu s důvodem, když její agent nemohl úkol splnit. Dříve mohla zobrazit „Úspěšné“.",
+          "Zprávy z Telegramu se po spuštění OpenBotu již neztrácejí, když je současně připojen Discord nebo spouštěč GitHub."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.8",
+    "date": "2026-12-27",
+    "notices": ["Aktualizujte svůj připojený server na verzi 0.96.8, abyste mohli využívat opravy serveru."],
+    "groups": [
+      {
+        "type": "changed",
+        "items": ["Dlouhé odpovědi agentů během příchodu využívají méně CPU. OpenBot také zapisuje méně dat na disk."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot se již neukončí, když agent zavře panel prohlížeče, který spadl. Dříve to mohlo ukončit všechny aktivní chaty.",
+          "Agent Gemini přejde na svůj záložní model, když limit využití nastane po příkazu na pozadí. Záložní model pokračuje ve stejném požadavku.",
+          "„Smazat historii“ smaže také kopii chatu, kterou si uchovává OpenCode, Claude Code nebo Pi. Pokud jste v chatu pokračovali ve vlastní aplikaci poskytovatele, smaže se i tam.",
+          "Agenti nyní vidí, proč krok workflow čeká. Dříve mohl agent spustit stejnou práci znovu."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.7",
+    "date": "2026-12-26",
+    "notices": ["Aktualizujte svůj připojený server na verzi 0.96.7, abyste mohli využívat opravy serveru."],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Agenti mohou opět číst soubory PDF. Verze 0.96.6 nedokázala přečíst žádný soubor PDF.",
+          "Buňky tabulek a App Studio opět fungují. Můžete upravovat buňky, vracet se k dřívější verzi aplikace a otevírat šablony App Studio.",
+          "Nové vlákno v kanálu připojeného serveru se opět otevře a vaše první zpráva se odešle.",
+          "ChatGPT a Gemini se po delším výpadku sítě samy obnoví. OpenBot to zkouší znovu každých 5 minut.",
+          "Agenti si zachovají celou konverzaci, když aktualizace přinese novou verzi Bun. Agenti ChatGPT a Kimi stále pokračují z krátké historie.",
+          "Diktování, které se samo zastaví, nyní přehraje zvuk a zobrazí důvod."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.6",
+    "date": "2026-12-26",
+    "notices": [
+      "Aktualizujte svůj připojený server na verzi 0.96.6, abyste mohli využívat nové funkce a opravy serveru."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Místní skripty zjistí, co jednotliví agenti dělají. Příkaz „openbot-cli list --json“ zobrazí, zda je agent připravený, pracuje, čeká ve frontě nebo čeká na člověka."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Každý server nyní získá 50 000 bezplatných volání Gmailu, Kalendáře Google a Disku Google měsíčně. Dříve to bylo 5 000.",
+          "Zobrazení počítače připojeného serveru se otevírá rychleji. Pomáhá to především při pomalém připojení."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent Claude již po dokončení nezůstává ve stavu „pracuje“ a přijímá vaše další zprávy.",
+          "Neodeslaný text se po pádu nebo vynuceném ukončení vrátí. Ztratit se může nejvýše poslední sekunda či dvě.",
+          "Modely, které jste vypnuli, zůstanou vypnuté, i když je soubor s vaším výběrem poškozený. OpenBot použije volby z posledního běžného spuštění.",
+          "Heslo zadané se zapnutou volbou „Uložit do Trezoru“ se uloží, i když OpenBot nedokáže formulář dokončit.",
+          "Desktopová aplikace se k připojenému serveru znovu připojí sama, jakmile server přestane odpovídat.",
+          "Agenti OpenRouter, DeepSeek a Inception pokračují v práci i poté, co OpenBot aktualizuje Pi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.5",
+    "date": "2026-12-25",
+    "notices": [
+      "Aktualizujte svůj připojený server na verzi 0.96.5, abyste mohli využívat nové funkce a opravy serveru."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Připojte aplikaci na jiném počítači nebo v cloudu k serveru přihlášenému do OpenBotu. Vytvořte připojení pro přístup MCP a vyberte, kde aplikace běží."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Chat zobrazuje, když agent spouští několik nástrojů současně. Seznam kroků má jeden řádek pro každý krok.",
+          "Otevřené kroky dokončené odpovědi se nyní zobrazují nad odpovědí. Dříve se zobrazovaly pod ní."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Poskytovatelé již po aktualizaci nezůstávají ve stavu „Kontrola“ kvůli velké složce Gemini.",
+          "Rutiny se znovu spustí, i když volba „Restartovat nyní“ nedokáže nejprve uložit data prohlížeče. Aktualizace se nyní nainstaluje i v tomto případě.",
+          "Agent již nemůže omylem změnit nebo smazat všechny řádky sdílené tabulky. OpenBot změnu odmítne a sdělí agentovi, jak ji opravit.",
+          "Vestavěný prohlížeč vás udrží přihlášené na Discordu a podobných webech. Dříve jste se po ukončení OpenBotu mohli muset přihlásit znovu.",
+          "OpenBot na Linuxu zachová starý soubor AppImage, když se aktualizaci nepodaří nainstalovat. Dříve mohl OpenBot z počítače zmizet.",
+          "Agenti přenesení na nový počítač si zachovají svůj model. Funguje to i tehdy, když poskytovatele připojíte až po importu."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.4",
+    "date": "2026-12-25",
+    "notices": [
+      "Aktualizujte svůj připojený server na verzi 0.96.4, abyste mohli využívat nové funkce a opravy serveru.",
+      "Ve skupině WhatsApp nastavené na „Každá zpráva“ nyní i vaše vlastní zprávy spouštějí vaše agenty a spotřebovávají tahy agentů."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Vyberte model a úroveň uvažování pro jednotlivé vlákno. Otevřete nabídku modelu ve vlákně. Volba „Stejný jako agent“ vrátí model agenta.",
+          "Získejte oznámení, když se práce v kanálu zastaví před dokončením. Otevřete kanál a vyberte „Pokračovat“ nebo předejte úkol jinému agentovi.",
+          "Schvalte všechny zobrazené návrhy CRM jedním kliknutím. V panelu Návrhy vyberte „Schválit vše“."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Vaše zprávy v chatu nyní používají vaši vlastní barvu chatu. Chcete-li vrátit barvu agenta, nastavte „Barva chatu“ na „Žádná“.",
+          "Pole pro zprávu agenta má opět jedno tlačítko +. „Přiložit soubory“ je první položkou v jeho nabídce."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot na Macu již nepadá, když funkce „Přečíst vybraný text nahlas“ čte text přímo v OpenBotu.",
+          "OpenBot na Linuxu se již nezavře, když prostředí nedokáže otevřít okno pro výběr souborů. Nyní vám sdělí, co je potřeba nainstalovat.",
+          "Rutiny se znovu spustí, když volba „Restartovat nyní“ zjistí, že soubor aktualizace chybí. Dříve zůstaly zastavené až do restartu OpenBotu.",
+          "Rutina se již nezastaví uprostřed svého plánu s výsledkem „úspěšné“. Agent nyní pokračuje v otevřených krocích.",
+          "Mac se zapnutou volbou „Udržovat tento počítač probuzený“ zůstane vzhůru, zatímco se OpenBot restartuje kvůli instalaci aktualizace.",
+          "Stejnou stránku prohlížeče agenta můžete otevřít na dvou zařízeních současně."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.3",
+    "date": "2026-12-24",
+    "notices": [
+      "Aktualizujte svůj připojený server na verzi 0.96.3, abyste mohli využívat nové funkce a opravy serveru."
+    ],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Soubory, které agent přiloží k odpovědi, se nyní zobrazují pod textem. Dříve se zobrazovaly nad ním."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Obrázky v chatech, obrázky agentů a loga serverů se po spuštění OpenBotu opět zobrazují. Dříve mohly chybět až do opětovného načtení okna.",
+          "Zpráva odeslaná v okamžiku, kdy agent Claude dokončuje práci, nyní dostane odpověď. Dříve se mohla zobrazit jako doručená a zůstat bez odpovědi.",
+          "Agenti mohou na Macu s mnoha kalendáři opět číst Kalendář Apple. macOS se jednou zeptá, zda OpenBot smí používat vaše kalendáře: povolte plný přístup.",
+          "Agenti zadávají správné hodnoty do polí pro datum, čas a barvu na webových stránkách. Dříve mohl agent zadat chybné datum a pokračovat."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.2",
+    "date": "2026-12-24",
+    "notices": [
+      "Aktualizujte svůj připojený server na verzi 0.96.2, abyste mohli využívat nové funkce a opravy serveru.",
+      "Přihlaste se ještě jednou k Mistralu na každém Macu, kde běží agenti Mistral. Poté zůstanou agenti s režimem „Pouze pracovní prostor“ přihlášení.",
+      "Složky kanálu nyní platí pouze v daném kanálu. Pokud agent takovou složku potřebuje i ve vlastních chatech, přidejte ji v nastavení agenta › Složky."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Archivujte stará vlákna agenta v jednom kroku. Otevřete seznam vláken a vyberte „Archivovat dokončená vlákna“. Volba Zpět je znovu otevře.",
+          "Přidávejte dovednost automaticky ke každému novému agentovi. V Marketplace otevřete dovednost, vyberte „Přidat k agentům“ a zapněte „Přidat také k novým agentům“.",
+          "Nastavte jazyk rozpoznávání řeči na připojeném serveru. Otevřete Nastavení serveru › Výchozí nastavení agentů › Rozpoznávání řeči."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Dlouhé chaty reagují rychleji při psaní i při příchodu zprávy. První spuštění po této aktualizaci může trvat o několik sekund déle.",
+          "Agent může otevírat stránky ve vašem vlastním Chrome, když jej o to v aplikaci požádáte. Rozšíření OpenBot musí být připojené a mít zapnutou možnost „Sdílet panely prohlížeče“."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Soubor překračující limit přílohy se nyní v poli pro zprávu zobrazí jako červená karta. Dříve mohl OpenBot odeslat zprávu bez souboru.",
+          "Tlačítko Zastavit se zobrazí okamžitě, jakmile agent začne znovu pracovat. Dříve to mohlo trvat až 30 sekund.",
+          "Když jednomu agentovi vyměníte klíč API nebo heslo, nová hodnota se zachová. Dříve se mohla vrátit stará hodnota.",
+          "Agent ChatGPT pokračuje v práci i poté, co model odmítne obrázek.",
+          "OpenBot uchová vaše poslední slova, když ukončíte hlasovou konverzaci.",
+          "„Obnovit využití“ načte aktuální čísla od poskytovatele. Dříve mohlo až 4 minuty zobrazovat stejná čísla.",
+          "Na Macu může příkaz agenta požádat o přístup ke kameře. Váš Mac se vás jednou zeptá."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.1",
+    "date": "2026-12-24",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Používejte vlákna v kanálu. V nabídce kanálu vyberte „Nové vlákno“. Agenti mohou pracovat v několika vláknech současně a každé vlákno si uchovává vlastní zprávy.",
+          "Podívejte se, co si vaši agenti ukládají do tabulek. Otevřete Tabulky přes Další v levé liště a vyhledávejte, řaďte a filtrujte záznamy nebo je exportujte jako soubor CSV.",
+          "Vyberte model pro každou rutinu agenta. Otevřete rutinu a použijte volbu Model.",
+          "Spusťte hlasovou konverzaci ve vlákně. Tlačítko hlasu se v poli pro zprávu vlákna zobrazí po jeho první zprávě.",
+          "Spusťte krok agenta ve workflow ve vlastním vlákně. Vyberte krok a klikněte na „Spustit v samostatném vlákně“. Zatímco krok pracuje, můžete agentovi psát v jeho hlavním chatu.",
+          "Smažte stažené soubory poskytovatele na připojeném serveru a uvolněte místo na disku. Vypněte poskytovatele v Nastavení serveru › Poskytovatelé a vyberte „Smazat“."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Dlouhé chaty a rušné kanály jsou rychlejší. OpenBot také využívá méně paměti.",
+          "Muse se nyní jmenuje Muse Code, což je název používaný společností Meta. Při připojení OpenBot zobrazí, jaký tarif nebo klíč Meta potřebujete.",
+          "Hlasová konverzace v hlavním chatu se ukončí, když místo něj otevřete vlákno. Dříve OpenBot nadále posílal vaše slova do hlavního chatu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Okno OpenBot se již nezastavuje a opakovaně znovu nenačítá. K tomu mohlo docházet od verze 0.93.0.",
+          "Na Macu OpenBot již nepřestává reagovat, když agent vybere možnost v seznamu na webové stránce.",
+          "Když se zpráva neodešle, tlačítko X přesune její text a soubory zpět do pole pro zprávu. Dříve se smazaly.",
+          "Agent najde také starší části dlouhého chatu. Dříve mohl tvrdit, že jste téma nikdy neprobírali.",
+          "Server se znovu připojí přibližně minutu poté, co se mu vrátí internetové připojení. Dříve to mohlo trvat 10 minut.",
+          "V živém hlasovém hovoru Gemini uslyšíte celou odpověď, jakmile agent dokončí práci. Dříve jste mohli slyšet jen nedokončenou odpověď.",
+          "Vlastník může vybrat, kdo smí ovládat počítač každého serveru. Otevřete Nastavení serveru › Vzdálená plocha."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.96.0",
+    "date": "2026-12-24",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Vytvořte si vlastní aplikaci nebo hru v App Studio. Řekněte, co chcete, ihned si ji vyzkoušejte a sdílejte ji odkazem. App Studio je experimentální funkce.",
+          "Nastavte limit na platbu a na den u uložené karty v Nastavení serveru › Trezor. Agenti pak na schválených webech platí bez dotazování až do těchto limitů.",
+          "Nechte Proaktivitu kontrolovat váš kalendář. Připojte Kalendář Google nebo Kalendář Outlook v Aplikacích a zapněte „Kontrolovat schůzky v kalendáři“ v Nastavení › Proaktivita › Zdroje.",
+          "Vyberte, kteří agenti mohou používat GitHub. Otevřete Marketplace › Aplikace › GitHub › Agenti.",
+          "Automaticky čistěte stará data. Zapněte „Automatické čištění“ v Nastavení serveru › Úložiště. Dokud jej nezapnete, je vypnuté.",
+          "Ukončete hlasovou konverzaci hlasem. Řekněte „na shledanou“ nebo „zavěs“."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Uložená karta bez limitu se vás nyní zeptá před každou platbou. Dříve ji agenti mohli na schváleném webu znovu použít bez dotazu.",
+          "Když smažete agenta, OpenBot smaže také historii chatu, kterou si pro něj ukládají Claude, Pi a OpenCode.",
+          "OpenBot se spouští rychleji a má novou úvodní animaci. Animaci můžete vypnout v Nastavení › Vzhled.",
+          "Karty v chatu mají jednotný vzhled. Zodpovězená karta se zmenší na jeden krátký řádek s vaší odpovědí.",
+          "Agenti mohou v prohlížeči nahrávat na webové stránky soubory větší než 100 MB, například dlouhé video."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Na Macu s nedostatkem paměti nyní nové zprávy pro agenty čekají ve frontě. Dříve mohli agenti zabrat veškerou paměť, až Mac zamrzl.",
+          "Spuštění rutiny se již neztratí, když je databáze OpenBot zaneprázdněná.",
+          "Chat OpenCode již neselže u každé zprávy poté, co poskytovatel modelu jednu z nich odmítne.",
+          "Jeden poškozený vlastní poskytovatel již neskryje všechny vaše ostatní vlastní poskytovatele.",
+          "Když na schvalovací kartě vyberete „Zamítnout“, agent se již sám znovu nespustí.",
+          "Na webovou stránku v prohlížeči serveru můžete nahrávat vlastní soubory.",
+          "Přihlašovací kód z e-mailu nyní platí 60 minut. Dříve vypršel po 10 minutách."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.95.0",
+    "date": "2026-12-22",
+    "notices": [
+      "Aktualizujte svůj připojený server na verzi 0.95.0, abyste mohli využívat nové funkce a opravy serveru.",
+      "Vaši agenti Claude se mohou po této aktualizaci zastavit, pokud vypršelo vaše přihlášení ke Claude a používali váš uložený klíč API. Chcete-li pokračovat, otevřete Nastavení serveru › Poskytovatelé › Claude a vyberte „Přihlásit se znovu“."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nastavte model a úroveň uvažování všech agentů na jedné stránce. Otevřete Nastavení serveru › Výchozí nastavení agentů › Model a uvažování. Volba „Zpět“ vrátí původní modely.",
+          "Nastavte OpenBot na novém počítači v krátkém chatu. Použijte svůj AI tarif nebo bezplatný model, vyberte své úkoly a získejte tři agenty, kteří jim odpovídají.",
+          "Nechte agenta řešit CAPTCHA na webu samostatně. OpenBot se vás nejprve zeptá a tuto možnost můžete zastavit v nastavení agenta.",
+          "V liště stránek uvidíte, jak plný je disk vašeho serveru. Kliknutím na disk otevřete Nastavení serveru › Úložiště.",
+          "Připojte Paper Cloud v Marketplace. Přihlásíte se přes prohlížeč a nepotřebujete Paper Desktop."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Noví agenti Claude používají Claude Sonnet 5.6. Stávající agenti si ponechají svůj model.",
+          "Claude Opus 5.6 a Claude Sonnet 5.6 začínají se střední úrovní uvažování. Agent, který již úroveň nastavenou má, si ji ponechá.",
+          "OpenBot využívá méně CPU, když jej nepoužíváte, a přibližně o 70 MB méně paměti."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot se již brzy po každém spuštění nezavře, když má chat Codex nebo Claude velmi rozsáhlý tah.",
+          "Kanál se opět otevře, i když aplikace nedokáže přečíst jednu z jeho zpráv. Dříve mohla jediná taková zpráva po restartu zastavit všechny agenty.",
+          "Agenti již po vypršení přihlášení ke Claude nepoužívají bez upozornění váš klíč Anthropic API.",
+          "Video nebo zvukový soubor v chatu hraje dál, zatímco agent pracuje.",
+          "Pozastavená rutina již nespouští spuštění čekající ve frontě.",
+          "Příkaz /compact a příkazy vašich dovedností opět fungují v chatech Claude Code.",
+          "Diktování již neztratí nahrávku, když přepis selže. Kliknutím na „Zkusit znovu“ použijete stejnou nahrávku.",
+          "Rozšíření Chrome zobrazí kartu, když agent požádá o vaše schválení. Můžete jej povolit nebo zamítnout v postranním panelu."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.94.1",
+    "date": "2026-12-22",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Zastavte práci na pozadí u agenta Claude. Klikněte na „Zastavit práci na pozadí“ na řádku, který hlásí, že na ni agent čeká. Agent si ponechá svůj chat.",
+          "Sledujte průběh a zbývající čas při exportu připojeného serveru v Nastavení serveru › Přenos.",
+          "Pište a posílejte zprávy, zatímco se stahuje hlasový model. Hlasový vstup můžete také zrušit."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agenti zobrazí cenu a počkají na váš souhlas, než použijí vaše kredity v připojené aplikaci, například v Higgsfield. Nejde o limit útraty.",
+          "Excalidraw již není v katalogu Aplikací. Agenti nyní kreslí diagramy, které uvidíte přímo v chatu. Již nainstalovaná aplikace Excalidraw ve vašich aplikacích zůstane.",
+          "Workflow pro Telegram s textem v poli „Text obsahuje“ se nyní spouští také z přímého chatu s botem."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Stránka Rozvrh již nezastaví aplikaci, když má server mnoho spuštění rutin.",
+          "Soubory v konceptu již nezmizí při opětovném načtení okna nebo novém spuštění aplikace.",
+          "Hostovaný server se již opakovaně nerestartuje, když agenti zanechají velké dočasné soubory.",
+          "Přenosy a velké přílohy na připojený server pokračují po obnovení spojení od místa, kde se zastavily.",
+          "Připojené aplikace, jako jsou Gmail, Disk Google a Linear, nyní fungují i na pomalé síti.",
+          "Formulář pro přihlášení, platební kartu nebo kontakt od agenta zůstane otevřený, když začnete psát novou zprávu.",
+          "Zprávy v chatu již neposkakují při načítání starších zpráv.",
+          "OpenBot při nečinnosti využívá mnohem méně CPU a GPU."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.94.0",
+    "date": "2026-12-21",
+    "notices": [
+      "Aktualizujte svůj připojený server na verzi 0.94.0, abyste mohli využívat nové funkce a opravy serveru."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Používejte OpenBot v indonéštině (Bahasa Indonesia). Vyberte ji v Nastavení v části Jazyk.",
+          "Agent může založit nový chat pro jiného agenta. Zapněte možnost „Agent zakládá nové chaty“ v nastavení druhého agenta."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Spuštění rutin v chatu jsou přehlednější. Každé spuštění zabere jeden řádek a důvod pod ním se zobrazí pouze při selhání.",
+          "Stránka v chatu se již nestane pozadím na jedno kliknutí. Klikněte na stránce na „Další akce“ a poté na „Použít jako pozadí“."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot se znovu spustí i při velmi rozsáhlé historii zpráv. Kontrola databáze při spuštění je také mnohem rychlejší na pomalém disku.",
+          "Velké rozvrhy již nezpomalují server.",
+          "Chat již nezůstává na „Přemýšlím…“ poté, co agent dokončil svou práci.",
+          "Claude komprimuje chat při velikosti, kterou nastavíte v „Komprimovat chaty při“. Proměnná prostředí již tuto velikost nepřepisuje.",
+          "Využití započítává také práci podagentů Codex a Claude.",
+          "Přenos se zastaví a zobrazí chybu, když server neodpovídá. Dříve mohl ukazatel průběhu zůstat na stejném procentu až 40 minut."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.93.0",
+    "date": "2026-12-21",
+    "notices": ["Aktualizujte svůj připojený server na verzi 0.93.0, abyste mohli využívat nové funkce serveru."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nechte si přečíst vybraný text nahlas. Zapněte tuto možnost v Nastavení › Klávesnice, vyberte text v aplikaci a klikněte na ikonu reproduktoru.",
+          "Agenti se mohou připojit k hovoru Google Meet. Odpovídají na mluvené otázky a ukládají přepis i shrnutí do vlákna schůzky.",
+          "Upravujte buňky sešitu Excel v postranním panelu chatu.",
+          "Nastavte rutině čas ukončení. Rutina se zastaví v tento čas nebo jakmile agent dostane odpověď, na kterou čeká.",
+          "Vzpomínky agenta mají archiv. Když má agent příliš mnoho vzpomínek, archivuje tu nejméně používanou. Obnovit ji můžete v Nastavení › Vzpomínky.",
+          "Přidejte Poštu Outlook a Kalendář Outlook z Marketplace a více než jeden účet OpenCode v Nastavení › Poskytovatelé."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Můžete chatovat, zatímco agent spouští rutiny. Každé spuštění rutiny má vlastní vlákno.",
+          "Vlákno bez aktivity po dobu 14 dnů se přesune do Archivovaných. Kdykoli jej můžete obnovit.",
+          "Agenti s Ovládáním počítače mohou používat vaše přihlášené profily Chrome. Chcete-li to zakázat, vypněte „Používat přihlášené profily prohlížeče“ v Nastavení › Ovládání počítače.",
+          "OpenBot povýší nainstalované Kimi CLI 1.x na Kimi Code 2.x. Vaše chaty zůstanou zachovány. Může být nutné se znovu přihlásit."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Dlouhé odpovědi se ukládají rychleji a aplikace se při dlouhé historii pozastavuje méně často.",
+          "Knihovna se otevírá mnohem rychleji.",
+          "Zastavit ukončí také příkazy, které spustil zastavený tah Codex.",
+          "Aplikace se spolehlivěji znovu připojuje, když je služba účtů pomalá nebo vyprší přístupový token."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.92.0",
+    "date": "2026-12-17",
+    "notices": [
+      "Aktualizujte svůj připojený server na verzi 0.92.0, abyste mohli využívat nové funkce serveru.",
+      "Chcete-li, aby agenti spravovali příspěvky ve fóru na dříve připojeném serveru Discord, udělte roli OpenBot oprávnění Spravovat vlákna."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "OpenBot se může ozvat před termínem, který zmíníte v hlavním chatu. Servery a témata vyberte v Nastavení › Proaktivita.",
+          "Připojte více než jeden účet GitHub v Konektory › GitHub. Agenti použijí účet, který má přístup k danému repozitáři.",
+          "E-mail má složku Všechny doručené. Zobrazuje novou poštu ze všech schránek v jednom seznamu.",
+          "Schvalovací karta pro nástroj aplikace má volbu „Povolit pro tento požadavek“. Agent se pak znovu neptá, dokud jeho odpověď neskončí.",
+          "Nastavení › Vzhled nabízí nové možnosti textu: Tloušťka textu, Rozestup písmen, Velikost textu chatu a Řádkování chatu.",
+          "Na macOS vypněte „Zobrazovat OpenBot v Docku“ v Nastavení › Chování aplikace, pokud chcete mít OpenBot pouze v řádku nabídek."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "E-mail zobrazuje každého příjemce jako štítek a řádky Kopie a Skrytá kopie jsou vždy viditelné.",
+          "Dlouhé chaty, velké kanály a workflow s dlouhou historií spuštění se otevírají a aktualizují rychleji.",
+          "Odpojit v Nastavení › Poskytovatelé odhlásí pouze váš vlastní účet. Ostatní účty daného poskytovatele běží dál."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Přihlaste se k MCP serveru připojeného serveru z openbot.run/app bez kopírování adresy.",
+          "Zastavit ukončí tah agenta, který zůstal ve stavu „pracuje“ poté, co se jeho poskytovatel zastavil.",
+          "Přihlášení ke Gemini opět funguje na macOS, Linuxu a Windows.",
+          "E-mailová konverzace zobrazuje pouze své skutečné odpovědi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.91.0",
+    "date": "2026-12-16",
+    "notices": [
+      "Aktualizujte svůj připojený server na verzi 0.91.1 nebo novější, abyste mohli využívat nové funkce serveru.",
+      "Pokud jste si dříve uložili soukromý klíč SSH do Trezoru, vložte jej znovu."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Připojte důvěryhodné aplikace a další servery OpenBot v Nastavení serveru › Přístup MCP. Pro každý klíč vyberete agenty a akce.",
+          "Spuštění workflow z jednoho spouštěče mohou běžet současně nebo čekat ve frontě. Panel Spuštění na plátně zobrazuje otevřená spuštění i události ve frontě.",
+          "Agenti mohou navrhovat widgety na plochu pro mobilní aplikaci s textem, ikonami, grafy a obrázkem na pozadí.",
+          "Agentovi můžete povolit odesílat e-maily bez pokaždé nutného schválení. Každý e-mail zobrazí krátký odpočet a volba „Neodesílat“ jej zastaví.",
+          "Zapněte automatické opakování v nastavení kanálu. Když agent neodepíše, server to zkusí znovu až třikrát.",
+          "E-mail podporuje příjemce ve Skryté kopii a odpověď může mít příjemce v Kopii i bez „Odpovědět všem“."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Volba „Agent zakládá nové chaty“ je ve výchozím nastavení zapnutá. Když je chat dlouhý, agent uloží poznámky a založí nový chat.",
+          "Nastavení a Nastavení serveru se přizpůsobí úzkým oknům.",
+          "Nastavení serveru › Oprávnění zobrazuje role vlevo a agenty vybrané role vpravo.",
+          "⌘1 až ⌘9 (Ctrl+1 až Ctrl+9 na Windows a Linuxu) nyní otevře vašich prvních devět agentů. Nastavení › Klávesnice zobrazuje novou zkratku pro servery."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot se na Windows spustí i se zapnutou funkcí Smart App Control.",
+          "Aplikace již na několik sekund nezamrzá, když agenti mnohokrát spustili rutinu.",
+          "Cursor se opět připojuje s Cursor CLI 2026.12.14 a novějším."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.90.0",
+    "date": "2026-12-15",
+    "notices": [
+      "Aktualizujte svůj připojený server na verzi 0.90.0, abyste mohli využívat nové funkce serveru.",
+      "Pokud jste dříve připojili Meta Ads, připojte je znovu."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agenti mohou pracovat s poštou na stránce E-mail. Vyhledávají, čtou, třídí a odpovídají na zprávy a vy před odesláním e-mailu stisknete Odeslat.",
+          "Workflow se mohou spustit při novém e-mailu a odpovědět na něj. Šablona „Odpovědět na nový e-mail“ uloží každou odpověď jako koncept k vaší kontrole.",
+          "Agenti na připojeném serveru mohou používat váš vlastní počítač. Zapněte „Sdílet tento počítač s agenty“ v Nastavení serveru › Obecné.",
+          "Agenti na připojeném serveru mohou na vašem sdíleném počítači používat také Ovládání počítače. Nejprve vás požádají o schválení a tlačítko Zastavit v řádku nabídek je zastaví.",
+          "Zapněte „Ozývat se samostatně“ v nastavení agenta. Agent čtyřikrát denně zkontroluje, co vás potřebuje, a napíše jen tehdy, když něco najde.",
+          "V hlasové konverzaci může OpenBot posílat vaši nahrávku modelu, který rozumí zvuku. Zapněte „Posílat hlas jako zvuk“ u poskytovatele v Nastavení serveru › Poskytovatelé."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agenti uchovávají práci na pozadí ve vlastních vláknech. Odpověď z vlákna se v hlavním chatu zobrazí okamžitě.",
+          "Chat i každý panel vlákna si pamatují místo čtení, když přejdete do jiného chatu a vrátíte se zpět.",
+          "Agent Codex s přihlášením k OpenAI připravuje shrnutí dlouhého chatu během práce, takže již nečekáte na „Komprimování kontextu“.",
+          "Agent může používat Ovládání počítače ve vlákně úkolu i ve větvi stejně jako ve vlastním chatu.",
+          "Hlavní okno můžete zúžit až na 380 px. Pod 721 px zobrazuje buď seznam agentů, nebo chat."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Ovládání počítače nechává vaše okna na místě a kurzor agenta se pohybuje přirozeněji.",
+          "Odpověď se ve webovém klientu plynule vykresluje i v dlouhém chatu.",
+          "Na Windows aplikace již každých pár minut na několik sekund nezamrzá, když máte mnoho účtů Gemini."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.89.0",
+    "date": "2026-12-13",
+    "notices": ["Aktualizujte svůj připojený server na verzi 0.89.0, abyste mohli využívat nové funkce serveru."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Zeptejte se agenta na část své obrazovky. Stiskněte Option+Mezerník na Macu nebo Alt+Q na Windows či Linuxu, vyberte oblast a napište nebo nadiktujte svou otázku.",
+          "Stránky Nástěnky. Požádejte agenta o vytvoření stránky s čísly, grafy, tabulkami a tlačítky a podle potřeby ji publikujte na web.",
+          "Po odpovědi agenta Claude nebo Codex může pole pro zprávu nabídnout navrhovanou další zprávu. Stisknutím klávesy Tab ji použijete.",
+          "Agenti Codex na GPT-6.3 Astra mohou používat Trvalý režim, aby pokračovali v práci na dlouhém úkolu bez nové zprávy od vás.",
+          "Výchozí místní server můžete smazat a do 30 dnů obnovit."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Připojené servery se rychleji připojují i znovu připojují a přenášejí méně dat.",
+          "Postranní panel zobrazuje jeden kroužek využití pro každého poskytovatele. Výběrem kroužku porovnáte limity účtů a časy jejich obnovení."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Zastavit nyní zastaví agenta Claude pracujícího na dlouhém kroku i jeho zprávy ve frontě.",
+          "Gemini vás již po krátkém výpadku sítě nežádá o opětovné přihlášení."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.88.0",
+    "date": "2026-12-10",
+    "notices": ["Aktualizujte svůj připojený server na verzi 0.88.0, abyste mohli využívat nové funkce serveru."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Chatujte s tvůrcem workflow přímo vedle plátna workflow. Ví, které kroky jste vybrali, a zobrazuje každý krok, který upravuje.",
+          "Mluvte s libovolným agentem pomocí živého hlasu Gemini Live. Zapněte jej v Nastavení › Hlas a přidejte svůj klíč Gemini API.",
+          "Stránka Využití ukazuje, kolik vám tarify ChatGPT, Claude, Gemini a Grok šetří ve srovnání s cenami API.",
+          "Smažte svůj účet v Nastavení › Profil. Smazání můžete do 30 dnů zrušit."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": ["Když má vaše e-mailová adresa překlep v doméně, přihlašovací formulář nabídne opravenou adresu."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Dlouhý chat se již nezpomalí poté, co posunete obrazovku daleko nahoru a zpět dolů.",
+          "Když se OpenBot restartuje nebo spadne během práce agenta na vaší zprávě, agent nyní pokračuje."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.87.0",
+    "date": "2026-12-08",
+    "notices": ["Aktualizujte svůj připojený server na verzi 0.87.0, abyste mohli využívat nové funkce serveru."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Přidejte Gmail, Disk Google, Dokumenty, Tabulky, Prezentace a Kalendář z Marketplace. Přihlaste se účtem Google – není potřeba nastavovat Google Cloud.",
+          "Otevřete Váš rok s OpenBot z karty v postranním panelu a prohlédněte si krátké shrnutí vašeho roku na serveru, které můžete sdílet jako obrázek nebo video.",
+          "Nové vlákno nyní dostane krátký název od modelu agenta."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agenti se nyní nejprve pokusí vyřešit CAPTCHA sami, než vás požádají o převzetí prohlížeče.",
+          "Dlouhé názvy souborů se nyní zkracují uprostřed, takže stále vidíte typ souboru."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Zpráva odeslaná zaneprázdněnému agentovi Claude již nezpůsobí přerušení jeho úkolu.",
+          "Karta s otázkou agenta se již po 10 minutách sama nezavře."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.86.1",
+    "date": "2026-12-08",
+    "notices": ["Aktualizujte svůj připojený server na verzi 0.86.1, abyste tam mohli připojit agenty WhatsApp."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Připojte až 5 agentů WhatsApp pomocí jejich klíčů API v Marketplace › Aplikace › WhatsApp a vyberte agenta OpenBot, který za každého z nich odpovídá."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": ["Propojení čísla WhatsApp jako zařízení je nyní starší způsob. Již propojené číslo funguje dál."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent může opět zkontrolovat stav svých spolupracujících agentů, když je poškozena zpráva ve frontě."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.86.0",
+    "date": "2026-12-07",
+    "notices": ["Aktualizujte svůj připojený server na verzi 0.86.0, abyste mohli využívat nové funkce serveru."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Přidejte účet Codex, Claude nebo Gemini pomocí klíče API v Nastavení.",
+          "Připněte agenta nebo kanál na začátek jeho složky v postranním panelu.",
+          "Naplánovaná rutina může spustit kontrolní skript a přeskočit volání modelu, když není co dělat."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Rutina, která měla běžet během restartu OpenBotu kvůli aktualizaci, se nyní spustí po restartu.",
+          "Přenos serveru nyní zachová vnořené složky a kanály v nich."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.85.0",
+    "date": "2026-12-05",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Karta požadavku, karta opakování pro zaneprázdněného poskytovatele Claude, rychlejší videa v chatech a mnoho oprav níže fungují na serveru jen tehdy, když má tuto verzi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Když je poskytovatel Claude zaneprázdněný, chat ukazuje, kdy to OpenBot zkusí znovu. Když OpenBot přestane zkoušet, karta vám umožní stejný tah zopakovat nebo jej spustit na jiném modelu agenta.",
+          "Nabídka v oznamovací oblasti nebo v řádku nabídek zobrazuje každého agenta využívajícího Ovládání počítače s položkou pro jeho zastavení. Zastaví se jen Ovládání počítače – agent, jeho tah i chat zůstanou zachovány.",
+          "Prohlížeč obrázků má nový vzhled. Přejetím do strany na trackpadu přepnete fotografie, tažením dolů prohlížeč zavřete a dvojklikem fotografii přiblížíte.",
+          "Přehled využití zobrazuje úspěšnost mezipaměti promptu pro celkové využití i pro každý model a agenta.",
+          "Na Windows obsahuje Nastavení › Chování aplikace přepínač „Používat grafickou kartu“. Vypněte jej, pokud Dynamic Island nebo dok agentů zobrazují černé skvrny, a poté OpenBot restartujte."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Když se agent zeptá, požádá o schválení nebo vás potřebuje v prohlížeči, požadavek se nyní zobrazí v jedné kartě nad polem pro zprávu. Stisknutím 1–9 vyberete odpověď a klávesou Enter ji odešlete.",
+          "Agenti rychleji klikají, píší a otevírají stránky v prohlížeči OpenBot i ve vašem Chrome. Když agent čte stejnou stránku znovu, dostane jen změněné části, takže spotřebuje méně tokenů.",
+          "Na připojeném serveru se video v chatu začne přehrávat ještě před stažením celého souboru.",
+          "Každý agent, který současně používá Ovládání počítače, dostane vlastní rámeček okna a kurzor."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Když tah agenta selže dříve, než napíše odpověď, chat nyní ponechá řádek s důvodem.",
+          "Server s mnoha agenty již na několik sekund nepřestává reagovat při otevírání chatů, odesílání aktualizací chatu nebo výběru dalšího tahu. Dlouhé vyhledávání zpráv již aplikaci nezastaví.",
+          "Zpráva, kterou odešlete během práce agenta na požadavku jiného agenta, nyní počká ve frontě a dostane vlastní odpověď.",
+          "Agent OpenCode nebo jiný agent běžící přes ACP již neopakuje stejný krok stokrát. OpenBot tah po 8 shodných krocích zastaví.",
+          "Na připojeném serveru zůstanou soubory přiložené ke zprávě připojené i po restartu serveru.",
+          "Na Windows se myš již nezasekává, zatímco agent používá aplikaci na vašem počítači.",
+          "Dlouhá odpověď Claude se nyní zobrazí jako jedna úplná odpověď. Dříve se mohla rozdělit na dvě části uprostřed slova.",
+          "Příkazy agenta ChatGPT (Codex) opět důvěřují kořenovým certifikátům vašeho počítače, například ve firemní síti."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.84.0",
+    "date": "2026-12-04",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Nástěnka, nové nastavení oznámení, Předběžný přístup, e-mailová pravidla pro domény, vizitkové podpisy a mnoho oprav níže fungují na serveru jen tehdy, když má tuto verzi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nová stránka Nástěnka zobrazuje grafy, čísla a poznámky, které na ni na vaši žádost umístí vaši agenti. Přesouvejte a měňte velikost karet nebo požádejte agenta o aktualizaci některé z nich. Karta se může aktualizovat i sama v zadaném intervalu, bez volání modelu a bez nákladů.",
+          "Nastavení › Oznámení má nový vzhled. Vyberte typy oznámení, která dostáváte na všech svých serverech, a přidejte výjimky pro server, agenta nebo kanál s vlastními zařízeními a dočasným ztlumením.",
+          "Volba „Mezi zařízeními“ nastavuje, jak dlouho musí být počítač nečinný, než oznámení přijdou na váš telefon – od 30 sekund do 10 minut, nebo nikdy.",
+          "Zapněte Předběžný přístup v Nastavení › Aktualizace a získejte každé vydání během jeho postupného uvolňování dříve než většina počítačů. Připojený server má stejný přepínač v Nastavení serveru › Aktualizace.",
+          "V poli pro zprávu klávesa Tab odsadí položku odrážkového nebo číslovaného seznamu a Shift+Tab ji posune zpět.",
+          "E-mail má okno Pravidla a pravidlo může přesouvat veškerou poštu z domény, například @example.com, do složky. E-mailové podpisy nyní mohou být vizitky s logem, vaším jménem, pracovní pozicí, údaji a odkazy."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agenti kreslí grafy spolehlivěji: místo textového nákresu vytvoří skutečný graf a neopakují hodnoty grafu v tabulce.",
+          "Odznak nepřečtených zpráv u agenta v postranním panelu nyní započítává také nové odpovědi v jeho vláknech.",
+          "Dlouhé e-mailové vlákno se otevírá na nejnovější zprávě. Starší zprávy se sbalí do jednoho řádku, který můžete rozbalit."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Chat s mnoha bloky kódu, tabulkami nebo vzorci se otevírá mnohem rychleji. Dříve mohlo okno zamrznout na 20 až 50 sekund.",
+          "Aplikace již nezamrzá, když odešlete zprávu v dlouhém skupinovém chatu nebo když v něm agent začne či dokončí práci.",
+          "Psaní v editoru e-mailu je opět rychlé i ve schránce s mnoha složkami.",
+          "Agenti Hermes, Grok, Gemini (Antigravity), OpenCode a OMP již nedostávají celé instrukce OpenBot znovu po přestávce 10 minut a delší, takže spotřebují méně tokenů.",
+          "Pole pro zprávu si udrží kurzor, zatímco agent otevírá nebo načítá stránky v prohlížeči.",
+          "Chat agenta pokračuje i poté, co byl na konci tahu plný disk. Uvolněte místo na disku, odešlete novou zprávu a vaše zprávy ve frontě se spustí.",
+          "Agent nyní může posílat soubory osobě v přímé zprávě na Slacku.",
+          "Když přečtete vlákno na jednom zařízení, zobrazí se jako přečtené i na vašich ostatních zařízeních."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.83.0",
+    "date": "2026-12-03",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Koncepty, šablony a přílohy v E-mailu, hlas pro každého agenta, nové řečové modely serveru, úroveň uvažování záložních modelů a mnoho oprav níže fungují na serveru jen tehdy, když má tuto verzi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "E-mail ukládá koncepty během psaní. Můžete přikládat soubory, přidat Kopii, použít „Odpovědět všem“ a psát pomocí šablon a podpisů vytvořených v „Spravovat šablony…“ a „Spravovat podpisy…“. HTML pošta se zobrazuje se svým rozvržením a vzdálené obrázky se načtou až po výběru „Zobrazit obrázky“.",
+          "Tlačítko kouzelné hůlky v odpovědi E-mailu zobrazí 3 návrhy odpovědi podle vlákna. Když už odpověď obsahuje text, hůlka jej zkrátí, zlidští nebo převede do formálnějšího tónu.",
+          "Dejte každému agentovi vlastní hlas. Vyberte ženský nebo mužský hlas v nastavení agenta nebo použijte „Dát každému agentovi vlastní hlas“ v Nastavení serveru › Agenti.",
+          "Používejte pro diktování čtyři nové modely rozpoznávání řeči: Parakeet Ultra, Qwen3-ASR, SenseVoice Small a Zipformer Thai. Vyberte své jazyky v Nastavení › Hlas a modely, které je dobře ovládají, se zobrazí jako první.",
+          "Komentujte prvky v celém zobrazení prohlížeče. Klikněte na prvek na stránce, napište k němu poznámku a odešlete poznámky agentovi z pole pro zprávu.",
+          "Rozšíření Chrome se může přihlásit pomocí aplikace OpenBot. Zadejte v rozšíření svůj e-mail a poté klepněte na stejné číslo v desktopové, webové nebo mobilní aplikaci."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Nastavení › Hlas má nový vzhled. Dvě karty zobrazují používaný model rozpoznávání řeči a hlas odpovědí. Tlačítko „Změnit“ otevře seznam všech modelů s vyhledáváním a filtrem.",
+          "Tlačítko „Zahájit hlasovou konverzaci“ nyní zůstává vedle mikrofonu. Hovor můžete zahájit, i když je v poli pro zprávu text nebo zatímco agent pracuje.",
+          "Každý záložní model agenta má nyní vlastní úroveň uvažování. Záložní model bez nastavené úrovně přebírá úroveň hlavního modelu.",
+          "Na serveru nyní může člen týmu požádat agenta o vytvoření, úpravu, spuštění nebo smazání workflow. Agent používá stejná práva, jaká má člen na stránce Workflow."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Na Windows aktualizace před nahrazením souborů ukončí poslední proces OpenBot. Pokud aktualizace přesto nemůže nahradit dřívější verzi, OpenBot se znovu otevře ve starší verzi a zobrazí „Instalace selhala“ s tlačítkem Restartovat. Dříve se OpenBot zavřel a nevrátil se.",
+          "Na Windows se OpenBot nyní otevírá běžnou rychlostí i poté, co jste počítač během jeho běhu restartovali nebo vypnuli. Dříve další spuštění nejprve kontrolovalo celou databázi, než se zobrazilo okno.",
+          "Agenti si nyní zachovávají jazyk odpovědí uvedený v jejich instrukcích i po požadavku jiného agenta a po shrnutí dlouhého chatu. Dříve se jejich řádky průběhu, otázky a některé odpovědi často přepínaly do angličtiny.",
+          "Aktualizace agenta z Marketplace nyní zachová jeho rutiny tak, jak jste je nastavili. Dříve se zapnutá rutina mohla pozastavit a ztratit svůj rozvrh.",
+          "Na pomalém připojení k připojenému serveru již otevření mnoha chatů najednou nezpůsobuje, že spojení zhruba každou minutu spadne a znovu se připojuje.",
+          "Agent s vlastním procesem poskytovatele, například agent na druhém účtu Gemini, nyní spustí jen jeden proces, když se současně rozběhne mnoho zpráv nebo rutin. Dříve zůstávaly v paměti nadbytečné procesy.",
+          "Psaní při otevřené nabídce zprávy již neotevírá dialog „Smazat tuto zprávu?“. Dříve slovo začínající na „d“ vybralo Smazat a napsaný text se ztratil."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.82.0",
+    "date": "2026-12-02",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Nastavení limitu agentů, kryptopeněženka NEAR, agenti pokračující samostatně a mnoho oprav níže fungují na serveru jen tehdy, když má tuto verzi.",
+      "Přihlaste se ještě jednou na webové stránky, které používáte ve vestavěném prohlížeči. Od této chvíle tato přihlášení zůstanou zachována i po restartu nebo aktualizaci OpenBotu."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Používejte panel Terminál v postranním panelu místního agenta. Jde o plnohodnotný terminál, který se otevírá ve složce agenta. Shell běží dál i po zavření panelu a ukončí se až smazáním agenta nebo ukončením OpenBotu.",
+          "Přetažením karty v postranním panelu změníte její pořadí, přesunete ji do jiné skupiny nebo skupinu rozdělíte. Přerušovaná zóna ukazuje, kam se karta umístí. Postranní panel podporuje nejvýše 3 skupiny.",
+          "Nastavte, kolik agentů může server mít. Vlastníci a správci vyberou 1 až 500 v Nastavení serveru › Výchozí nastavení agentů › Agenti na tomto serveru. Výchozí hodnota zůstává 100. Dokud má server více než 100 agentů, starší verze aplikací OpenBot se k němu nemohou připojit, dokud se neaktualizují.",
+          "Diktujte do pole pro zprávu ve webové aplikaci. Server zapíše text pomocí vlastního modelu rozpoznávání řeči, který rozpozná jazyk, kterým mluvíte. Server musí mít verzi 0.78.0 nebo novější.",
+          "Nastavte kryptopeněženku NEAR připojeného serveru. Vlastníci a správci tak učiní v Nastavení serveru › Trezor › Krypto v desktopové aplikaci nebo ve webovém klientu. Podpis přístupovým klíčem se otevře v prohlížeči vašeho počítače. Fungují také platební karty v chatu pro daný server.",
+          "Změňte tarif hostovaného serveru ve Fakturaci. V nabídce serveru vyberte „Změnit tarif“. Přechod na vyšší tarif začne okamžitě a zaplatíte pouze za zbývající dny období. Nižší tarif začne při obnovení. Po povýšení se server přesune na stroj nového tarifu, jakmile jej nikdo nepoužívá, nebo když vyberete „Přesunout nyní“."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Volba „Načítat vzdálený obsah v chatech“ je opět ve výchozím nastavení zapnutá. Stránky agentů se spouštějí okamžitě a obrázky, ikony webů i diagramy v chatech se načítají bez kliknutí, stejně jako před verzí 0.81.0. Pokud jste nastavení vypnuli, zůstane vypnuté. Vlastníci a správci jej mohou vypnout v Nastavení serveru › Obecné › Soukromí.",
+          "Ztlumený agent nezobrazuje počet nepřečtených zpráv. Jeho nepřečtené odpovědi se nepřičítají k počtům složek, kartě Nepřečtené, filtru Nepřečtené ani k doku agentů. Otázka nebo schválení se stále zobrazí. Zrušením ztlumení agenta jeho počet znovu uvidíte.",
+          "Připojený server, který jste již dříve otevřeli, zobrazí při přepnutí své agenty a chaty okamžitě. OpenBot načte nová data na pozadí a nezobrazuje načítací obrazovku.",
+          "Sdílený fond účtů již nepřesouvá agenty mezi účty Gemini. Google může pozastavit účty, které nástroj automaticky přepíná. Každý agent Gemini zůstává na účtu, který pro něj vyberete."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent, který ukončí svůj tah bez odpovědi, nyní pokračuje sám, pokud práce není hotová. Dříve se požadavek zastavil s oznámením a museli jste požádat znovu.",
+          "Agent s otevřenými kroky v plánu pokračuje, dokud na nich stále pracuje. Dříve se zastavil po tahu, který neoznačil žádný krok jako hotový, a museli jste poslat zprávu nebo kliknout na „Pokračovat v práci“.",
+          "Agent, jehož vlákno čeká na vaši odpověď nebo schválení, se nyní zobrazí v části „Potřebuje vás“ v postranním panelu. Kliknutím na agenta toto vlákno otevřete. Dříve se tam zobrazovaly jen otázky v hlavním chatu a otázku jste museli hledat na stránce Vlákna.",
+          "Chat již po příchodu nové zprávy neskáče zpět nahoru na starou zprávu. Dříve k tomu docházelo po otevření staré zprávy z připnutí, výsledku hledání, odkazu na odpověď nebo oznámení, když ji chat nemohl zobrazit. Nyní chat přejde na toto místo jednou a poté zůstane tam, kde jste.",
+          "Na Windows se OpenBot již nezavře po několika resetech ovladače GPU. Agenti i rutiny pokračují. Když GPU selhává opakovaně, OpenBot se jednou restartuje, jakmile agenti nepracují, a do dalšího spuštění vykresluje přes CPU.",
+          "Na macOS vás OpenBot již nestahuje zpět do své plochy Space, když přejedete nebo přepnete na jinou plochu Space. Dříve Dynamic Island nebo dok agentů způsobily, že se macOS o chvíli později vrátil k oknu OpenBotu, a to i z celé obrazovky.",
+          "OpenBot již po spuštění na několik sekund nezamrzá, když máte dlouhé chaty. Čištění starých událostí chatu na pozadí nyní běží v krátkých krocích a začíná 1 minutu po otevření aplikace. Pro získání opravy musí mít server tuto verzi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.81.3",
+    "date": "2026-11-30",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Tlačítko „Pokračovat v práci“, delší práce agentů a mnoho oprav níže fungují na serveru jen tehdy, když má tuto verzi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Tlačítko „Pokračovat v práci“ se zobrazuje na řádku, který hlásí, že se agent zastavil před koncem požadavku. Dá agentovi pokyn pokračovat od místa, kde skončil."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agenti pokračují v práci na dlouhých požadavcích, dokud každý tah přináší pokrok. Agent se zastaví, když 3 tahy po sobě nepřinesou pokrok, nebo po 30 automatických pokračováních.",
+          "Agenti sami volí drobné detaily, jako je název nebo formát souboru, a sdělí vám, co vybrali. Ptají se vás pouze tehdy, když vaše odpověď mění výsledek.",
+          "Seznam serverů, váš profil a vaše kredity se na ostatních zařízeních aktualizují zhruba za 1 sekundu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent Claude Code se zotaví, když Claude Code nenajde uloženou relaci chatu. Dříve každá zpráva selhala s chybou „No conversation found with session ID“.",
+          "Na připojeném serveru se chat agenta již po několika promptech nepřestává aktualizovat.",
+          "Na Windows OpenBot méně zamrzá při spouštění, zastavování nebo kontrole programů agentů a v prvních minutách po aktualizaci.",
+          "Když Google uzamkne modely Gemini vašeho tarifu do času obnovení, agent Antigravity počká do tohoto času nebo přejde na svůj záložní model.",
+          "Hostovaný server se jednou sám restartuje, pokud se jeho agenti nespustí do 15 minut po startu serveru.",
+          "Vyhledávání v chatu je rychlejší a odpovědi v chatu se vykreslují rychleji."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.81.2",
+    "date": "2026-11-29",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Vyšší limit účtů, změny přístupu MCP a mnoho oprav níže fungují na serveru jen tehdy, když má tuto verzi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Rozšíření Chrome má v nastavení přepínač „Sdílet panely prohlížeče“. Sdílení panelů zůstává zapnuté, dokud přepínač nevypnete."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Poskytovatel může nyní uchovávat až 100 účtů. Dříve byl limit 20.",
+          "Vaše připojení k serverům zůstávají otevřená, zatímco se server OpenBot Signal restartuje nebo zastaví kvůli údržbě.",
+          "Na připojeném serveru běží MCP server přidaný členem pouze u agentů, které tento člen smí spravovat. Členové již nevidí tajné hodnoty MCP serverů, které nemohou spravovat."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent Codex nyní odpoví na zprávu, kterou odešlete během jeho práce. Dříve mohla zpráva zůstat bez odpovědi.",
+          "Agent může klikat, psát a posouvat ve sdíleném panelu Chrome, který není v popředí. Dříve se každá akce zastavila po 20 sekundách.",
+          "Když přepnete server, pracovní prostor druhého serveru se zobrazí ihned, jakmile je připravený.",
+          "Nabídky, vyskakovací okna a popisky jsou opět neprůhledné na počítači vykreslujícím přes CPU, například na virtuálním stroji.",
+          "V dlouhém chatu se každá odpověď zobrazí pod zprávou, na kterou reaguje."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.81.0",
+    "date": "2026-11-27",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Nastavení vzdáleného obsahu, rychlejší chaty a kanály, videa na plátně a mnoho oprav níže fungují na serveru jen tehdy, když má tuto verzi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Vkládejte na plátno videa a zvukové soubory. Přetáhněte je, vložte nebo nahrajte stejně jako obrázky. Krok s datovým zdrojem klip přehraje a může jej poslat agentovi nebo kroku videa.",
+          "Nové nastavení serveru „Načítat vzdálený obsah v chatech“ najdete v Nastavení serveru › Obecné › Soukromí. Dokud je vypnuté (výchozí stav), chaty nenačítají nic z jiných webových stránek, dokud nekliknete.",
+          "Vkládejte obrázky do chatu rozšíření Chrome: v chatech agentů, ve vláknech i v kanálech."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Na připojeném serveru udržují desktopová aplikace i webový klient agenty, kanály, rutiny, workflow a nejnovější zprávy automaticky aktuální. Server posílá jen to, co se změnilo.",
+          "Na připojeném serveru se reakce, označení přečtení, přepínače rutin, příkazy kanálů a změny zpráv ve frontě zobrazují okamžitě. Chaty a kanály se otevírají dříve.",
+          "Server s mnoha agenty nebo dlouhou historií zpráv využívá mnohem méně CPU. Při 70 000 zprávách je odeslání zprávy i otevření konverzace 5 až 30krát rychlejší.",
+          "Většina cen v kreditech OpenBot pro obrázky a videa je nižší, a to až o 80 %.",
+          "Nabídky, výběry, popisky i karty využití a kreditů mají nyní vzhled matného skla. Když vypnete efekty rozmazání, jsou neprůhledné."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "MCP server, který přidáte na adrese jiného MCP serveru, se nyní přihlásí ke svému vlastnímu účtu. Dříve oba servery sdílely jedno přihlášení.",
+          "Když vedoucí kanálu nemůže směrovat zprávu, kanál nyní sdělí proč a co udělat dál.",
+          "Obrázky v chatu na připojeném serveru mají svou správnou velikost ještě před načtením, takže chat neposkakuje.",
+          "Na Windows se aplikace již zhruba každých 5 minut nezastaví na několik sekund při čtení využití tarifu Claude.",
+          "Když bezpečnostní kontrola modelu odmítne obrázek nebo video za kredity OpenBot, workflow i agent nyní sdělí důvod. Žádné kredity se neodečtou."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.80.0",
+    "date": "2026-11-26",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Znovu zrychlí server s velkou historií chatu po verzi 0.79.0. Aplikace pro Apple Watch, živé kurzory ve workflow, režim Rozložit a mnoho oprav níže fungují na serveru jen tehdy, když má tuto verzi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Váš server odpovídá aplikaci OpenBot pro Apple Watch přímo. Hodinky fungují, i když je OpenBot na iPhonu na pozadí nebo zavřený. Požadavky a odpovědi jsou mezi hodinkami a serverem koncově šifrované.",
+          "Sledujte kurzor a vybraný krok každé další osoby, která má otevřené stejné workflow.",
+          "Nastavení › Poskytovatelé › Sdružovat účty má novou možnost Rozložit. Přiděluje agenty na účty s největším zbývajícím limitem, aby se využily všechny účty. Výchozí zůstává možnost Nejprve naplnit.",
+          "Každá platba z peněženky NEAR zobrazí v chatu kartu se svým stavem a odkazem na transakci. Při nastavování peněženky nebo změně jejích limitů můžete zadat vlastní denní limit.",
+          "MAGI-2 vytváří 1080p videoklipy se zvukem za kredity OpenBot. Agent, který neurčí žádný model videa, jej nyní použije."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Stránka Využití zobrazuje náklady a tokeny jako skládané sloupce s jednou barvou pro každého poskytovatele. Během načítání nového přehledu ponechává na obrazovce ten předchozí.",
+          "Stránka Koupit kredity zobrazuje každý balíček kreditů jako kartu s vlastní barvou, cenou a cenou za jeden kredit.",
+          "Licence Team nyní pokrývá až 25 uživatelů. Dříve bylo maximum 10."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Server s velkou historií chatu je po přechodu na verzi 0.79.0 opět rychlý. Dříve čištění starých událostí chatu server každou minutu na mnoho sekund zastavilo.",
+          "Psaní v poli pro zprávu se již neseká, zatímco agent píše svou odpověď.",
+          "Na Windows agenti s Ovládáním počítače opět vidí plochu. Od verze 0.77.0 dostávali černý obrázek.",
+          "Dlouhý chat s mnoha obrázky využívá mnohem méně paměti.",
+          "Časované rutiny se po krátké chybě databáze opět samy spustí. Dříve jedno neúspěšné čtení zastavilo všechny časované rutiny."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.79.0",
+    "date": "2026-11-25",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Nástroje pro obrázky a videa za kredity, žádosti o polohu a mnoho oprav níže fungují na serveru jen tehdy, když má tuto verzi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agenti mohou vytvářet obrázky a videa za kredity OpenBot a upravovat vaše fotografie. Schvalovací karta zobrazuje model, cenu a zadání. Před povolením můžete vybrat jiný model. Položka Kredity v levé liště zobrazuje váš zůstatek. Vlastník nebo správce může zapnout či vypnout „Agenti mohou používat kredity“.",
+          "Agenti mohou platit webům kryptoměnou z peněženky NEAR Intents. Připojte ji v Nastavení serveru › Trezor › Krypto pomocí přístupového klíče a přidejte prostředky. Platba čeká na vaše schválení v chatu, pokud pro daný web nevyberete „Vždy povolit“. Denní rozpočet omezuje, kolik agenti mohou utratit. Peněženka platí jen pro tento počítač a platby používají skutečné prostředky.",
+          "Každý účet získá 10 uvítacích kreditů zdarma. Na stránce Kredity můžete také uplatnit kód kreditů pomocí Uplatnit kód.",
+          "Panel prohlížeče agenta může požádat o vaši polohu. Chat se vás nejprve zeptá a vyberete Blokovat, Vždy povolit nebo Povolit. Dříve prohlížeč požadavek vždy blokoval.",
+          "Postranní panel má nad seznamem chatů karty: Vše, Nepřečtené a vámi zvolené složky. Každá karta zobrazuje své nepřečtené chaty."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Nový krok workflow nyní začíná s modelem, který lze spustit. Textový krok použije váš upřednostňovaný model nebo běžný model připojeného poskytovatele.",
+          "Když máte pouze bezplatné kredity, seznam modelů na schvalovací kartě označuje modely dostupné za bezplatné kredity štítkem „Bezplatné kredity“.",
+          "Postranní panel lze rozdělit až na tři skupiny nad sebou. Tažením čáry mezi dvěma skupinami změníte jejich výšku."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Aplikace méně zamrzá, zejména na Windows. Výsledky pomalých kontrol krátce ukládá do mezipaměti a pomalou práci provádí na pozadí.",
+          "Když agent Claude dokončí plán v režimu plánování, chat nyní zobrazí plán s tlačítky Schválit a Ukončit plánování. Dříve se schválení nezobrazilo a agent začal rovnou stavět.",
+          "Zpráva od jiného agenta nebo rutiny již nezastaví práci zaneprázdněného agenta Claude.",
+          "Upozornění z webové stránky v panelu prohlížeče agenta již nezakrývá okno OpenBotu, dokud nekliknete na OK. Upozornění se samo zavře a agent dostane jeho text.",
+          "V linuxovém prostředí X11 již psaní v OpenBotu nepřestane fungovat poté, co agent použije Ovládání počítače v jiné aplikaci. Pokud psaní již přestalo fungovat, jednou se odhlaste a znovu přihlaste."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.78.0",
+    "date": "2026-11-24",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Mnoho oprav níže funguje na serveru jen tehdy, když má tuto verzi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Používejte hlas v kanálech. Když nadiktujete zprávu do kanálu, aplikace přečte odpověď agenta nahlas. Hlasovou konverzaci můžete také spustit z pole pro zprávu kanálu.",
+          "Skryjte server z lišty serverů. Server zůstane skrytý i na vašich ostatních počítačích. Výběrem ze složky „Skryté servery“ jej znovu zobrazíte."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Stránka Úkoly se nyní jmenuje Vlákna, stejně jako v mobilní aplikaci a v postranním panelu chatu.",
+          "Streamované odpovědi a souběžně běžící workflow využívají méně CPU a webový klient otevírá server rychleji."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Na Macu tlačítka Připojit a Přidat účet pro Claude nyní otevřou přihlašovací stránku Claude přímo z OpenBotu.",
+          "Když připojení k připojenému serveru přestane posílat data, aplikace se nyní sama znovu připojí.",
+          "Dlouhé kanály na připojeném serveru se otevírají a aktualizují rychleji.",
+          "Výstup „Oznámení“ ve workflow nebo krok čekající na schválení nyní odešle oznámení na telefon.",
+          "Chat Gemini pokračuje i poté, co Google odmítne výsledek nástroje. Dříve každá další zpráva selhala."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.77.0",
+    "date": "2026-11-23",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Na serveru fungují modely za kredity OpenBot, pozastavená a exportovaná workflow, chaty WhatsApp jen pro čtení, žádosti o polohu a volba serveru Signal jen tehdy, když má server tuto verzi.",
+      "Po této aktualizaci již starší verze OpenBotu nemůže otevřít vaše data."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nakupujte kredity OpenBot pro sebe nebo pro server pomocí tlačítka Kredity v liště stránek nebo v Nastavení › Fakturace. Placená licence také každý měsíc přiděluje bezplatné kredity.",
+          "Kroky pro obrázky a videa ve workflow mohou používat modely OpenBot placené vašimi kredity bez dalšího přihlašování. Nastavte u kroku Dávka a vytvořte až 4 výsledky najednou.",
+          "Pozastavte workflow z nabídky workflow. Workflow můžete také exportovat do souboru a importovat na jiném počítači nebo serveru.",
+          "Napište {{ v kroku workflow pro přidání pole z předchozího kroku. Spouštěče Rozvrh, GitHub, Discord, Telegram a Slack nyní také poskytují pole.",
+          "Agent může požádat o vaši polohu, když ji požadavek vyžaduje, například „restaurace poblíž“. Nic se neodešle, dokud neodpovíte.",
+          "Nastavte povolený kontakt nebo skupinu WhatsApp jen pro čtení. Vaši agenti mohou chat číst a OpenBot do něj nikdy nepíše."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Nečinný chat Claude nebo Pi s kontextem 200K a více tokenů se sám zkomprimuje před vypršením své hodinové mezipaměti promptu. Stojí to méně než opětovné čtení celého kontextu. Vypnout to můžete v Nastavení serveru › Poskytovatelé.",
+          "Vyberte server Signal pro svůj server v Nastavení serveru › Obecné. „Automaticky“ vybere nejbližší.",
+          "Agenti Gemini s Plným přístupem používají nástroje OpenBot, jako jsou paměť, prohlížeč a kanály, bez schvalovací karty."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Zpráva odeslaná agentovi Claude během jeho práce se k němu dostane okamžitě, i když právě spouští podagenta nebo dlouhý nástroj.",
+          "Agent ChatGPT (Codex) nastavený na Nejprve se zeptat se vás nyní zeptá, než spustí příkaz nebo upraví soubor.",
+          "Hostovaný nebo vlastnoručně hostovaný server, který přestane odpovídat, se po 10 minutách sám znovu spustí.",
+          "Na macOS již dok agentů nezpomaluje OpenBot ani celý počítač.",
+          "Dlouhé chaty se posouvají plynule. Dříve se chat s více než 100 zprávami při posouvání sekal."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.76.0",
+    "date": "2026-11-21",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Na serveru fungují úkoly běžící současně, účet pro živý hlas, přepínač paměti OpenBot, složky workflow, typované odpovědi workflow a více než 10 účtů jednoho poskytovatele jen tehdy, když má server tuto verzi.",
+      "Po této aktualizaci již starší verze OpenBotu nemůže otevřít vaše data."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agent může rozdělit nesouvisející práci do úkolů, které běží současně. Každý výsledek se vrátí do hlavního chatu a agent výsledky spojí dohromady.",
+          "Prohlédněte si všechna otevřená vlákna agenta na nové kartě Vlákna v postranním panelu. Karta ukazuje počet vláken, která čekají na vás.",
+          "Změňte své klávesové zkratky na nové kartě Klávesnice v Nastavení. Nové zkratky založí vlákno a přepínají na další a předchozí vlákno.",
+          "Workflow se otevírají v panelech a kroky workflow mohou vracet typované odpovědi. Napište {{name}} pro vložení odpovědi do dalšího kroku.",
+          "Nahrajte video MP4 nebo WebM jako pozadí okna v Nastavení › Vzhled.",
+          "Vyberte účet ChatGPT, který používá živý hlas GPT, v Nastavení › Hlas."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Poskytovatel uchovává až 20 účtů. Dříve byl limit 10.",
+          "Diktování nahrává až 10 minut. Dříve se zastavilo po 2 minutách.",
+          "Vlákno načte starší zprávy, když posunete pohled blízko horního okraje. Nemusíte klikat na tlačítko."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Naplánovaná rutina se již potichu nevypne, když spuštění nemá co hlásit.",
+          "Dlouhý chat si během streamování odpovědi zachová všechny zprávy ve správném pořadí.",
+          "Propojené číslo WhatsApp již nepřestane přijímat zprávy, zatímco stále zobrazuje „Připojeno“.",
+          "Na Windows agenti OpenCode opět spouštějí příkazy. Dříve často selhávali s chybou „opencode-pty request timed out“.",
+          "Agent, kterého jste ztlumili, vám již neposílá oznámení, když odpoví v kanálu."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.75.0",
+    "date": "2026-11-20",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Na serveru fungují nastavení kroku workflow, Spustit od tohoto kroku, převod vlastníka, tlačítko Aktualizovat vše a mnoho oprav pro agenty jen tehdy, když má server tuto verzi.",
+      "Po této aktualizaci již starší verze OpenBotu nemůže otevřít vaše data."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Mluvte s agentem pomocí stisknutí a mluvení. Během mluvení držte tlačítko nebo klávesu pro mluvení. Po puštění OpenBot odešle, co jste řekli. Klávesu změníte v Nastavení › Hlas.",
+          "Spusťte workflow znovu od jednoho kroku. V nabídce kroku vyberte Spustit od tohoto kroku. Předchozí kroky si ponechají své odpovědi a znovu se nespustí.",
+          "Podívejte se na nastavení a vstupy, které vytvořily výsledek kroku workflow. Vyberte Nastavení na kroku a poté Použít toto nastavení pro opakované spuštění stejným způsobem.",
+          "Předejte svůj server jinému účtu OpenBot. V Nastavení serveru › Členové zadejte e-mail nového vlastníka. Server změní majitele, jakmile nabídku přijme.",
+          "Aktualizujte všechny poskytovatele najednou. Nastavení › Poskytovatelé zobrazí Aktualizovat vše, když má jeden nebo více poskytovatelů aktualizaci."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "OpenBot každou hodinu aktualizuje stažená CLI poskytovatelů, jakmile je k dispozici nová verze. Aktualizace počká, dokud agenti nejsou nečinní.",
+          "Každé vlákno agenta může používat panely prohlížeče otevřené v hlavním chatu nebo v jiném vlákně téhož agenta.",
+          "Karta Rutiny zmizela z postranního panelu. Rutiny nadále běží. Spravujte je v nastavení agenta, na stránce Rozvrh a v Nastavení serveru › Rutiny."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Restart pro staženou aktualizaci nyní počká, dokud agenti nedokončí práci, s možností Zrušit restart. Dříve se OpenBot zavřel okamžitě a přerušil úkol agenta.",
+          "Agent již po restartu nebo dosažení limitu využití nezůstává ve stavu „pracuje“ s čekajícími zprávami. Zastavený tah se zobrazí jako přerušený a čekající zprávy se spustí.",
+          "Vytížený server s mnoha agenty a připojenými zařízeními již nevyčerpá paměť a nezamrzá při výběru dalšího tahu.",
+          "Zpráva odeslaná po přestávce již nezůstává ve stavu „Neodesláno“ s hlášením „Pro pokračování připojte Claude“, když je Claude přihlášený.",
+          "Panely prohlížeče agenta, které nikdo nepoužívá, přestanou po 2 minutách zatěžovat procesor."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.74.0",
+    "date": "2026-11-19",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Na serveru fungují zmenšené kopie obrázků na plátně Workflow, vlastní délky videí a agenti dokončující požadavek bez „pokračuj“ jen tehdy, když má server tuto verzi.",
+      "Pokud je na Linuxu OpenBot po aktualizaci stále pomalý, smažte soubor `~/.config/OpenBot/gpu-crash.json` a spusťte OpenBot znovu.",
+      "Pokud jste u agenta Mistral nastavili Přemýšlení v nastavení poskytovatele, vyberte úroveň znovu v nabídce Úroveň uvažování a starý řádek Přemýšlení vynulujte."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Sdílejte svůj zvací odkaz v Nastavení › Pozvat přátele. Karta zobrazuje váš kredit i přátele, kteří se přidali. Přítel získá slevu 10 % na každou platbu a vy získáte 10 % z každé jeho zaplacené faktury jako kredit.",
+          "Seskupujte uzly na plátně workflow. Vyberte je a stiskněte Seskupit (⌘G). Skupinu můžete sbalit do jedné karty balíčku a zrušit ji pomocí Zrušit seskupení (⇧⌘G).",
+          "Nastavte kroku videa na plátně workflow libovolnou délku, kterou podporuje jeho model Sunra nebo Higgsfield. V nabídce Délka vyberte Vlastní a použijte posuvník.",
+          "Otevřete Marketplace z řádku Aplikace v nastavení agenta. Připojte aplikaci nebo přidejte vlastní MCP server pomocí Přidat vlastní.",
+          "Když se přihlásíte na novém počítači a váš účet už má servery, první krok je zobrazí. Otevřete některý z nich a pokračujte s jeho agenty a chaty."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agenti dokončí váš požadavek bez toho, abyste museli psát „pokračuj“. Když část požadavku není hotová, agent v ní pokračuje, a to nejvýše 3krát. Otázka vyžadující vaši volbu nebo schválení agenta stále zastaví.",
+          "Karty v postranním panelu si zachovávají svůj název i jednotnou šířku. Když se karty nevejdou, řádek se posouvá a nabídka na konci řádku zobrazí ostatní karty. Prostřední kliknutí kartu zavře.",
+          "Na připojeném serveru se obrázky na plátně Workflow zobrazují mnohem rychleji. Plátno dostane zmenšenou kopii každého obrázku a plný obrázek se otevře v prohlížeči.",
+          "Vlákno nyní vypadá stejně jako chat agenta. Zprávy od jednoho odesílatele se zobrazují jako jeden blok a kroky odpovědi se zobrazují vedle ní."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent Claude nebo ChatGPT již nezůstává celé hodiny ve stavu „pracuje“, když poskytovatel přestane odpovídat. Po 15 minutách bez výstupu (60 minut při běhu nástroje) OpenBot tah ukončí a zprávy ve frontě pokračují.",
+          "Když je vypnutá volba „Použít moje nastavení Claude Code“, agenti Claude již nenačítají vaše globální instrukce a pravidla Claude Code. Každý tah je rychlejší a levnější. Chcete-li je zachovat, zapněte „Použít moje nastavení Claude Code“.",
+          "Vaši agenti pracují dál, zatímco OpenBot stahuje aktualizaci poskytovatele. Stahování, které minutu nepřijme žádná data, se zastaví a při dalším pokusu pokračuje tam, kde skončilo.",
+          "Agenti si opět posílají zprávy mezi sebou přímo. Dříve vás karta žádala o schválení každého předání a práce se do schválení zastavila.",
+          "Agent s automatickými záložními modely přejde na další záložní model ve více případech, například při omezení rychlosti nebo když Gemini ztratí spojení s Google."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.73.0",
+    "date": "2026-11-18",
+    "notices": [
+      "Po instalaci této verze se již na tomto počítači nebo serveru nemůžete vrátit ke starší verzi OpenBotu. Tato verze zmenšuje databázi a starší verze ji nedokáže otevřít.",
+      "Aktualizujte také každý připojený server na tuto verzi. Na serveru fungují vlastní rozměry obrázků, modely a ceny Sunra a Higgsfield a rychlejší načítání mnoha agentů jen tehdy, když má server tuto verzi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Zobrazte vedlejší vlákna každého agenta v postranním panelu. Vyberte šipku na konci řádku agenta nebo podržte kurzor na řádku pro zobrazení všech jeho vláken.",
+          "Filtrujte postranní panel tlačítkem filtru na konci vyhledávacího pole. Zobrazte jen agenty nebo kanály, jen nepřečtené chaty nebo pracující agenty, případně jen chaty ve vybraných složkách.",
+          "Nastavte kroku obrázku na plátně workflow vlastní velikost v pixelech nebo poměr stran 4:5 či 5:4.",
+          "Plátno workflow zobrazuje všechny obrazové a video modely Sunra a Higgsfield a tlačítko Spustit ukazuje cenu v kreditech.",
+          "Vypněte Rozmazání pozadí a Pohyblivé tváře agentů v Nastavení › Vzhled › Pohyb, aby OpenBot běžel na pomalejším počítači rychleji."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Jedno workflow může upravovat více lidí současně. Plátno průběžně přidává změny ostatních, jak je ukládají.",
+          "OpenBot využívá mnohem méně CPU, když pracuje mnoho agentů, a můžete psát bez zpoždění.",
+          "Agenti dokončí platbu i tehdy, když banka vyžaduje kód 3-D Secure. Pokud je kód v e-mailu nebo SMS, které agent může číst, agent jej zadá.",
+          "Nastavení serveru › Přenos › Kopírovat na jiný server nyní kopíruje také workflow a toky rutin agentů."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Databáze OpenBot zabírá mnohem méně místa. Po aktualizaci OpenBot postupně v malých krocích odstraní staré kopie zpráv v chatu.",
+          "Na Windows aktualizace opět zobrazuje svůj průběh.",
+          "Připojený server s mnoha agenty i velký kanál se otevírají rychleji.",
+          "Chaty Gemini s mnoha obrázky nebo dlouhou historií již nepřestávají fungovat a Gemini vás již při zahájení nového chatu nežádá o opětovné přihlášení.",
+          "Desktopová aplikace se opět připojuje k serveru s OpenBot v0.34.1 nebo starším."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.72.0",
+    "date": "2026-11-16",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Na serveru fungují CRM, Přidat účet pomocí kódu, pozadí nastavené agentem, složky Knihovny spravované agenty a zprávy do běžícího tahu Devin jen tehdy, když má server tuto verzi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Přehrávejte animované pozadí za celým oknem. Vyberte scénu, například Jezírko s kapry koi nebo Světlušky, v Nastavení › Pozadí, nebo požádejte agenta, aby pro vás nějakou vytvořil.",
+          "Spravujte kontakty, zákazníky a platby na nové stránce CRM. Jde o experimentální funkci: vlastník nebo správce ji zapne v Nastavení serveru › Experimentální. Umí importovat ze Stripe a agenti navrhují změny, které vlastník nebo správce schvaluje.",
+          "Odpovídejte agentovi přímo v chatu doku agentů. Povolte či zamítněte příkaz, odpovězte na otázku nebo dokončete krok v prohlížeči bez otevírání hlavního okna.",
+          "Uspořádejte Knihovnu pomocí dlaždic složek, Oblíbených, Nedávných a funkce Zpět. Přetažením souborů na Nová složka vytvoříte složku nebo požádejte agenta, aby své složky uspořádal.",
+          "Přidejte účet ChatGPT (Codex), Grok nebo Claude pomocí kódu. Otevřete nabídku vedle Přidat účet a vyberte Přidat účet pomocí kódu.",
+          "Zpráva odeslaná během práce agenta Devin nebo OpenCode se zařadí přímo do běžícího tahu. Vyžaduje Devin CLI 3000.12.57 nebo OpenCode 2.3.0 a novější."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Nastavení má nové rozvržení. Sekce jsou v pojmenovaných skupinách a Nastavení serveru má nové sekce Paměť a Výchozí nastavení agentů. Na macOS OpenBot používá systémové písmo.",
+          "Vlastní MCP servery přidávejte a upravujte v Marketplace › Aplikace. Nastavení serveru již sekci MCP neobsahuje.",
+          "V chatu s agentem nyní vaše bubliny přebírají barvu avataru agenta. Změnit to můžete v Nastavení › Vzhled › Vaše bubliny.",
+          "Hlasová konverzace již neotevírá postranní panel. Ovládací prvky hlasu zobrazuje malá lišta v horní části chatu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Chat, který ztratí svou uloženou relaci nebo je příliš velký, již nezůstane nefunkční. Agent spustí novou relaci s historií chatu a odpoví na vaši zprávu.",
+          "Více agentů přechází na svůj záložní model, když limit využití nebo chyba poskytovatele zastaví tah, včetně agentů Grok, Hermes a Claude.",
+          "Agenti mohou používat uložené přihlášení na více místech, například v přihlašovacím formuláři uvnitř rámečku.",
+          "Rutina zůstane zapnutá i po neúspěšném spuštění a spuštění naplánované na dobu, kdy poskytovatel nemohl běžet, se spustí později.",
+          "OpenBot využívá méně CPU a baterie: videa v chatu i ve skrytých panelech prohlížeče se pozastaví, když je nevidíte."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.71.0",
+    "date": "2026-11-14",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Na serveru fungují Zastavit pro spuštění rutin, soubory odesílané agenty bez textu a klíče API na původní cestě jen tehdy, když má server tuto verzi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Stisknutím dvěma prsty na touchpadu nebo dotykové obrazovce přiblížíte oblast pod kurzorem. Diagramy, plátna a prohlížeč obrázků si uchovávají vlastní přiblížení.",
+          "Zastavte spuštění rutiny na plátně Rutiny: vyberte Zastavit v horní liště nebo v podrobnostech rutiny. Spuštění skončí jako Zrušeno.",
+          "Agenti mohou odeslat soubor nebo obrázek bez textu do chatu na WhatsApp, Telegramu, Slacku nebo Discordu.",
+          "Opět si můžete koupit hostovaný server Starter. Má 25 GB úložiště.",
+          "Používejte předplatné ClinePass s agenty Cline. Nabídka modelů zobrazuje modely ClinePass."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Na Plátně můžete poznámku, volný text, tvar nebo krok přetahovat přímo za jeho text. Kliknutím na text umístíte kurzor na místo kliknutí.",
+          "Zpráva odeslaná během práce agenta Antigravity vstoupí přímo do běžícího tahu. Vyžaduje Antigravity CLI 1.5.0 nebo novější.",
+          "Rutina, jejíž úkol říká zastavit po dokončení práce, se nyní sama pozastaví. Znovu ji zapnete ze svého seznamu rutin.",
+          "Trezor nyní upozorňuje, že každý agent může číst soubory klíčů API ostatních agentů, protože všichni agenti běží pod stejným systémovým uživatelem."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Skripty, MCP servery a nastavení poskytovatelů, které čtou klíče API z Trezoru z jejich souborů, opět fungují po aktualizaci na verzi 0.70.0.",
+          "Agent Claude si ve svém profilu zachová svůj model, i když Claude Code změní svůj výchozí model.",
+          "Když Claude zastaví tah na měsíčním limitu útraty, agent se záložními modely pokračuje na dalším modelu.",
+          "Agenti získají celý přepis videa, které má titulky, například videa z YouTube.",
+          "OpenBot využívá méně CPU: panely prohlížeče, které nevidíte, zpomalí a pohybující se světlo na řádku aktivity agenta je úspornější."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.70.0",
+    "date": "2026-11-13",
+    "notices": [
+      "Aktualizujte také každý připojený server na tuto verzi. Restart serveru, výchozí nastavení agentů, limity vláken a nové kroky Workflow fungují na serveru jen tehdy, když má tuto verzi."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Restartujte server, který hostujete sami, přímo z aplikace: jako vlastník nebo správce vyberte v nabídce serveru Restartovat server.",
+          "Vyberte, kteří agenti mohou používat jednotlivá přihlášení, karty, kontakty a klíče API v Nastavení serveru › Trezor. Agent vidí a vyplňuje pouze položky, které smí používat.",
+          "Workflow mají kroky Obrázek a Video. Vytvářejte obrázky a krátká videa pomocí modelů GPT Image, Grok Imagine nebo Sunra a připojujte obrázky jako reference.",
+          "Připojte Sunra a TryPost z katalogu Aplikací. Agenti pak mohou vytvářet média za vaše kredity Sunra a navrhovat i publikovat příspěvky na sociální sítě.",
+          "Vlastníci a správci mohou v Nastavení serveru › Obecné nastavit, kolik vláken běží současně na serveru i pro každého agenta.",
+          "Zobrazujte agenty s novými zprávami v doku: zapněte tuto možnost v Nastavení › Dok agentů. Pravým kliknutím na takového agenta a volbou Přidat do doku jej tam ponecháte natrvalo.",
+          "Přidejte více než jeden účet Cursor. Každý agent může používat jiný účet."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Klíč API uložený pouze pro jednoho agenta je nyní uchováván v šifrovaném Trezoru. Klíče, které agenti čtou, mají novou cestu, takže skript se starou cestou musí použít novou.",
+          "Nastavení agentů, například Nasměrovat agenty během práce, jsou nyní v Nastavení serveru › Agenti pro každý server, včetně tohoto počítače.",
+          "V celém zobrazení prohlížeče je pole pro zprávu opět dole uprostřed stránky.",
+          "Záhlaví chatu zobrazuje za jménem agenta jeho roli, například „Brock · Vedoucí prodejny“."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot se otevírá rychleji, když máte dlouhé chaty.",
+          "Na Windows a Linuxu se OpenBot zeptá před ukončením, zatímco agenti pracují. Výběrem Nechat běžet skryjete okno a necháte agenty dokončit práci.",
+          "Zařízení se opět připojí k serveru, když spojení jednoho zařízení při nastavování vypadne. Živý náhled prohlížeče agenta na připojeném serveru také zůstává otevřený na pomalém připojení.",
+          "Když požádáte agenta o snímek webové stránky, nyní obrázek přiloží ke své odpovědi.",
+          "Bezplatné modely OpenCode opět odpovídají, i když je uložen klíč OpenCode Go."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.69.0",
+    "date": "2026-11-12",
+    "notices": [
+      "Skrytí agenti nyní nadále pracují. OpenBot vypnul rutiny agentů, které jste skryli před touto verzí, takže si zapněte rutiny, které chcete."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Připněte zprávu v chatu agenta: klikněte na ni pravým tlačítkem a vyberte Připnout. Tlačítko připnutí v záhlaví chatu zobrazuje připnuté zprávy ze všech chatů agenta.",
+          "Knihovna má složky a tři zobrazení. Agent také může soubory, které přikládá, ukládat do vámi pojmenované složky.",
+          "Naučte agenta úkol: v nabídce + vyberte Naučit úkol a proveďte úkol v prohlížeči agenta. Agent uloží kroky jako dovednost.",
+          "Sdružujte účty poskytovatele v Nastavení. Agenti používají jeden účet, dokud se nepřiblíží limitu využití, a poté přejdou na další účet.",
+          "Přidávejte dovednosti z GitHubu: vložte odkaz na veřejný repozitář do vyhledávání v Marketplace › Dovednosti.",
+          "Nastavení serveru › Přenos dokáže exportovat úplnou kopii serveru a zkopírovat agenty na jiný server v jednom kroku.",
+          "Ztlumte agenta z jeho nabídky v postranním panelu. Ztlumený agent neposílá oznámení ani nepřehrává zvuk."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Zpráva, kterou pošlete agentovi během práce, nyní nasměruje běžící tah. Chcete-li ji zařadit do fronty jako dříve, vypněte Nasměrovat agenty během práce v Nastavení › Agenti.",
+          "Skrytý agent nadále pracuje. Spouští své rutiny a zobrazí se v části Potřebuje vás, když čeká na vaši odpověď.",
+          "Otevřený server se zobrazuje jako logo ve spodní části lišty stránek. Tlačítko Nový je na konci vyhledávacího pole postranního panelu.",
+          "OpenBot používá Electron 45.3.0 s Chromium 156 a v prohlížeči agenta se načte více webů s kontrolou botů."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot se spouští rychleji, zejména na Windows, a pomalejší počítač zůstává po spuštění použitelný.",
+          "OpenBot zůstává po restartu plynulý, i když máte mnoho úkolů nebo vláken.",
+          "Na Linuxu a Windows OpenBot po zavření hlavního okna řádně dokončí ukončení.",
+          "Rutiny běží včas i po úpravě systémového času počítače.",
+          "Text zkopírovaný z chatu již nemá prázdné řádky na začátku ani na konci."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.68.0",
+    "date": "2026-11-11",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nastavení kanálu obsahuje volbu Prohlížeč. Vyberte, zda může prohlížeč v kanálu používat každý člen, jeden člen nebo žádný.",
+          "Postranní panel kanálu má karty Prohlížeč a Soubory. Zobrazují panely prohlížeče členů kanálu a soubory odeslané v kanálu.",
+          "Pravým kliknutím na Dynamic Island nebo dok agentů jej skryjete. Agenta můžete také přetáhnout na nové místo v doku a změnit velikost doku v Nastavení.",
+          "Skupinu Nepřečtené v postranním panelu můžete vypnout. Klikněte pravým tlačítkem na nadpis Nepřečtené nebo nastavte Řadit chaty na Ručně.",
+          "Když nová verze nedokáže 3krát po sobě nastartovat, otevře se okno pro obnovení. Můžete to zkusit znovu, stáhnout předchozí verzi nebo exportovat diagnostiku."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Nová verze se nejprve dostane zhruba k 1 z 10 počítačů a přibližně o den později ke všem počítačům. Chcete-li ji získat okamžitě, vyberte Zkontrolovat aktualizace.",
+          "Agenti kladou otázky s možnostmi v kartě otázky. Karty s tlačítky slouží pouze ke schvalování."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Chat, který přečtete, již nezůstává ve skupině Nepřečtené. Nepřečtená vedlejší vlákna, například vlákno rutiny, již agenta v této skupině neudržují.",
+          "Na Windows již dok agentů a Dynamic Island nezpomalují kurzor ve všech aplikacích, zatímco pracuje mnoho agentů.",
+          "Tým se již nezastaví, když vedoucí ukončí svůj tah bez odpovědi poté, co mu spolupracující agenti nahlásili výsledky.",
+          "Chat Claude, který je příliš dlouhý, nyní zahájí novou relaci s historií chatu. Dříve každá zpráva selhala s chybou „Prompt is too long“.",
+          "Když účet Claude dosáhne svého 5hodinového limitu, agent přejde na svůj záložní model nebo počká na obnovení.",
+          "Agent dokáže uložit snímek obrazovky z prohlížeče jako soubor a přiložit jej ke své odpovědi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.67.1",
+    "date": "2026-11-10",
+    "notices": [],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Gemini se na Windows opět instaluje a aktualizuje. Ve verzi 0.67.0 se zastavilo s chybou ohledně odkazu nebo speciálního souboru.",
+          "Agent, který pošle zprávu zaneprázdněnému spolupracujícímu agentovi, nyní ví, zda se zpráva dostala do jeho běžícího úkolu. Když zpráva čeká, agent vám dokáže říct proč.",
+          "Během Ovládání počítače agenti již nehlásí, že jejich kurzor není k dispozici. OpenBot vykresluje kurzor tam, kde agent kliká, posouvá nebo se pohybuje."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.67.0",
+    "date": "2026-11-10",
+    "notices": [
+      "Rychlý režim je po této aktualizaci u každého agenta Claude vypnutý. Pokud jste jej používali, zapněte jej znovu ve výběru modelu."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Přidejte server na svém vlastním linuxovém počítači nebo VPS jedním příkazem nebo požádejte agenta, aby jej tam nainstaloval přes SSH.",
+          "Nastavení serveru › Přenos nyní dokáže přenést historii chatu, kanály a workflow na nový server.",
+          "Na Linuxu zůstávají Dynamic Island a dok agentů nad ostatními okny stejně jako na Macu.",
+          "Zapněte Rychlý režim pro agenta Claude nebo vyberte Ultrarychlý pro agenta Codex ve výběru modelu.",
+          "Agenti si ukládají poznatky o webové stránce jako paměť pro daný web a neopakují kroky, které selhaly.",
+          "Katalog Aplikací obsahuje 207 nových aplikací, například monday.com, Miro, Dropbox a Zapier. Připojíte je přihlášením v prohlížeči."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Chaty s nepřečtenými odpověďmi se zobrazují jako první ve skupině Nepřečtené. Pořadí změníte volbou Řadit chaty v nabídce seznamu chatů.",
+          "Na připojeném serveru, například na VPS, mají nyní desktopová i webová aplikace většinu funkcí tohoto počítače.",
+          "Agenti přidávají OpenBot jako spoluautora ke svým git commitům. Autorem zůstáváte vy. Vypnout to můžete v Vaše nastavení › Agenti.",
+          "Agenti dokončují úkoly v prohlížeči v méně krocích a přibližně s o 18 % nižší spotřebou tokenů.",
+          "Gemini nyní běží na Antigravity CLI. Vaše přihlášení Google zůstává zachováno."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agent Claude, kterého zastavíte, se nyní zastaví zhruba za 10 sekund a spustí se jeho zprávy ve frontě.",
+          "Na Windows mohou agenti používat prohlížeč, i když je okno OpenBotu minimalizované nebo v oznamovací oblasti.",
+          "Na macOS volba Restartovat pro aktualizaci již nezavře OpenBot, když běží ze svého obrazu disku. Vyzve vás k přesunutí OpenBotu do Aplikací.",
+          "V hlasové konverzaci již kašel nebo stisk klávesy nepřeruší odpověď agenta."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.66.0",
+    "date": "2026-11-09",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agenti se sami učí nové dovednosti po opravě nebo po postupu, který fungoval. V Nastavení serveru › Obecné vyberte Automaticky, Nejprve se zeptat nebo Vypnuto.",
+          "Přihlášení v Trezoru mohou uchovávat dvoufázový kód a agenti se s ním dokážou přihlásit.",
+          "Na Windows zobrazují Dynamic Island a dok agentů vaše agenty stejně jako na Macu. Dok agentů může obsahovat také kanály.",
+          "Agenti dokážou sledovat veřejná online videa, například odkazy na YouTube nebo TikTok.",
+          "Vyberte více souborů v Knihovně a stáhněte nebo smažte je najednou.",
+          "Agenti mohou za vás poslat týmu OpenBot hlášení chyby nebo nápad na funkci."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Členové kanálu odpovídají, i když pracují ve vlastním chatu, a pozdrav nebo nejasná zpráva míří k vedoucímu.",
+          "Nový agent se otevře s krátkým přivítáním a třemi úvodními úkoly, ze kterých si můžete vybrat.",
+          "Připojte Composio přihlášením v prohlížeči. Již nemusíte zadávat adresu URL a klíč API.",
+          "Nastavení se nyní jmenuje Vaše nastavení a Nastavení serveru má vyhledávací pole.",
+          "Ikona aplikace na macOS má nový skleněný vzhled."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Fronta agenta již nespouští stejnou zprávu opakovaně, zatímco agent čeká na odpověď na vlastní otázku.",
+          "Agent ChatGPT již nekomprimuje opakovaně dokola ani nezůstává bez konce ve stavu „Komprimování kontextu“.",
+          "Agenti na Cursor a některých dalších poskytovatelích si po restartu OpenBotu zachovávají své nástroje OpenBot.",
+          "Agenti mohou používat vzdálený MCP server, ke kterému jste se přihlásili, například n8n, s nejnovější verzí MCP."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.65.0",
+    "date": "2026-11-08",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Stránka Knihovna v liště okna zobrazuje každý obrázek a soubor z chatů serveru.",
+          "Smažte historii chatu nebo kanálu v jeho nastavení. Nastavení, vzpomínky a rutiny zůstanou zachovány.",
+          "Nechte si číst odpovědi nahlas pomocí ElevenLabs nebo xAI a diktujte přes Groq s vlastním klíčem API v Nastavení › Hlas.",
+          "Přidejte Mistral jako poskytovatele.",
+          "Otevřete stránku vytvořenou agentem jako kartu postranního panelu vedle chatu.",
+          "Vyberte barvu pozadí chatu pro Světlý motiv a jinou pro Tmavý motiv v Nastavení › Obecné."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agenti spotřebují méně tokenů v každém požadavku u Claude, Codex, Pi, OpenCode, Grok a Hermes.",
+          "OpenBot využívá méně paměti pro panely prohlížeče, nečinné agenty a okna aplikace.",
+          "Panely prohlížeče agenta počkají na kontroly botů, které projdou samy, a dokončí krátké úkoly v menším počtu kroků.",
+          "Oznámení mají nový vzhled."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agenti nyní použijí přihlášení, které uložíte do správce hesel nebo Trezoru až po zahájení jejich chatu.",
+          "Server se znovu připojí ke službě Signal, když Signal neodpovídá, takže zařízení již do restartu nevidí hlášení „Hostitel je offline.“.",
+          "Dynamic Island a dok agentů již nezpůsobují zasekávání ostatních aplikací během práce agenta.",
+          "Agenti Claude s klíčem Anthropic API nyní využívají propagační API kredit daného klíče."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.64.0",
+    "date": "2026-11-07",
+    "notices": [
+      "Pokud vaši agenti Claude používají váš vlastní soubor CLAUDE.md, dovednosti nebo hooky, zapněte Nastavení › Poskytovatelé › Claude › Použít moje nastavení Claude Code."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Umístěte své agenty do nového doku agentů u okraje obrazovky na macOS. Vypnout jej můžete v Nastavení › Dok agentů.",
+          "Agenti nyní během práce píší krátké průběžné zprávy. Původní styl vrátíte volbou Klasický v Nastavení serveru › Osobnost.",
+          "Zahajte novou konverzaci nebo zkomprimujte kontext kanálu přímo v jeho nastavení.",
+          "Členové připojeného serveru mohou přidávat vlastní MCP servery a připojovat aplikace, například Trello.",
+          "Vyberte, kdo může ovládat tento počítač přes vzdálenou plochu v Nastavení serveru › Vzdálená plocha.",
+          "Používejte OpenBot v hebrejštině a připojte GitLab, Omnisend a ElevenLabs v Marketplace."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Přiložte do chatu soubor libovolného typu, například certifikát nebo profil VPN.",
+          "Webová aplikace otevírá a posílá soubory o velikosti až 100 MB.",
+          "Zpráva zobrazí Reagovat, Odpovědět a Další po najetí myší. Vypněte Nastavení › Obecné › Kompaktní akce zpráv, chcete-li celý řádek.",
+          "Na Macu vyžaduje ⌘Q podržení pouze tehdy, když pracuje některý agent."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Zmínky v příspěvcích na Slacku, Discordu, Telegramu a WhatsApp nyní danou osobu upozorní.",
+          "Když se vyčerpá kvóta poskytovatele, agent pokračuje v práci na svém prvním připraveném záložním modelu.",
+          "Chat, který se znovu komprimoval po každém tahu, nyní po 2 po sobě jdoucích pokusech automatickou kompresi zastaví.",
+          "OpenBot se již nezavře, když akce agenta v prohlížeči čeká na stránku, která přesměrovává.",
+          "Přihlášení z Proton Pass fungují i po restartu OpenBotu."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.63.0",
+    "date": "2026-11-06",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Vyberte v Nastavení › Agenti, kdy karta plánu sama spustí dlouhý úkol, nebo ji nechte spustit až po stisknutí Spustit.",
+          "Vyberte účet poskytovatele při vytváření agenta, pokud má poskytovatel připojen více než jeden účet.",
+          "Změňte, kolik požadavků mohou místní skripty poslat každému agentovi za hodinu v Nastavení › Agenti › Místní skripty.",
+          "Stránka Využití má kartu Dovednosti, která ukazuje, jak často vaši agenti načítají jednotlivé dovednosti a kolik to stojí.",
+          "Připojte Higgsfield v Marketplace pro vytváření obrázků, videí a zvuku."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Výběr barvy chatu má 11 nových přednastavených barev a kód, tabulky i karty v barevné bublině přebírají její barvu.",
+          "Karty, kde agent žádá o odpověď, například formulář pro klíč API, vypadají stejně jako otázky agenta.",
+          "Požádejte agenta v kanálu o vytvoření nového kanálu nebo úpravu jiného kanálu a on to provede přímo tam."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Claude zůstává přihlášený i po restartu nebo aktualizaci OpenBotu a agenti Claude čerpají méně z 5hodinového limitu využití.",
+          "Starší zprávy, které načtete v dlouhém chatu, zůstanou načtené. Chat již neskáče zpět na nejnovější zprávy.",
+          "Automatická komprese chatu ChatGPT (Codex), Muse, Pi nebo Antigravity se po 2 neúspěších po sobě zastaví, takže chat nevyčerpá limit tarifu.",
+          "Hlas GPT funguje s každým agentem, i když agent používá model Codex.",
+          "Prohlížeč vyplňuje uložená přihlášení z Proton Pass."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.62.0",
+    "date": "2026-11-05",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nastavte profilu prohlížeče vlastní proxy v Nastavení serveru › Profily prohlížeče nebo použijte svůj vlastní počítač jako jeho proxy na připojeném serveru.",
+          "Připojte Proton Pass v Marketplace. Prohlížeč vyplňuje přihlášení z trezoru, který s OpenBotem sdílíte.",
+          "Napište @ v chatu agenta pro označení jednoho z jeho panelů prohlížeče nebo vedlejších vláken.",
+          "Nastavení › Hlas má dva další místní modely pro diktování: Parakeet Unified EN a Cohere Transcribe.",
+          "Vlákno zobrazuje modrou tečku, když do něj agent napsal a vy jste jej ještě nečetli.",
+          "Agenti mohou posílat soubory do chatů WhatsApp, Slack, Discord a Telegram a vytvářet repozitáře na GitHubu.",
+          "Stáhněte si Hermes Agent v Nastavení › Poskytovatelé a smažte poskytovatele včetně jeho CLI jedním tlačítkem."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Rutiny opět běží v chatu agenta. Zapněte „Spustit v samostatném vlákně“, chcete-li rutinu držet ve vlastním vlákně.",
+          "Otázky agenta se zobrazují v jedné bublině, vždy po jedné otázce.",
+          "Když agent požádá o klíč API, uloží se klíč ve výchozím nastavení do Trezoru pro všechny agenty.",
+          "Ikony mají jednotnou tloušťku čáry a po najetí myší zbělají."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot spotřebovává méně energie, když je otevřený bez úkolu.",
+          "Dlouhé chaty se posouvají bez zadrhávání a otevírají se rychleji.",
+          "OpenBot již při spuštění nezůstává na „Připojování k OpenBot“ ani na načítací obrazovce serveru.",
+          "Spuštění rutin mají opět k dispozici Ovládání počítače, pokud je u agenta zapnuté."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.61.0",
+    "date": "2026-11-04",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Smažte zprávu v chatu: klikněte na ni pravým tlačítkem a vyberte Smazat. Funguje to v chatech agentů, vedlejších úkolech i kanálech.",
+          "Agenti mohou vytvářet, měnit a spouštět workflow a na stránce Workflow vidíte, jak staví jednotlivé kroky.",
+          "Mluvte s agentem Codex pomocí živého hlasu Codex. Zapněte jej v Nastavení › Hlas.",
+          "Devin a GitHub Copilot jsou noví poskytovatelé v sekci Další poskytovatelé.",
+          "Vyberte barvu chatu pro každého agenta i pro sebe. Agenti mají také více barev avataru.",
+          "Agenti mohou uložit klíč API nebo heslo vložené do chatu do Trezoru.",
+          "Webhookové rutiny přijímají požadavky Standard Webhooks, například ze služeb Composio, Svix, Clerk a Resend.",
+          "Připojte Coinbase, Robinhood nebo RevenueCat z katalogu Aplikací."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Každá rutina agenta běží ve vlastním vlákně, takže rutiny a chat na sebe již nečekají.",
+          "Agenti dokončí větší část úkolu před zastavením a před odesláním, zveřejněním, smazáním nebo platbou se zeptají potvrzovací kartou.",
+          "Odznaky v postranním panelu mají plstěný styl a připnutý kanál zobrazuje počet nepřečtených zpráv."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Kanál s dlouhou historií se opět otevírá rychle.",
+          "Na Linuxu vás OpenBot již po každém restartu nežádá o opětovné přihlášení, když klíčenka neuchová jeho klíč.",
+          "Na Windows vedoucí kanálů opět směrují zprávy a na tomto počítači můžete vytvořit server.",
+          "Když starší OpenBot otevře data uložená novější verzí, nainstaluje nejnovější verzi."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.60.0",
+    "date": "2026-11-03",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Mluvte se svými agenty přes WhatsApp. Propojte číslo v Marketplace › Aplikace › WhatsApp. Samostatné číslo je bezpečnější, protože WhatsApp může blokovat čísla, která vyhodnotí jako automatizovaná.",
+          "Spusťte workflow, když někdo zmíní OpenBot na Slacku nebo ve skupině Telegram, a odešlete jeho výsledek zpět tam.",
+          "Používejte OpenBot v arabštině. Rozvržení se zrcadlí zprava doleva.",
+          "Vypínejte modely v Nastavení serveru › Poskytovatelé. Výběr modelu zobrazuje nejnovější modely jako první a starší modely jsou sbalené.",
+          "Nastavení serveru obsahuje Auditní záznam změn členů, rolí a přístupů agentů.",
+          "Firemní přihlášení: vlastník serveru může připojit Microsoft Entra ID, Okta, Google Workspace nebo jiného poskytovatele OpenID Connect v Členové › Firemní přihlášení. Lidé s firemním e-mailem se pak připojí bez pozvánky.",
+          "Nastavte kanálu obrázek nebo ikonu v nastavení kanálu.",
+          "Kanál může uchovávat vlastní vzpomínky a agent může poslat úkol do kanálu z vašeho přímého chatu.",
+          "Vedlejší vlákna mají u každé zprávy možnost Odpovědět.",
+          "Stahování a nahrávání na připojeném serveru zobrazuje svůj průběh a neúspěšné nahrání má tlačítko Zkusit znovu."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Zprávy v chatu využívají větší část širokého okna.",
+          "Každý soubor otevřený z chatu dostane vlastní kartu v postranním panelu.",
+          "Vložený text delší než 4 000 znaků se převede na přílohu pasted-text.txt, takže zpráva uchová celý text.",
+          "OpenBot je zdarma pro osobní použití a při prvním spuštění to uvádí."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Přihlašovací kódy dorazí uživatelům ve všech regionech.",
+          "Bílé okno po pádu se samo znovu načte.",
+          "Když se Claude nemůže spojit se svým serverem, chat zobrazuje opakované pokusy.",
+          "Agent se záložními modely přejde na další model, když se kredit nebo kvóta vyčerpá ještě před začátkem psaní."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.59.0",
+    "date": "2026-11-02",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Kimi je nový poskytovatel. OpenBot stáhne Kimi Code CLI a přihlásíte se účtem Kimi Code.",
+          "Používejte Hermes Agent od Nous Research jako poskytovatele s vlastními paměťmi, dovednostmi a přihlášeními.",
+          "Na Macu má OpenBot ikonu v řádku nabídek. Po zavření okna se ikona v Docku skryje a úkoly běží dál.",
+          "Spusťte workflow, když někdo zmíní OpenBot na Discordu, a odešlete výsledek zpět jako odpověď, příspěvek nebo reakci.",
+          "Složky v postranním panelu mohou obsahovat další složky až do tří úrovní. Přetáhněte chat nebo složku do jiné složky.",
+          "Vyberte úrovně uvažování Žádná, Minimální a Ultra, když je model nabízí.",
+          "Připnutí agenti a kanály zůstávají stejní na každém zařízení připojeném k serveru.",
+          "Přikládejte do chatu obrázky SVG. Agent přečte text SVG.",
+          "Připojte více než jeden účet Notion a připojte ClickUp z Aplikací.",
+          "Agent vás může požádat o přidání přihlášení, platební karty nebo adresy do Trezoru. Tajné údaje zadáte vy a agent dostane jen název."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Na Macu pro ukončení podržte ⌘Q nebo jej stiskněte dvakrát. Jedno nechtěné stisknutí již vaše agenty nezastaví.",
+          "Agent častěji pokračuje samostatně, když jeho plán stále obsahuje otevřené kroky.",
+          "Vložené obrázky se zobrazují jako miniatury nad polem pro zprávu a odeslané obrázky v plné velikosti.",
+          "Agenti bez fotografie nyní zobrazují měkkou plyšovou figurku, která vystihuje zaměření agenta."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Zmínky a přímé zprávy ze Slacku opět dorazí do OpenBotu, když je počítač s pracovním prostorem Slacku vypnutý.",
+          "Telefony a další zařízení se k vašim serverům připojí okamžitě po probuzení počítače ze spánku.",
+          "Nahrávání v jednom chatu již neblokuje tlačítko Odeslat v ostatních chatech.",
+          "Text zkopírovaný z OpenBotu se do jiných aplikací vkládá bez barev aplikace."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.58.0",
+    "date": "2026-11-01",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Spouštějte workflow z GitHubu: spouštěč GitHub reaguje na nová hlášení, komentáře, pull requesty, revize, selhané kontroly nebo zmínku @openbotgit.",
+          "Upravujte GitHub z workflow: komentujte, přidávejte štítky, přiřazujte, revidujte, zavírejte nebo vytvářejte hlášení jako OpenBot GitHub App.",
+          "Marketplace nabízí 17 nových agentů OpenBot, například QA Tester, PR Shepherd a Chief of Staff, a 15 nových dovedností pro ně.",
+          "Využití zobrazuje měsíční limit OpenCode Go jako třetí sloupec."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Připojený server se otevírá mnohem rychleji. Agenti a postranní panel z vaší poslední návštěvy se zobrazí okamžitě během připojování aplikace.",
+          "Na webu trvá přepnutí na jiný server asi 1 sekundu místo 2 až 3 sekund.",
+          "Okno se při zapnutém Dynamic Island otevírá asi o 3 sekundy dříve."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Zprávu ve frontě lze přesunout, i když ve frontě čeká více než 32 zpráv.",
+          "Tah Pi, který 10 minut nic nepošle, se nyní zastaví se zprávou.",
+          "Vlastní poskytovatel se zobrazí ve výběru modelu, i když není nainstalován OpenCode ani Pi.",
+          "Dlouhé názvy modelů ve výběru modelu se zalomí na druhý řádek."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.57.0",
+    "date": "2026-10-31",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Větvěte konverzaci: klikněte pravým tlačítkem na poslední zprávu agenta v tahu a vyberte Větvit odtud. Otevře se nové vlákno s konverzací až po tuto zprávu.",
+          "Nastavení agenta má stránku Instrukce, která zobrazuje soubor AGENTS.md agenta. Když agent změní své instrukce, chat zobrazí změnu s tlačítkem Zpět.",
+          "Marketplace je na openbot.run. Každý agent a dovednost má vlastní stránku a tlačítko Zkopírovat odkaz ji sdílí.",
+          "Agent dokáže odpovědět na upozornění nebo potvrzení webové stránky, které vyvolala jeho vlastní akce v prohlížeči.",
+          "Zastavený nebo neúspěšný úkol v kanálu má tlačítko Zrušit úkol."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Vzpomínky se otevírají v panelu nastavení agenta s krátkým názvem každé vzpomínky a vyhledávacím polem.",
+          "Agenti posílají méně tokenů v každém požadavku u všech poskytovatelů.",
+          "Každá rutina se zobrazuje jako samostatná karta s přepínačem pro její pozastavení nebo obnovení.",
+          "Nastavení › Oznámení zobrazuje jednu kartu pro každý server s přepínačem Vše, Potřebuje mě a Nic."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Aktualizace v aplikaci se nainstalují i na pomalejších Macích, například na Macích s procesory Intel.",
+          "Nečinný panel prohlížeče agenta využívá mnohem méně paměti.",
+          "Agent na modelu OpenCode Go přejde při dosažení limitu využití Go na svůj záložní model.",
+          "Panel náhledu souboru se aktualizuje, jakmile agent upraví otevřený soubor."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.56.0",
+    "date": "2026-10-30",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agenti provádějí více akcí v prohlížeči v jednom kroku, například zadání hledání, stisknutí Enter a čekání na výsledky. Úkoly v prohlížeči končí dříve a spotřebují méně tokenů.",
+          "Klikněte pravým tlačítkem na zprávu agenta a vyberte Označit jako nepřečtené, abyste se k ní vrátili později.",
+          "Když máte jiný server, můžete z jeho nabídky skrýt Místní server. Jeho agenti, chaty a soubory zůstanou ve vašem počítači.",
+          "Vyberte zvuk, který se přehraje po dokončení úkolu, v Nastavení › Oznámení."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Poskytovatel použije CLI, které jste si nainstalovali sami, pokud má stejnou nebo novější verzi než kopie v OpenBotu.",
+          "Vaše volba analytiky se přenáší s vaším účtem na ostatní zařízení. Pokud jste analytiku vypnuli před touto verzí, zůstane na tomto počítači vypnutá, dokud ji zde nezměníte.",
+          "Tažením za úchyt pole Instrukce jej můžete zvětšit na výšku."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Kontroly Cloudflare ve vestavěném prohlížeči procházejí.",
+          "Každé CLI poskytovatele zabírá přibližně polovinu místa na disku: OpenBot uchovává jednu verzi.",
+          "Zpráva odeslaná agentovi na limitu využití ihned znovu vyzkouší poskytovatele.",
+          "V postranním panelu chat při přetažení dopadne do sekce pod kurzorem."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.55.0",
+    "date": "2026-10-30",
+    "notices": [
+      "Ve skupině Telegram, kterou jste připojili před touto verzí, odeberte OpenBot ze skupiny a připojte skupinu znovu, nebo udělejte z OpenBotu správce skupiny."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nastavení › Oznámení je jediné místo pro oznámení. Pro každý server a agenta vyberte Veškerá aktivita, Pouze když mě potřebuje, nebo Nic. Volba platí na počítači, ve webovém klientu i na telefonech.",
+          "Vytvořte na tomto počítači více serverů. Každý je samostatný pracovní prostor. Klikněte na tlačítko plus na liště serverů a poté na Další možnosti › Nový server na tomto počítači.",
+          "Vylučte složky na stránce Složky agenta, aby v nich agent nemohl měnit soubory.",
+          "Připojte vlastní hlasový server kompatibilní s OpenAI v Nastavení › Hlas pro diktování a mluvené odpovědi.",
+          "Nastavení › Agenti zobrazuje procesy na pozadí, které agenti zanechali běžet, a tlačítko Zastavit je ukončí.",
+          "Stisknutím Tab v poli pro zprávu odešlete zprávu do běžícího tahu agenta.",
+          "Přihlaste se k ChatGPT pomocí klíče OpenAI API a odpojte přihlášení Claude a Codex z nabídky ⋯."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "V kanálu může na stejný požadavek odpovídat více než jeden agent.",
+          "Stránka Úkoly je zpět na počítači i na webu. Zobrazuje vedlejší vlákna všech agentů.",
+          "Karta Dovednosti v Marketplace zobrazuje vaše dovednosti jako první, včetně agentů, kteří je mají, a tlačítka Aktualizovat.",
+          "Agent, který ukončí tah s otevřenými kroky plánu, pokračuje sám, a to až 3krát."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Gemini již během hodin používání nezaplňuje paměť počítače nebo serveru.",
+          "Vlastnoručně hostovaný server pojme tolik členů, kolik uživatelů má vaše licence.",
+          "Webová aplikace se k vašemu serveru znovu připojí okamžitě, jakmile se k ní vrátíte.",
+          "Obraz v obraze zobrazuje stránku prohlížeče připojeného serveru."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.54.0",
+    "date": "2026-10-29",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agent v režimu Pouze pracovní prostor může upravovat soubory ve složkách, které přidáte. Otevřete nastavení agenta a sekci Složky nebo přetáhněte složku na chat.",
+          "Nastavte kontextové okno každého modelu vlastního poskytovatele, aby OpenCode komprimoval konverzaci při správné velikosti.",
+          "Ctrl+F (⌘F na macOS) vyhledává v otevřeném vedlejším vlákně.",
+          "Kupte si komerční licenci pro práci ve Fakturaci nebo přes Přidat server: Starter pro 1 uživatele nebo Team pro 2 až 10 uživatelů. Nová licence je zdarma do 1. prosince 2026."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Nový server povoluje méně členů: Starter 1, Standard 5 a Pro 10. Již existující servery si své limity ponechávají.",
+          "Příspěvek agenta na Slack, Discord nebo Telegram vrátí agentovi ID příspěvku, aby na něj mohl odkázat."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Párování vzdálené plochy na macOS 27 opět funguje.",
+          "OpenBot pokračuje v práci, i když stránka v prohlížeči požaduje adresu, kterou nelze přečíst.",
+          "Gemini pokračuje, i když se nespustí jeden MCP server. OpenBot vám sdělí, který server vynechal.",
+          "Nový účet Gemini zůstane přidaný, i když jeho první načtení využití selže.",
+          "Chat zůstává stabilní při přepínání mezi agenty se zprávami ve frontě.",
+          "Vedlejší vlákno zobrazuje kroky agenta stejně jako vlastní chat agenta.",
+          "Agent přesunutý limitem využití Codex na záložní model se vrátí ke svému modelu, jakmile Codex limit předčasně ukončí."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.53.2",
+    "date": "2026-10-28",
+    "notices": [
+      "Pokud byl na Windows OpenBot nainstalován ve složce, která obsahuje vaše agenty, běží nyní z nové složky. Pokud připnutá ikona na hlavním panelu již OpenBot neotevírá, připněte jej znovu z nabídky Start."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agenti nyní na pozadí ukládají trvalé předvolby a fakta z vašich chatů a vedlejších vláken. Konverzace zobrazuje každou změnu.",
+          "Nastavení serveru › Obecné › Kontrola paměti určuje, jak často agenti kontrolují své vzpomínky: každých 10, 20 nebo 40 tahů, nebo Vypnuto.",
+          "Vyhledávání v paměti najde i jiné tvary slova, takže „closing“ najde i „closes“."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agent může ve výchozím nastavení uchovávat 256 vzpomínek místo 64. Limit, který jste si nastavili, zůstává beze změny."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Na Windows aktualizace opět fungují, i když byl OpenBot nainstalován ve složce s vašimi agenty. Vaši agenti, Shared a Downloads zůstávají na svém místě.",
+          "Instalátor pro Windows vám již nedovolí vybrat složku obsahující vaše agenty nebo uživatelská data."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.53.1",
+    "date": "2026-10-28",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": ["Využití zobrazuje odhadované náklady pro tahy Gemini (Antigravity)."]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Nastavení serveru › Úložiště již nezobrazuje využití stroje a upozornění a postranní panel již nezobrazuje kartu stroje.",
+          "Zprávy ve frontě zobrazují Nasměrovat pouze u poskytovatelů, kteří dokážou přijmout zprávu do běžícího tahu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Řádek aktivity uvádí, kdy agent čeká na vaši odpověď, vaše schválení nebo na vás v prohlížeči.",
+          "Výběr modelu zobrazuje modely Gemini, i když se Gemini spouští pomalu.",
+          "Chaty agentů v postranním panelu zobrazují nepřečtené odpovědi, i když se aplikace spustí před přihlášením vašeho účtu.",
+          "Skupinový chat již nezobrazuje pozastaveného vedoucího jako pracujícího.",
+          "Na macOS se rámeček Ovládání počítače již nezobrazuje nad oknem OpenBotu.",
+          "Zpráva s tabulkou Markdown je stejně široká jako tabulka agenta."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.53.0",
+    "date": "2026-10-28",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nastavení serveru › Úložiště zobrazuje využití disku, paměti a CPU počítače serveru. Nastavte úroveň upozornění a vyberte, kdo jej dostane.",
+          "Vedlejší vlákno zobrazuje vedle tlačítka Odeslat, jak plný je jeho kontext. Volbou Zkomprimovat zkomprimujete kontext vlákna okamžitě.",
+          "Posílejte obrázky a soubory ve vedlejším vlákně, a to i ve vlákně připojeného serveru a ve webové aplikaci.",
+          "Vlákno, které přečtete na tomto počítači, se označí jako přečtené i v telefonu."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Nastavení › Mobile Connect zobrazuje vaše telefony jako karty. „Přidat telefon“ zobrazí jen ten jeden QR kód, který potřebujete.",
+          "Když agent uvede výstupní soubor jeho cestou, OpenBot soubor přiloží k odpovědi.",
+          "Seznam časových pásem i seznam „Přidat záložní model“ mají vyhledávací pole."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot se spustí po aktualizaci, i když má databáze porušené vazby mezi řádky ze starší verze.",
+          "Když agent položí otázku ve vedlejším vlákně, vlákno zobrazí kartu otázky a počká na vaši odpověď.",
+          "Na Windows se Vzdálená plocha opět spouští.",
+          "Na macOS mohou nástroje aplikací Apple a Zpráv požádat o přístup k Automatizaci.",
+          "Přihlášení ke Gemini a pomalé první spuštění Gemini fungují na Windows i na Macích s procesory Intel.",
+          "Na Discordu agent dostane text i soubory přeposlané zprávy.",
+          "Kanál již nezastaví veškerou práci, když člen zopakuje svůj výsledek jako svou poslední odpověď."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.52.1",
+    "date": "2026-10-27",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Uchovávejte klíče API v Trezoru. Přidejte klíč s názvem proměnné, například OPENAI_API_KEY, v Trezor › Nová položka › Klíč API. Může jej použít každý agent a klíč se nedostane do chatu.",
+          "Odeberte stažené CLI vypnutého poskytovatele. Otevřete poskytovatele v Nastavení › Poskytovatelé a vyberte Odebrat stažené soubory.",
+          "Položka Aplikace Apple v Marketplace může při instalaci požádat macOS o přístup ke Kalendáři, Kontaktům, Mailu, Poznámkám, Připomínkám, Zprávám a Safari."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Zabezpečená karta pro heslo dokáže heslo uložit do Trezoru tohoto počítače nebo připojeného serveru.",
+          "Když agent ve vlákně požádá o heslo, kód nebo ovládání prohlížeče, vlákno nyní kartu zobrazí.",
+          "Text, který napíšete ve vedlejším vlákně a neodešlete, nyní v daném vlákně zůstane.",
+          "OpenBot se nyní řádně ukončí, i když se nějaká operace se souborem nikdy nedokončí, takže jej znovu otevřete bez vynuceného ukončení.",
+          "Dlouhá komprese kontextu u Codex nebo Pi nyní doběhne až do konce.",
+          "Připojení Railway opět funguje.",
+          "OpenBot znovu publikuje server tohoto počítače, když první pokus při spuštění selže."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.52.0",
+    "date": "2026-10-27",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Dejte agentovi více než jednu konverzaci. Kliknutím na + v záhlaví chatu založte nové vlákno. Každé vlákno má vlastní kartu a běží současně s ostatními vlákny.",
+          "Klikněte pravým tlačítkem na agenta v postranním panelu a vyberte „Nové vlákno“ pro otevření jeho chatu s novým vláknem.",
+          "Přikládejte do chatu videa MP4. Chat je přehraje a agent dostane původní soubor.",
+          "Obrázkový soubor, který agent zmíní ve své odpovědi, se nyní zobrazí jako náhled pod odpovědí.",
+          "Vyberte Nederlands (nizozemština) v Nastavení › Obecné › Jazyk.",
+          "Připojte Obsidian, Trello, Render, Neon, Prisma, Netlify, Railway, Atlassian, Todoist a Hugging Face z katalogu Aplikací.",
+          "Vlastník nebo správce připojeného serveru může otevřít Trezor daného serveru v Nastavení serveru."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Úkoly jsou nyní vlákna. Vaše stávající úkoly se zobrazují jako vlákna a uzavřené úkoly jako archivovaná vlákna.",
+          "Konektory jsou nyní pouze v Marketplace. Chcete-li připojit Slack, Discord, Telegram, GitHub, 1Password nebo Bitwarden, otevřete Marketplace › Aplikace.",
+          "Zprávy, které odešlete během práce agenta, nyní společně spustí jeden následující tah v jejich pořadí.",
+          "Zpráva od jiného agenta nyní může nasměrovat běžící tah."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot se opět spustí, i když je dostupná aktualizace CLI poskytovatele.",
+          "Chat se zprávami ve frontě již OpenBot nezpomaluje.",
+          "Agenti Pi, DeepSeek, Inception, OpenRouter a Cursor s oprávněním Pouze pracovní prostor na macOS opět fungují.",
+          "Agent Pi si po restartu OpenBotu zachová své nástroje OpenBot.",
+          "Agenti Muse na Windows mohou opět zahájit tah.",
+          "Agent s Plným přístupem se již neptá před každou akcí Ovládání počítače.",
+          "Slack, Discord a Telegram se na tomto počítači připojí bez předchozího ručního publikování serveru."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.51.1",
+    "date": "2026-10-26",
+    "notices": [],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "DeepSeek, Inception a OpenRouter nyní při uložení klíče API stáhnou Pi CLI.",
+          "Na Linuxu již zavření OpenBot AppImage nezobrazuje hlášení o pádu.",
+          "Na Docker serveru s LXCFS se Gemini opět spustí.",
+          "Na serveru nyní programy spouštěné agenty Claude dodržují limit CPU serveru.",
+          "Agenti na sdíleném serveru vám již neříkají, abyste otevřeli chat na jiném zařízení."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.51.0",
+    "date": "2026-10-26",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Přidejte OpenRouter jako poskytovatele s klíčem OpenRouter API a vyberte pro agenta některý z jeho modelů.",
+          "Přidejte DeepSeek jako poskytovatele s klíčem DeepSeek API a vyberte pro agenta DeepSeek V4 Pro nebo DeepSeek V4.1 Flash.",
+          "Na Macu připojte aplikace Apple z katalogu Aplikací. Agenti pak mohou používat Mail, Kalendář, Kontakty, Připomínky, Poznámky, Zprávy a Safari.",
+          "Připojte Supabase z katalogu Aplikací. Agenti mohou spouštět SQL, číst schémata a záznamy a spravovat vaše projekty.",
+          "Agenti používají dovednosti z vaší složky ~/.agents/skills u všech poskytovatelů. Napište $ v poli pro zprávu pro označení dovednosti.",
+          "Vložte obrázek do pole pro zprávu na pozici kurzoru. Zobrazí se jako malý náhled se jménem a velikostí.",
+          "Přibližujte obrázek v prohlížeči obrázků v chatu gestem dvěma prsty, klávesou Ctrl nebo Command s kolečkem myši nebo tlačítky lupy.",
+          "Připínejte stránky na lištu stránek pomocí nového tlačítka Další pod stránkami na liště.",
+          "Vyberte prohlížeč, ve kterém se otevírají externí odkazy, v Nastavení › Obecné › „Otevírat externí odkazy v“.",
+          "Vyberte úroveň uvažování nového agenta přímo ve formuláři pro vytvoření agenta.",
+          "Změňte poskytovatele nebo účet agenta během jeho práce. Změna se projeví po skončení běžícího tahu."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agenti Claude opět používají vlastní dobu mezipaměti promptu Claude Code. Chcete-li mezipaměť udržet po dobu 1 hodiny, vyberte „1 hodina“ na stránce Claude v Nastavení serveru › Poskytovatelé.",
+          "Když se OpenBot aktualizuje, aktualizuje také nainstalovaná CLI poskytovatelů. Oznámení se zobrazí pouze při selhání aktualizace."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot znovu spustí aplikační server Codex, když přestane odpovídat. Dříve selhal každý tah agenta i každé spuštění rutiny.",
+          "Na Windows se Claude spustí, i když Claude Code CLI pochází z npm.",
+          "Linuxový AppImage se spustí na Arch Linuxu, Omarchy a dalších systémech bez libfuse2.",
+          "Na macOS 26 s tmavým stylem ikon ikona aplikace opět zobrazuje oči.",
+          "Využití zobrazuje náklady tahů OpenCode, včetně OpenCode Go.",
+          "Kanál, který čeká na vaši odpověď nebo schválení, se v postranním panelu přesune do části „Potřebuje vás“.",
+          "Sestavování projektů agenty na serveru již nezabere veškeré CPU a paměť a nepřeruší vaše spojení.",
+          "Zásuvné moduly spouštěné přes npx, například Firecrawl, se připojí hned při prvním spuštění.",
+          "Agenti v kanálech spotřebují méně tokenů a agenti Claude i Codex si po změně MCP serverů nebo dovedností zachovají své konverzace."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.50.0",
+    "date": "2026-10-25",
+    "notices": ["Po aktualizaci se znovu přihlaste k MCP serverům Google, jako jsou Gmail, Kalendář nebo Disk."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nakreslete workflow na stránce Workflow v liště stránek. Propojte kroky agenta, modelu, podmínky, schválení a výstupu a spouštějte jej podle rozvrhu nebo z webhooku.",
+          "Ukládejte přihlášení, platební karty a kontaktní údaje v Nastavení serveru › Trezor. Agenti je používají, ale nikdy nevidí heslo ani číslo karty.",
+          "Otevřete trasu tahu agenta z řádku jeho kroků. Každá myšlenka, volání nástroje a podagent jsou pruhy na jedné časové ose včetně ceny tahu.",
+          "Nastavte výchozí hodnoty agentů na tomto počítači v Nastavení › Agenti.",
+          "Otevřete chat agenta ve vlastním okně pomocí „Otevřít v novém okně“ v jeho nabídce v postranním panelu.",
+          "Přidejte klíč Anthropic API na stránce Claude v Nastavení serveru › Poskytovatelé a účtujte vybrané agenty na něj.",
+          "Přidejte ke Gemini více než jeden účet Google pomocí Přidat účet na řádku Gemini.",
+          "Nasměrujte agenta Grok během práce: zpráva v režimu Nasměrovat vstoupí do jeho běžícího tahu.",
+          "Připojte Cloudflare z katalogu Aplikací.",
+          "Vyberte zjednodušenou čínštinu nebo korejštinu v Nastavení › Obecné › Jazyk.",
+          "Karta úložiště v postranním panelu upozorní, když je disk serveru téměř plný.",
+          "Kliknutím na zprávu mezi agenty v chatu si přečtete její text."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agenti Claude ve výchozím nastavení drží mezipaměť promptu 1 hodinu. Změnit to můžete na stránce Claude v Nastavení serveru › Poskytovatelé.",
+          "Agenti se řídí personou, stylem odpovědí a pravidly delegování ve vašem vlastním souboru CLAUDE.md nebo AGENTS.md.",
+          "Když poskytovatel minutu nic nepošle, řádek aktivity uvede, že čeká. Když počítač nemá připojení k internetu, zobrazí se upozornění.",
+          "Volba „Nasměrovat agenty během práce“ se přesunula do Nastavení › Agenti.",
+          "Ve velmi širokém okně zůstává chat ve sloupci uprostřed."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Přihlášení k MCP serveru Google funguje i po první hodině.",
+          "Agenti Claude, ChatGPT a Muse čerpají méně ze svého tarifu v kanálech a po změně v postranním panelu.",
+          "Agent nastavený na přepnutí na záložní model nyní přepne, když je jeho poskytovatel přetížený nebo nedostupný.",
+          "Využití Gemini sleduje limit modelu, který agent používá, a počítá všechny tokeny.",
+          "Dlouhý kanál pokračuje v práci, i když je shrnutí jeho historie příliš dlouhé.",
+          "Agent OpenCode s více než jedním chatem si zachová své nástroje OpenBot.",
+          "Když jsou otevřena dvě nebo více oznámení, můžete se dostat ke každému z nich."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.49.0",
+    "date": "2026-10-24",
+    "notices": ["Na macOS se po aktualizaci znovu přihlaste ke Gemini."],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Vyberte Systémový, Světlý nebo Tmavý v Nastavení › Obecné › Motiv. Výchozí zůstává Tmavý.",
+          "Na macOS zapněte „Průhledné okno“ v Nastavení › Obecné, abyste viděli plochu za oknem.",
+          "Přiřaďte agentovi pojmenovaný profil prohlížeče v jeho nastavení › Pokročilé. Agenti v jednom profilu sdílejí jeho přihlášení, takže různí agenti mohou na stejném webu používat různé účty.",
+          "Otevřete kroky tahu agenta z jeho řádku aktivity nebo z řádku „kroky“ nad jeho odpovědí.",
+          "Když úkol potřebuje klíč API nebo token, agent zobrazí zabezpečený formulář. Klíč se nedostane do chatu.",
+          "Přecházejte zpět a vpřed mezi otevřenými chaty pomocí šipek v horní liště postranního panelu.",
+          "Zobrazte vizuální odpověď na celou obrazovku. Tlačítko na stránce může vložit odpověď do pole pro zprávu.",
+          "Změňte klíč serveru v Nastavení serveru › Obecné › Klíč serveru, pokud byl soubor klíče zkopírován nebo vyzrazen.",
+          "Vyberte „Soukromá síť“ v nastavení Mobile Connect pro připojení vzdálených zařízení pouze přes Tailscale nebo stejnou Wi-Fi.",
+          "Na připojeném serveru může vlastník nebo správce připojit Bitwarden, spravovat profily prohlížeče a nastavit „Úkolů současně“ pro každého agenta.",
+          "Na macOS a Windows zapněte „Udržovat tento počítač probuzený“ v Nastavení › Obecné, aby rutiny běžely včas, když je počítač připojen k napájení."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Profily prohlížeče nahrazují přepínač „Vlastní relace prohlížeče“. Agent, který používal vlastní relaci, si ji ponechá jako „Pouze tento agent“.",
+          "Odeslaná zpráva zobrazuje stav pouze tehdy, když odeslání selže.",
+          "Prázdné stránky, jako jsou Úkoly, rutiny, vzpomínky a pozvánky, vysvětlují, jak fungují."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Dlouhý chat si při příchodu nové zprávy ponechá starší zprávy, na které jste posunuli pohled.",
+          "Hodinová rutina může běžet mezi dvěma časy přes půlnoc.",
+          "Neúspěšné volání nástroje Codex již nezobrazuje chybové oznámení ChatGPT v každém chatu.",
+          "Po instalaci aktualizace OpenBot smaže stažený aktualizační soubor.",
+          "Dlouhý náhled na potvrzovací kartě má tlačítko „Zobrazit vše“.",
+          "V kanálu tlačítko Otevřít na kartě kroku prohlížeče otevře stránku v chatu agenta, který o to požádal."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.48.2",
+    "date": "2026-10-23",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Přihlaste se na web v prohlížeči serveru z tohoto počítače: vyberte „Přihlásit se na tomto počítači“ v nabídce stránky prohlížeče.",
+          "Zapněte „Vlastní relace prohlížeče“ v nastavení agenta, aby byla jeho přihlášení oddělena od ostatních agentů.",
+          "Klikněte pravým tlačítkem na zprávu pro odpověď, zkopírování, reakci nebo přečtení nahlas.",
+          "Duplikujte celou sekci postranního panelu z její nabídky.",
+          "Vynulujte limity využití účtu Codex v Nastavení › Poskytovatelé, když mu Codex přidělil kredit na reset.",
+          "Hlasové zadávání a čtení odpovědí nahlas fungují na Linuxu."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Když chyba poskytovatele zastaví agenta, přejde na svůj další záložní model, pokud jsou záložní modely nastaveny na Automaticky.",
+          "Webhooková rutina zobrazuje své nastavení ve třech krocích a tlačítko „Odeslat testovací událost“ jej ověří."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot se na macOS již neukončí, když agent otevře stránku, která během načítání přesměruje.",
+          "Tah OpenCode, který přestane cokoli posílat, skončí po 5 minutách s chybou.",
+          "MCP servery s mezerou v názvu fungují s Gemini a dalšími agenty ACP."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.48.1",
+    "date": "2026-10-22",
+    "notices": [],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Kanály opět směrují zprávy, když vedoucí agent používá bezplatný model OpenCode. Profily agentů vytvořené bezplatným modelem OpenCode opět fungují."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.48.0",
+    "date": "2026-10-22",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Kanály jsou zpět. Vytvořte kanál z nabídky + v postranním panelu. Obnovte smazaný nebo archivovaný kanál z nabídky jeho řádku ve Smazaných kanálech.",
+          "Nastavení › Obecné › Vzhled má ovládání Velikost rozhraní. Mění ji také Přiblížit, Oddálit a Skutečná velikost v nabídce Zobrazení.",
+          "V hlasové konverzaci mluvte, zatímco agent přemýšlí nebo čte svou odpověď, abyste jej přerušili.",
+          "Vlastníci a správci připojeného serveru mohou nastavit záložní modely agenta.",
+          "Nastavení › Hlas má tlačítko Odebrat u každého staženého hlasového modelu.",
+          "Upravujte uložený vlastní koncový bod v Nastavení serveru › Poskytovatelé › Vlastní."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Úkoly se otevírají v hlavním panelu stejně jako Rutiny.",
+          "Karta Využití zobrazuje v součtu tokeny bez čtení z mezipaměti.",
+          "Spuštění rutiny ve vlastním chatu agenta zahájí vlastní relaci poskytovatele, takže spotřebuje méně tokenů."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Otázka agenta, která umožňuje vybrat více možností, zobrazuje zaškrtávací políčka a tlačítko Odeslat odpověď.",
+          "Chaty agentů zůstávají během běhu tahu na nejnovější zprávě.",
+          "Využití Claude započítá každý tah jen jednou poté, co OpenBot obnoví relaci."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.47.1",
+    "date": "2026-10-21",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Požádejte agenta o přidání MCP serveru. Agent se k němu připojí a ukáže jeho nástroje. Každou změnu schvalujete vy.",
+          "Role v Nastavení serveru umožňují vlastníkovi nebo správci určit, které agenty mohou členové používat.",
+          "Importujte své profily Hermes Agent v Nastavení serveru › Importovat.",
+          "Vyberte text v souboru v postranním panelu a poté jej citujte nebo požádejte agenta o jeho úpravu.",
+          "Nastavení › Hlas má nový anglický model pro diktování: Underdog Bark 3.0 Plus."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": ["Nastavení › Poskytovatelé je stručný seznam s vyhledáváním. Každý poskytovatel má vlastní stránku."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agenti si uchovají relace poskytovatelů, když se OpenBot zastaví signálem, například ze systemd nebo Dockeru.",
+          "Na Discordu agent dostane obrázky a soubory ze starších zpráv.",
+          "Stránka Úkoly si pamatuje agenta, kterého jste vybrali naposledy."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.47.0",
+    "date": "2026-10-21",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Přikládejte v chatu archivy ZIP. Agent vám také může poslat archiv ZIP zpět ke stažení.",
+          "Přidejte Inception jako poskytovatele s modely Mercury. Připojte jej pomocí klíče Inception API.",
+          "Zapněte Rychlý ve výběru modelu pro využití rychlé úrovně modelu Codex.",
+          "Čtěte soubor SKILL.md dovednosti i na připojeném serveru."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Model agenta můžete změnit i během jeho práce. Nový model se použije od dalšího tahu.",
+          "OpenBot nyní instaluje OpenCode 2 jako své vlastní OpenCode CLI. Vaše vlákna si zachovají své relace.",
+          "Publikovat tento server je nyní v Nastavení serveru › Členové."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Na linuxových prostředích, jako jsou Hyprland, Sway, i3 a LXQt, OpenBot uchová vaše přihlášení a klíče API, když běží Secret Service.",
+          "Citace odpovědi zobrazuje Markdown původní zprávy.",
+          "Vzdálená relace zůstane připojená, když se Signal restartuje."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.46.0",
+    "date": "2026-10-20",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "OpenBot umí číst odpovědi nahlas. Zapněte Číst odpovědi nahlas v Nastavení › Hlas › Mluvené odpovědi a vyberte jeden z deseti hlasů.",
+          "Každá zpráva agenta má tlačítko Přečíst nahlas.",
+          "Mluvte s agentem v panelu Hlas v postranním panelu. Mluvte a agent přečte svou odpověď nahlas. Funguje to i s agentem na vzdáleném serveru.",
+          "Zpráva, kterou namluvíte v panelu Hlas, má přehrávač hlasu. Nahrávka zůstává na tomto počítači.",
+          "Připojte se ke komunitě OpenBot z karty ve spodní části postranního panelu."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "„Vzpomínek na agenta“ nastavujte v Nastavení serveru › Obecné › Agenti. Nastavení aplikace tuto položku již nezobrazuje."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Na Windows a Linuxu funguje „Nechat OpenBot běžet na pozadí“ s ikonou v oznamovací oblasti.",
+          "„Spustit OpenBot při přihlášení“ otevře OpenBot po přihlášení do počítače.",
+          "OpenBot zachová přihlášení k vašemu účtu, i když jej při jednom spuštění nedokáže načíst.",
+          "Otázka od agenta ChatGPT zůstane otevřená, dokud na ni neodpovíte.",
+          "Agent OpenCode pokračuje v nové relaci, když OpenCode nedokáže načíst jeho starou relaci."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.45.0",
+    "date": "2026-10-20",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nastavení › Fakturace obsahuje Licenci pro práci ve firmě: 5 až 25 uživatelů v EUR, USD nebo PLN. Podívejte se, kdo ji využívá, a upravte počet uživatelů.",
+          "Chat zobrazuje podagenty, které spustí agent Claude nebo Codex. Kliknutím na podagenta zobrazíte jeho úkol a kroky.",
+          "Agent může před dlouhým úkolem ukázat svůj plán. Zapněte „Zobrazit plán před dlouhými úkoly“ v nastavení agenta.",
+          "Ukazatel kontextu v editoru zpráv má tlačítko Nový chat.",
+          "Pokládejte vedlejší otázky ve webovém klientu i na připojených serverech.",
+          "Jeden server OpenBot se může připojit k více pracovním prostorům Slacku nebo serverům Discord a můžete vybrat, které role Discordu smí OpenBot používat."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Chat s nepřečtenými zprávami se otevírá u oddělovače „NOVÉ“.",
+          "Agent Claude vytvoří rutinu v OpenBotu, když o ni požádáte, nikoli cloudovou rutinu na claude.ai.",
+          "Výběr modelu Cline zobrazuje bezplatné modely Cline a agent Cline běží na modelu, který vyberete.",
+          "Agent OpenCode používá klíč, který vložíte do OpenBotu, a u vypršelého klíče se zobrazí tlačítko Aktualizovat klíč.",
+          "Na Windows OpenBot najde OpenCode, které jste si nainstalovali sami, a neúspěšné stažení poskytovatele zobrazí důvod.",
+          "Obnovit v Nastavení › Fakturace opět funguje pro zrušený tarif serveru."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.44.3",
+    "date": "2026-10-19",
+    "notices": [],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Lišta na pravé straně dlouhého chatu zobrazuje vaše zprávy, nikoli dny. Výběrem zprávy přejdete na ni a na odpovědi pod ní.",
+          "Lišta dlouhého chatu zůstává viditelná. Když na ni najedete myší, chat za názvy se rozmaže, aby byly názvy lépe čitelné."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Lišta dlouhého chatu zůstává při posouvání plynulá.",
+          "Vedlejší otázka v nabídce + editoru zpráv otevře panel vedlejší otázky.",
+          "Šablona agenta obsahující vlastní dovednosti OpenBotu se opět instaluje."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.44.2",
+    "date": "2026-10-19",
+    "notices": [],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "V chatu můžete posouvat nahoru, zatímco agent píše odpověď. Dříve se chat pokaždé vrátil na nejnovější text, jakmile odpověď přibyla.",
+          "Pravé kliknutí na panel prohlížeče zobrazí celou nabídku panelu.",
+          "Sdílené stránky agentů a dialogy pro přidání či publikování agenta zobrazují nadpisy, seznamy a odkazy v instrukcích.",
+          "Agent může otevírat pull requesty a přidávat komentáře pomocí gh, i když není připojen GitHub."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.44.1",
+    "date": "2026-10-19",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Vlastníci a správci mohou nastavit Vzpomínek na agenta pro připojený server v Nastavení serveru › Obecné › Agenti."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Nastavení se opět otevírá. Ve verzi 0.44.0 zobrazilo prázdnou stránku a aplikace přestala reagovat.",
+          "Aktualizace CLI poskytovatele počká na dokončení aktuálního tahu a poté se sama spustí.",
+          "Agent Claude opět odpovídá poté, co jej přepnete na OpenCode a zpět.",
+          "Účet poskytovatele, který se právě přihlašuje, má v nabídce volbu Zrušit přihlášení.",
+          "Změna role člena již neodpojí server ani žádného připojeného člena.",
+          "Zpráva, která se po odmítnutém tahu spustí znovu, nyní doběhne do konce a agenti Claude přijímají nové zprávy.",
+          "Agenti Claude mohou spouštět nástroje z vaší cesty shellu PATH, například Homebrew, i když OpenBot otevřete z Finderu nebo Docku.",
+          "OpenBot se spustí i tehdy, když výpadek proudu zanechal soubor nastavení prázdný, a odkaz na místní soubor větší než 100 MB otevře panel souboru."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.44.0",
+    "date": "2026-10-18",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agenti se mohou ptát pomocí interaktivních bloků: tlačítek, štítků odpovědí, seznamu k výběru nebo krátkého formuláře. Odpovězte na ně v chatu nebo je přeskočte stejně jako otázku.",
+          "Stránka Úkoly na liště stránek zobrazuje úkoly všech agentů podle toho, co potřebují. Napište úkol, vyberte agenta a odešlete jej.",
+          "Nastavení › Profil zobrazuje aktivitu tohoto počítače za poslední rok. Sdílet vytvoří obrázek vašich posledních šesti měsíců.",
+          "Kdykoli převezměte panel prohlížeče od jeho agenta a vraťte mu jej tlačítkem „Mám hotovo“.",
+          "Pravým kliknutím na panel prohlížeče zobrazíte další akce panelu a zavřený panel můžete znovu otevřít na jeho původním místě."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Celé zobrazení prohlížeče zobrazuje všechny panely v horním řádku. Editor zpráv plave nad stránkou, takže můžete mluvit s agentem daného panelu.",
+          "Agenti již nedostávají OAuth token MCP serveru. Token ke každému volání přidává OpenBot.",
+          "Uložit u nového HTTP MCP serveru jej nejprve otestuje a přihlásí se, když to server vyžaduje.",
+          "Agenti s dlouhou historií zpráv spouštějí práci ve frontě rychleji."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Zpráva již nezůstává ve stavu „běží“ poté, co její tah skončil chybou, takže se spustí další zprávy.",
+          "Opětovné otevření odkazu s pozvánkou na server již neodpojí všechny členy serveru.",
+          "Nastavení, konektory a rutiny vás nyní upozorní, když se něco nenačte nebo neuloží, a nabídnou tlačítko Zkusit znovu."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.43.0",
+    "date": "2026-10-17",
+    "notices": [
+      "Přihlaste se znovu k Vercelu a dalším OAuth MCP serverům. Poté zůstanou přihlášené i po vypršení přístupového tokenu."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Skryjte agenta, kterého právě nepoužíváte, a později jej obnovte. Jeho vlákno, soubory i nastavení zůstanou zachovány.",
+          "Položte agentovi vedlejší otázku z nabídky „+“ v editoru zpráv. Odpověď se zobrazí v postranním panelu a neuloží se do chatu.",
+          "Citujte vybraný text ze zprávy v chatu v nové zprávě a kliknutím na citaci v odpovědi přejděte na původní zprávu.",
+          "Stránka Rozvrh má měsíční zobrazení.",
+          "Vyskakovací okno kontextu agenta Claude ukazuje, co zaplňuje jeho kontext."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Nastavte, co smí agent dělat, jedním nastavením Oprávnění v jeho nastavení: Pouze pracovní prostor, Nejprve se zeptat nebo Plný přístup. Nahrazuje režim Turbo a Automatické schvalování. Agent si ponechá svá dosavadní práva.",
+          "OpenBot se otevírá rychleji a dlouhé chaty streamují, posouvají a vyhledávají s menší zátěží.",
+          "OpenBot uchovává pouze používanou verzi CLI poskytovatele a jednu starší verzi. Vyčistit na stránce Úložiště odstraní staré verze najednou."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Gemini se na Windows připojí, i když jeho serveru spuštění trvá déle než 30 s.",
+          "Zpráva, kterou odešlete během komprese kontextu u Codex, počká ve frontě.",
+          "Agenti OpenCode a Muse již neselžou u každé zprávy po změně modelu nebo neúspěšném spuštění MCP."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.42.0",
+    "date": "2026-10-16",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Tlačítko Nápověda v liště stránek otevírá nejnovější poznámky k vydání, úplný seznam změn, průvodce a Odeslat zpětnou vazbu."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Nová lišta stránek vlevo v okně otevírá Agenty, Rutiny, Rozvrh, Využití, Marketplace a Nastavení. Zobrazuje limity tarifu každého poskytovatele jako kroužky.",
+          "Nastavení je nyní samostatná stránka s vyhledáváním. Nastavení serveru otevřete z nabídky serveru.",
+          "Nabídka serveru je nyní výchozím způsobem přepínání serverů. Pokud jste si dříve vybrali lištu serverů, zůstane zachována.",
+          "Jedno tlačítko panelu v záhlaví chatu otevírá postranní panel s kartami Prohlížeč, Soubory, Úkoly a Nastavení agenta.",
+          "Odhlásit se nyní najdete v Nastavení › Profil. Oznámení o aktualizaci se zobrazuje ve spodní části postranního panelu.",
+          "Kalendář rutin se nyní jmenuje Rozvrh."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": ["Odesílání zpráv a úpravy fronty zůstávají rychlé i při dlouhé historii chatu."]
+      }
+    ]
+  },
+  {
+    "version": "0.41.0",
+    "date": "2026-10-16",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agent může pracovat na úkolech souběžně se svým chatem. Spusťte úkol volbou „Nový úkol“ v nabídce chatu nebo vyberte „Spustit jako úkol“ u zprávy ve frontě.",
+          "Každý úkol má vlastní konverzaci, průběh, tlačítko Zastavit a výsledek. Uzavřené úkoly zůstávají v sekci „Dřívější úkoly“.",
+          "Nastavte, kolik úkolů agenta běží současně, v Nastavení agenta › Pokročilé › „Úkolů současně“."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": ["Záhlaví chatu má jednu nabídku pro počítač, vzdálené ovládání, soubory, nastavení agenta a úkoly."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "OpenBot se po řádném ukončení spouští rychleji, když je databáze velká.",
+          "Databáze již neroste při každém čtení konverzace. První spuštění po této aktualizaci může trvat déle, než OpenBot soubor zmenší.",
+          "Velké chaty se otevírají rychleji a již OpenBot nezpomalují.",
+          "Agenti s velmi dlouhými zprávami se ze vzdáleného zařízení otevírají bez opětovného připojování.",
+          "Hostovaný server zůstane zapnutý, dokud jej čtete v aktivním okně, a aplikace počká, než server naběhne.",
+          "Muse po přihlášení zobrazuje „Připojeno“.",
+          "Číslované seznamy v poli pro zprávu si udržují správné pořadí čísel."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.40.0",
+    "date": "2026-10-15",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Záložní modely: když model agenta dosáhne limitu využití, pošlete zprávu jinému připojenému modelu nebo nechte agenta přepnout automaticky. Pořadí nastavíte v Nastavení agenta › Záložní modely.",
+          "Rutina může proběhnout jednorázově ve zvolené datum a čas.",
+          "Rutina může každou odpověď poslat do zvoleného místa na Slacku, Discordu nebo Telegramu. Vyberte je v poli „Odesílat odpovědi do“ v editoru rutiny.",
+          "Nastavte časové pásmo serveru v Nastavení serveru › Obecné. Agenti jej použijí pro nové rutiny.",
+          "Připojte 1Password na připojeném serveru v Nastavení › Konektory.",
+          "Nastavení › Dynamic Island dokáže skrýt aktivitu jednotlivých serverů.",
+          "Agenti rychleji vyplňují formuláře v prohlížeči."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Po smazání agenta se na 8 sekund zobrazí tlačítko Zpět.",
+          "Výběr modelu zobrazuje pouze připravené poskytovatele. Kliknutím na + připojíte dalšího.",
+          "Správci hostovaného serveru jej mohou restartovat."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agenti na Slacku, Discordu a Telegramu již nepřestávají odpovídat po chybě poskytovatele nebo restartu.",
+          "Pozastavená, smazaná nebo upravená rutina již nespustí své staré spuštění.",
+          "Vlastní agenti vyžadující Node se spustí i při otevření OpenBotu z Finderu nebo Docku.",
+          "Gemini již na Windows nezaplňuje disk.",
+          "Neúspěšná aktualizace CLI poskytovatele zachová vaše přihlášení a zobrazí stručný důvod.",
+          "Velké chaty již při odstraňování staré historie na sekundu nezastaví aplikaci."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.39.1",
+    "date": "2026-10-14",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Codex, Claude a Grok mohou mít více než jeden účet. Přidejte jej v Nastavení › Poskytovatelé a účet pro každého agenta vyberte ve výběru modelu.",
+          "Nabídka Využití zobrazuje limity každého účtu.",
+          "Agenti mohou snímat obrazovku: jeden monitor, jedno okno nebo oblast. Každý snímek nejprve schvalujete, pokud jej pro agenta neschvaluje režim Turbo.",
+          "Vercel je v Marketplace › Aplikace."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Kopírovat, Reagovat a Odpovědět jsou nyní v jednom řádku pod každou zprávou.",
+          "Agenti na Slacku, Discordu a Telegramu odpovídají na jednoduché otázky sami."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.39.0",
+    "date": "2026-10-14",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nastavení serveru › Přenos přesune agenty, jejich dovednosti, rutiny a vzpomínky i nastavení serveru na jiný server, a to i mezi počítači.",
+          "Slack, Discord a Telegram se nyní zobrazují v Marketplace › Aplikace.",
+          "Oznámení o připojení k serveru má tlačítko Podrobnosti, které ukazuje, proč je server nedostupný, a každý krok až do jeho návratu."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Když má připojený server novou verzi, dialog zobrazí kroky aktualizace a jedním kliknutím ji spustíte.",
+          "Když restartujete hostovaný server, dialog zobrazuje každý krok, dokud není server zpět online.",
+          "Připojit na řádku poskytovatele použije nejjednodušší způsob přihlášení pro prostředí, ve kterém se nacházíte.",
+          "Na plátně rutin končí každé propojení šipkou v místě, kde vstupuje do další karty."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Aplikace se po restartu serveru na jiném počítači znovu připojí.",
+          "Výběr serveru na jiném počítači se připojí okamžitě.",
+          "Telefon nebo jiný počítač zůstane připojený, i když pomalu načítá aktualizace.",
+          "Vypršené přihlášení k ChatGPT vás nyní vyzve k opětovnému přihlášení.",
+          "Když model OpenCode ukončí tah bez odpovědi, chat vás o tom informuje.",
+          "Více textů rozhraní se zobrazuje ve vašem zvoleném jazyce."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.38.2",
+    "date": "2026-10-13",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Italské rozhraní. Vyberte Italiano v Nastavení › Obecné › Jazyk.",
+          "Server posílá svým členům oznámení na iPhone, když agent dokončí práci, zastaví se s chybou nebo potřebuje vstup.",
+          "Agenti mohou z vlastní iniciativy přispívat do připojeného Slacku, Discordu nebo Telegramu z libovolného chatu nebo rutiny.",
+          "Přihlášení ke Gemini čekající na prohlížeč můžete zrušit."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Agenti před odesláním zprávy vaším jménem zobrazí koncept a odešlou jej až po vašem schválení.",
+          "Když zadáte pokyn k zastavení, agent zastaví také každého spolupracujícího agenta, kterému předal práci."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Hlášení přihlášení, kvót a chyb Gemini jsou přehlednější a chat Gemini se ztracenou relací zahájí novou.",
+          "Otevřít OpenBot na stránce pozvánky nyní na Windows OpenBot otevře.",
+          "Agenti se při spuštění nebo opětovném připojení serveru zobrazí ve svých sekcích postranního panelu.",
+          "Otevření chatu nebo psaní do něj již u zprávy ve frontě nezobrazuje „Načtení stavu selhalo“."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.38.1",
+    "date": "2026-10-13",
+    "notices": [
+      "Umístěte agenty, kteří spolupracují, do jedné sekce postranního panelu. Kanály již nejsou podporovány a OpenBot je archivuje a skryje. Vaše historie kanálů zatím zůstává na počítači. Příští vydání kanály a jejich data odstraní."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Zpráva na Slacku, Discordu nebo Telegramu probudí uspaný hostovaný server. Server na ni odpoví, jakmile nastartuje.",
+          "Plátno Rutiny je dostupné ve webové aplikaci i na připojených serverech.",
+          "Diktování může používat ElevenLabs Scribe v2 Realtime s vaším vlastním klíčem API. Vyberte jej v Nastavení › Hlas.",
+          "Trvalý odkaz Mobile Connect přihlásí telefon při každém použití, dokud jej nezrušíte.",
+          "Agenti na Slacku, Discordu nebo Telegramu si mohou ukládat krátká fakta o pracovním prostoru a číst dřívější zprávy kanálu nebo vlákna.",
+          "Vlastník hostovaného serveru jej může restartovat z nabídky serveru."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Oznámení na ploše zobrazují začátek odpovědi agenta, jeho otázku nebo příkaz ke schválení. Vypněte „Zobrazovat náhled zprávy“ v Nastavení › Oznámení, chcete-li jen pevně daný text.",
+          "Jeden účet může mít až 50 hostovaných serverů."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Podagenti Claude na pozadí běží dál i po skončení tahu agenta a následná odpověď agenta se zobrazí v chatu.",
+          "OpenBot používá Electron 44.7.0, což může zabránit ojedinělým pádům při nečinnosti aplikace na macOS.",
+          "Relace účtu zobrazují hostovaný server pod jeho názvem, nikoli jako „Desktop“."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.38.0",
+    "date": "2026-10-12",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Na připojeném serveru se přihlašovací stránky poskytovatelů, MCP serverů a aplikací z Marketplace otevírají v prohlížeči vašeho vlastního počítače. Hostitel uchovává všechna oprávnění.",
+          "Na připojeném serveru zobrazuje Nastavení serveru › Konektory připojení hostitele k GitHubu, Slacku, Discordu a Telegramu. Můžete je připojovat i odpojovat ze svého počítače.",
+          "URL MCP server může používat přihlašovací aplikaci: OAuth aplikaci, kterou jste zaregistrovali u jeho poskytovatele."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": ["Nadiktovaná slova se zobrazují na konci vašeho konceptu, přesně tam, kam se vloží."]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Vestavěný prohlížeč ponechá vybranou webovou stránku, i když agent otevře další stránky.",
+          "Vložení do živého náhledu vzdáleného prohlížeče se přenese přímo na stránku.",
+          "Dlouho otevřené vzdálené připojení již nezahlcuje signalizační službu.",
+          "Aktualizace serveru zobrazuje při přípravě pohyblivý pruh místo „Stahování · 0 %“."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.37.0",
+    "date": "2026-10-11",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Nastavení › Hlas zobrazuje modely pro diktování. Můžete si stáhnout Whisper large-v3 turbo a nastavit pevný jazyk diktování, například maďarštinu.",
+          "Naplánovaná rutina může přeskočit čas, který OpenBot zmeškal, když byl zavřený, nebo proběhnout jednou po otevření OpenBotu.",
+          "Když se přihlášení v prohlížeči nedokončí, můžete se přihlásit pomocí kódu. Kód přijímají také Grok, Cursor, Cline a Muse.",
+          "Spusťte openbot mobile-connect na vlastnoručně hostovaném nebo Docker serveru pro připojení mobilní aplikace."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Němčina, španělština, francouzština, japonština, brazilská portugalština, ruština a turečtina nyní překládají veškerý text rozhraní."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Dokončené odpovědi agentů se již po přibližně 220 znacích neořezávají.",
+          "Agent, kterému došel limit využití, může přepnout na model jiného poskytovatele.",
+          "Pole pro psaní v chatu si udrží zaměření, zatímco agenti pracují na pozadí.",
+          "Upozornění na limit využití nad polem pro zprávu lze zavřít."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.36.0",
+    "date": "2026-10-10",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "OpenBot je nyní dostupný v polštině. Vyberte Polski v Nastavení › Obecné › Jazyk.",
+          "Se zapnutou analytikou posílá OpenBot jednou denně souhrn využití paměti a CPU. Neposílá názvy procesů, příkazové řádky ani cesty."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": ["Celé rozhraní v brazilské portugalštině je přeloženo."]
+      }
+    ]
+  },
+  {
+    "version": "0.35.2",
+    "date": "2026-10-10",
+    "notices": [],
+    "groups": [
+      {
+        "type": "fixed",
+        "items": [
+          "Agenti na modelech Muse, například Muse Spark 1.3, opět odpovídají.",
+          "Avatar agenta zůstává uvnitř Dynamic Island i při přiblížení hlavního okna."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.35.1",
+    "date": "2026-10-10",
+    "notices": [],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Vyskakovací okno využití zobrazuje všechny limity poskytovatele, například 5hodinový a týdenní limit, a kdy se každý z nich obnoví.",
+          "Neúspěšné připojení zobrazí důvod a krátký kód chyby. Při hlášení problému kód zkopírujte."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Webová aplikace se sama znovu připojí, jakmile se server vrátí po aktualizaci nebo restartu. Stránku již nemusíte znovu načítat.",
+          "Hostovaný server již nezůstává na „Spouštění“ s chybou „Příliš mnoho aktivních vzdálených připojení.“.",
+          "Server, který trvale ztratil vzdálené připojení, ohlásí chybu a cloudový server se sám znovu připojí."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.35.0",
+    "date": "2026-10-10",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Na macOS můžete odpovědět agentovi, odpovědět na jeho otázku nebo zastavit jeho práci přímo z Dynamic Island.",
+          "Panel náhledu souboru zvýrazňuje kód, umí zalamovat dlouhé řádky a má tlačítko Kopírovat.",
+          "Vyberte, které vzpomínky agenta jsou vždy v promptu. Ostatní uložené vzpomínky mohou agenti prohledávat.",
+          "Přidejte Cobrain z katalogu Aplikací. Agenti mohou načítat, prohledávat a ukládat poznámky ve vaší paměti Cobrain.",
+          "Po aktualizaci si zobrazte poznámky k vydání. Znovu je otevřete v Nastavení › Aktualizace."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Hlasový vstup používá nový řečový model a zobrazuje slova během mluvení. První nahrávání stáhne přibližně 670 MB. Diktování v japonštině, čínštině a korejštině již není k dispozici.",
+          "Agenti spotřebují méně kontextu. Kroužek vedle pole pro zprávu ukazuje, kolik kontextu agent využívá.",
+          "Nastavení agenta zobrazuje v horní části tvář, jméno, roli a instrukce. Kliknutím na tvář změníte obrázek nebo barvu.",
+          "Místní skripty nyní mohou posílat zprávy a odpovídat na otázky i žádosti o schválení. Agenti, kteří již místní skripty povolují, tuto změnu získají automaticky."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agenti Grok opět odpovídají po restartu svého Grok CLI.",
+          "Agent Codex na tarifu Plus nebo Pro počká na obnovení svého limitu využití. Dříve každá zpráva ve frontě selhala.",
+          "Vlastník serveru jej může z účtu odebrat, i když je jeho počítač offline nebo již neexistuje.",
+          "Vložení do vzdálené plochy nyní vloží obsah vaší vlastní schránky.",
+          "Dvě přílohy, jejichž názvy se liší pouze velikostí písmen, nyní dorazí obě."
+        ]
+      }
+    ]
+  },
+  {
+    "version": "0.34.1",
+    "date": "2026-10-09",
+    "notices": [],
+    "groups": [
+      {
+        "type": "changed",
+        "items": [
+          "Postranní panel nyní zobrazuje „OpenBot pro mobil“. Otevřete „Jak nainstalovat“ pro postup nastavení na iPhonu a Androidu."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": ["Pole pro zprávu zůstává opět ve spodní části chatu. Dříve se v krátké konverzaci posouvalo nahoru."]
+      }
+    ]
+  },
+  {
+    "version": "0.34.0",
+    "date": "2026-10-09",
+    "notices": [],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Zobrazte své rutiny na plátně. Otevřete agenta v Rutinách pro přehled jeho příštích spuštění, minulých spuštění a výsledků.",
+          "Propojujte agenty v rutině. Každý agent může předat svou odpověď dalšímu agentovi v toku.",
+          "Požádejte agenta o úpravu plátna rutin. Pomocí panelu chatu přidávejte nebo měňte rutiny a jejich propojení.",
+          "Používejte OpenBot v ruštině, španělštině nebo němčině. Jazyk rozhraní vyberte v Nastavení."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Otevírejte připojené servery rychleji po restartu. Rychlé připojení k serverům je ve výchozím nastavení zapnuté v Nastavení › Obecné.",
+          "Spravujte oznámení na jejich vlastní kartě v Nastavení. Oznámení na ploše, zvuky a testovací oznámení jsou pohromadě."
+        ]
+      }
+    ]
+  }
+]

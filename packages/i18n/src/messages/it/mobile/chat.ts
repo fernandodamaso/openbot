@@ -200,6 +200,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "Annulla",
   "mobile.chat.backdrop.dismiss": "Chiudi",
   "mobile.chat.attachment.sharingUnavailable": "La condivisione di file non è disponibile su questo dispositivo.",
+  "mobile.chat.attachment.missing": "Non più disponibile. Allegalo di nuovo.",
   "mobile.chat.attachment.unavailable": "L’allegato non è disponibile. Riprova.",
   "mobile.chat.attachment.downloadStopped": "Il download si è interrotto. Ricomincia quando il server è connesso.",
   "mobile.chat.attachment.openFailed": "Impossibile aprire l’allegato",

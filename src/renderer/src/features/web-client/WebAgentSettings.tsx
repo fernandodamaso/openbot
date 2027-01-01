@@ -4,9 +4,9 @@ import type { AccountUsage, AgentStatus, ClientAgentModelOption, CustomProviderS
 import { AGENT_WELCOME_CAPABILITY, TEAM_AGENT_CREATE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { type CreationPreference, resolveCreationModel } from "@openbot/ui/features/agents/agent-creation-model";
 import { createAgentInitialMessage } from "@openbot/ui/features/agents/agent-initial-message";
+import type { AgentWithLook } from "@openbot/ui/features/agents/agent-name-avatar";
 import {
   createFirstAgentDraft,
-  FIRST_AGENT_SUGGESTIONS,
   type FirstAgentDraft,
   type FirstAgentHost,
   FirstAgentSetup,
@@ -16,6 +16,7 @@ import { createEffect, createStore, onSettled } from "solid-js";
 import type { WebWorkspaceRuntime } from "./web-runtime";
 
 export function WebAgentSettings(props: {
+  agents?: readonly AgentWithLook[] | undefined;
   runtime: WebWorkspaceRuntime;
   capabilities: string[];
   first: boolean;
@@ -199,8 +200,8 @@ export function WebAgentSettings(props: {
   return (
     <FirstAgentSetup
       value={state.draft}
+      agents={props.agents}
       host={props.host}
-      suggestions={FIRST_AGENT_SUGGESTIONS}
       mode={props.first ? "first" : "additional"}
       submitting={state.busy}
       error={state.error}

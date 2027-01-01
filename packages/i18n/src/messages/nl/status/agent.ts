@@ -15,6 +15,9 @@ export const messages = {
     "Niet meer vragen voor deze tool. Andere tools van {name} kunnen nog steeds vragen.",
   "status.agent.mcpConsentDecline": "Niet toestaan",
   "status.agent.mcpConsentDeclineDetail": "De toegang blijft geblokkeerd.",
+  "status.agent.appConsentQuestion": "{name} toestaan de app {app} te gebruiken?",
+  "status.agent.appConsentAllowOnceDetail": "Alleen deze keer.",
+  "status.agent.appConsentDeclineDetail": "Het gebeurt niet.",
   "status.agent.claudeWriteOutside":
     "{path} schrijven, buiten de werkruimte van de agent, de gedeelde map en de tijdelijke mappen.",
   "status.agent.contextCleared": "Context gewist. Hier begint een nieuwe chat.",

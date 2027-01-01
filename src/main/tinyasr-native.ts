@@ -2,8 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
 import type { VoiceTranscriptionContext } from "@openbot/contracts/ipc";
+import { type DetectedSpeechLanguage, readInConversationLanguage } from "@openbot/contracts/tinyasr-reading";
 import type * as Koffi from "koffi";
-import type { TinyAsrCandidate } from "./voice-transcription-protocol";
+import type { HeardTranscript, TinyAsrCandidate } from "./voice-transcription-protocol";
 
 const MAX_LOADED_PACKS = 3;
 const MAX_WARM_PACKS = 2;
@@ -13,11 +14,23 @@ const TINYASR_BEAM_WIDTH = 4;
 const TINYASR_CONTEXT_SCORE = 1.5;
 const ERROR_BUFFER_BYTES = 512;
 const LANG_BUFFER_BYTES = 32;
+const SAMPLE_RATE = 16_000;
+const MISSED_SPEECH_MINIMUM_SECONDS = 1;
+const MISSED_SPEECH_MARGIN_SECONDS = 0.25;
+const MISSED_SPEECH_READS = [
+  { beamWidth: 1, leadingSeconds: 1 },
+  { beamWidth: 1, leadingSeconds: 0.3 },
+  { beamWidth: TINYASR_BEAM_WIDTH, leadingSeconds: 1 },
+];
+const MISSED_SPEECH_TRAILING_SILENCE_SECONDS = 0.5;
+const SECOND_READ = { beamWidth: 1, leadingSeconds: 0.3 };
 const requireModule = createRequire(import.meta.url);
 
 interface TinyAsrWord {
   text: string;
   join?: boolean;
+  start: number;
+  end: number;
 }
 
 interface TinyAsrFfi {
@@ -198,7 +211,10 @@ function parseWordsChunk(raw: string): TinyAsrWord[] {
   for (const item of parsed) {
     if (typeof item === "object" && item !== null && "text" in item && typeof item.text === "string") {
       const joinFlag = "join" in item && item.join === true;
-      words.push(joinFlag ? { text: item.text, join: true } : { text: item.text });
+      const previousEnd = words.at(-1)?.end ?? 0;
+      const start = "start" in item && typeof item.start === "number" ? item.start : previousEnd;
+      const end = "end" in item && typeof item.end === "number" ? item.end : start;
+      words.push(joinFlag ? { text: item.text, join: true, start, end } : { text: item.text, start, end });
     }
   }
   return words;
@@ -228,14 +244,108 @@ export interface TinyAsrTranscribeOptions {
   modelDirectory: string;
   speechDetector: string;
   candidates: readonly TinyAsrCandidate[];
+  expectedLanguage?: string | undefined;
   lidFile?: string | undefined;
   paraFile?: string | undefined;
   numThreads: number;
   context?: VoiceTranscriptionContext | undefined;
   samples: Float32Array;
+  speechToRecover?: ((samples: Float32Array) => Float32Array | null) | undefined;
 }
 
-export function transcribeWithTinyAsr(options: TinyAsrTranscribeOptions): string {
+function readWords(
+  ffi: TinyAsrFfi,
+  model: unknown,
+  language: string,
+  context: VoiceTranscriptionContext | undefined,
+  samples: Float32Array,
+  beamWidth: number,
+): TinyAsrWord[] {
+  const errorBuffer = Buffer.alloc(ERROR_BUFFER_BYTES);
+  const file = ffi.tinyasr_file_new(model, language, beamWidth, errorBuffer, errorBuffer.length);
+  if (!file) {
+    const reason = readCString(errorBuffer) || "tinyasr_file_new failed";
+    throw new TinyAsrFailure("inference-failed", reason);
+  }
+  try {
+    const title = context?.title?.trim() || null;
+    const description = context?.description?.trim() || null;
+    if (title || description) {
+      ffi.tinyasr_file_set_context(file, title, description, null, TINYASR_CONTEXT_SCORE);
+    }
+    ffi.tinyasr_file_push(file, samples, samples.length);
+    ffi.tinyasr_file_finish(file);
+    const words: TinyAsrWord[] = [];
+    while (true) {
+      const raw = ffi.tinyasr_file_next(file);
+      if (!raw) break;
+      words.push(...parseWordsChunk(raw));
+    }
+    return words;
+  } catch (error) {
+    if (error instanceof TinyAsrFailure) throw error;
+    throw new TinyAsrFailure("inference-failed", error instanceof Error ? error.message : String(error));
+  } finally {
+    ffi.tinyasr_file_free(file);
+  }
+}
+
+function withSilence(samples: Float32Array, leadingSeconds: number): Float32Array {
+  const leading = Math.round(leadingSeconds * SAMPLE_RATE);
+  const trailing = Math.round(MISSED_SPEECH_TRAILING_SILENCE_SECONDS * SAMPLE_RATE);
+  const padded = new Float32Array(leading + samples.length + trailing);
+  padded.set(samples, leading);
+  return padded;
+}
+
+function withMissedWords(
+  words: readonly TinyAsrWord[],
+  samples: Float32Array,
+  speechToRecover: (samples: Float32Array) => Float32Array | null,
+  read: (samples: Float32Array, beamWidth: number) => TinyAsrWord[],
+): TinyAsrWord[] {
+  const complete: TinyAsrWord[] = [];
+  let heardUntil = 0;
+  for (const next of [...words, null]) {
+    const from = heardUntil + (complete.length > 0 ? MISSED_SPEECH_MARGIN_SECONDS : 0);
+    const to = next ? next.start - MISSED_SPEECH_MARGIN_SECONDS : samples.length / SAMPLE_RATE;
+    if (to - from >= MISSED_SPEECH_MINIMUM_SECONDS) {
+      const missed = speechToRecover(samples.slice(Math.round(from * SAMPLE_RATE), Math.round(to * SAMPLE_RATE)));
+      if (missed) {
+        let fullest: TinyAsrWord[] = [];
+        for (const { beamWidth, leadingSeconds } of MISSED_SPEECH_READS) {
+          const found = read(withSilence(missed, leadingSeconds), beamWidth);
+          if (found.length > fullest.length) fullest = found;
+        }
+        complete.push(...fullest);
+        missed.fill(0);
+      }
+    }
+    if (!next) break;
+    complete.push(next);
+    heardUntil = Math.max(heardUntil, next.end);
+  }
+  return complete;
+}
+
+function detectLanguage(
+  ffi: TinyAsrFfi,
+  lid: unknown,
+  samples: Float32Array,
+  candidates: readonly TinyAsrCandidate[],
+): DetectedSpeechLanguage<TinyAsrCandidate> | "silence" | null {
+  const codes = candidates.map(({ code }) => code).join(",");
+  const langOut = Buffer.alloc(LANG_BUFFER_BYTES);
+  const probOut = new Float32Array(1);
+  const result = ffi.tinylid_detect(lid, samples, samples.length, codes, langOut, langOut.length, probOut);
+  if (result === 0) return "silence";
+  if (result !== 1) return null;
+  const code = readCString(langOut).toLowerCase();
+  const candidate = candidates.find((entry) => entry.code.toLowerCase() === code);
+  return candidate ? { candidate, certainty: probOut[0] ?? 0 } : null;
+}
+
+export function transcribeWithTinyAsr(options: TinyAsrTranscribeOptions): HeardTranscript {
   let ffi: TinyAsrFfi;
   try {
     ffi = loadTinyAsrLibrary(options.libraryPath);
@@ -259,71 +369,42 @@ export function transcribeWithTinyAsr(options: TinyAsrTranscribeOptions): string
       if (warmed.size >= MAX_WARM_PACKS) break;
     }
     if (available.length > 1 && lidPath) getOrLoadLid(ffi, lidPath, options.speechDetector, threads);
-    return "";
+    return { text: "" };
   }
 
-  let selected = primary;
-  if (available.length <= 1) {
-    if (loadedLid) {
-      ffi.tinylid_free(loadedLid.handle);
-      loadedLid = null;
-    }
-  } else if (lidPath) {
-    const lid = getOrLoadLid(ffi, lidPath, options.speechDetector, threads);
-    if (lid) {
-      const candidateList = available.map((entry) => entry.code).join(",");
-      const langOut = Buffer.alloc(LANG_BUFFER_BYTES);
-      const probOut = new Float32Array(1);
-      const detected = ffi.tinylid_detect(
-        lid.handle,
-        options.samples,
-        options.samples.length,
-        candidateList,
-        langOut,
-        langOut.length,
-        probOut,
-      );
-      if (detected === 0) return "";
-      if (detected === 1) {
-        const detectedCode = readCString(langOut);
-        const match = available.find((entry) => entry.code.toLowerCase() === detectedCode.toLowerCase());
-        if (match) selected = match;
-      }
-    }
+  const lid = available.length > 1 && lidPath ? getOrLoadLid(ffi, lidPath, options.speechDetector, threads) : null;
+  if (available.length <= 1 && loadedLid) {
+    ffi.tinylid_free(loadedLid.handle);
+    loadedLid = null;
   }
-
-  const model = getOrLoadPack(
-    ffi,
-    join(options.modelDirectory, selected.packFile),
-    options.speechDetector,
-    paraPath,
-    threads,
-  );
-  const errorBuffer = Buffer.alloc(ERROR_BUFFER_BYTES);
-  const file = ffi.tinyasr_file_new(model.handle, selected.code, TINYASR_BEAM_WIDTH, errorBuffer, errorBuffer.length);
-  if (!file) {
-    const reason = readCString(errorBuffer) || "tinyasr_file_new failed";
-    throw new TinyAsrFailure("inference-failed", reason);
-  }
-  try {
-    const title = options.context?.title?.trim() || null;
-    const description = options.context?.description?.trim() || null;
-    if (title || description) {
-      ffi.tinyasr_file_set_context(file, title, description, null, TINYASR_CONTEXT_SCORE);
-    }
-    ffi.tinyasr_file_push(file, options.samples, options.samples.length);
-    ffi.tinyasr_file_finish(file);
-    const words: TinyAsrWord[] = [];
-    while (true) {
-      const raw = ffi.tinyasr_file_next(file);
-      if (!raw) break;
-      words.push(...parseWordsChunk(raw));
-    }
-    return joinWords(words);
-  } catch (error) {
-    if (error instanceof TinyAsrFailure) throw error;
-    throw new TinyAsrFailure("inference-failed", error instanceof Error ? error.message : String(error));
-  } finally {
-    ffi.tinyasr_file_free(file);
-  }
+  const detect = (candidates: readonly TinyAsrCandidate[]) =>
+    lid ? detectLanguage(ffi, lid.handle, options.samples, candidates) : null;
+  const detected = detect(available);
+  if (detected === "silence" && !options.speechToRecover?.(options.samples.slice())) return { text: "" };
+  const readIn = (candidate: TinyAsrCandidate, samples: Float32Array, beamWidth: number) => {
+    const packPath = join(options.modelDirectory, candidate.packFile);
+    const model = getOrLoadPack(ffi, packPath, options.speechDetector, paraPath, threads);
+    return readWords(ffi, model.handle, candidate.code, options.context, samples, beamWidth);
+  };
+  const { candidate, words } = readInConversationLanguage({
+    candidates: [primary, ...available.slice(1)],
+    detected: detected === "silence" ? null : detected,
+    expectedCode: options.expectedLanguage,
+    detect: (candidates) => {
+      const found = detect(candidates);
+      return found === "silence" ? null : found;
+    },
+    read: (candidate) => readIn(candidate, options.samples, TINYASR_BEAM_WIDTH),
+    readAgain: (candidate) => {
+      const soundStart = options.samples.findIndex((sample) => sample !== 0);
+      const start = Math.max(0, soundStart - Math.round(SECOND_READ.leadingSeconds * SAMPLE_RATE));
+      return readIn(candidate, options.samples.subarray(start), SECOND_READ.beamWidth);
+    },
+  });
+  const complete = options.speechToRecover
+    ? withMissedWords(words, options.samples, options.speechToRecover, (samples, beamWidth) =>
+        readIn(candidate, samples, beamWidth),
+      )
+    : words;
+  return { text: joinWords(complete), language: candidate.code };
 }

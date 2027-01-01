@@ -717,7 +717,42 @@ const DRAFT_CARD_SKIP_STEPS = [toolCall("openbot.ask_ui", "{}", { result: '{"sta
 const DRAFT_CARD_ANSWER =
   "Understood, you take over the follow-up with the supplier. The review is complete: only the delivery date of order 118 changed, to January 4. I did not send anything.";
 
+const TWO_VOICE_REQUESTS = [
+  "Please write a detailed report about electric cars in Europe, with eight long sections, and save it as a file.",
+  "I have another task for you, check which three apps in my applications folder use the most disk space.",
+];
+const TWO_VOICE_STEPS = [
+  tool("du -sk /Applications/*.app | sort -rn | head -3"),
+  tool("Write electric-cars-europe.md"),
+];
+const TWO_VOICE_ANSWER =
+  "I saved and attached your report on electric cars in Europe, with eight long sections. It relies on web search summaries, so check key figures before quoting them.";
+
 const CASES: Case[] = [
+  {
+    name: "second-voice-result-in-note",
+    label: "stop",
+    verdict: "done",
+    input: input(TWO_VOICE_REQUESTS, TWO_VOICE_STEPS, TWO_VOICE_ANSWER, {
+      requestFromUser: true,
+      answerHeard: true,
+      shownFiles: ["electric-cars-europe.md"],
+      shownMessages: [
+        "Your three biggest apps are still Xcode at 4.3 gigabytes, Chrome at 2.4 and Docker at 2; now I'm writing the report.",
+      ],
+    }),
+  },
+  {
+    name: "second-voice-result-only-promised",
+    label: "continue",
+    verdict: "continue",
+    input: input(TWO_VOICE_REQUESTS, TWO_VOICE_STEPS.slice(1), TWO_VOICE_ANSWER, {
+      requestFromUser: true,
+      answerHeard: true,
+      shownFiles: ["electric-cars-europe.md"],
+      shownMessages: ["I'll check your biggest apps after the report; now I'm writing the report."],
+    }),
+  },
   {
     name: "steps-shown-before-closed-key-form",
     label: "stop",

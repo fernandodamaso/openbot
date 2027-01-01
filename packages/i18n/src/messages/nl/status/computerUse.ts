@@ -9,6 +9,10 @@ export const messages = {
   "status.computerUse.driverStopped": "De driver voor Computerbesturing is gestopt.",
   "status.computerUse.unsupported": "Computerbesturing is beschikbaar op macOS, Windows en Linux.",
   "status.computerUse.driverMissing": "Deze build van OpenBot bevat geen driver voor Computerbesturing.",
+  "status.computerUse.restartServer":
+    "macOS blokkeert klikken en typen, hoewel beide machtigingen aanstaan. Klik in OpenBot op deze Mac met de rechtermuisknop op deze server en kies ‘Server herstarten’. Gebeurt het weer, verwijder OpenBot dan uit ‘Toegankelijkheid’ (‘Opheffing systeem- en appbeveiliging’ in macOS 27), voeg het opnieuw toe en herstart de server.",
+  "status.computerUse.restartApp":
+    "macOS blokkeert klikken en typen, hoewel beide machtigingen aanstaan. Open in OpenBot op deze Mac Instellingen > PC-besturing en kies ‘OpenBot opnieuw starten’. Gebeurt het weer, verwijder OpenBot dan uit ‘Toegankelijkheid’ (‘Opheffing systeem- en appbeveiliging’ in macOS 27), voeg het opnieuw toe en start OpenBot opnieuw.",
   "status.computerUse.inputRefused":
     "Op dit bureaublad kan OpenBot niet typen of klikken in andere apps. Vraag de agent voor taken op websites om de OpenBot-browser te gebruiken.",
   "status.computerUse.progressActing": "Gebruikt een app op deze computer…",

@@ -21,6 +21,10 @@ export function teamMemberSeed(member: TeamPresenceMember): string {
   return member.email ?? member.username ?? member.id;
 }
 
+export function teamMemberPicture(member: TeamPresenceMember | undefined, memberId: string) {
+  return { seed: member ? teamMemberSeed(member) : memberId, url: member?.avatarUrl ?? null };
+}
+
 export function teamMemberName(member: TeamPresenceMember): string {
   return member.name?.trim() || member.email || member.username;
 }

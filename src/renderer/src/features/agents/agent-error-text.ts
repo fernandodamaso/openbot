@@ -66,7 +66,10 @@ export function isCompactionRefusal(message: string): boolean {
   return matchingSourceKeys(message.trim()).some((sourceKey) => COMPACTION_REFUSAL_KEYS.has(sourceKey));
 }
 
-const ERRORS_KEPT_THROUGH_NEXT_TURN: ReadonlySet<string> = new Set(["pending_runtime_switch_failed"]);
+const ERRORS_KEPT_THROUGH_NEXT_TURN: ReadonlySet<string> = new Set([
+  "pending_runtime_switch_failed",
+  "codex_tool_host_missing",
+]);
 
 function isRetryNotice(message: string): boolean {
   return matchingSourceKeys(message.trim()).some((sourceKey) => RETRY_NOTICE_KEYS.has(sourceKey));

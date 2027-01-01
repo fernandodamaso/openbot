@@ -165,9 +165,8 @@ function meetEvent(message: MeetMessage, body: string) {
   const joining = sourceTextValues(body, "status.agent.meetJoining");
   if (joining) return { kind: "joining" as const, guest: joining.guest };
   const modelId = sourceTextValues(body, "status.agent.meetModel")?.modelId;
-  if (isMeetModelId(modelId)) return { kind: "model" as const, modelId, fallback: false };
-  if (body === sourceText("status.agent.meetModelFallback"))
-    return { kind: "model" as const, modelId: DEFAULT_MEET_MODEL_ID, fallback: true };
+  if (isMeetModelId(modelId)) return { kind: "model" as const, modelId };
+  if (body === sourceText("status.agent.meetModelFallback")) return { kind: "model-fallback" as const };
   const taskId = sourceTextValues(body, "status.agent.meetThread")?.id;
   if (taskId?.startsWith("openbot-thread-") && meetId.test(taskId.slice("openbot-thread-".length)))
     return { kind: "thread" as const, taskId };
@@ -223,6 +222,8 @@ function meetEvent(message: MeetMessage, body: string) {
     return "live";
 }
 
+const pendingFallbackModel = new WeakSet<MeetTranscript<unknown>>();
+
 export function appendMeetMessage<Line extends MeetMessage>(
   previous: MeetTranscript<Line> | undefined,
   message: Line,
@@ -249,11 +250,16 @@ export function appendMeetMessage<Line extends MeetMessage>(
   };
   call.ids.push(message.id);
   call.lastMessageAt = message.createdAt ?? call.lastMessageAt;
+  const afterFallback = pendingFallbackModel.delete(call);
   if (typeof event === "object" && event.kind !== "joining") {
     if (event.kind === "thread") call.taskId = event.taskId;
     else if (event.kind === "model") {
       call.modelId = event.modelId;
-      call.modelFallback = event.fallback;
+      call.modelFallback = afterFallback && event.modelId === DEFAULT_MEET_MODEL_ID;
+    } else if (event.kind === "model-fallback") {
+      call.modelId = "parakeet-tdt-0.6b-v3";
+      call.modelFallback = true;
+      pendingFallbackModel.add(call);
     } else if (event.kind === "interrupted") {
       call.interrupted ??= [];
       if (!call.interrupted.some((item) => item.id === event.id))

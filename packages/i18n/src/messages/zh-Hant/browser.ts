@@ -262,6 +262,7 @@ export const messages = {
   "browser.proxies.unknownComputer": "某位成員的電腦",
   "browser.proxies.useComputer": "使用你的電腦…",
   "browser.proxies.computerSummary": "{state} · {profiles}",
+  "browser.proxies.allAgents": "所有助手",
   "browser.proxies.online": "線上",
   "browser.proxies.offline": "離線",
   "browser.proxies.offlineBadge": "{name} 已離線",

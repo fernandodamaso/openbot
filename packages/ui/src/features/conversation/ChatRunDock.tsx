@@ -1,8 +1,11 @@
 import { type AgentTask, type ConversationSubagent, routineCardMessageId } from "@openbot/contracts/ipc";
 import { createEffect, createMemo, createSignal, onCleanup, Show, untrack } from "solid-js";
-import type { AgentMessage, RoutineRunMarkerModel } from "../../data";
+import type { AgentMessage, AgentProfile, RoutineRunMarkerModel } from "../../data";
+import { spotlight } from "../../spotlight";
 import { useText } from "../../text";
+import { agentTint } from "../agents/agent-tint";
 import { routineCards } from "./chat-grouping";
+import { spotlightMessage } from "./message-spotlight";
 import { type RoutineCardProps, RoutineMenu, routineGroupModel, runningRoutine } from "./RoutineRunCard";
 import { RunDock, type RunRow } from "./RunGroup";
 import { subagentGroupModel } from "./Subagents";
@@ -172,6 +175,7 @@ function rank(row: RunRow) {
 }
 
 export function ChatRunDock(props: {
+  agent?: AgentProfile | null | undefined;
   dock: ReturnType<typeof createChatRunDock>;
   routineCard?: RoutineCardProps["controls"];
   hasRoutine?: RoutineCardProps["hasRoutine"];
@@ -198,12 +202,17 @@ export function ChatRunDock(props: {
       header.click();
       await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
     }
-    const row =
-      runId &&
-      props.dock.article(cardId)?.querySelector<HTMLElement>(`[data-run-id="${CSS.escape(runId)}"] .subagents-row`);
-    const target = row || header;
+    const findRow = () =>
+      runId
+        ? props.dock.article(cardId)?.querySelector<HTMLElement>(`[data-run-id="${CSS.escape(runId)}"]`)
+        : undefined;
+    const row = findRow();
+    const target = row?.querySelector<HTMLElement>(".subagents-row") ?? header;
     target?.scrollIntoView({ block: "nearest" });
     target?.focus({ preventScroll: true });
+    const agent = props.agent;
+    if (row) spotlight(() => findRow() ?? null, { color: agent ? agentTint(agent) : undefined });
+    else spotlightMessage(() => props.dock.article(cardId), agent);
   };
   const revealRun = (id = routines()?.rows[0]?.id) => {
     if (id) void reveal(props.dock.routines()?.get(id)?.cardId, id);

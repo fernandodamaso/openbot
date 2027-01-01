@@ -30,6 +30,7 @@ import { normalizeMessage } from "@openbot/user-errors/reference";
 import { createEffect, createSignal, Show, untrack } from "solid-js";
 import { McpServerControls } from "../servers/McpServerControls";
 import { McpServerForm } from "../servers/McpServerForm";
+import { createMcpServerTest } from "../servers/mcp-server-tools";
 import {
   createMarketplaceController,
   type MarketplaceControllerProps,
@@ -62,6 +63,7 @@ export function MarketplaceModal(props: MarketplaceModalProps) {
   const controller = createMarketplaceController(props, (tools) => ({
     form: (form) => <McpServerForm tools={tools} id={form.id} draft={form.draft} onClose={form.onClose} />,
     controls: (controls) => <McpServerControls tools={tools} id={controls.id} />,
+    test: (id) => createMcpServerTest(tools, id),
   }));
   const skillConfirmTitle = (confirm: PendingSkillConfirm) =>
     t(confirm.kind === "replace" ? "skill.confirm.replaceTitle" : "skill.confirm.removeTitle");

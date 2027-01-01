@@ -124,6 +124,7 @@ export const messages = {
   "agentSettings.groups.brain": "Cérebro",
   "agentSettings.groups.knows": "Sabe",
   "agentSettings.groups.does": "Faz",
+  "agentSettings.groups.browser": "Navegador",
   "agentSettings.groups.rules": "Regras",
   "agentSettings.saveFailed": "Falha ao salvar as configurações do agente.",
   "agentSettings.voice.title": "Voz",
@@ -167,6 +168,7 @@ export const messages = {
   "agentSettings.avatar.style": "Estilo do avatar",
   "agentSettings.avatar.stylePlush": "Pelúcia",
   "agentSettings.avatar.styleFlat": "Plano",
+  "agentSettings.avatar.styleGlow": "Brilho",
   "agentSettings.avatar.shapes": "Formas do avatar",
   "agentSettings.avatar.shapeOption": "Forma {number}",
   "agentSettings.avatar.eyes": "Olhos",
@@ -333,6 +335,18 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "Digite um endereço de servidor http:// ou https://.",
   "agentSettings.memorySource.bankInvalid": "Digite um nome menor para o banco de memória.",
   "agentSettings.memorySource.readFailed": "Não foi possível ler a configuração de memória.",
+  "agentSettings.browserComputer.label": "Navegar pelo meu computador",
+  "agentSettings.browserComputer.memberLabel": "Navegar pelo computador de um membro",
+  "agentSettings.browserComputer.off":
+    "Os agentes navegam a partir do servidor. Ative para que todos os agentes deste servidor naveguem pela conexão de internet deste computador enquanto o OpenBot estiver aberto.",
+  "agentSettings.browserComputer.online": "{computer} está online. Todos os agentes deste servidor navegam por ele.",
+  "agentSettings.browserComputer.offline":
+    "{computer} está offline. Os agentes navegam a partir do servidor até ele ficar online de novo.",
+  "agentSettings.browserComputer.desktopOnly":
+    "Os agentes navegam a partir do servidor. Para usar seu computador, ative esta opção no app OpenBot para desktop.",
+  "agentSettings.browserComputer.ownProxy":
+    "Este perfil do navegador tem um proxy próprio, {proxy}. Ele não usa o computador.",
+  "agentSettings.browserComputer.failed": "Falha ao alterar a conexão do navegador.",
   "agentSettings.browserProfile.label": "Perfil do navegador",
   "agentSettings.browserProfile.shared": "Compartilhado",
   "agentSettings.browserProfile.agent": "Somente este agente",

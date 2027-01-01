@@ -1,12 +1,92 @@
+.ui-block-card.ui-bubble.setting-link-card {
+  --ui-card-mark: var(--openbot-control-md);
+  --ui-card-indent: calc(var(--ui-card-mark) + var(--openbot-space-3));
+  width: fit-content;
+  min-width: min(248px, 100%);
+  max-width: min(560px, 100%);
+}
+
+.ui-block-card.setting-link-card > .ui-block-content {
+  gap: var(--openbot-space-1);
+  padding: var(--ui-card-bleed);
+  transition: background-color var(--openbot-duration-fast) var(--openbot-ease-out);
+}
+
+.ui-block-card.setting-link-card:has(.ui-block-open:hover) > .ui-block-content {
+  background: var(--openbot-bg-control-hover);
+}
+
+.ui-block-card.setting-link-card:has(.ui-block-open:active) > .ui-block-content {
+  background: var(--openbot-bg-control-active);
+}
+
+.ui-block-card.setting-link-card:has(.ui-block-open:focus-visible) > .ui-block-content {
+  box-shadow: var(--openbot-focus-ring);
+}
+
+.setting-link-card .ui-block-header {
+  align-items: center;
+  column-gap: var(--openbot-space-3);
+}
+
+.ui-block-card.setting-link-card[data-report] .ui-block-header > .ui-block-mark {
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-bg-control-active);
+  color: var(--openbot-text-primary);
+}
+
+.ui-block-card.setting-link-card[data-report]:not(:has(.ui-block-open)) .ui-block-header > .ui-block-mark {
+  color: var(--openbot-text-muted);
+}
+
+.setting-link-card .ui-block-heading {
+  flex-direction: column;
+  flex-wrap: nowrap;
+}
+
+.setting-link-card .ui-block-subtitle {
+  flex-basis: auto;
+}
+
+.setting-link-card .ui-block-open.ui-button {
+  width: var(--openbot-icon-md);
+  height: var(--openbot-icon-md);
+  color: var(--openbot-text-dim);
+}
+
+.setting-link-card .ui-block-open.ui-button::before {
+  inset: calc(-1 * var(--ui-card-bleed));
+}
+
+.setting-link-card .ui-block-open.ui-button:is(:hover, :focus-visible)::before {
+  background: transparent;
+}
+
+.setting-link-card .ui-block-open.ui-button > svg {
+  transition:
+    color var(--openbot-duration-fast) var(--openbot-ease-out),
+    transform var(--openbot-duration-fast) var(--openbot-ease-out);
+}
+
+.setting-link-card:has(.ui-block-open:hover) .ui-block-open.ui-button > svg {
+  color: var(--openbot-text-primary);
+  transform: translateX(2px);
+}
+
+.setting-link-card:has(.ui-block-open:hover) .ui-block-open.ui-button:dir(rtl) > svg {
+  transform: translateX(-2px);
+}
+
 .setting-link-card .setting-link-path {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 2px;
 }
 
 .setting-link-card .setting-link-path-chevron {
-  width: 12px;
-  height: 12px;
+  width: 11px;
+  height: 11px;
   flex: none;
   color: var(--openbot-text-dim);
 }
@@ -14,4 +94,18 @@
 .setting-link-card .setting-link-note {
   margin: 0;
   color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-block-card.setting-link-card > .ui-block-content,
+  .setting-link-card .ui-block-open.ui-button > svg {
+    transition: none;
+  }
+
+  .setting-link-card:has(.ui-block-open:hover) .ui-block-open.ui-button > svg,
+  .setting-link-card:has(.ui-block-open:hover) .ui-block-open.ui-button:dir(rtl) > svg {
+    transform: none;
+  }
 }

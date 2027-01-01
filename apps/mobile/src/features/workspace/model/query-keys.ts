@@ -28,6 +28,7 @@ type AgentRecordPart =
   | "builtin-memory"
   | "memory-source"
   | "fast-mode"
+  | "cyber-access"
   | "instructions"
   | "publish"
   | "browser-profile"
@@ -46,6 +47,7 @@ export const AGENT_SETTINGS_PARTS: readonly string[] = [
   "builtin-memory",
   "memory-source",
   "fast-mode",
+  "cyber-access",
   "session-settings",
   "provider-accounts",
   "browser-profile",
@@ -245,6 +247,7 @@ export const queryKeys = {
   instanceTransferSummary: (scope: QueryScope, serverId: string) => ["instance-transfer-summary", ...scope, serverId],
   serverBrowserProfiles: (scope: QueryScope, serverId: string) => ["server-browser-profiles", ...scope, serverId],
   serverBrowserProxies: (scope: QueryScope, serverId: string) => ["server-browser-proxies", ...scope, serverId],
+  browserServerComputer: (scope: QueryScope, serverId: string) => ["browser-server-computer", ...scope, serverId],
   providerStatus: (scope: QueryScope, serverId: string) => ["provider-status", ...scope, serverId],
   providerUse: (scope: QueryScope, serverId: string) => ["provider-use", ...scope, serverId],
   providerRuntimes: (scope: QueryScope, serverId: string) => ["provider-runtimes", ...scope, serverId],

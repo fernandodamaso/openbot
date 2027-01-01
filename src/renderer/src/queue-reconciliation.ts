@@ -38,6 +38,7 @@ export function presentQueueDeliveries(input: {
   if (!snapshot) return [];
   const queued = queuedDeliveriesInOrder(snapshot).filter(
     (delivery) =>
+      delivery.position !== null &&
       (!input.activeTurnId || delivery.turnId !== input.activeTurnId) &&
       !input.renderedMessageIds.has(delivery.id) &&
       !isQueuedAgentReply(delivery),

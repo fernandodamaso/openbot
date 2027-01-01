@@ -145,8 +145,13 @@ export class SharedFolderGuard {
   }
 
   #isOwnLink(path: string): boolean {
-    return entry(path)?.isSymbolicLink() === true && resolve(readlinkSync(path)) === resolve(this.#moved);
+    return isLinkTo(path, this.#moved);
   }
+}
+
+export function sharedFolderPlace(sharedRoot: string): string {
+  const moved = join(dirname(sharedRoot), MOVED_SHARED);
+  return isLinkTo(sharedRoot, moved) ? moved : sharedRoot;
 }
 
 export function sharedPathNames(sharedRoot: string, path: string): string[] {
@@ -181,6 +186,10 @@ function mergeFolder(from: string, to: string, recovered: string): void {
 
 function entry(path: string): Stats | undefined {
   return lstatSync(path, { throwIfNoEntry: false });
+}
+
+function isLinkTo(path: string, target: string): boolean {
+  return entry(path)?.isSymbolicLink() === true && resolve(readlinkSync(path)) === resolve(target);
 }
 
 function isFolder(path: string): boolean {

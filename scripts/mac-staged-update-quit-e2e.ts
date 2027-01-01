@@ -410,6 +410,46 @@ async function runRejectedUpdate(entry: "install" | "stage") {
   }
 }
 
+async function runRepeatedStageFailure(entry: "install" | "stage") {
+  const events: string[] = [];
+  const updater = new ProbeUpdater(events);
+  const service = new UpdateService(updater, {
+    currentVersion: CURRENT,
+    enabled: true,
+    autoDownload: true,
+    platform: "darwin",
+    openDownloadPage: () => Effect.sync(() => void events.push("openDownloadPage")),
+    stageInstall: () =>
+      Effect.suspend(() => {
+        events.push("stage");
+        return updater.version === RELEASE
+          ? Effect.fail(new UpdateOperationFailure({ cause: new Error("Could not unzip the update.") }))
+          : Effect.void;
+      }),
+    beforeInstall: async () => undefined,
+  });
+  service.start(false);
+  try {
+    await Effect.runPromise(service.checkForUpdates());
+    const attempts = [];
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const failure = await Effect.runPromise(
+        Effect.flip(entry === "install" ? service.installUpdate() : service.stageUpdate()),
+      );
+      const { phase, message } = service.getStatus();
+      const opensDownloadPage = await Effect.runPromise(service.openDownloadPageIfInstallKeepsFailing());
+      attempts.push({ failure: String(failure.cause), phase, message, opensDownloadPage });
+    }
+    updater.version = "1.2.0";
+    await Effect.runPromise(service.checkForUpdates());
+    const { phase, message } = service.getStatus();
+    await Effect.runPromise(service.installUpdate());
+    return { name: `the download page replaces a macOS ${entry} that fails twice`, attempts, phase, message, events };
+  } finally {
+    await Effect.runPromise(service.stop());
+  }
+}
+
 async function runRepeatedInstallFailure(platform: "darwin" | "win32") {
   const directory = await mkdtemp(join(tmpdir(), "openbot-repeated-install-failure-"));
   const installRecordPath = join(directory, "update-install.json");
@@ -458,13 +498,15 @@ async function runMemberRequestOnAdministratorMac(failedInstalls: number) {
   const events: string[] = [];
   await mkdir(appBundlePath, { recursive: true });
   await chmod(applications, 0o555);
-  await Effect.runPromise(writeUpdateInstallRecord(installRecordPath, CURRENT, RELEASE, failedInstalls, true));
+  if (failedInstalls > 0)
+    await Effect.runPromise(writeUpdateInstallRecord(installRecordPath, CURRENT, RELEASE, failedInstalls, true));
   const service = new UpdateService(new ProbeUpdater(events), {
     currentVersion: CURRENT,
     enabled: true,
     autoDownload: true,
     platform: "darwin",
     appBundlePath,
+    stageInstall: () => Effect.fail(new UpdateOperationFailure({ cause: new Error("Could not unzip the update.") })),
     installRecordPath,
     notInstalledUpdate: Effect.runSync(readNotInstalledUpdate(installRecordPath, CURRENT)),
     openDownloadPage: () => Effect.sync(() => void events.push("openDownloadPage")),
@@ -477,6 +519,7 @@ async function runMemberRequestOnAdministratorMac(failedInstalls: number) {
     await ready;
     const refusal = await Effect.runPromise(Effect.flip(service.assertUnattendedInstall()));
     assert.equal(String(refusal.cause), `Error: ${sourceText("error.update.needsAdministrator")}`);
+    if (failedInstalls === 0) await Effect.runPromise(Effect.flip(service.stageUpdate()));
     const { phase, message } = service.getStatus();
     const opensDownloadPage = await Effect.runPromise(service.openDownloadPageIfInstallKeepsFailing());
     return {
@@ -539,6 +582,7 @@ const results: Array<
   | ScenarioResult
   | MissingDownloadResult
   | Awaited<ReturnType<typeof runRejectedUpdate>>
+  | Awaited<ReturnType<typeof runRepeatedStageFailure>>
   | Awaited<ReturnType<typeof runRepeatedInstallFailure>>
   | Awaited<ReturnType<typeof runMemberRequestOnAdministratorMac>>
   | Awaited<ReturnType<typeof runFailedInstall>>
@@ -546,6 +590,24 @@ const results: Array<
   | Awaited<ReturnType<typeof runRestartNowWithoutBrowserSave>>
 > = [];
 results.push(await runRejectedUpdate("install"), await runRejectedUpdate("stage"));
+
+for (const entry of ["install", "stage"] as const) {
+  const result = await runRepeatedStageFailure(entry);
+  const again = sourceText("error.update.notInstalledAgain");
+  assert.deepEqual(result.attempts, [
+    {
+      failure: `Error: ${sourceText("error.update.restartFailed")}`,
+      phase: "ready",
+      message: null,
+      opensDownloadPage: false,
+    },
+    { failure: `Error: ${again}`, phase: "ready", message: again, opensDownloadPage: true },
+  ]);
+  assert.equal(result.phase, "ready");
+  assert.equal(result.message, null, "a newer release starts again with Restart");
+  assert.deepEqual(result.events, ["stage", "stage", "openDownloadPage", "stage", "quitAndInstall"]);
+  results.push(result);
+}
 
 for (const platform of ["darwin", "win32"] as const) {
   const result = await runRepeatedInstallFailure(platform);
@@ -562,7 +624,7 @@ for (const platform of ["darwin", "win32"] as const) {
   results.push(result);
 }
 
-for (const failedInstalls of [1, 2]) {
+for (const failedInstalls of [0, 1, 2]) {
   const result = await runMemberRequestOnAdministratorMac(failedInstalls);
   const again = failedInstalls === 2;
   assert.equal(result.phase, "ready");

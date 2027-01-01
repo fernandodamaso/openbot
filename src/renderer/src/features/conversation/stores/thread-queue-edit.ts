@@ -17,7 +17,7 @@ import {
   storeThreadQueueEdit,
 } from "../composer-draft";
 import { conversationRuntime, discardDraft } from "../conversation-runtime";
-import type { ComposerDraft, ConversationProps, ConversationThreads } from "../conversation-types";
+import type { ComposerDraft, ConversationProps, ConversationThreads, QueueEditDiscard } from "../conversation-types";
 import { currentConversationTarget } from "./composer-store";
 
 const { t, errorMessage } = currentText();
@@ -31,6 +31,7 @@ export interface ThreadQueueDeps {
   setThreadDrafts: (update: (current: Drafts) => Drafts) => void;
   edit: () => ThreadQueueEdit | null;
   setEdit: (edit: ThreadQueueEdit | null) => void;
+  askEditDiscard: (ask: QueueEditDiscard) => void;
   persist: boolean;
 }
 
@@ -93,11 +94,36 @@ export function createThreadQueue(deps: ThreadQueueDeps) {
     if (deps.persist) clearStoredThreadQueueEdit();
   }
 
-  async function begin(task: AgentTask, delivery: QueueDelivery, key: string): Promise<void> {
+  function shownTask(taskId: string): AgentTask | undefined {
+    const threads = deps.props.threads;
+    return threads?.open?.id === taskId ? threads.open : (threads?.side.thread(taskId)?.task ?? undefined);
+  }
+
+  async function begin(task: AgentTask, delivery: QueueDelivery, key: string, discardChanges = false): Promise<void> {
     const target = currentConversationTarget(deps.props);
     if (!target || delivery.status !== "queued" || busy()) return;
-    if (deps.edit()?.pendingSave) return;
-    if (deps.edit() && !(await cancel())) return;
+    const open = deps.edit();
+    if (open?.pendingSave) return;
+    if (
+      open &&
+      !discardChanges &&
+      queueEditChanged(draft(open.draftKey), open.originalText, open.originalAttachmentIds)
+    ) {
+      const waiting = () =>
+        shownTask(task.id)?.queue?.find((item) => item.id === delivery.id && item.status === "queued" && !item.editing);
+      deps.askEditDiscard({
+        valid: () => {
+          const edit = deps.edit();
+          return edit?.editId === open.editId && !edit.pendingSave && waiting() !== undefined;
+        },
+        discard: () => {
+          const current = waiting();
+          if (current) void begin(task, current, key, true);
+        },
+      });
+      return;
+    }
+    if (open && !(await cancel())) return;
     const backup = copyComposerDraft(draft(key));
     const edit: ThreadQueueEdit = {
       ...target,
@@ -261,9 +287,7 @@ export function createThreadQueue(deps: ThreadQueueDeps) {
     () => {
       const edit = deps.edit();
       if (!edit || edit.pendingSave || busy()) return false;
-      const threads = deps.props.threads;
-      const task =
-        threads?.open?.id === edit.taskId ? threads.open : (threads?.side.thread(edit.taskId)?.task ?? undefined);
+      const task = shownTask(edit.taskId);
       return Boolean(editOf(task?.id) && task?.queue && !task.queue.some((item) => item.id === edit.deliveryId));
     },
     (gone) => {

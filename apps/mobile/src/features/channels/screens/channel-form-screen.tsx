@@ -24,6 +24,7 @@ import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
 import { ChannelContextActions } from "@/features/channels/components/channel-context-actions";
 import { ChannelFoldersRow } from "@/features/channels/components/channel-folders";
+import { ChannelThreadsRow } from "@/features/channels/components/channel-threads-row";
 import { useChannels } from "@/features/channels/components/use-channels";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { SettingsPicker } from "@/features/settings/components/settings-controls";
@@ -456,6 +457,7 @@ function ChannelForm({
       ) : null}
       {!create && !channel?.archived ? (
         <SettingsSection>
+          <ChannelThreadsRow serverId={serverId} channelId={channelId} disabled={saving} />
           <SettingsRow
             leading={<RowIcon icon={BookBookmark} />}
             disabled={saving}

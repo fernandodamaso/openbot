@@ -213,6 +213,13 @@ export function tinyAsrCodeForLanguage(language: string): string | undefined {
   return entry.tinyAsrCodes[normalized] ?? normalized;
 }
 
+const SPOKEN_LANGUAGES_LIMIT = 3;
+
+export function tinyAsrSpokenLanguages(languages: readonly string[]): string[] {
+  const known = languages.filter((language) => tinyAsrPackForLanguage(language)).map(normalizeTinyAsrLanguage);
+  return [...new Set(known)].filter((language) => language !== "en").slice(0, SPOKEN_LANGUAGES_LIMIT);
+}
+
 export function tinyAsrPacksForLanguages(languages: readonly string[]): TinyAsrPack[] {
   const selected: TinyAsrPack[] = [];
   const seen = new Set<string>();

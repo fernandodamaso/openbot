@@ -419,6 +419,11 @@ function companyUsers(state: World): number {
   return count(state.host, "SELECT COUNT(*) AS count FROM company_sign_in_users WHERE user_id = 'user'");
 }
 
+function transferOffers(state: World, email: string): number {
+  const offers = state.host.prepare("SELECT COUNT(*) AS count FROM remote_owner_transfers WHERE to_email = ?");
+  return decodeCount(offers.get(email)).count;
+}
+
 async function closeAccountRetry() {
   const state = await world(true);
   state.host.exec(`
@@ -428,6 +433,15 @@ async function closeAccountRetry() {
     INSERT INTO company_sign_in_users(host_id, user_id, updated_at) VALUES ('host', 'user', 1);
   `);
   const companyBefore = companyUsers(state);
+  const email = String(state.main.prepare("SELECT email FROM users WHERE id = 'user'").get()?.email);
+  state.host
+    .prepare(
+      `INSERT INTO remote_owner_transfers(transfer_id, host_id, from_user_id, to_email, status, created_at, expires_at,
+         updated_at)
+       VALUES ('offer', 'host', 'other', ?, 'pending', 1, ?, 1)`,
+    )
+    .run(email, NOW + HOUR);
+  const offersBefore = transferOffers(state, email);
   const jobs = deletion(state);
   const restore = failing(state.main, "fail_close", "UPDATE OF deleted_at ON users");
   const first = await Effect.runPromise(jobs.tick(NOW));
@@ -457,6 +471,13 @@ async function closeAccountRetry() {
     "closeAccount deletes the company sign-in row of the account on HOST_DB",
     companyBefore === 1 && companyUsers(state) === 0,
     { before: companyBefore, after: companyUsers(state) },
+  );
+  check(
+    "closeAccount replaces the email of the account in the server transfer offers on HOST_DB",
+    offersBefore === 1 &&
+      transferOffers(state, email) === 0 &&
+      transferOffers(state, "deleted-user@deleted.openbot.invalid") === 1,
+    { before: offersBefore, after: transferOffers(state, email) },
   );
 }
 

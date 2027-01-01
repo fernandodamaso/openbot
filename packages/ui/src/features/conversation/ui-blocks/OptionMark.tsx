@@ -1,18 +1,16 @@
 import { Check } from "@openbot/ui";
 import { Show } from "solid-js";
+import { optionLetter } from "./ui-block-support";
 
-export function OptionMark(props: { number: number; checked: boolean; multiple?: boolean | undefined }) {
+export function OptionMark(props: { index: number; checked: boolean; multiple?: boolean | undefined }) {
   return (
-    <span class="ui-block-mark" aria-hidden="true">
-      <Show
-        when={props.checked}
-        fallback={
-          <Show when={props.multiple} fallback={props.number}>
-            <span class="ui-block-option-box" />
-          </Show>
-        }
-      >
-        <Check class="ui-block-option-check" />
+    <span
+      class={["ui-block-mark", props.multiple ? "ui-block-box" : "ui-block-letter"]}
+      data-checked={props.checked ? "" : undefined}
+      aria-hidden="true"
+    >
+      <Show when={props.multiple} fallback={optionLetter(props.index)}>
+        <Check />
       </Show>
     </span>
   );

@@ -2,6 +2,7 @@ import { BROWSER_PROFILE_LIMIT } from "@openbot/contracts/ipc";
 import { useLocalSearchParams } from "expo-router";
 import { Typography } from "heroui-native";
 import { BrowserProfileDot } from "@/features/servers/components/browser-profile-dot";
+import { BrowserServerComputerSection } from "@/features/servers/components/browser-server-computer-section";
 import { HeaderAddAction } from "@/features/servers/components/header-add-action";
 import { ServerQueryState } from "@/features/servers/components/server-query-state";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
@@ -79,6 +80,7 @@ function BrowserProfilesList({ serverId, stack }: { serverId: string; stack: Bro
         />
       )}
       <SettingsNote>{t("mobile.server.browserProfiles.description")}</SettingsNote>
+      <BrowserServerComputerSection serverId={serverId} />
       <SettingsSection footer={t("mobile.server.browserProfiles.sharedHint")}>
         <SettingsRow
           disclosure={false}

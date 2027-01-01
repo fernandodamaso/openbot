@@ -8,11 +8,15 @@ import {
   parseRemoveNotificationExceptionInput,
   parseSetNotificationDefaultsInput,
   parseSetNotificationExceptionInput,
+  type ServerSummary,
 } from "@openbot/contracts/ipc";
 import {
   notificationException,
+  notificationsPausedUntil,
   putNotificationException,
   removeNotificationException,
+  serverNotificationChoice,
+  silentServerMute,
 } from "@openbot/team-client/notification-rules";
 import { clone } from "./mock-support";
 
@@ -22,6 +26,7 @@ const HOUR_MS = 60 * 60_000;
 export function createMockNotificationRules(options: {
   agentIds: (serverId: string) => readonly string[];
   channelIds: () => readonly string[];
+  onChanged?: (serverId: string) => void;
 }) {
   const rulesByServer = new Map<string, NotificationRules>();
 
@@ -29,6 +34,7 @@ export function createMockNotificationRules(options: {
     if (serverId !== LOCAL_SERVER_ID)
       return {
         saved: false,
+        pauses: true,
         defaults: {
           kinds: [...NOTIFICATION_KINDS],
           phoneOnlyWhenAway: true,
@@ -41,7 +47,7 @@ export function createMockNotificationRules(options: {
     const exceptions: NotificationException[] = [
       {
         ...notificationException("server", NOTIFICATION_SERVER_SCOPE_ID, "needs-me"),
-        mute: { until: Date.now() + HOUR_MS },
+        mute: { until: Date.now() + HOUR_MS, silent: true },
       },
     ];
     if (first)
@@ -54,6 +60,7 @@ export function createMockNotificationRules(options: {
     if (channel) exceptions.push(notificationException("channel", channel, "custom", ["workflow", "channel"]));
     return {
       saved: true,
+      pauses: true,
       defaults: {
         kinds: NOTIFICATION_KINDS.filter((kind) => kind !== "thread"),
         phoneOnlyWhenAway: true,
@@ -73,10 +80,22 @@ export function createMockNotificationRules(options: {
 
   function save(serverId: string | undefined, rules: NotificationRules): NotificationRules {
     rulesByServer.set(serverId ?? LOCAL_SERVER_ID, rules);
+    options.onChanged?.(serverId ?? LOCAL_SERVER_ID);
     return clone(rules);
   }
 
   return {
+    summaryOf(serverId: string): Partial<ServerSummary> {
+      const rules = rulesOf(serverId);
+      const now = Date.now();
+      const mute = silentServerMute(rules, now);
+      const everythingPausedUntil = notificationsPausedUntil(rules, now);
+      return {
+        notificationChoice: serverNotificationChoice(rules, now),
+        ...(everythingPausedUntil === null ? {} : { everythingPausedUntil }),
+        ...(mute ? { notificationsMuted: true, notificationsMutedUntil: mute.until } : {}),
+      };
+    },
     getNotificationRules: async (serverId?: string) => clone(rulesOf(serverId)),
     setNotificationDefaults: async (input: unknown, serverId?: string) => {
       const { defaults } = parseSetNotificationDefaultsInput(input);

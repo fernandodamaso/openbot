@@ -1541,6 +1541,37 @@
   gap: var(--openbot-space-1);
 }
 
+.email-recipient-field:has(> .email-reply-all) {
+  flex-wrap: wrap;
+  row-gap: var(--openbot-space-1);
+}
+
+.email-recipient-field:has(> .email-reply-all) > .email-recipient-box {
+  flex-basis: min(220px, calc(100% - 56px - var(--openbot-space-3)));
+}
+
+.email-recipient-field > .email-reply-all {
+  max-width: 100%;
+  min-width: 0;
+  height: auto;
+  min-height: 28px;
+  flex: none;
+  padding-block: var(--openbot-space-1);
+  margin-inline-start: auto;
+}
+
+.email-reply-all > span {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 220px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+  text-align: start;
+  white-space: normal;
+}
+
 .email-recipient-chip {
   display: inline-flex;
   max-width: 100%;
@@ -1558,8 +1589,10 @@
 }
 
 .email-recipient-chip .email-recipient-chip-label {
+  display: block;
   height: auto;
   min-width: 0;
+  flex: 0 1 auto;
   overflow: hidden;
   padding: 0;
   border: 0;

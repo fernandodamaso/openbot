@@ -22,8 +22,10 @@ export const messages = {
   "prompt.approval.grantFailed": "บันทึกการอนุมัติถาวรไม่สำเร็จ ลองอีกครั้ง",
   "prompt.approval.files": "ไฟล์",
   "prompt.approval.agentWorkspace": "เวิร์กสเปซของเอเจนต์",
+  "prompt.approval.outsideWorkspace": "ตำแหน่งนี้อยู่นอกเวิร์กสเปซของเอเจนต์ โฟลเดอร์ที่แชร์ และโฟลเดอร์ชั่วคราว",
   "prompt.approval.allow": "อนุญาต",
   "prompt.approval.alwaysAllow": "อนุญาตเสมอ",
+  "prompt.approval.alwaysAllowScope": "{name} จะได้รับการเข้าถึงเต็มรูปแบบและไม่ถามอีก",
   "prompt.approval.allowForRequest": "อนุญาตสำหรับคำขอนี้",
   "prompt.approval.deny": "ปฏิเสธ",
   "prompt.approval.cut":
@@ -60,7 +62,9 @@ export const messages = {
   "prompt.approval.title.fileChange": "เปลี่ยนแปลงไฟล์",
   "prompt.approval.title.permissions": "ให้สิทธิ์",
   "prompt.approval.title.appTool": "{app}: {tool}",
-  "prompt.approval.appTool.agentAsks": "{agent} ต้องการใช้เครื่องมือของแอปนี้",
+  "prompt.approval.ask.command": "อนุญาตให้ {name} เรียกใช้คำสั่งหรือไม่",
+  "prompt.approval.ask.fileChange": "อนุญาตให้ {name} เปลี่ยนไฟล์หรือไม่",
+  "prompt.approval.ask.permissions": "ให้สิทธิ์เข้าถึงเพิ่มแก่ {name} หรือไม่",
   "prompt.approval.appTool.asks": "เอเจนต์ต้องการใช้เครื่องมือของแอปนี้",
   "prompt.approval.appTool.input": "ข้อมูลที่ส่งให้เครื่องมือ",
   "prompt.approval.permissions": "สิทธิ์ที่ขอ",
@@ -83,7 +87,6 @@ export const messages = {
   "prompt.browser.pageFallback": "หน้าเบราว์เซอร์",
   "prompt.browser.hostFallback": "เบราว์เซอร์",
   "prompt.browser.signInBlocked.title": "{host} บล็อกการลงชื่อเข้าใช้จาก {server}",
-  "prompt.browser.signInBlocked.cancelledTitle": "ยกเลิกการลงชื่อเข้าใช้ {host} แล้ว",
   "prompt.browser.signInBlocked.body":
     "ลงชื่อเข้าใช้บนคอมพิวเตอร์เครื่องนี้ OpenBot จะส่งเฉพาะการลงชื่อเข้าใช้ {host} ไปยัง {server} แล้ว {name} จะทำงานต่อ",
   "prompt.browser.signInBlocked.desktopBody":

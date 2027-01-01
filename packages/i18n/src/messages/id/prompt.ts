@@ -22,8 +22,10 @@ export const messages = {
   "prompt.approval.grantFailed": "Gagal menyimpan persetujuan tetap. Coba lagi.",
   "prompt.approval.files": "File",
   "prompt.approval.agentWorkspace": "Ruang kerja agen",
+  "prompt.approval.outsideWorkspace": "Ini di luar ruang kerja agen, folder bersama, dan folder sementara.",
   "prompt.approval.allow": "Izinkan",
   "prompt.approval.alwaysAllow": "Selalu izinkan",
+  "prompt.approval.alwaysAllowScope": "{name} mendapat Akses penuh dan tidak bertanya lagi.",
   "prompt.approval.allowForRequest": "Izinkan untuk permintaan ini",
   "prompt.approval.deny": "Tolak",
   "prompt.approval.cut":
@@ -61,7 +63,9 @@ export const messages = {
   "prompt.approval.title.fileChange": "Ubah file",
   "prompt.approval.title.permissions": "Berikan izin",
   "prompt.approval.title.appTool": "{app}: {tool}",
-  "prompt.approval.appTool.agentAsks": "{agent} ingin menggunakan alat aplikasi ini.",
+  "prompt.approval.ask.command": "Izinkan {name} menjalankan perintah?",
+  "prompt.approval.ask.fileChange": "Izinkan {name} mengubah file?",
+  "prompt.approval.ask.permissions": "Beri {name} akses lebih?",
   "prompt.approval.appTool.asks": "Agen ingin menggunakan alat aplikasi ini.",
   "prompt.approval.appTool.input": "Masukan alat",
   "prompt.approval.permissions": "Izin yang diminta",
@@ -85,7 +89,6 @@ export const messages = {
   "prompt.browser.pageFallback": "Halaman browser",
   "prompt.browser.hostFallback": "browser",
   "prompt.browser.signInBlocked.title": "{host} memblokir proses masuk dari {server}",
-  "prompt.browser.signInBlocked.cancelledTitle": "Proses masuk ke {host} dibatalkan",
   "prompt.browser.signInBlocked.body":
     "Masuk di komputer ini. OpenBot hanya mengirim data masuk {host} ke {server}, lalu {name} melanjutkan pekerjaan.",
   "prompt.browser.signInBlocked.desktopBody":

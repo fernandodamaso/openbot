@@ -24,7 +24,7 @@ export interface SkillSuggestionReply {
   agentId: string | null;
   focused: boolean;
   turnActive: boolean;
-  sendReply: ((text: string) => boolean) | null;
+  sendReply: ((text: string, replyToMessageId: string) => boolean) | null;
 }
 
 export const SkillSuggestionReplyContext = createContext<SkillSuggestionReply>({
@@ -93,7 +93,7 @@ export function ChatSkillSuggestion({
     const replyText = creates
       ? t("mobile.chat.skillSuggestion.saveReply")
       : t("mobile.chat.skillSuggestion.updateReply");
-    if (inView && result && sendReply && !turnActive && sendReply(replyText)) {
+    if (inView && result && sendReply && !turnActive && sendReply(replyText, messageId)) {
       setSkillSuggestionPress(key, "sent");
       return;
     }

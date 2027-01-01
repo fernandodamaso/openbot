@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import {
   DEFAULT_SPEECH_SETTINGS,
+  localSpeechModel,
   parseSelectionSpeechControls,
   SELECTION_SPEECH_LIMIT,
   SPEECH_MODEL_ID,
@@ -144,7 +145,10 @@ async function checkModelSelector() {
     { key: keepLoadedKey, value: null },
   ]);
   await reopen();
-  await modelButton("Supertonic 3").waitFor();
+  const defaults = await page.evaluate(() => window.openbot.voice.getSpeechDefaults());
+  const defaultModel = localSpeechModel(defaults.modelId);
+  assert.ok(defaultModel);
+  await modelButton(defaultModel.name).waitFor();
   assert.equal(await notice.count(), 0);
   report.localModelByDefault = true;
 
@@ -162,7 +166,7 @@ async function checkModelSelector() {
   await page.screenshot({ path: resolve(".openbot-build/selection-speech-keep-loaded.png") });
   report.keepLoadedSaved = true;
 
-  await useModel("Supertonic 3", "ElevenLabs Flash v2.5");
+  await useModel(defaultModel.name, "ElevenLabs Flash v2.5");
   await waitFor(page, "save cloud model", readerModel, (value) => value === "elevenlabs-flash-v2.5", 5000);
   await notice.waitFor();
   report.cloudNoticeShown = true;

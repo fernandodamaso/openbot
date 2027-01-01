@@ -11,6 +11,7 @@ const GLIDE_KEYS = [
   "replyColor",
   "model",
   "fastMode",
+  "ultrafast",
   "speakReplies",
 ] as const satisfies readonly (keyof GlidePreferences)[];
 

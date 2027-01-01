@@ -22,8 +22,11 @@ export const messages = {
   "prompt.approval.grantFailed": "Kalıcı izin kaydedilemedi. Yeniden deneyin.",
   "prompt.approval.files": "Dosya listesi",
   "prompt.approval.agentWorkspace": "Ajanın çalışma alanı",
+  "prompt.approval.outsideWorkspace":
+    "Burası ajanın çalışma alanının, paylaşılan klasörün ve geçici klasörlerin dışında.",
   "prompt.approval.allow": "Kabul et",
   "prompt.approval.alwaysAllow": "Hep kabul et",
+  "prompt.approval.alwaysAllowScope": "{name} Tam erişim alır ve bir daha sormaz.",
   "prompt.approval.allowForRequest": "Bu istekte izin ver",
   "prompt.approval.deny": "Geri çevir",
   "prompt.approval.cut":
@@ -61,7 +64,9 @@ export const messages = {
   "prompt.approval.title.fileChange": "Dosyalarda değişiklik yap",
   "prompt.approval.title.permissions": "İzin ver",
   "prompt.approval.title.appTool": "{app}: {tool}",
-  "prompt.approval.appTool.agentAsks": "{agent} bu uygulama aracını kullanmak istiyor.",
+  "prompt.approval.ask.command": "{name} bir komut çalıştırabilsin mi?",
+  "prompt.approval.ask.fileChange": "{name} dosyaları değiştirebilsin mi?",
+  "prompt.approval.ask.permissions": "{name} için daha fazla erişim verilsin mi?",
   "prompt.approval.appTool.asks": "Ajan bu uygulama aracını kullanmak istiyor.",
   "prompt.approval.appTool.input": "Araç girdisi",
   "prompt.approval.permissions": "Talep edilen izinler",
@@ -85,7 +90,6 @@ export const messages = {
   "prompt.browser.pageFallback": "Tarayıcıdaki sayfa",
   "prompt.browser.hostFallback": "tarayıcı",
   "prompt.browser.signInBlocked.title": "{host}, {server} üzerinden oturum açmayı engelledi",
-  "prompt.browser.signInBlocked.cancelledTitle": "{host} oturum açma işlemi iptal edildi",
   "prompt.browser.signInBlocked.body":
     "Bu bilgisayarda oturum açın. OpenBot {server} sunucusuna yalnızca {host} oturumunu gönderir ve {name} devam eder.",
   "prompt.browser.signInBlocked.desktopBody":

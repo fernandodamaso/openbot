@@ -1,4 +1,5 @@
 import { isCount, isIdentifier } from "./ipc-bounded-values";
+import type { ConversationPageInfo } from "./ipc-conversations";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } from "./runtime-values";
 
 export function invalid(label: string): never {
@@ -84,8 +85,10 @@ export function nullableNumber(record: DynamicRecord, field: string): number | n
   throw new Error(`Invalid ${field}.`);
 }
 
-export function optionalHistoryExtent(record: DynamicRecord): { olderCount?: number; oldestAt?: string } {
-  const { olderCount, oldestAt } = record;
+export function optionalHistoryExtent(
+  record: DynamicRecord,
+): Pick<ConversationPageInfo, "olderCount" | "oldestAt" | "dates"> {
+  const { olderCount, oldestAt, dates } = record;
   if (olderCount !== undefined && !(isNumber(olderCount) && Number.isSafeInteger(olderCount) && olderCount >= 0)) {
     throw new Error("Invalid olderCount.");
   }
@@ -93,6 +96,14 @@ export function optionalHistoryExtent(record: DynamicRecord): { olderCount?: num
   return {
     ...(olderCount === undefined ? {} : { olderCount }),
     ...(oldestAt === undefined ? {} : { oldestAt }),
+    ...(dates === undefined
+      ? {}
+      : {
+          dates: decodeList(dates, "history dates", (date) => ({
+            at: requiredString(date, "at"),
+            messageId: requiredString(date, "messageId"),
+          })),
+        }),
   };
 }
 

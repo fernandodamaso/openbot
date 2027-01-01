@@ -1,5 +1,5 @@
 import type { ChannelSummary } from "@openbot/contracts/ipc";
-import { Link } from "expo-router";
+import { type Href, Link } from "expo-router";
 import { memo, type ReactNode, useCallback, useMemo, useRef } from "react";
 import { FlatList, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -13,6 +13,7 @@ import { useAgentChatPrefetch } from "@/features/agents/components/use-agent-cha
 import { useAgentRowState } from "@/features/agents/components/use-agent-row-state";
 import { agentOpenHref } from "@/features/agents/components/use-waiting-thread";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
+import { useChannelWaitReason } from "@/features/channels/components/use-channel-requests";
 import type { MobileAgent } from "@/features/workspace/context/mobile-workspace-context";
 import type { MobileSidebarItem } from "@/features/workspace/model/sidebar-layout";
 import { CornerSafeArea } from "@/shared/components/corner-safe-area";
@@ -128,21 +129,30 @@ const RailChannel = memo(function RailChannel({
   const { t } = useText();
   const background = useChatRowBackground(channel.id);
   const unread = channel.unreadCount > 0;
+  const wait = useChannelWaitReason(serverId, channel.id);
+  let href: Href = { pathname: "/channel/[channelId]", params: { channelId: channel.id, serverId } };
+  if (wait) href = wait.href;
   const openLabel = t("mobile.channel.list.open", { name: channel.name });
   return (
-    <Link href={{ pathname: "/channel/[channelId]", params: { channelId: channel.id, serverId } }} asChild>
+    <Link href={href} asChild>
       <ChatLinkPressable
         chatId={channel.id}
         accessibilityRole="button"
         accessibilityLabel={
-          unread ? `${openLabel}, ${t("mobile.channel.list.unread", { count: channel.unreadCount })}` : openLabel
+          wait
+            ? agentListStateLabel(t, openLabel, wait.reason, 0)
+            : unread
+              ? `${openLabel}, ${t("mobile.channel.list.unread", { count: channel.unreadCount })}`
+              : openLabel
         }
         className="size-14 items-center justify-center rounded-2xl"
         style={{ backgroundColor: background, borderCurve: "continuous" }}
       >
         <View>
           <ChannelAvatar channel={channel} agents={agents} size={AVATAR_SIZE} serverId={serverId} />
-          {unread ? (
+          {wait ? (
+            <AgentWaitBadge reason={wait.reason} size={16} />
+          ) : unread ? (
             <AgentUnreadBadge count={channel.unreadCount} avatarSize={AVATAR_SIZE} ringColor={background} />
           ) : null}
         </View>

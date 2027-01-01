@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="watch_offline_title">Telefon není dostupný</string>
+  <string name="watch_offline_unlock">Váš telefon se restartoval. Jednou jej odemkněte, aby se k němu hodinky mohly připojit.</string>
+  <string name="watch_sign_in">Otevřete OpenBot v telefonu a přihlaste se. Mějte telefon poblíž hodinek.</string>
+  <string name="watch_retry">Zkusit znovu</string>
+</resources>

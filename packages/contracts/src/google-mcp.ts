@@ -1,3 +1,5 @@
+import { SEARCH_CONSOLE_MCP_URL, SEARCH_CONSOLE_SCOPE } from "./search-console-mcp";
+
 const GOOGLE_SCOPE = "https://www.googleapis.com/auth/";
 
 function scopes(...names: string[]): string {
@@ -26,4 +28,5 @@ export const GOOGLE_MCP_SCOPES: Readonly<Record<string, string>> = {
     "calendar.events.readonly",
     "calendar.events",
   ),
+  [SEARCH_CONSOLE_MCP_URL]: SEARCH_CONSOLE_SCOPE,
 };

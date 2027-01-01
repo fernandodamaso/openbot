@@ -64,6 +64,9 @@ export const messages = {
   "error.voice.live.limited":
     "ライブ音声が上限に達しました。しばらくしてからもう一度お試しいただくか、設定 でライブ音声をオフにして音声で話してください。",
   "error.voice.live.off": "Codex ライブ音声はオフです。設定 → 音声 でオンにしてください。",
+  "error.voice.layered.off": "高速音声はオフです。設定 → 音声 でオンにしてください。",
+  "error.voice.layered.noModel":
+    "高速音声は Claude、GPT、Gemini のエージェントでのみ使えます。このエージェントのプロバイダーが接続されているか確認してください。",
   "error.voice.geminiLive.off": "Gemini ライブ音声はオフです。設定 → 音声 でオンにしてください。",
   "error.voice.geminiLive.serverKeyRequired":
     "このサーバーには Gemini API キーがありません。オーナーまたは管理者が、サーバーの設定 → エージェントのデフォルト で追加します。",

@@ -8,10 +8,11 @@ import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
 import type { AgentProfile } from "@openbot/ui/data";
 import { BROWSER_NEW_TAB_URL } from "@openbot/ui/features/browser/browser-suggestions";
+import { captureBrowserPreview } from "@openbot/ui/features/conversation/browser-preview-capture";
 import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread-types";
 import { currentText } from "@openbot/ui/text";
 import { isBrowserPageKeptOpen } from "@openbot/user-errors";
-import { createEffect, createMemo, createSignal, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, onCleanup, untrack } from "solid-js";
 import { actionToast } from "../../../action-toast";
 import { desktopAnalytics } from "../../../analytics";
 import {
@@ -226,33 +227,32 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
   });
   let browserTakeoverPreviewKey: string | null = null;
   let browserTakeoverPreviewPage: string | null = null;
-  let browserTakeoverPreviewGeneration = 0;
-  let browserTakeoverPreviewCapture: { generation: number; again: boolean } | null = null;
-  function captureBrowserTakeoverPreview(tabId: string, generation: number) {
-    const running = browserTakeoverPreviewCapture;
-    if (running?.generation === generation) {
-      running.again = true;
+  let browserTakeoverPreviewCapture: { again: boolean; stop: () => void } | null = null;
+  function stopBrowserTakeoverPreview() {
+    browserTakeoverPreviewCapture?.stop();
+    browserTakeoverPreviewCapture = null;
+  }
+  onCleanup(stopBrowserTakeoverPreview);
+  function captureBrowserTakeoverPreview(tabId: string) {
+    if (browserTakeoverPreviewCapture) {
+      browserTakeoverPreviewCapture.again = true;
       return;
     }
-    const capture = { generation, again: false };
-    browserTakeoverPreviewCapture = capture;
-    void Promise.resolve()
-      .then(() => conversationRuntime(deps.props).browser.capturePreview(tabId))
-      .then(
+    const capture = {
+      again: false,
+      stop: captureBrowserPreview(
+        () => conversationRuntime(deps.props).browser.capturePreview(tabId),
         (preview) => {
-          if (browserTakeoverPreviewGeneration === generation) setBrowserTakeoverPreview({ status: "ready", preview });
+          browserTakeoverPreviewCapture = null;
+          setBrowserTakeoverPreview((current) => {
+            if (preview) return { status: "ready", preview };
+            return current.preview ? current : { status: "failed", preview: null };
+          });
+          if (capture.again) captureBrowserTakeoverPreview(tabId);
         },
-        () => {
-          if (browserTakeoverPreviewGeneration !== generation) return;
-          setBrowserTakeoverPreview((current) => (current.preview ? current : { status: "failed", preview: null }));
-        },
-      )
-      .finally(() => {
-        if (browserTakeoverPreviewCapture !== capture) return;
-        browserTakeoverPreviewCapture = null;
-        if (capture.again && browserTakeoverPreviewGeneration === generation)
-          captureBrowserTakeoverPreview(tabId, generation);
-      });
+      ),
+    };
+    browserTakeoverPreviewCapture = capture;
   }
   createEffect(
     () => {
@@ -267,8 +267,7 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       if (!request || request.secret || suspended) {
         browserTakeoverPreviewKey = null;
         browserTakeoverPreviewPage = null;
-        browserTakeoverPreviewCapture = null;
-        browserTakeoverPreviewGeneration += 1;
+        stopBrowserTakeoverPreview();
         setBrowserTakeoverPreview({ status: "idle", preview: null });
         return;
       }
@@ -277,15 +276,15 @@ export function createBrowserStore(deps: BrowserStoreDeps) {
       if (browserTakeoverPreviewKey === requestKey) {
         if (page === null || page === browserTakeoverPreviewPage) return;
         browserTakeoverPreviewPage = page;
-        captureBrowserTakeoverPreview(request.tabId, browserTakeoverPreviewGeneration);
+        captureBrowserTakeoverPreview(request.tabId);
         return;
       }
 
       browserTakeoverPreviewKey = requestKey;
       browserTakeoverPreviewPage = page;
-      const generation = ++browserTakeoverPreviewGeneration;
+      stopBrowserTakeoverPreview();
       setBrowserTakeoverPreview({ status: "loading", preview: null });
-      captureBrowserTakeoverPreview(request.tabId, generation);
+      captureBrowserTakeoverPreview(request.tabId);
     },
   );
   const latestMessageMarker = createMemo(() => {

@@ -387,8 +387,18 @@ export function ConversationComposer() {
     );
     return keyError ? props.onManageProviders : undefined;
   };
+  const repairCodex = () =>
+    currentChatError() === localizeSourceText(sourceText("error.provider.codexToolHostMissing"))
+      ? props.onManageProviders
+      : undefined;
   const errorBannerHasAction = () =>
-    Boolean(updateOpenCodeKey() || currentChatErrorRetry() || currentChatErrorLink() || currentChatErrorDetails());
+    Boolean(
+      updateOpenCodeKey() ||
+        repairCodex() ||
+        currentChatErrorRetry() ||
+        currentChatErrorLink() ||
+        currentChatErrorDetails(),
+    );
   const modelNameOf = (choice: AgentModelChoice) =>
     findModelOption(props.modelOptions, props.agentStatus.providers, choice.provider, choice.model)?.name ??
     choice.model;
@@ -499,6 +509,13 @@ export function ConversationComposer() {
       return (
         <Button variant="outline" size="sm" type="button" onClick={(event) => updateKey(event.currentTarget)}>
           {t("composer.updateKey.action")}
+        </Button>
+      );
+    const repair = repairCodex();
+    if (repair)
+      return (
+        <Button variant="outline" size="sm" type="button" onClick={(event) => repair(event.currentTarget)}>
+          {t("server.settings.providersTitle")}
         </Button>
       );
     const link = currentChatErrorLink();
@@ -1172,6 +1189,8 @@ export function ConversationComposer() {
           <div class="composer-input-label">
             <ComposerEditor
               agentId={props.agent?.id}
+              draftKey={currentChatConversationKey()}
+              draftSelections={controller.resources.draftSelections}
               agents={props.mentionAgents ?? props.agents}
               everyoneMention={Boolean(channel) && (props.mentionAgents ?? props.agents).length > 1}
               skills={installedSkills()}

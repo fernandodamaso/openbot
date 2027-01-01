@@ -31,7 +31,6 @@ export function ArchiveThreadsCard(props: ArchiveThreadsCardProps) {
       fallback={
         <UiBlockCard
           status={props.status}
-          icon={<Archive />}
           title={props.title}
           outcome={props.outcome}
           busy={props.busy}

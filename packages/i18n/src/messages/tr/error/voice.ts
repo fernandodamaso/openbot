@@ -62,6 +62,9 @@ export const messages = {
   "error.voice.live.limited":
     "Canlı ses bir sınıra ulaştı. Daha sonra yeniden deneyin veya sesle konuşmak için Ayarlar'dan canlı sesi kapatın.",
   "error.voice.live.off": "Codex canlı ses kapalı. Ayarlar → Ses bölümünden açın.",
+  "error.voice.layered.off": "Hızlı ses kapalı. Ayarlar → Ses bölümünden açın.",
+  "error.voice.layered.noModel":
+    "Hızlı ses yalnızca Claude, GPT ve Gemini ajanlarıyla çalışır. Bu ajanın sağlayıcısının bağlı olduğunu kontrol edin.",
   "error.voice.geminiLive.off": "Gemini canlı ses kapalı. Ayarlar → Ses bölümünden açın.",
   "error.voice.geminiLive.serverKeyRequired":
     "Bu sunucuda Gemini API anahtarı yok. Sahibi veya bir yönetici, Sunucu ayarları → Ajan varsayılanları bölümünden ekler.",

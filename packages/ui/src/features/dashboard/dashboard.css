@@ -1125,10 +1125,6 @@
   display: none;
 }
 
-.dashboard-slot[data-found] > .dashboard-card {
-  border-color: var(--openbot-border-focus);
-}
-
 .dashboard-side .library-side-scroll {
   position: relative;
   padding-block-start: var(--openbot-space-2);

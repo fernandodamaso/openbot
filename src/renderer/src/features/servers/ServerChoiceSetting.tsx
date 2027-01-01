@@ -1,3 +1,4 @@
+import type { AppTextKey } from "@openbot/i18n";
 import {
   Item,
   ItemActions,
@@ -10,11 +11,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@openbot/ui";
+import { useText } from "@openbot/ui/text";
 import { Show } from "solid-js";
 
 export function ServerChoiceSetting<Value extends string | number>(props: {
   labelId: string;
-  title: string;
+  row: AppTextKey;
   description: string;
   setting: { value: Value; choices: Value[] } | null;
   label: (value: Value) => string;
@@ -22,6 +24,7 @@ export function ServerChoiceSetting<Value extends string | number>(props: {
   menuMount: HTMLElement | undefined;
   onChoose: (value: Value) => void;
 }) {
+  const { t } = useText();
   function choose(value: Value | null): void {
     const current = props.setting;
     if (value !== null && current && value !== current.value) props.onChoose(value);
@@ -32,9 +35,9 @@ export function ServerChoiceSetting<Value extends string | number>(props: {
   }
 
   return (
-    <Item>
+    <Item data-settings-row={props.row}>
       <ItemContent>
-        <ItemTitle id={props.labelId}>{props.title}</ItemTitle>
+        <ItemTitle id={props.labelId}>{t(props.row)}</ItemTitle>
         <ItemDescription>{props.description}</ItemDescription>
       </ItemContent>
       <Show when={props.setting}>

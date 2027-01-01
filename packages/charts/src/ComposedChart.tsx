@@ -163,6 +163,7 @@ export function ComposedChart(props: ComposedChartProps) {
             thickness: group.thickness,
             from: frame.value(segment.from),
             to: frame.value(segment.to),
+            growth: frame.value(segment.to) - frame.value(segment.from),
             outer: segment.outer,
           };
         }),
@@ -197,7 +198,7 @@ export function ComposedChart(props: ComposedChartProps) {
           band: bar.band,
           key: bar.key,
           color: bar.color,
-          d: barPath(false, bar.crossStart, bar.thickness, bar.from, bar.to, bar.outer),
+          d: barPath(false, bar.crossStart, bar.thickness, bar, bar),
           style: { "transform-origin": `${originCross}px ${frame.baseline}px`, "animation-delay": `${delay}ms` },
         },
       ];

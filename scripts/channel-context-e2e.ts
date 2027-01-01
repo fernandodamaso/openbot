@@ -445,7 +445,7 @@ try {
     "A channel turn gets Computer Use",
     channelStart?.mcpServers?.includes(COMPUTER_USE_MCP_SERVER_NAME) === true &&
       channelStart.instructions?.includes(
-        `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites`,
+        `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites (openbot_browser) unless the user asks for their own browser`,
       ) === true,
     JSON.stringify(channelStart?.mcpServers),
   );

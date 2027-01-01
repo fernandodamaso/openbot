@@ -5,7 +5,16 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { AVATAR_COLOR_CHOICES, SUPPORTED_AVATAR_SILHOUETTES } from "@openbot/brand/bloub-avatar";
+import { glowColors } from "@norbert_bodziony/bloub/glow/appearance";
+import {
+  AVATAR_COLOR_CHOICES,
+  AVATAR_STYLES,
+  type AvatarStyle,
+  avatarHeadColor,
+  GLOW_AVATAR_CHARACTERS,
+  glowAvatarSeed,
+  SUPPORTED_AVATAR_SILHOUETTES,
+} from "@openbot/brand/bloub-avatar";
 import { isAgentTemplateCardPng } from "@openbot/contracts/ipc";
 import solidPlugin from "@solidjs/vite-plugin";
 import { build } from "vite";
@@ -21,7 +30,7 @@ const EXPRESSIONS = ["heureux", "curieux", "fier", "neutre", "excite"] as const;
 
 interface CardRequest {
   agentId: string;
-  style: "plush" | "flat";
+  style: AvatarStyle;
   shape: string;
   expression: string;
   hue: number | null;
@@ -49,9 +58,17 @@ const base: CardRequest = {
   description: "",
 };
 
+for (const character of GLOW_AVATAR_CHARACTERS) {
+  assert.equal(
+    avatarHeadColor(glowAvatarSeed("agent-card-e2e", character, "neutre"), null),
+    glowColors(character).ink,
+    `The automatic color of ${character} must match its picture.`,
+  );
+}
+
 const items: CardItem[] = [];
 for (const [shapeIndex, shape] of SUPPORTED_AVATAR_SILHOUETTES.entries()) {
-  for (const style of ["plush", "flat"] as const) {
+  for (const style of AVATAR_STYLES) {
     const choice = AVATAR_COLOR_CHOICES[(shapeIndex + (style === "flat" ? 3 : 0)) % AVATAR_COLOR_CHOICES.length];
     assert(choice, "The color choices are empty.");
     items.push({
@@ -68,7 +85,7 @@ for (const [shapeIndex, shape] of SUPPORTED_AVATAR_SILHOUETTES.entries()) {
     });
   }
 }
-for (const style of ["plush", "flat"] as const) {
+for (const style of AVATAR_STYLES) {
   items.push(
     {
       fileName: `private-input-${style}.png`,
@@ -140,8 +157,13 @@ try {
       files.get(`plush-${shape}.png`)?.toString("base64"),
       `The flat and plush cards of ${shape} must differ.`,
     );
+    assert.notEqual(
+      files.get(`glow-${shape}.png`)?.toString("base64"),
+      files.get(`plush-${shape}.png`)?.toString("base64"),
+      `The glow and plush cards of ${shape} must differ.`,
+    );
   }
-  for (const style of ["plush", "flat"]) {
+  for (const style of AVATAR_STYLES) {
     assert.deepEqual(
       files.get(`private-input-${style}.png`),
       files.get(`public-input-${style}.png`),
@@ -170,6 +192,7 @@ async function bundlePage(directory: string): Promise<string> {
     logLevel: "warn",
     plugins: [solidPlugin({ performanceTracks: false })],
     resolve: { dedupe: ["solid-js", "@solidjs/web"] },
+    define: { "import.meta.url": JSON.stringify("about:blank") },
     build: {
       outDir: directory,
       emptyOutDir: false,

@@ -569,11 +569,15 @@ the silent turns, the retry of a sign-in failure and `askedAt` of the attention 
 one side reads goes one way: the host does not send `TEAM_CLIENT_ONLY_CAPABILITIES`
 (`sync-only-reload-v1`, `gemini-live-voice-early-answers-v1`, `mcp-link-check-v1`, `skill-long-lists-v1`,
 `context-estimate-v1`, `email-send-refusals-v1`, `agent-task-continued-answer-v1`,
-`channel-page-tasks-v1`, `agent-thread-naming-v1`),
-and a client does not send `TEAM_HOST_ONLY_CAPABILITIES` (`outlook-mcp-v1`, `agent-auto-continue-v1`,
-`studio-apps-v1`, `email-order-v1`, `agent-compaction-size-v1`,
+`channel-page-tasks-v1`, `agent-thread-naming-v1`, `stopped-notice-turn-v1`,
+`routine-thread-turn-v1`,
+`model-switch-error-v1`, `agent-meet-cohere-nano-v1`, `routine-linked-failures-v1`,
+`turn-started-at-v1`),
+and a client does not send `TEAM_HOST_ONLY_CAPABILITIES` (`outlook-mcp-v1`, `search-console-mcp-v1`, `glide-speed-v1`, `agent-auto-continue-v1`,
+`studio-apps-v1`, `email-order-v1`, `runner-v1`, `agent-compaction-size-v1`,
 `whatsapp-notice-language-v1`, `browser-sign-in-site-v1`,
-`attachment-ranges-v1`, `file-ranges-v1`). Only the web client sends
+`attachment-ranges-v1`, `file-ranges-v1`, `provider-sign-out-keeps-accounts-v1`,
+`browser-server-computer-v1`, `client-computer-unattended-v1`). Only the web client sends
 `sync-only-reload-v1`; each client sends the other client-only names.
 Put a released name in one of these sets only when no release in the support window reads it on the
 other side. A host ignores an unknown name in `absent` and refuses a malformed list with `protocol_error`. `/v1/compatibility` answers above the protocol
@@ -982,7 +986,9 @@ after the first that serve models the provider's own sign-in does not, with thos
 for each account; no credential, usage or agent). `provider-accounts-v1` carries no model list, so a
 client reads both and puts the models on their account: the model picker of that account then shows
 them, as on the host. Only owners and admins can use it (else 403). A client that fails to read it
-keeps the accounts without these models. `src/main/team-api/route-provider-accounts.ts` owns it.
+keeps the accounts without these models. The optional `missingModels` of an account holds the IDs of the
+provider's own models that the account does not list (#46630): the pickers hide them, and a client that does not know
+the field shows them, as before. `src/main/team-api/route-provider-accounts.ts` owns it.
 
 The optional `provider-account-speeds-v1` capability (protocol 10 only) adds
 `POST /v1/admin/providers/accounts/speeds` (empty request). It gives, for each account after the first,

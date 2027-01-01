@@ -4,6 +4,8 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "Edytujesz wiadomość z kolejki. Zapisz lub anuluj edycję, aby mogła zostać wysłana.",
   "composer.queueEdit.cancel": "Anuluj edycję",
+  "composer.queueEdit.discardBody":
+    "Edytujesz inną wiadomość z kolejki. Niezapisane zmiany w tamtej wiadomości zostaną utracone.",
   "composer.feedbackFix.body":
     "Poprawiasz zgłoszenie #{number}. Wyślij prośbę albo anuluj, aby zostawić zgłoszenie bez zmian.",
   "composer.feedbackFix.cancel": "Anuluj",
@@ -185,6 +187,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Nie udało się przygotować modelu głosowego. Spróbuj ponownie.",
   "composer.voice.noSpeechRecorded": "Nie nagrano mowy.",
   "composer.voice.noSpeechDetected": "Nie wykryto mowy.",
+  "composer.voice.notUnderstood": "Przepraszam, nie udało się tego zrozumieć. Powiedz to jeszcze raz.",
   "composer.voice.otherLanguageOffer":
     "Dyktowanie domyślnie instaluje angielski i wybrany język. Jeśli mówiłeś w innym języku, wybierz go, aby zainstalować jego paczkę ({size}).",
   "composer.voice.transcriptTooShort": "Przetranskrybowano tylko niewielką część tego nagrania.",
@@ -205,6 +208,7 @@ export const messages = {
   "composer.error.changeModel": "Nie udało się zmienić modelu. Spróbuj ponownie.",
   "composer.error.changeEffort": "Nie udało się zmienić poziomu wysiłku. Spróbuj ponownie.",
   "composer.error.changeFastMode": "Nie udało się zmienić trybu szybkiego. Spróbuj ponownie.",
+  "composer.error.changeDaybreak": "Nie udało się zmienić Daybreak. Spróbuj ponownie.",
   "composer.fastMode.confirmTitle": "Włączyć tryb szybki?",
   "composer.fastMode.confirmDescription":
     "Claude odpowiada szybciej, ale każdy token kosztuje więcej. Z subskrypcją Claude tryb szybki zawsze korzysta ze środków na użycie, także gdy w planie zostało jeszcze użycie.",
@@ -250,6 +254,15 @@ export const messages = {
   "composer.picker.section.tabs": "Karty przeglądarki",
   "composer.picker.section.threads": "Wątki",
   "composer.picker.section.messages": "W wiadomościach",
+  "composer.runner.label": "Działa na",
+  "composer.runner.menu": "Komputer dla tego czatu",
+  "composer.runner.copying": "Kopiowanie plików {done}/{total}",
+  "composer.runner.offline": "Offline",
+  "composer.runner.update": "Wymaga aktualizacji",
+  "composer.runner.off": "Nie jest runnerem",
+  "composer.runner.noProvider": "Brak dostawcy AI",
+  "composer.runner.removed": "Usunięty komputer",
+  "composer.runner.changeFailed": "Nie udało się zmienić komputera.",
   "composer.token.tab": "Karta przeglądarki {name}",
   "composer.token.thread": "Wątek {name}",
   "composer.token.unavailableTab": "Zamknięta karta przeglądarki {name}",

@@ -8,6 +8,7 @@ import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import type { TeamClientKind } from "@openbot/contracts/team-protocol/client-kind-v1";
 import {
   TEAM_COMPUTER_ONLY_CAPABILITIES,
+  TEAM_THREAD_VIEW_CAPABILITIES,
   TEAM_WEB_CLIENT_PROTOCOL,
   teamCapabilitiesForProtocol,
   teamCapabilityLists,
@@ -1012,11 +1013,11 @@ async function measureSharedPeerEarlyEvents(host: HostContext) {
   return outcome;
 }
 
-function offeredStudioCapabilities(link: SharedHostLink): string[] {
+function offeredCapabilities(link: SharedHostLink, wanted: ReadonlySet<string>): string[] {
   return link.toHost.flatMap(({ data }) => {
     const frame = authFrame(data);
     const offered = frame?.type === "auth-complete" ? frame.compatibilityRequest?.capabilities : undefined;
-    return (offered ?? []).filter((capability) => TEAM_COMPUTER_ONLY_CAPABILITIES.has(capability));
+    return (offered ?? []).filter((capability) => wanted.has(capability));
   });
 }
 
@@ -1067,7 +1068,8 @@ async function measureSharedPeerTicketChange(
     ticketsAtAuthReady,
     completions,
     opens: link.opens,
-    studioCapabilities: offeredStudioCapabilities(link),
+    studioCapabilities: offeredCapabilities(link, TEAM_COMPUTER_ONLY_CAPABILITIES),
+    threadCapabilities: offeredCapabilities(link, TEAM_THREAD_VIEW_CAPABILITIES),
   };
   await Promise.race([peer.dispose().catch(() => undefined), delay(SECURITY_WAIT_MS)]);
   await link.close();
@@ -1464,6 +1466,14 @@ try {
       ticketChange.studioCapabilities.length === 0 &&
       extension.studioCapabilities.length === 0 &&
       web.studioCapabilities.length === TEAM_COMPUTER_ONLY_CAPABILITIES.size,
+    JSON.stringify({ phone: ticketChange, extension, web }),
+  );
+
+  check(
+    "a phone and a web peer ask the host for channel threads, and an extension does not",
+    ticketChange.threadCapabilities.length === TEAM_THREAD_VIEW_CAPABILITIES.size &&
+      web.threadCapabilities.length === TEAM_THREAD_VIEW_CAPABILITIES.size &&
+      extension.threadCapabilities.length === 0,
     JSON.stringify({ phone: ticketChange, extension, web }),
   );
 

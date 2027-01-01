@@ -16,6 +16,7 @@ import {
   waitForGoodbye,
 } from "@openbot/contracts/voice-call-ending";
 import { Option, Schema } from "effect";
+import { startsReply, withoutReplyEcho } from "./reply-echo";
 
 const GEMINI_LIVE_URL =
   "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained";
@@ -35,6 +36,7 @@ const TRANSCRIPT_QUIET_MS = 700;
 const TRANSCRIPT_WAIT_MS = 2_000;
 const SAME_SPEECH_CALLS_MS = 3_000;
 const QUICK_SPEECH_MS = 10_000;
+const ECHO_START_MS = 1_500;
 const GOODBYE_RESULT = "The user ended the call. Say only a short goodbye in the user's language.";
 const REFUSED_CLOSE_CODES: ReadonlySet<number> = new Set([1007, 1008]);
 const SCHEDULING_REFUSAL = /\bscheduling\b/i;
@@ -102,6 +104,12 @@ interface SettlingAsk {
   readonly request: string;
   readonly calledAt: number;
   timer: ReturnType<typeof setTimeout> | undefined;
+}
+
+interface SpokenReply {
+  words: string;
+  startedAt: number;
+  hasSound: boolean;
 }
 
 interface UserSpeech {
@@ -230,6 +238,7 @@ function wordsInPrompt(lines: readonly GeminiLiveLine[]): string[] {
 }
 
 const sameWords = (one: string, other: string) => comparableWords(one) === comparableWords(other);
+const newReply = (): SpokenReply => ({ words: "", startedAt: Number.NEGATIVE_INFINITY, hasSound: false });
 const newSpeech = (starts = 0): UserSpeech => ({
   words: "",
   starts,
@@ -283,6 +292,11 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
   let heard: GeminiLiveLine[] = [];
   let userLine = "";
   let assistantLine = "";
+  let reply: SpokenReply = newReply();
+  let replyDone = true;
+  let overheard: SpokenReply | null = null;
+  let echoHeard = false;
+  let unheardSince = Number.NEGATIVE_INFINITY;
   let heardAt = 0;
   let unsentWords: string[] = [];
   let refusedAsks: RefusedAsk[] = [];
@@ -438,7 +452,40 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
     return true;
   }
 
+  function dropEcho(): void {
+    const own = overheard ? withoutReplyEcho(userLine, overheard.words) : userLine;
+    if (own === userLine) return;
+    userLine = own;
+    echoHeard = true;
+  }
+
+  function mayBeEcho(): boolean {
+    return overheard !== null && startsReply(userLine, overheard.words);
+  }
+
+  function ownRequest(asked: string): string {
+    const own = overheard && echoHeard ? withoutReplyEcho(asked, overheard.words) : asked;
+    return isGoodbye(own) ? asked : own;
+  }
+
+  function startReply(): void {
+    if (!replyDone) return;
+    replyDone = false;
+    reply = newReply();
+  }
+
+  function startLine(): void {
+    const now = performance.now();
+    dropEcho();
+    const isReplyStart = now - reply.startedAt <= ECHO_START_MS;
+    const wordsWait = userLine.trim() !== "" || unsentWords.length > 0 || now - unheardSince <= QUICK_SPEECH_MS;
+    overheard = isReplyStart && !wordsWait ? reply : null;
+    echoHeard = false;
+    unheardSince = now;
+  }
+
   function flushLines(): void {
+    dropEcho();
     const said = userLine.trim();
     if (said && !wasSent(said)) unsentWords.push(said);
     heard.push(...heardLines("user", userLine), ...heardLines("assistant", assistantLine));
@@ -627,8 +674,9 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
     speech.activeAt = now;
   }
 
-  function hold(callId: string, request: string): void {
+  function hold(callId: string, asked: string): void {
     void sendSettled();
+    const request = ownRequest(asked) || asked;
     if (isRepeat(request)) {
       onRepeat(callId, request);
       return;
@@ -667,8 +715,17 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
     return [request.slice(0, REQUEST_LIMIT), ...said].join(" ");
   }
 
-  function ask(callId: string, request: string): Promise<void> | undefined {
+  function ask(callId: string, asked: string): Promise<void> | undefined {
     if (!asking.has(callId)) return;
+    dropEcho();
+    const own = ownRequest(asked);
+    if (asked && !own && !userLine.trim() && unsentWords.length === 0) {
+      skipEcho(callId, asked);
+      return;
+    }
+    const request = own || asked;
+    asking.set(callId, request);
+    if (request !== asked) speech.requests.add(comparableWords(request));
     const current = sessionId;
     const retried = takeRetried(request);
     const words = requestWords(request, retried);
@@ -696,6 +753,14 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
       });
   }
 
+  function skipEcho(callId: string, asked: string): void {
+    asking.delete(callId);
+    speech.requests.delete(comparableWords(asked));
+    if (lastCall?.callId === callId) lastCall = null;
+    skipAsk(callId);
+    if (step === "thinking") setStep(settledStep());
+  }
+
   function refuse(askedIn: string, refused: RefusedAsk): void {
     if (askedIn === sessionId) refusedAsks.push(refused);
     else keepWords(refused.words);
@@ -714,7 +779,10 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
   }
 
   function play(data: string): void {
+    const wasPlaying = audio.playing();
     if (!audio.play(data)) return;
+    if (!reply.hasSound && !wasPlaying) reply.startedAt = performance.now();
+    reply.hasSound = true;
     if (step !== "speaking") setStep("speaking");
     ending?.replyStarted();
   }
@@ -726,6 +794,7 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
   function onContent(content: GeminiServerContent): void {
     if (content.interrupted === true) {
       void sendSettled();
+      replyDone = true;
       audio.stopPlayback();
       silenced = false;
       interruptedTurn = true;
@@ -734,7 +803,8 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
     }
     const heardText = content.inputTranscription?.text;
     if (heardText) {
-      if (!settling && assistantLine.trim()) flushLines();
+      if (!settling && assistantLine.trim() && !mayBeEcho()) flushLines();
+      unheardSince = Number.NEGATIVE_INFINITY;
       userLine += heardText;
       if (!hearing) transcriptDue = false;
       hearSpeech(heardText);
@@ -744,6 +814,8 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
     }
     const spoken = content.outputTranscription?.text;
     if (spoken && !silenced) {
+      startReply();
+      reply.words += spoken;
       assistantLine += spoken;
       view.transcript?.("assistant", assistantLine);
     }
@@ -754,14 +826,16 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
       if (speech && !silenced) {
         turnDone = false;
         interruptedTurn = false;
+        startReply();
         play(speech);
       }
     }
     if (content.turnComplete === true) {
       if (!settling && !interruptedTurn) {
         endWhenAsked(userLine);
-        flushLines();
+        if (!(hearing && mayBeEcho())) flushLines();
       }
+      replyDone = true;
       interruptedTurn = false;
       silenced = false;
       turnDone = true;
@@ -776,6 +850,7 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
     }
     if (type !== "ACTIVITY_START") return;
     void sendSettled();
+    startLine();
     if (/\S$/u.test(userLine)) userLine += " ";
     startSpeech();
     reportsSpeech = true;
@@ -790,6 +865,7 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
     if (message.setupComplete !== undefined) {
       ready = true;
       setUp = true;
+      replyDone = true;
       reconnects = 0;
       recovering = false;
       audio.capture();
@@ -940,6 +1016,11 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
     heard = [];
     userLine = "";
     assistantLine = "";
+    reply = newReply();
+    replyDone = true;
+    overheard = null;
+    echoHeard = false;
+    unheardSince = Number.NEGATIVE_INFINITY;
     heardAt = 0;
     unsentWords = [];
     refusedAsks = [];
@@ -985,7 +1066,9 @@ export function createGeminiLiveSession(deps: GeminiLiveSessionDeps) {
       from.removeEventListener("message", listen);
       from.removeEventListener("close", finish);
       from.close();
-      const line = transcript.trim() || (usesRequest ? request : "");
+      const said = transcript.trim();
+      const line =
+        (overheard ? withoutReplyEcho(said, overheard.words) : said) || (usesRequest && !said ? request : "");
       if (line && !(carried && includesWords(carried, line))) keepWords([line]);
     }
     function listen(event: MessageEvent): void {

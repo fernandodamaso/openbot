@@ -55,7 +55,7 @@ import { AgentTasksRow } from "@/features/agents/components/agent-tasks-row";
 import { AgentLiveVoicePage, AgentLiveVoiceRow } from "@/features/agents/components/agent-voice";
 import { BloubAvatarPreview } from "@/features/agents/components/bloub-avatar";
 import { InstructionsLimit, instructionsTooLong } from "@/features/agents/components/instructions-limit";
-import { poolAccountModels } from "@/features/agents/model/agent-model-picker";
+import { missingAccountModels, poolAccountModels } from "@/features/agents/model/agent-model-picker";
 import { useAgentAccessLevel } from "@/features/servers/model/use-server-roles";
 import { SettingsGroupRow, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
@@ -531,6 +531,9 @@ function AgentForm({
             accounts={providerAccounts}
             accountId={account ?? savedAccount}
             poolModels={accountChanged || !provider ? [] : poolAccountModels(hostAccounts, provider, savedAccount)}
+            missingModels={
+              provider && missingAccountModels(hostAccounts, provider, account ?? savedAccount, !accountChanged)
+            }
             workspaceOnly={adminSettings ? workspaceAccessEnforced(adminSettings) : false}
             onChange={(value) => {
               change(value);

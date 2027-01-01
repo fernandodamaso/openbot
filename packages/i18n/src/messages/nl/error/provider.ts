@@ -35,6 +35,8 @@ export const messages = {
     "{provider} heeft de tools van OpenBot niet geladen, dus deze agent kan ze niet gebruiken en zijn teamgenoten niet bereiken. Een teambeleid van {provider} kan lokale MCP-servers blokkeren. Vraag je teambeheerder om ze toe te staan en probeer het opnieuw.",
   "error.provider.acpToolsNotLoaded":
     "{provider} heeft dit bericht zonder de tools van OpenBot uitgevoerd, dus de agent kon zijn teamgenoten niet bereiken, de browser niet gebruiken en geen bestanden bijvoegen. Probeer het opnieuw.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} kon de tools van OpenBot niet laden, dus dit bericht is niet begonnen en er is niets uitgevoerd. Wacht even en probeer het dan opnieuw.",
   "error.provider.acpToolsMissingInChat":
     "{provider} heeft de tools van OpenBot in deze chat niet geladen, dus de agent kan hier zijn teamgenoten niet bereiken, de browser niet gebruiken en geen bestanden bijvoegen. Start een nieuwe chat om ze opnieuw te laden.",
   "error.provider.acpRefusesOpenBotTools":
@@ -192,6 +194,8 @@ export const messages = {
   "error.provider.codexManagedNotStarted":
     "ChatGPT is gedownload, maar kon niet worden gestart. Download het opnieuw in OpenBot.",
   "error.provider.codexMissing": "ChatGPT is niet gedownload. Download het in OpenBot om door te gaan.",
+  "error.provider.codexToolHostMissing":
+    "Codex mist een onderdeel dat nodig is om opdrachten uit te voeren. Gebruik bij Serverinstellingen > Aanbieders > ChatGPT de versie van OpenBot, of installeer Codex opnieuw. Stuur het bericht daarna opnieuw. Op een server doet een eigenaar of beheerder dit.",
   "error.provider.claudeOutdated": "Claude Code {version} is te oud. OpenBot vereist 2.1.232 of nieuwer.",
   "error.provider.claudeNotStarted": "Claude CLI is gevonden, maar kon niet worden gestart.",
   "error.provider.claudeNotStartedHint":
@@ -237,6 +241,8 @@ export const messages = {
     "{provider} kan geen verbinding maken met zijn service. Controleer je internetverbinding en vernieuw daarna de aanbieders.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} kan geen verbinding maken met zijn service. Controleer je internetverbinding en probeer het daarna opnieuw.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} kan geen verbinding maken met zijn service. Controleer de internetverbinding van de computer waarop deze agent draait, en de VPN, proxy of firewall daarop. Probeer het daarna opnieuw.\n{detail}",
   "error.provider.acpStartTimedOut":
     "{provider} was niet binnen {seconds} s klaar met starten. De computer is misschien bezet.",
   "error.provider.acpModelsTimedOut":

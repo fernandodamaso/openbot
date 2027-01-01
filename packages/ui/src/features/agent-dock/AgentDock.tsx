@@ -50,7 +50,7 @@ import {
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "../agents/AgentAvatar";
-import { ChannelAvatar } from "../channels/ChannelAvatar";
+import { ChannelAvatar, showsGlowChannel } from "../channels/ChannelAvatar";
 import {
   type ComposerPasteResult,
   type ComposerSelection,
@@ -1888,7 +1888,9 @@ function SeatAvatar(props: { seat: AgentDockSeat; agents: readonly ComposerAgent
       when={props.seat.kind === "channel" ? props.seat.channel : undefined}
       fallback={
         <Show when={props.seat.kind === "agent" ? props.seat : undefined}>
-          {(seat) => <SidebarPinnedAvatar agent={seat().agent} mood={seat().mood} agentState={() => seat().state} />}
+          {(seat) => (
+            <SidebarPinnedAvatar agent={seat().agent} mood={seat().mood} agentState={() => seat().state} small />
+          )}
         </Show>
       }
     >
@@ -1901,7 +1903,11 @@ function SeatAvatar(props: { seat: AgentDockSeat; agents: readonly ComposerAgent
             icon={channel().icon}
             imageUrl={channel().imageUrl}
           />
-          <SidebarAgentIndicator state={() => props.seat.state} />
+          <SidebarAgentIndicator
+            state={() => props.seat.state}
+            glow={showsGlowChannel(channel(), props.agents)}
+            small
+          />
         </span>
       )}
     </Show>

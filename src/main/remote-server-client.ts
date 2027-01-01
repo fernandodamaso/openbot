@@ -38,7 +38,7 @@ import {
   negotiatedCompatibility,
   webRtcCompatibility,
 } from "./remote-server-connection-status";
-import { RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
+import { RemoteAnswerInvalid, RemoteProtocolError, RemoteRequestError } from "./remote-server-errors";
 import {
   remoteFetch,
   requestJson,
@@ -51,7 +51,7 @@ import { addRemotePreviewUrls } from "./remote-server-urls";
 import { type RemoteFileProgress, RemoteWorkflowError, remoteDecode } from "./remote-service-effects";
 import { decodeIdentityProof } from "./remote-team-decoding";
 import { fingerprint } from "./team-store";
-import { TeamWebRtcRequestError } from "./team-webrtc-client-transport";
+import { TeamWebRtcAnswerInvalid, TeamWebRtcRequestError } from "./team-webrtc-client-transport";
 
 export interface RemoteHostRequestTransport {
   request: (
@@ -622,6 +622,7 @@ function decodeOrProtocolError<T>(
 }
 
 function rethrowAsRemoteRequestError(error: unknown): never {
+  if (error instanceof TeamWebRtcAnswerInvalid) throw new RemoteAnswerInvalid(error.status, error.message, error.code);
   if (error instanceof TeamWebRtcRequestError) throw new RemoteRequestError(error.status, error.message, error.code);
   throw error;
 }

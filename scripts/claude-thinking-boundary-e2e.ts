@@ -47,6 +47,7 @@ const SECOND_NOTE = "The log shows a missing import. I will add it now.";
 const TOOL_ANSWER = "The build works again.";
 const UPDATE = "The log names two missing imports, so I will check the second file before I change anything.";
 const SECOND_UPDATE = "Both imports point at a file that was renamed. I will correct them together.";
+const UPDATE_LABEL = "Claude writes:";
 const PRIVATE_THINKING = "Check the import.";
 const SHORT_UPDATE = "I will explain how to make the token.";
 const REASONING = "The import may be missing in one file or in two files.";
@@ -192,8 +193,8 @@ const QUOTED_NOTICE = ${JSON.stringify(QUOTED_NOTICE)};
 const FIRST_NOTE = ${JSON.stringify(FIRST_NOTE)};
 const SECOND_NOTE = ${JSON.stringify(SECOND_NOTE)};
 const TOOL_ANSWER = ${JSON.stringify(TOOL_ANSWER)};
-const UPDATE = ${JSON.stringify(UPDATE)};
-const SECOND_UPDATE = ${JSON.stringify(SECOND_UPDATE)};
+const UPDATE = ${JSON.stringify(`${UPDATE_LABEL} ${UPDATE}`)};
+const SECOND_UPDATE = ${JSON.stringify(`${UPDATE_LABEL} ${SECOND_UPDATE}`)};
 const PRIVATE_THINKING = ${JSON.stringify(PRIVATE_THINKING)};
 const SHORT_UPDATE = ${JSON.stringify(SHORT_UPDATE)};
 const REASONING = ${JSON.stringify(REASONING)};
@@ -278,11 +279,11 @@ const TOOL_SHAPES = {
     [{ type: "text", text: TOOL_ANSWER }],
   ],
   "UPDATE-ONLY-IN-HISTORY": [
-    [reasoning(REASONING), note(${JSON.stringify(IMPORTED_UPDATE)}), step("toolu_history_1")],
+    [reasoning(REASONING), note(${JSON.stringify(`${UPDATE_LABEL} ${IMPORTED_UPDATE}`)}), step("toolu_history_1")],
     [{ type: "text", text: TOOL_ANSWER }],
   ],
   "UPDATE-IN-AN-OLD-THINKING-GROUP": [
-    [reasoning(REASONING), note(${JSON.stringify(OLD_UPDATE)}), step("toolu_old_1")],
+    [reasoning(REASONING), note(${JSON.stringify(`${UPDATE_LABEL} ${OLD_UPDATE}`)}), step("toolu_old_1")],
     [{ type: "text", text: TOOL_ANSWER }],
   ],
   "COPIED-NOTICE-TOOL-ANSWER": [
@@ -1356,7 +1357,22 @@ try {
     [REPORT],
   );
 
-  const textsShownOnce = new Set([BROKEN_STREAM_ANSWER, UPDATE, SECOND_UPDATE, SHORT_UPDATE, TOKEN_STEPS]);
+  const storedByOlderVersion = `${UPDATE_LABEL} ${UPDATE}`;
+  const relabeled = database.connection
+    .prepare(
+      `UPDATE projection_thread_messages SET message_json = json_set(message_json, '$.text', ?)
+       WHERE thread_id = ? AND json_extract(message_json, '$.text') = ?`,
+    )
+    .run(storedByOlderVersion, threadId, UPDATE);
+  if (Number(relabeled.changes) !== 1)
+    report.failures.push(`${relabeled.changes} messages got the text that an older version stored, not 1.`);
+  const textsShownOnce = new Set([
+    BROKEN_STREAM_ANSWER,
+    storedByOlderVersion,
+    SECOND_UPDATE,
+    SHORT_UPDATE,
+    TOKEN_STEPS,
+  ]);
   const chat = () => {
     let page = database.readConversationPage(agent.id, threadId, { type: "latest" }, 200);
     const messages = [...page.messages];
@@ -1369,7 +1385,7 @@ try {
   };
   const shownOnce = () =>
     chat()
-      .filter((message) => [...textsShownOnce].some((text) => message.text.includes(text)))
+      .filter((message) => [...textsShownOnce, UPDATE].some((text) => message.text.includes(text)))
       .map((message) => message.text);
   const historyImport = () => {
     const session = database.listProviderSessions(threadId)[0];
@@ -1409,7 +1425,7 @@ try {
            (SELECT turn_id FROM projection_thread_messages
             WHERE thread_id = ? AND author = 'user' AND json_extract(message_json, '$.text') = ?)`,
       )
-      .run(`${REASONING}\n${OLD_UPDATE}`, threadId, threadId, "UPDATE-IN-AN-OLD-THINKING-GROUP");
+      .run(`${REASONING}\n${UPDATE_LABEL} ${OLD_UPDATE}`, threadId, threadId, "UPDATE-IN-AN-OLD-THINKING-GROUP");
     if (Number(removed.changes) !== 2 || Number(grouped.changes) !== 1)
       throw new Error(`The old chat was not made: ${removed.changes} removed, ${grouped.changes} grouped.`);
   }

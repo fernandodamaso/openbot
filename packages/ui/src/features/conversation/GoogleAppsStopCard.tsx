@@ -4,7 +4,7 @@ import {
   type GoogleApp,
   type GoogleAppsStop,
 } from "@openbot/contracts/google-apps-usage";
-import { Button, CreditCard } from "@openbot/ui";
+import { Button } from "@openbot/ui";
 import { CreditAmount } from "@openbot/ui/features/credits/CreditIcon";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
@@ -100,7 +100,6 @@ export function GoogleAppsStopCard(props: GoogleAppsStopCardProps) {
     <UiBlockCard
       class="approval-card"
       status="pending"
-      icon={<CreditCard />}
       title={title()}
       subtitle={subtitle()}
       actions={

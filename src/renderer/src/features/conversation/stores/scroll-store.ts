@@ -932,7 +932,7 @@ export function createScrollStore(deps: ScrollStoreDeps) {
       }
       unreadJumpMessageId = storedUnreadMessageId(unreadBoundary);
       try {
-        await deps.props.onOpenSearchMessage(unreadJumpMessageId);
+        await deps.props.onOpenSearchMessage(unreadJumpMessageId, { quiet: true });
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
       } finally {
         unreadJumpMessageId = undefined;

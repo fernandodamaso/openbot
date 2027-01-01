@@ -10,6 +10,12 @@
   background: transparent;
 }
 
+.screen-ink .screen-ink-frames > canvas {
+  position: fixed;
+  inset: 0 auto auto 0;
+  max-width: none;
+}
+
 .screen-ink-reply,
 .screen-assistant {
   color: var(--openbot-text-primary);

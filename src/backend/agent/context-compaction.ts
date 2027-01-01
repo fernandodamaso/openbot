@@ -147,6 +147,7 @@ export interface ContextCompactionOptions {
   loadSession(agentId: string, client: AgentClient, threadId: string): Effect.Effect<boolean, ThreadOperationFailed>;
   rotatesSession(agentId: string, threadId: string): boolean;
   threadAgent(agent: AgentSummary, threadId: string): AgentSummary;
+  awaitsEndpointReload(agentId: string, threadId: string): boolean;
   adoptPreparedSession(
     agentId: string,
     client: AgentClient,
@@ -205,6 +206,7 @@ export class ContextCompaction {
   readonly #loadSession: ContextCompactionOptions["loadSession"];
   readonly #rotatesSession: ContextCompactionOptions["rotatesSession"];
   readonly #threadAgent: ContextCompactionOptions["threadAgent"];
+  readonly #awaitsEndpointReload: ContextCompactionOptions["awaitsEndpointReload"];
   readonly #adoptPreparedSession: ContextCompactionOptions["adoptPreparedSession"];
   readonly #compactionMode: (agent: AgentSummary) => AgentClient["contextCompaction"];
   readonly #isStopping: () => boolean;
@@ -267,6 +269,7 @@ export class ContextCompaction {
     this.#loadSession = options.loadSession;
     this.#rotatesSession = options.rotatesSession;
     this.#threadAgent = options.threadAgent;
+    this.#awaitsEndpointReload = options.awaitsEndpointReload;
     this.#adoptPreparedSession = options.adoptPreparedSession;
     this.#compactionMode = options.runningCompactionMode;
     this.#isStopping = options.isStopping;
@@ -835,6 +838,7 @@ export class ContextCompaction {
     if ((!manual || reason === "cacheExpiry") && this.#store.get(agentId)?.pendingRuntime !== undefined) return false;
     const client = this.#clientFor(agentId, threadId);
     if (!client || !compactsWhenAsked(client, reason)) return false;
+    if (this.#awaitsEndpointReload(agentId, threadId)) return false;
     if (client.contextCompaction === "handoff" && !this.#rotatesSession(agentId, threadId)) return false;
     const budget = this.#budgets.get(threadId) ?? (manual ? unknownBudget() : undefined);
     if (!(budget?.pending || (manual && budget)) || budget.phase !== "idle" || this.#compacting.has(threadId)) {
@@ -875,7 +879,7 @@ export class ContextCompaction {
       !agent ||
       !client ||
       !compactsWhenAsked(client, this.#reasons.get(threadId)) ||
-      !this.#providers.isReady()
+      !(this.#providers.isReady() || (agent.runnerId && this.#providers.isBlocked()))
     ) {
       if (budget?.phase === "requested" && reservation?.agentId === agentId) {
         this.observeCompaction(threadId, "failed");

@@ -519,6 +519,8 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "Ces contacts et groupes peuvent confier des tâches à vos agents.",
   "connector.whatsapp.sendersEmpty": "Vous seul pouvez écrire. Ajoutez un contact ou un groupe.",
   "connector.whatsapp.sendersLimit": "Un numéro peut autoriser jusqu’à {count} contacts et groupes.",
+  "connector.whatsapp.sendersPaused":
+    "Ce numéro est en pause. Pour ajouter un groupe, cliquez d’abord sur « {action} ».",
   "connector.whatsapp.senderGroup": "Groupe",
   "connector.whatsapp.removeSender": "Retirer",
   "connector.whatsapp.senderAccess": "Accès de {name}",

@@ -48,6 +48,7 @@ import {
   isAvatarStateSlot,
   isBusyMessageMode,
   isCodexLiveVoice,
+  isCyberAccessProgram,
   isFilePreviewPageUrl,
   isMessageReaction,
   isProviderAccountId,
@@ -933,6 +934,10 @@ export function parseUpdateAgent(value: unknown): UpdateAgentInput {
   if (value.ultrafast !== undefined) {
     if (!isBoolean(value.ultrafast)) throw new Error("Invalid fast mode value.");
     result.ultrafast = value.ultrafast;
+  }
+  if (value.cyberAccessProgram !== undefined) {
+    if (!isCyberAccessProgram(value.cyberAccessProgram)) throw new Error("Invalid Daybreak setting.");
+    result.cyberAccessProgram = value.cyberAccessProgram;
   }
   if (value.providerAccountId !== undefined) {
     if (value.providerAccountId !== null && !isProviderAccountId(value.providerAccountId))

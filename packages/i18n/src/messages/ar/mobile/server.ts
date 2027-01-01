@@ -1560,6 +1560,50 @@ export const messages = {
   "mobile.server.connectors.telegram.disconnectDeleted":
     "هذه آخر دردشة، لذا يُحذف Telegram Orchestrator ومحادثاته من OpenBot.",
   "mobile.server.connectors.whatsapp.title": "WhatsApp",
+  "mobile.server.connectors.whatsapp.whoCanWrite": "من يستطيع الكتابة",
+  "mobile.server.connectors.whatsapp.whoAnswers": "من يرد",
+  "mobile.server.connectors.whatsapp.addSender": "إضافة شخص أو مجموعة",
+  "mobile.server.connectors.whatsapp.onlyYou": "أنت فقط",
+  "mobile.server.connectors.whatsapp.requestsNote": "وافق فقط إذا أعطاك الشخص الرمز نفسه.",
+  "mobile.server.connectors.whatsapp.otherPeople": "الآخرون",
+  "mobile.server.connectors.whatsapp.otherNoReply": "بلا رد",
+  "mobile.server.connectors.whatsapp.otherCode": "يحصلون على رمز",
+  "mobile.server.connectors.whatsapp.replies": "الردود",
+  "mobile.server.connectors.whatsapp.workingMessageDescription": "تصل إلى دردشة «مراسلة نفسك» فقط.",
+  "mobile.server.connectors.whatsapp.statusReactions": "التفاعل باستخدام 👀 و✅",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "إرسال إخفاقات المجموعات إليّ فقط",
+  "mobile.server.connectors.whatsapp.sendersEmpty": "أنت فقط تستطيع الكتابة.",
+  "mobile.server.connectors.whatsapp.note": "تكتب أنت في دردشة «مراسلة نفسك».",
+  "mobile.server.connectors.whatsapp.replyDetail": "يرد الوكلاء على هذا الشخص.",
+  "mobile.server.connectors.whatsapp.mentionsDetail": "يرد عندما يذكر أحد الرقم أو يرد عليه.",
+  "mobile.server.connectors.whatsapp.senderSearch": "البحث عن أشخاص ومجموعات",
+  "mobile.server.connectors.whatsapp.senderGone": "لم يعد هذا الشخص أو هذه المجموعة في القائمة.",
+  "mobile.server.connectors.whatsapp.sendersNoMatch": "لا يوجد شخص أو مجموعة بهذا الاسم.",
+  "mobile.server.connectors.whatsapp.numberGone": "لم يعد هذا الرقم مرتبطًا.",
+  "mobile.server.connectors.whatsapp.statusMessagesOther":
+    "عندما يحصل الآخرون على رمز، تتلقى دردشاتهم المباشرة أيضًا نصك الخاص لحالة «أُسند الطلب إلى زميل»، ورسالة قصيرة عندما يتوقف طلب أو ينتهي دون إجابة.",
+  "mobile.server.connectors.whatsapp.accessReply": "يمكنه إسناد العمل",
+  "mobile.server.connectors.whatsapp.accessMentions": "الإشارات فقط",
+  "mobile.server.connectors.whatsapp.accessEvery": "كل رسالة",
+  "mobile.server.connectors.whatsapp.accessRead": "للقراءة فقط",
+  "mobile.server.connectors.whatsapp.everyMessageDetail": "يقرأ الوكيل كل رسالة في هذه المجموعة ويرد على الطلبات.",
+  "mobile.server.connectors.whatsapp.readOnlyDetail": "يمكن للوكلاء قراءة هذه المحادثة، ولا يكتب OpenBot فيها أبدًا.",
+  "mobile.server.connectors.whatsapp.chats": {
+    zero: "لا دردشات",
+    one: "دردشة واحدة",
+    two: "دردشتان",
+    few: "{count} دردشات",
+    many: "{count} دردشة",
+    other: "{count} دردشة",
+  },
+  "mobile.server.connectors.whatsapp.waiting": {
+    zero: "لا أحد يريد الكتابة",
+    one: "شخص واحد يريد الكتابة",
+    two: "شخصان يريدان الكتابة",
+    few: "{count} أشخاص يريدون الكتابة",
+    many: "{count} شخصًا يريدون الكتابة",
+    other: "{count} شخص يريدون الكتابة",
+  },
   "mobile.server.connectors.whatsapp.description":
     "اربط رقم WhatsApp بهذا الخادم. يسأل WhatsApp Orchestrator الوكيل المناسب ويجيب.",
   "mobile.server.connectors.whatsapp.attention": {
@@ -1572,9 +1616,6 @@ export const messages = {
   },
   "mobile.server.connectors.whatsapp.numbersTitle": "الأرقام",
   "mobile.server.connectors.whatsapp.linkNumber": "ربط رقم",
-  "mobile.server.connectors.whatsapp.ownNumberNote": "تصل دردشة «مراسلة نفسك» والأشخاص الذين تسمح لهم إلى OpenBot.",
-  "mobile.server.connectors.whatsapp.dedicatedNote":
-    "تصل دردشة «مراسلة نفسك» والأشخاص الذين تسمح لهم إلى OpenBot. يحصل الآخرون على رمز ليعطوه لك.",
   "mobile.server.connectors.whatsapp.helpLoggedOut":
     "أزال WhatsApp هذا الخادم من الأجهزة المرتبطة. اربط الرقم مرة أخرى.",
   "mobile.server.connectors.whatsapp.helpError":
@@ -1585,26 +1626,12 @@ export const messages = {
     "لا يستطيع OpenBot قراءة المفاتيح المحفوظة لهذا الرقم. اربط الرقم مرة أخرى.",
   "mobile.server.connectors.whatsapp.retryAt": "طلب WhatsApp من OpenBot الانتظار. سيحاول مرة أخرى في {time}.",
   "mobile.server.connectors.whatsapp.linkAgain": "ربط مرة أخرى",
-  "mobile.server.connectors.whatsapp.ownNumber": "رقم شخصي",
-  "mobile.server.connectors.whatsapp.ownNumberDescription":
-    "يمكن فقط لدردشة «مراسلة نفسك» والأشخاص الذين تسمح لهم المراسلة. لا يتلقى الآخرون أي رد. عند إيقافه، يرد OpenBot على الأشخاص غير المعروفين برمز.",
   "mobile.server.connectors.whatsapp.workingMessage": "رسالة «جارٍ العمل على ذلك…»",
-  "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "يرسلها OpenBot أثناء عمل الوكيل، ثم يستبدلها بالإجابة. ويرسل أيضًا رسالة انتظار عندما ينتظر طلبٌ طلبًا سابقًا. تصل هذه الرسائل إلى دردشة «مراسلة نفسك» فقط، ولا تصل إلى الدردشات والمجموعات الأخرى. عند إيقاف «رقم شخصي»، تظل الدردشة المباشرة مع شخص آخر تتلقى نصك الخاص لحالة «أُسند الطلب إلى زميل»، ورسالة قصيرة عندما يتوقف طلب أو ينتهي دون إجابة. أوقفها لإرسال الإجابة فقط.",
-  "mobile.server.connectors.whatsapp.statusReactions": "تفاعلات الحالة",
-  "mobile.server.connectors.whatsapp.statusReactionsDescription":
-    "يتفاعل OpenBot بـ 👀 عند وصول رسالة، وبـ ✅ عندما تصبح الإجابة جاهزة. أوقفها لعدم إرسال أي تفاعلات.",
-  "mobile.server.connectors.whatsapp.privateGroupFailures": "إرسال إشعارات فشل المجموعات بشكل خاص",
-  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
-    "يرسل OpenBot الإشعار واسم المجموعة والوقت إلى «مراسلة نفسك». لا تتلقى المجموعة أي إشعار أو تفاعل ❌.",
   "mobile.server.connectors.whatsapp.failureLanguage": "لغة الإشعار",
-  "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "يستقبل هذا الوكيل الرسائل الموجّهة إلى OpenBot من كل أرقامك المرتبطة. يجيب بنفسه عن الرسائل القصيرة، ويسند الأعمال الأخرى إلى الوكيل المناسب، ويجيب في WhatsApp.",
   "mobile.server.connectors.whatsapp.orchestratorNone": "أضف WhatsApp Orchestrator، وإلا فلن يتلقى WhatsApp أي إجابة.",
   "mobile.server.connectors.whatsapp.addAgent": "إضافة WhatsApp Orchestrator",
-  "mobile.server.connectors.whatsapp.note":
-    "على رقمك الشخصي، اكتب في دردشة «مراسلة نفسك». يكتب الأشخاص الذين تسمح لهم إلى الرقم.",
   "mobile.server.connectors.whatsapp.linkTitle": "ربط WhatsApp",
   "mobile.server.connectors.whatsapp.linkDescription": "اختر الرقم، ثم اربط هذا الخادم من WhatsApp على هاتفك.",
   "mobile.server.connectors.whatsapp.codeOnly":
@@ -1650,23 +1677,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "هذا آخر رقم، لذلك يُحذف WhatsApp Orchestrator ومحادثاته من OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "إبقاء الربط",
-  "mobile.server.connectors.whatsapp.sendersTitle": "من يستطيع الكتابة إلى {number}",
-  "mobile.server.connectors.whatsapp.sendersDescription": "يمكن لجهات الاتصال والمجموعات هذه إسناد أعمال إلى وكلائك.",
-  "mobile.server.connectors.whatsapp.sendersEmpty": "أنت فقط تستطيع الكتابة. أضف جهة اتصال أو مجموعة.",
   "mobile.server.connectors.whatsapp.sendersLimit":
     "يمكن لرقم واحد أن يسمح بما يصل إلى {count} من جهات الاتصال والمجموعات.",
+  "mobile.server.connectors.whatsapp.sendersPaused": "هذا الرقم متوقف مؤقتًا. لإضافة مجموعة، شغّل «{setting}» أولًا.",
   "mobile.server.connectors.whatsapp.senderGroup": "مجموعة",
   "mobile.server.connectors.whatsapp.removeSender": "إزالة",
-  "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · للقراءة فقط",
-  "mobile.server.connectors.whatsapp.makeReadOnly": "اجعله للقراءة فقط",
-  "mobile.server.connectors.whatsapp.allowWork": "اسمح له بإسناد العمل",
-  "mobile.server.connectors.whatsapp.readOnlyDetail":
-    "للقراءة فقط: يمكن للوكلاء قراءة هذه المحادثة، ولا يكتب OpenBot فيها أبدًا.",
-  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · كل رسالة",
-  "mobile.server.connectors.whatsapp.answerEveryMessage": "الرد على كل رسالة",
-  "mobile.server.connectors.whatsapp.answerMentionsOnly": "الرد على الإشارات فقط",
-  "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "كل رسالة: يقرأ الوكيل كل رسالة في هذه المجموعة ويرد على الطلبات. لا يرد على التحيات والشكر والمحادثات بين الأشخاص. اذكر الرقم لتحصل على رد دائمًا.",
   "mobile.server.connectors.whatsapp.addContact": "إضافة جهة اتصال",
   "mobile.server.connectors.whatsapp.addGroup": "إضافة مجموعة",
   "mobile.server.connectors.whatsapp.contactTitle": "إضافة جهة اتصال",
@@ -1683,10 +1698,6 @@ export const messages = {
   "mobile.server.connectors.whatsapp.groupsEmpty": "هذا الرقم ليس في أي مجموعة.",
   "mobile.server.connectors.whatsapp.groupsNoMatch": "لا توجد مجموعة بهذا الاسم.",
   "mobile.server.connectors.whatsapp.groupAdded": "تمت الإضافة",
-  "mobile.server.connectors.whatsapp.requestsTitle": "طلبات {number}",
-  "mobile.server.connectors.whatsapp.requestsDescription":
-    "كتب هؤلاء الأشخاص إلى الرقم وحصلوا على رمز. وافق على شخص فقط إذا أعطاك الرمز نفسه. إذا رفضت طلبًا، يمكن للشخص أن يكتب مرة أخرى ليحصل على رمز جديد.",
-  "mobile.server.connectors.whatsapp.requestsEmpty": "لا توجد طلبات.",
   "mobile.server.connectors.whatsapp.requestDetail": "الرمز {code} · {number}",
   "mobile.server.connectors.whatsapp.approve": "موافقة",
   "mobile.server.connectors.whatsapp.deny": "رفض",
@@ -2291,6 +2302,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "لم يُبلغ أي مزوّد عن حدوده بعد.",
   "mobile.server.planLimits.notReported": "لا توجد قراءة للاستخدام",
   "mobile.server.planLimits.readFailed": "تعذّرت قراءة الاستخدام",
+  "mobile.server.planLimits.verifyAccount": "يجب أن تتحقق Google من هذا الحساب. تحقق منه في متصفح.",
   "mobile.server.planLimits.sameAccount": "الحساب نفسه مثل {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "يمكن لأشخاص آخرين فتح هذه الدردشة، لذلك لا تظهر بعض الحسابات هنا. تعرض «حدود الخطة» فوق قائمة الوكلاء كل الحسابات التي يمكنك رؤيتها.",

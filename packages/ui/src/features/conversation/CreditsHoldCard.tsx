@@ -1,6 +1,6 @@
 import type { AgentApproval, CreditsHold, CreditsHoldAction, CreditsHoldFree } from "@openbot/contracts/ipc";
 import { classifyFailure } from "@openbot/telemetry";
-import { Button, CreditCard, LabelTooltip, LabelTooltipTrigger, toast } from "@openbot/ui";
+import { Button, LabelTooltip, LabelTooltipTrigger, toast } from "@openbot/ui";
 import { CreditAmount } from "@openbot/ui/features/credits/CreditIcon";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
@@ -200,7 +200,6 @@ export function CreditsHoldCard(props: {
     <UiBlockCard
       class="approval-card"
       status="pending"
-      icon={<CreditCard />}
       title={title()}
       subtitle={subtitle()}
       actions={

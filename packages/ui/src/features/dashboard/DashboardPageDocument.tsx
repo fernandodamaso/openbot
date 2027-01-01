@@ -68,6 +68,7 @@ import {
   Switch,
   untrack,
 } from "solid-js";
+import { spotlight } from "../../spotlight";
 import { prefersReducedMotion } from "../../utils";
 import { DashboardChart, DashboardChartToggle } from "./DashboardChart";
 import { DashboardPageIconMenu } from "./DashboardPageIcon";
@@ -1079,12 +1080,9 @@ export function DashboardPageDocument(props: DashboardPageDocumentProps) {
     setChoices((list) => list.filter((choice) => choice.sent));
   };
   const showPart = (partId: string) => {
-    for (const [element, part] of frames) {
-      if (part().id !== partId) continue;
-      element.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
-      setHighlightId(partId);
-      return;
-    }
+    const find = () => [...frames].find(([, part]) => part().id === partId)?.[0] ?? null;
+    find()?.scrollIntoView({ block: "center", behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    spotlight(find);
   };
   const clearComments = () => {
     stopEditing();

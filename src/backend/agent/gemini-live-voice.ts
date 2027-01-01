@@ -19,6 +19,7 @@ import { Effect, Option, Result, Schema } from "effect";
 import { readLimitedBody } from "../limited-body";
 import {
   isReadInFull,
+  isWholeAnswer,
   type LiveVoiceOwner,
   type LiveVoiceRelayed,
   type LiveVoiceReply,
@@ -34,7 +35,7 @@ import {
 } from "./live-voice-lines";
 import { openBotVoicePersonality } from "./openbot-personality";
 import { onlyAnnouncesNextStep } from "./plan-continuation";
-import { googleLanguageTags, spokenLanguagesInstruction } from "./spoken-languages";
+import { googleLanguageTags, googleSpeechLanguage, spokenLanguagesInstruction } from "./spoken-languages";
 
 const GEMINI_LIVE_MODEL = "gemini-4-live";
 const GEMINI_API_URL = "https://generativelanguage.googleapis.com";
@@ -52,7 +53,7 @@ const TURN_END_DETECTION = {
 };
 const TURN_END_REFUSAL =
   /\b(?:realtime_?input_?config|automatic_?activity_?detection|end_?of_?speech_?sensitivity|silence_?duration_?ms)\b/i;
-const LANGUAGES_REFUSAL = /\b(?:input_?audio_?transcription|languages?|language_?codes?)\b/i;
+const LANGUAGES_REFUSAL = /\b(?:input_?audio_?transcription|speech_?config|languages?|language_?codes?)\b/i;
 const SUMMARY_RULES =
   "its most important facts in 150 words or fewer, in the language of the answer. " +
   "Use only facts from the answer, and never add or change one. " +
@@ -82,12 +83,13 @@ class GeminiLiveVoiceFailed extends Schema.TaggedError<GeminiLiveVoiceFailed>()(
 }) {}
 
 class GeminiLiveOptionRefused extends Schema.TaggedError<GeminiLiveOptionRefused>()("GeminiLiveOptionRefused", {
-  option: Schema.Literals(["turnEndDetection", "languageTags"]),
+  option: Schema.Literals(["turnEndDetection", "speechLanguage", "languageTags"]),
   cause: Schema.Defect(),
 }) {}
 
 interface GeminiLiveOptions {
   readonly turnEndDetection: boolean;
+  readonly speechLanguage: string | null;
   readonly languageTags: readonly string[];
 }
 
@@ -162,11 +164,14 @@ interface RequestAnswer {
 function geminiLiveSetup(
   agentName: string,
   languages: readonly string[] | undefined,
-  { turnEndDetection, languageTags }: GeminiLiveOptions,
+  { turnEndDetection, speechLanguage, languageTags }: GeminiLiveOptions,
 ) {
   return {
     model: `models/${GEMINI_LIVE_MODEL}`,
-    generationConfig: { responseModalities: ["AUDIO"] },
+    generationConfig: {
+      responseModalities: ["AUDIO"],
+      ...(speechLanguage === null ? {} : { speechConfig: { languageCode: speechLanguage } }),
+    },
     systemInstruction: {
       parts: [
         {
@@ -252,6 +257,7 @@ export class GeminiLiveVoice {
       return this.#token(key, setup, options, owner !== null).pipe(
         Effect.map((token) => ({ setup, token })),
         Effect.catchTag("GeminiLiveOptionRefused", ({ option }) => {
+          if (option === "speechLanguage") return lockedToken({ ...options, speechLanguage: null });
           if (option === "languageTags") return lockedToken({ ...options, languageTags: [] });
           this.#turnEndRefused = true;
           return lockedToken({ ...options, turnEndDetection: false });
@@ -260,6 +266,7 @@ export class GeminiLiveVoice {
     };
     const { setup, token } = yield* lockedToken({
       turnEndDetection: !this.#turnEndRefused,
+      speechLanguage: googleSpeechLanguage(input.languages),
       languageTags: googleLanguageTags(input.languages),
     });
     if (start !== this.#starts.get(memberId)) return yield* failure(sourceText("error.voice.live.disconnected"));
@@ -555,17 +562,18 @@ export class GeminiLiveVoice {
     if (status === 400 && options.turnEndDetection && TURN_END_REFUSAL.test(message))
       return Effect.fail(new GeminiLiveOptionRefused({ option: "turnEndDetection", cause: failed.cause }));
     if (status === 400 && options.languageTags.length > 0 && LANGUAGES_REFUSAL.test(message))
-      return Effect.fail(new GeminiLiveOptionRefused({ option: "languageTags", cause: failed.cause }));
+      return Effect.fail(
+        new GeminiLiveOptionRefused({
+          option: options.speechLanguage === null ? "languageTags" : "speechLanguage",
+          cause: failed.cause,
+        }),
+      );
     return Effect.fail(failed);
   }
 }
 
 function heardLines(lines: readonly GeminiLiveLine[]): GeminiLiveLine[] {
   return lines.map((line) => ({ role: line.role, text: line.text.trim() })).filter((line) => line.text);
-}
-
-function isWholeAnswer(reply: LiveVoiceReply): boolean {
-  return reply.success && reply.note !== true && !onlyAnnouncesNextStep(reply.text);
 }
 
 function successfulAnswer(turnId: string, text: string): RequestAnswer {

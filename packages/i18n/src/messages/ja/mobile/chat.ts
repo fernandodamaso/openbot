@@ -198,6 +198,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "元に戻す",
   "mobile.chat.backdrop.dismiss": "閉じる",
   "mobile.chat.attachment.sharingUnavailable": "このデバイスではファイルの共有を利用できません。",
+  "mobile.chat.attachment.missing": "利用できなくなりました。もう一度添付してください。",
   "mobile.chat.attachment.unavailable": "添付ファイルを利用できません。もう一度お試しください。",
   "mobile.chat.attachment.downloadStopped": "ダウンロードが止まりました。サーバーに接続すると、もう一度始まります。",
   "mobile.chat.attachment.openFailed": "添付ファイルを開けませんでした",

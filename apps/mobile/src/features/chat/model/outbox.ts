@@ -177,7 +177,7 @@ function decodeDimensions(value: unknown): ImageDimensions | undefined | null {
   return { width: value.width, height: value.height };
 }
 
-function decodeFile(value: unknown): OutboxFile | null {
+export function decodeFile(value: unknown): OutboxFile | null {
   if (
     !isDynamicRecord(value) ||
     !isString(value.id) ||

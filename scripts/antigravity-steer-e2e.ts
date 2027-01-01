@@ -65,6 +65,10 @@ interface Report {
   afterTurn?: { refused: string; prompts: number };
   waitingOnUser?: { refused: string; prompts: number; reply: string; status: string | null };
   processExit?: { unread: string[]; duringAnswer: string[]; read: string[] };
+  failedRun?: Record<
+    string,
+    { status: string | null; error: string | null; unread: string[]; cancels: number; reply: string }
+  >;
   refusedByCli?: { refused: string; cliRefusals: number; reply: string; status: string | null };
   oldCli?: { refused: string; prompts: number; status: string | null };
   heldWork?: { status: string | null; releasable: boolean | undefined; closedSessions: number; daemonRuns: boolean };
@@ -312,7 +316,78 @@ async function steersUnreadAtExit(name: string, prompt: string, text: string): P
   return unread;
 }
 
+async function wakeTurn(client: AgentClient, thread: string, log: string): Promise<RunningTurn> {
+  let reply = "";
+  let id = "";
+  let finish: (turn: Finished) => void = () => undefined;
+  const done = new Promise<Finished>((resolve) => {
+    finish = resolve;
+  });
+  await (await startTurn(client, thread, log, "build in the background", OWN_CHAT)).done;
+  client.on("notification", ({ method, params }) => {
+    if (getString(params, "threadId") !== thread) return;
+    const turn = getRecord(params, "turn");
+    if (method === "turn/started" && !id) id = getString(turn, "id") ?? "";
+    if (method === "item/agentMessage/delta") reply += getString(params, "delta") ?? "";
+    if (method === "turn/completed" && id && getString(turn, "id") === id)
+      finish({ reply, status: getString(turn, "status"), started: 1, usage: 0 });
+  });
+  await waitFor("the turn that the agent starts itself", () => id !== "", TURN_TIMEOUT_MS);
+  return { id, done };
+}
+
+async function failedRunAfterSteer(text: string, before: "wake" | "helper" | "command" | null = null) {
+  const { client, log } = await open(`failed-run-${before ?? text.replaceAll(" ", "-")}`, {});
+  client.start();
+  const thread = await startThread(client, { cwd: root });
+  const unread: string[] = [];
+  let error: string | null = null;
+  client.on("notification", ({ method, params }) => {
+    if (getString(params, "threadId") !== thread) return;
+    if (method === "error") error = getString(params, "message");
+    const turn = method === "turn/completed" ? getRecord(params, "turn") : null;
+    if (isRecord(turn) && Array.isArray(turn.unreadSteers)) unread.push(...turn.unreadSteers.map(String));
+  });
+  if (before === "helper") {
+    assert.equal((await (await startTurn(client, thread, log, "fail with a helper")).done).status, "failed");
+    assert.equal((await (await startTurn(client, thread, log, "hello")).done).status, "completed");
+  }
+  if (before === "command") await (await startTurn(client, thread, log, "build in the background", OWN_CHAT)).done;
+  const turn = before === "wake" ? await wakeTurn(client, thread, log) : await startTurn(client, thread, log, "work");
+  if (before === "command") await waitForEntry(log, (entry) => entry.event === "build-ended");
+  assert.equal(await steer(client, thread, turn.id, text), turn.id);
+  const { status, reply } = await turn.done;
+  const cancels = (await readJsonl<LogEntry>(log)).filter((entry) => entry.event === "cancel").length;
+  const next = await (await startTurn(client, thread, log, "hello")).done;
+  assert.equal(next.status, "completed", "The chat must work after the failed turn.");
+  return { status, error, unread, cancels, reply };
+}
+
 try {
+  const [failed, answered, recovered, woken, helper, earlierHelper, endedCommand] = await Promise.all([
+    failedRunAfterSteer("then fail"),
+    failedRunAfterSteer("then answer"),
+    failedRunAfterSteer("then recover"),
+    failedRunAfterSteer("then fail", "wake"),
+    failedRunAfterSteer("then start a helper"),
+    failedRunAfterSteer("then wait for the helper", "helper"),
+    failedRunAfterSteer("then fail", "command"),
+  ]);
+  report.failedRun = { failed, answered, recovered, woken, helper, earlierHelper, endedCommand };
+  assert.equal(failed.status, "failed", "A failed request must end the turn when the CLI leaves the prompt open.");
+  assert.match(failed.error ?? "", /invalid argument/iu, "The turn must name the failure.");
+  assert.deepEqual(failed.unread, ["delivery-then fail"], "The unread message must run again.");
+  assert.equal(failed.cancels, 1, "The CLI must get one cancel for the open prompt.");
+  assert.equal(answered.status, "failed");
+  assert.deepEqual(answered.unread, [], "A message that Gemini answered must not run again.");
+  assert.equal(woken.status, "failed", "A turn that the agent started itself must also fail.");
+  assert.match(woken.error ?? "", /invalid argument/iu);
+  assert.deepEqual(woken.unread, ["delivery-then fail"]);
+  assert.equal(woken.reply, "", "The raw failure text must not show as a reply.");
+  assert.deepEqual(endedCommand.unread, ["delivery-then fail"], "An ended command must not hold the failed turn.");
+  assert.equal(helper.cancels, 0, "A failed request must not stop a subagent that this turn started.");
+  assert.equal(earlierHelper.cancels, 0, "A failed request must not stop a subagent of an earlier turn.");
+  assert.equal(recovered.cancels, 0, "A CLI that continues after a failure text must keep its turn.");
   const [unreadAtExit, duringAnswer, readAtExit] = await Promise.all([
     steersUnreadAtExit("exit-unread", "work", "more context"),
     steersUnreadAtExit("exit-during-answer", "long report", "shorter"),

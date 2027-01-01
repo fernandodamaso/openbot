@@ -58,6 +58,7 @@ import {
   type UsageReadFailure,
   usageReadFailure,
   usageReadRefused,
+  usageWindowHasReset,
   usageWindowResetSince,
 } from "./account-usage";
 import { captureBrowser, signInPageByOpenBot } from "./browser-capture";
@@ -78,6 +79,7 @@ const keyCheckLogger = createOpenBotLogger("provider-key-check");
 
 const ACCOUNT_CHECK_TTL_MS = 5 * 60_000;
 const ACCOUNT_CLI_CONCURRENCY = 4;
+const FAILED_CHECK_RETRY_MS = 60_000;
 
 function accountProcess(
   executable: string,
@@ -145,6 +147,7 @@ interface AccountState {
 type SignedInAccount = NonNullable<AccountReadResult["account"]>;
 
 export interface ProviderAccountsHost {
+  readonly failedCheckRetryMaxMs: number;
   scope(): Scope.Scope;
   cli(provider: AgentProviderId): AgentCliInfo | undefined;
   defaultLogin(provider: AgentProviderId): AccountLogin | null;
@@ -204,6 +207,7 @@ export class ProviderAccounts {
   readonly #codeSignIns = new Set<string>();
   readonly #pasteLogins = new Map<string, CliCodeLogin>();
   readonly #checks = new Map<string, Fiber.Fiber<void>>();
+  readonly #checkRetries = new Map<string, Fiber.Fiber<void>>();
   readonly #modelRechecks = new Map<string, Fiber.Fiber<void>>();
   readonly #askedRechecks = new Map<string, number>();
   readonly #agentGenerations = new Map<string, number>();
@@ -213,6 +217,8 @@ export class ProviderAccounts {
   readonly #clientModels = new WeakMap<AgentClient, AgentModelOption[]>();
   readonly #agentListedGenerations = new Map<string, number>();
   readonly #checkedModels = new Map<string, AgentModelOption[]>();
+  readonly #modelsListedAt = new Map<string, number>();
+  readonly #waitsForLateList = new Set<string>();
   readonly #checkedCliVersions = new Map<string, string>();
   readonly #checkPermits = Semaphore.makeUnsafe(ACCOUNT_CLI_CONCURRENCY);
   readonly #usage = new Map<string, { limit: AccountUsageLimit; resetCredits: number | null | undefined }>();
@@ -305,6 +311,7 @@ export class ProviderAccounts {
     defaultMessage: string | null,
     defaultRefusal: string | null = null,
     sharedModels?: ReadonlyMap<string, Readonly<AgentModelOption>>,
+    missingModels?: (accountId: string) => string[],
   ): ProviderAccountStatus[] | undefined {
     if (!this.#support(provider)) return undefined;
     const signedOut = this.#host.defaultSignedOut(provider);
@@ -321,6 +328,7 @@ export class ProviderAccounts {
       ...this.#listed(provider).map((account) => {
         const state = this.#states.get(account.id);
         const models = this.#models.get(account.id);
+        const missing = missingModels?.(account.id) ?? [];
         return {
           id: account.id,
           label: account.label,
@@ -331,6 +339,7 @@ export class ProviderAccounts {
             : (state?.message ?? null),
           ...(this.#usesKeyLogin(account) ? { usesApiKey: true } : {}),
           ...(models ? accountModelFields(models, sharedModels) : {}),
+          ...(missing.length ? { missingModels: missing } : {}),
         };
       }),
     ];
@@ -344,6 +353,17 @@ export class ProviderAccounts {
 
   models(provider: AgentProviderId, accountId: string | undefined): AgentModelOption[] {
     return this.listedModels(provider, accountId) ?? [];
+  }
+
+  completeList(
+    provider: AgentProviderId,
+    accountId: string | undefined,
+  ): { ids: ReadonlySet<string>; listedAt: number } | null {
+    if (!requireProviderDriver(provider).catalog?.accountListsComplete) return null;
+    const account = this.account(provider, accountId);
+    const models = account && !this.#waitsForLateList.has(account.id) ? this.#models.get(account.id) : undefined;
+    if (!account || !models?.length) return null;
+    return { ids: new Set(models.map((model) => model.id)), listedAt: this.#modelsListedAt.get(account.id) ?? 0 };
   }
 
   modelsRevision(): number {
@@ -539,7 +559,7 @@ export class ProviderAccounts {
                 if (refusedRow.id === account.id) return;
               }
               if (added && signInSaved && provider === "antigravity" && isUnansweredCheck(Cause.squash(cause))) {
-                this.#keepFailedCheck(account, message);
+                yield* this.#keepFailedCheck(account, message);
                 return;
               }
               if (added) {
@@ -866,13 +886,15 @@ export class ProviderAccounts {
     const account = this.account(provider, accountId);
     if (!account) return yield* accountFailure(sourceText("error.provider.accountNotFound", { provider: name }));
     yield* this.#interrupt(account.id);
-    yield* this.#host.stopAgentClients(provider, account.id);
-    yield* this.#signOut(account);
-    if (isKeyAccountSupport(ProviderAccounts.support(provider)) || homeSupport(provider)?.keyAccount)
-      yield* this.#host.saveAccountKey(provider, account.id, null);
-    yield* this.#store
-      .remove(account)
-      .pipe(Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause })));
+    const keyAccount = isKeyAccountSupport(ProviderAccounts.support(provider)) || homeSupport(provider)?.keyAccount;
+    yield* this.#host.stopAgentClients(provider, account.id).pipe(
+      Effect.andThen(this.#signOut(account)),
+      Effect.andThen(keyAccount ? this.#host.saveAccountKey(provider, account.id, null) : Effect.void),
+      Effect.andThen(
+        this.#store.remove(account).pipe(Effect.mapError((error) => new ProviderAccountFailed({ cause: error.cause }))),
+      ),
+      Effect.onError(() => this.#retryFailedCheck(account)),
+    );
     this.#forget(account.id);
     this.#host.changed(provider);
   }).bind(this);
@@ -1071,12 +1093,12 @@ export class ProviderAccounts {
     });
   }
 
-  #startCheck(account: StoredProviderAccount): Effect.Effect<void> {
+  #startCheck(account: StoredProviderAccount, retry = false): Effect.Effect<void> {
     const provider = account.provider;
     return Effect.gen({ self: this }, function* () {
-      const check = this.#checkPermits.withPermit(this.#check(account)).pipe(
+      const check = this.#checkPermits.withPermit(this.#check(account, false, false, retry)).pipe(
         Effect.catchCause((cause) =>
-          Effect.sync(() => {
+          Effect.suspend(() => {
             const error = Cause.squash(cause);
             if (
               this.#refusedLogin(account) ||
@@ -1085,9 +1107,10 @@ export class ProviderAccounts {
               isSignInError(error)
             ) {
               this.#setSignedOut(account, this.#signedOutMessage(account));
-              return;
+              return Effect.void;
             }
-            this.#keepFailedCheck(account, this.#message(provider, error));
+            if (retry && !this.#states.get(account.id)?.checkFailed) return Effect.void;
+            return this.#keepFailedCheck(account, this.#message(provider, error));
           }),
         ),
         Effect.ensuring(Effect.sync(() => this.#checks.delete(account.id))),
@@ -1160,10 +1183,39 @@ export class ProviderAccounts {
     return this.#usageFailures.has(account.id) && !this.#planless(account);
   }
 
-  #keepFailedCheck(account: StoredProviderAccount, message: string): void {
-    this.#checkedCliVersions.delete(account.id);
-    this.#setState(account.provider, account.id, { state: "error", message, checkFailed: true });
-    this.#noteFailedCheck(account);
+  #keepFailedCheck(account: StoredProviderAccount, message: string): Effect.Effect<void> {
+    return Effect.suspend(() => {
+      this.#checkedCliVersions.delete(account.id);
+      const current = this.#states.get(account.id);
+      if (!current?.checkFailed || current.message !== message) {
+        this.#setState(account.provider, account.id, { state: "error", message, checkFailed: true });
+        this.#noteFailedCheck(account);
+      }
+      return this.#retryFailedCheck(account);
+    });
+  }
+
+  #retryFailedCheck(account: StoredProviderAccount): Effect.Effect<void> {
+    return Effect.gen({ self: this }, function* () {
+      if (!this.#states.get(account.id)?.checkFailed) return;
+      const running = this.#checkRetries.get(account.id);
+      if (running && running.pollUnsafe() === undefined) return;
+      const maxMs = this.#host.failedCheckRetryMaxMs;
+      const waits = () => this.#checkRetries.get(account.id) === fiber;
+      const retries = Effect.gen({ self: this }, function* () {
+        for (let delayMs = Math.min(FAILED_CHECK_RETRY_MS, maxMs); ; delayMs = Math.min(delayMs * 2, maxMs)) {
+          yield* Effect.sleep(delayMs);
+          if (!waits()) return;
+          if (!this.#canRecheck(account) || !this.#host.cli(account.provider)) continue;
+          yield* this.#startCheck(account, true);
+          const check = this.#checks.get(account.id);
+          if (check) yield* Fiber.await(check);
+          if (!waits()) return;
+        }
+      });
+      const fiber: Fiber.Fiber<void> = yield* retries.pipe(Effect.forkIn(this.#host.scope()));
+      this.#checkRetries.set(account.id, fiber);
+    });
   }
 
   #noteFailedCheck(account: StoredProviderAccount): void {
@@ -1274,6 +1326,26 @@ export class ProviderAccounts {
     this.#modelUsage.forget(stoppedUsageKey(accountId, ""));
     this.#usageFailures.delete(accountId);
     this.#usageForgets.set(accountId, (this.#usageForgets.get(accountId) ?? 0) + 1);
+  }
+
+  applyPushedUsage(account: StoredProviderAccount, client: AgentClient, pushed: AccountUsageLimit): void {
+    if (
+      this.#planless(account) ||
+      this.#states.get(account.id)?.state !== "connected" ||
+      !this.#isCurrentAgent(account.id, client)
+    )
+      return;
+    const kept = this.#usage.get(account.id);
+    const limit = {
+      ...kept?.limit,
+      id: account.provider,
+      accountId: account.id,
+      primary: pushed.primary ?? kept?.limit.primary ?? null,
+      secondary: pushed.secondary ?? kept?.limit.secondary ?? null,
+    };
+    this.forgetModelUsage(account.id);
+    this.#usage.set(account.id, { limit, resetCredits: kept?.resetCredits });
+    this.#host.usageChanged(limit);
   }
 
   forgetModelUsage(accountId: string): void {
@@ -1403,6 +1475,7 @@ export class ProviderAccounts {
     account: StoredProviderAccount,
     afterSignIn = false,
     addedFromBrowserAccount = false,
+    retry = false,
   ) {
     const provider = account.provider;
     if (afterSignIn) this.#outdateAgents(account.id);
@@ -1412,7 +1485,7 @@ export class ProviderAccounts {
         sourceText("error.provider.accountNeedsConnection", { provider: agentProviderName(provider) }),
       );
     this.#checkedCliVersions.set(account.id, cli.version);
-    if (this.#states.get(account.id)?.state !== "connecting")
+    if (!retry && this.#states.get(account.id)?.state !== "connecting")
       this.#setState(provider, account.id, { state: "checking", message: null });
     const support = ProviderAccounts.support(provider);
     const ownKey = this.#ownKey(account);
@@ -1497,6 +1570,7 @@ export class ProviderAccounts {
           const listed = yield* this.#host.readModels(client);
           const models = accountListsFollowCli(provider) && !listed?.length ? null : listed;
           if (!models) this.#checkedCliVersions.delete(account.id);
+          if (client.lateModelsWaitMs?.()) this.#waitsForLateList.add(account.id);
           yield* this.#storeModels(account, models);
         }),
       ({ client }, exit) =>
@@ -1509,6 +1583,7 @@ export class ProviderAccounts {
   #storeModels(account: StoredProviderAccount, models: AgentModelOption[] | null): Effect.Effect<void> {
     if (!models || !this.#states.has(account.id)) return Effect.void;
     this.#checkedModels.set(account.id, models);
+    this.#modelsListedAt.set(account.id, Date.now());
     const known = this.#models.get(account.id);
     const shown = this.agentListedModels(account.id) ? combinedModels([known, models]) : models;
     if (!isDeepStrictEqual(known, shown)) this.#modelsRevision += 1;
@@ -1532,6 +1607,7 @@ export class ProviderAccounts {
           this.#host.stopClient(client).pipe(
             Effect.andThen(
               Effect.sync(() => {
+                if (this.#waitsForLateList.delete(account.id)) this.#host.changed(account.provider);
                 if (this.#modelRechecks.get(account.id) === fiber) this.#modelRechecks.delete(account.id);
               }),
             ),
@@ -1624,6 +1700,7 @@ export class ProviderAccounts {
     const models = yield* this.#checkPermits.withPermit(this.#host.readModels(client));
     if (!mayRead(client)) return true;
     if (!models?.length) return false;
+    this.#modelsListedAt.set(accountId, Date.now());
     if (isDeepStrictEqual(this.#models.get(accountId), models)) return true;
     this.#checkedModels.set(accountId, models);
     this.#modelsRevision += 1;
@@ -1707,6 +1784,10 @@ export class ProviderAccounts {
       const first = usage.limits[0];
       if (!first || !accountUsageHasReading(first)) {
         this.#usageFailures.delete(account.id);
+        const kept = this.#usage.get(account.id);
+        if (!kept || account.provider !== "claude") return null;
+        if (!usageWindowHasReset(kept.limit)) return kept.limit;
+        this.#usage.delete(account.id);
         return null;
       }
       const limit = { ...first, id: account.provider, accountId: account.id };
@@ -1950,16 +2031,19 @@ export class ProviderAccounts {
     const fibers = [
       this.#signIns.get(accountId),
       this.#checks.get(accountId),
+      this.#checkRetries.get(accountId),
       this.#modelRechecks.get(accountId),
     ].filter((fiber) => fiber !== undefined);
     this.#signIns.delete(accountId);
     this.#checks.delete(accountId);
+    this.#checkRetries.delete(accountId);
     this.#modelRechecks.delete(accountId);
     return Fiber.interruptAll(fibers);
   }
 
   #forget(accountId: string): void {
     this.#checkedCliVersions.delete(accountId);
+    this.#checkRetries.delete(accountId);
     this.#states.delete(accountId);
     this.#codeResults.delete(accountId);
     this.#askedRechecks.delete(accountId);
@@ -1969,6 +2053,8 @@ export class ProviderAccounts {
     this.#agentListedGenerations.delete(accountId);
     this.#plans.delete(accountId);
     this.#checkedModels.delete(accountId);
+    this.#modelsListedAt.delete(accountId);
+    this.#waitsForLateList.delete(accountId);
     if (this.#models.delete(accountId)) this.#modelsRevision += 1;
   }
 
@@ -1985,6 +2071,7 @@ export class ProviderAccounts {
     const current = this.#states.get(accountId);
     if (patch.state && patch.state !== current?.state)
       logger.info("A provider account changed state.", { accountId, from: current?.state ?? null, to: patch.state });
+    if (patch.state === "connected" || patch.state === "signed-out") this.#checkRetries.delete(accountId);
     this.#states.set(accountId, {
       state: patch.state ?? current?.state ?? "checking",
       email: patch.email !== undefined ? patch.email : (current?.email ?? null),
@@ -2087,10 +2174,11 @@ function removalKey(provider: AgentProviderId, accountId: string): string {
 function accountModelFields(
   models: readonly AgentModelOption[],
   sharedModels: ReadonlyMap<string, Readonly<AgentModelOption>> | undefined,
-): Pick<ProviderAccountStatus, "models" | "modelSpeeds"> {
+): Pick<ProviderAccountStatus, "models" | "modelSpeeds" | "modelAccessPrograms"> {
   if (!sharedModels) return { models: structuredClone([...models]) };
   const ownModels: AgentModelOption[] = [];
   const modelSpeeds: NonNullable<ProviderAccountStatus["modelSpeeds"]> = [];
+  const modelAccessPrograms: NonNullable<ProviderAccountStatus["modelAccessPrograms"]> = [];
   for (const model of models) {
     const shared = sharedModels.get(model.id);
     if (!shared) {
@@ -2104,6 +2192,16 @@ function accountModelFields(
         ...(model.ultrafastServiceTier ? { ultrafastServiceTier: model.ultrafastServiceTier } : {}),
       });
     }
+    if (shared.cyberAccessPrograms?.length || model.cyberAccessPrograms?.length) {
+      modelAccessPrograms.push({
+        id: model.id,
+        ...(model.cyberAccessPrograms?.length ? { cyberAccessPrograms: [...model.cyberAccessPrograms] } : {}),
+      });
+    }
   }
-  return { models: ownModels, ...(modelSpeeds.length ? { modelSpeeds } : {}) };
+  return {
+    models: ownModels,
+    ...(modelSpeeds.length ? { modelSpeeds } : {}),
+    ...(modelAccessPrograms.length ? { modelAccessPrograms } : {}),
+  };
 }

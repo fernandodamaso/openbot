@@ -121,6 +121,8 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "컨텍스트를 압축하기 전에 진행 중인 턴과 대기열이 끝날 때까지 기다려 주세요.",
   "error.agent.waitBeforeDeleteHistory": "기록을 삭제하기 전에 진행 중인 턴과 대기열이 끝날 때까지 기다려 주세요.",
   "error.agent.compactContextUnavailable": "이 에이전트는 지금 컨텍스트를 압축할 수 없어요.",
+  "error.agent.endpointReloadWaits":
+    "실행 중인 작업이 끝나면 {provider}이(가) 다시 시작돼요. 그 후에 다시 시도해 주세요.",
   "error.agent.compactProviderUnavailable":
     "이 에이전트의 제공자가 지금 작동하지 않아요. 제공자를 새로 고친 다음 컨텍스트를 다시 압축해 주세요.",
   "error.agent.unknown": "알 수 없는 에이전트: {id}",
@@ -341,4 +343,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "하위 에이전트 스레드를 시작하지 못했어요.",
   "error.agent.subagentDisconnected": "하위 에이전트 제공자 연결이 끊어졌어요.",
   "error.agent.subagentFailed": "하위 에이전트가 실패했어요.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "이 컴퓨터에서는 {provider}에서 도구를 쓰는 읽기 전용 작업을 할 수 없어요. 하위 에이전트에 ChatGPT나 Claude 모델을 사용하거나, 도구 없이 시작하거나, 에이전트가 직접 작업하게 하세요.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "이 컴퓨터에서는 {provider}에서 도구를 쓰는 읽기 전용 작업을 할 수 없어요. 하위 에이전트에 ChatGPT나 Claude 모델을 사용하거나, 에이전트가 직접 작업하게 하세요.",
+  "error.agent.subagentNoAnswer": "하위 에이전트가 답변 없이 끝났어요. 작업 일부는 이미 했을 수 있어요.",
 } as const satisfies PartialTranslation<typeof source>;

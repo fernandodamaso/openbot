@@ -32,6 +32,9 @@ export const messages = {
   "followUps.goalDetail": "“Ishga tushirish uchun tekshiruv roʻyxati kerakmi?”",
   "followUps.ideaDetail": "Ogohlantirish yubormasdan takliflarni keyinroq uchun saqlang.",
   "followUps.agentChats": "Agent chatlari",
+  "followUps.channels": "Kanallar",
+  "followUps.channelsDetail":
+    "Faqat belgilangan kanallardagi oʻz xabarlaringiz manba boʻladi. Kanal belgisini olib tashlasangiz, OpenBot undan foydalanmaydi.",
   "followUps.checkNow": "Hozir tekshirish",
   "followUps.sourceNotice":
     "Model provayderingiz xabarlaringizning qismlarini va ustuvorliklaringizni koʻradi. Tekshiruvlar tarifingiz yoki kreditlaringizdan foydalanishi mumkin. OpenBot hech qachon qoralamalarni yubormaydi.",

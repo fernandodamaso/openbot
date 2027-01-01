@@ -28,6 +28,7 @@ import {
 import { SettingsLinkGroup, SettingsLinkRow } from "@openbot/ui/components/SettingsPanel";
 import type { BrowserProfileSelectProfile } from "@openbot/ui/features/browser/BrowserProfileSelect";
 import { browserProfileProxyNames } from "@openbot/ui/features/browser/BrowserProxies";
+import type { BrowserServerComputerOptions } from "@openbot/ui/features/browser/BrowserServerComputer";
 import {
   type AgentInstructionsCalls,
   AgentInstructionsView,
@@ -53,6 +54,7 @@ import { createSidePanelWidth, readSidePanelWidth, saveSidePanelWidth } from "..
 import type { SkillCatalogCalls } from "../../skills-port";
 import { agentSkillCalls, skillsPort } from "../../skills-port";
 import type { BrowserProfileCalls } from "../browser/browser-profiles-port";
+import { serverComputerOptions } from "../browser/server-computer-options";
 import { createBrowserProfilesStore } from "../browser/stores/browser-profiles-store";
 import { type AgentFilesOptions, AgentFilesSettings } from "../files/AgentFilesSettings";
 import { filesPort } from "../files/files-port";
@@ -95,6 +97,7 @@ interface AgentSettingsPanelProps
   remoteClient?: boolean;
   skillCatalog?: SkillCatalogCalls | undefined;
   localHost?: boolean;
+  ownDesktop?: boolean;
   sessionSettingsEditable?: boolean;
   emailSendEditable?: boolean;
   memorySourceEditable?: boolean;
@@ -267,6 +270,13 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       onCreate: store.create,
       onManage: manage,
     };
+  };
+  const browserComputerOptions = (): BrowserServerComputerOptions | undefined => {
+    const store = browserProfiles();
+    if (!store) return undefined;
+    return serverComputerOptions(store, props.ownDesktop === true, (error) =>
+      actionToast.error(errorMessage(error, t("agentSettings.browserComputer.failed"))),
+    );
   };
   const memoriesPort = createMemo(() =>
     agentMemoriesPort(
@@ -597,6 +607,7 @@ export default function AgentSettingsPanel(props: AgentSettingsPanelProps) {
       {...props}
       reveal={panelReveal()}
       browserProfiles={browserProfileOptions()}
+      browserComputer={browserComputerOptions()}
       notificationLevel={notificationLevelOptions()}
       emailSendWithoutAsking={emailSendSwitch()}
       width={panelWidth()}

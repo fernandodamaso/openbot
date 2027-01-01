@@ -1,4 +1,5 @@
 import { TEAM_API_ROUTES } from "../team-api-routes";
+import { AGENT_CYBER_ACCESS_ROUTES } from "./agent-cyber-access-v1";
 import { AGENT_FAST_MODE_ROUTES } from "./agent-fast-mode-v1";
 import { AGENT_SPEED_ROUTES } from "./agent-speed-v1";
 import { AGENT_USAGE_LIMIT_ROUTES } from "./agent-usage-limit-v1";
@@ -22,6 +23,7 @@ const CONDITIONAL_READ_ROUTES: ReadonlySet<string> = new Set([
   `GET ${CHANNEL_ROUTES.list}`,
   `POST ${AGENT_SPEED_ROUTES.models}`,
   `POST ${AGENT_FAST_MODE_ROUTES.models}`,
+  `POST ${AGENT_CYBER_ACCESS_ROUTES.models}`,
   `POST ${MODEL_VISIBILITY_ROUTES.listing}`,
   `POST ${MODEL_STEERING_ROUTES.list}`,
   `POST ${AGENT_USAGE_LIMIT_ROUTES.list}`,

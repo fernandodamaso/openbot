@@ -556,6 +556,7 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "Te kontakty i grupy mogą zlecać pracę twoim agentom.",
   "connector.whatsapp.sendersEmpty": "Tylko ty możesz pisać. Dodaj kontakt lub grupę.",
   "connector.whatsapp.sendersLimit": "Numer może dopuścić maksymalnie {count} kontaktów i grup.",
+  "connector.whatsapp.sendersPaused": "Ten numer jest wstrzymany. Aby dodać grupę, najpierw kliknij „{action}”.",
   "connector.whatsapp.senderGroup": "Grupa",
   "connector.whatsapp.removeSender": "Usuń",
   "connector.whatsapp.senderAccess": "Dostęp: {name}",

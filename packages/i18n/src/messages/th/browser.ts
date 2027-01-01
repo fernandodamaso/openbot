@@ -259,6 +259,7 @@ export const messages = {
   "browser.proxies.unknownComputer": "คอมพิวเตอร์ของสมาชิก",
   "browser.proxies.useComputer": "ใช้คอมพิวเตอร์ของคุณ…",
   "browser.proxies.computerSummary": "{state} · {profiles}",
+  "browser.proxies.allAgents": "เอเจนต์ทั้งหมด",
   "browser.proxies.online": "ออนไลน์",
   "browser.proxies.offline": "ออฟไลน์",
   "browser.proxies.offlineBadge": "{name} ออฟไลน์",

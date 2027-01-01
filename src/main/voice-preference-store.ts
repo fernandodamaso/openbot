@@ -36,6 +36,7 @@ export class VoicePreferenceStore {
                 preferredLanguages: isPreferredVoiceLanguages(parsed.preferredLanguages)
                   ? [...parsed.preferredLanguages]
                   : null,
+                ...(parsed.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
               }
             : null,
         ),
@@ -53,9 +54,14 @@ export class VoicePreferenceStore {
 
   readonly set = Effect.fn("VoicePreference.set")(function* (
     this: VoicePreferenceStore,
-    { modelId, language, preferredLanguages }: VoiceSettings,
+    { modelId, language, preferredLanguages, autoUpdateModel }: VoiceSettings,
   ) {
-    const saved = { modelId, language, preferredLanguages: preferredLanguages ? [...preferredLanguages] : null };
+    const saved: VoiceSettings = {
+      modelId,
+      language,
+      preferredLanguages: preferredLanguages ? [...preferredLanguages] : null,
+      ...(autoUpdateModel === false ? { autoUpdateModel: false } : {}),
+    };
     yield* this.#writes.withPermit(
       Effect.uninterruptible(
         writePreferenceFile(this.#path, {
@@ -63,6 +69,7 @@ export class VoicePreferenceStore {
           modelId,
           language,
           ...(saved.preferredLanguages ? { preferredLanguages: saved.preferredLanguages } : {}),
+          ...(saved.autoUpdateModel === false ? { autoUpdateModel: false } : {}),
         }).pipe(
           Effect.tap(() =>
             Effect.sync(() => {

@@ -4,7 +4,11 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { agentProviderName } from "@openbot/contracts/agent-providers";
-import { DEFAULT_PROVIDER_ACCOUNT_ID, MAX_PROVIDER_ACCOUNTS } from "@openbot/contracts/ipc";
+import {
+  DEFAULT_PROVIDER_ACCOUNT_ID,
+  decodeHostProviderAccountModels,
+  MAX_PROVIDER_ACCOUNTS,
+} from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
 import { CLAUDE_API_KEY_ACCOUNT_ID } from "@openbot/contracts/team-protocol/claude-api-key-v1";
 import { teamCapabilitiesForProtocol } from "@openbot/contracts/team-protocol/current";
@@ -49,6 +53,7 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/provider-many-accoun
 const HOST_VERSION = "0.0.0-e2e";
 const OWNER = { username: "owner-user", password: "owner-password-123" };
 const STEP_DEADLINE_MS = 60_000;
+const MISSING_MODEL = "e2e-model-of-the-first-account";
 const PROVIDER = "codex";
 const KEY_PROVIDER = "claude";
 
@@ -136,6 +141,7 @@ function providerAccounts(store: ProviderAccountStore): TeamApiProviderAccounts 
                 supportedReasoningEfforts: ["medium" as const],
               },
             ],
+            missingModels: [MISSING_MODEL],
           })),
         },
       ],
@@ -147,6 +153,9 @@ function providerAccounts(store: ProviderAccountStore): TeamApiProviderAccounts 
           accounts: accountIds(store).map((accountId) => ({ accountId, models: [{ id: "e2e-model" }] })),
         },
       ],
+    }),
+    cyberAccess: () => ({
+      providers: [],
     }),
     pools: () => {
       const pool = store.pool(PROVIDER);
@@ -369,8 +378,13 @@ async function addAccountsUpTo(token: string, limit: number, peer: Peer): Promis
 async function listCounts(token: string, peer: Peer, expected: number): Promise<Record<string, number>> {
   const counts: Record<string, number> = {};
   for (const path of LIST_ROUTES) {
-    counts[path] = listedAccounts(path, await call(path, { token, peer, body: { provider: PROVIDER } }), peer);
+    const reply = await call(path, { token, peer, body: { provider: PROVIDER } });
+    counts[path] = listedAccounts(path, reply, peer);
     assert.equal(counts[path], expected, path);
+    if (path === PROVIDER_ACCOUNT_MODELS_ROUTES.list)
+      for (const { accounts } of decodeHostProviderAccountModels(decoded(path, reply, peer)).providers)
+        for (const { accountId, missingModels } of accounts)
+          assert.deepEqual(missingModels, [MISSING_MODEL], `${peer}: ${accountId} lost its missing models.`);
   }
   return counts;
 }

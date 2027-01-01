@@ -5,7 +5,14 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createServer, type Server, type TLSSocket } from "node:tls";
-import { isEmailDraftInput, isEmailSendInput } from "@openbot/contracts/ipc";
+import {
+  type EmailMessage,
+  type EmailPerson,
+  emailReplyAllAddresses,
+  emailReplyCopies,
+  isEmailDraftInput,
+  isEmailSendInput,
+} from "@openbot/contracts/ipc";
 import { Effect } from "effect";
 import PostalMime from "postal-mime";
 import type { StoredEmailAccount } from "../src/main/email/email-account-store";
@@ -229,6 +236,58 @@ await step("an address in two recipient lists gets one RCPT TO", async () => {
     null,
   );
   assert.deepEqual(delivery.recipients, [TO, CC, BCC[0]]);
+});
+
+const person = (address: string): EmailPerson => ({ name: "", address });
+
+function mail(from: string, to: string[], cc: string[], bcc?: string[]): EmailMessage {
+  return {
+    ref: { folderPath: from === FROM ? "Sent" : "INBOX", uid: 1 },
+    from: person(from),
+    to: to.map(person),
+    cc: cc.map(person),
+    ...(bcc ? { bcc: bcc.map(person) } : {}),
+    subject: "Q1 campaign",
+    at: "2026-01-05T09:00:00.000Z",
+    text: "Hello",
+    truncated: false,
+    unread: false,
+    starred: false,
+    outgoing: from === FROM,
+    attachments: [],
+  };
+}
+
+const copies = (messages: EmailMessage[]) => emailReplyCopies(stored, messages, [TO, FROM]);
+const OTHER = "mira@fieldnotes.test";
+
+await step("a reply inherits the other To and Cc people, not the user and not the sender", () => {
+  assert.deepEqual(copies([mail(TO, [FROM, OTHER], [CC, TO.toUpperCase(), OTHER])]), { cc: [OTHER, CC], bcc: [] });
+  assert.deepEqual(copies([mail(TO, [FROM], [])]), { cc: [], bcc: [] });
+});
+
+await step("a reply inherits Bcc from the newest email that the user sent in the thread", () => {
+  const answer = mail(TO, [FROM], [CC]);
+  assert.deepEqual(copies([mail(FROM, [TO], [CC], BCC), answer]), { cc: [CC], bcc: BCC });
+  assert.deepEqual(copies([mail(FROM, [TO], [CC], BCC), mail(FROM, [TO], [CC]), answer]), { cc: [CC], bcc: [] });
+  assert.deepEqual(copies([mail(FROM, [TO], [], [CC, BCC[0] ?? ""]), answer]), { cc: [CC], bcc: [BCC[0]] });
+});
+
+await step("a catch-all account does not put its own receiving address in Cc", () => {
+  const owner = { ...stored, catchAll: true };
+  const domain = FROM.slice(FROM.indexOf("@"));
+  const sales = `sales${domain}`;
+  const colleague = `colleague${domain}`;
+  const reply = (messages: EmailMessage[]) => emailReplyCopies(owner, messages, [TO, FROM]).cc;
+  assert.deepEqual(reply([mail(TO, [sales], [CC])]), [CC]);
+  assert.deepEqual(reply([mail(FROM, [TO], []), mail(TO, [sales.toUpperCase(), colleague], [CC])]), [colleague, CC]);
+  assert.deepEqual(reply([mail(TO, [FROM, colleague], [CC])]), [colleague, CC]);
+  assert.deepEqual(emailReplyAllAddresses(owner, [mail(TO, [sales], [CC])], [TO, FROM]), [CC]);
+});
+
+await step("a hidden recipient does not answer everyone by default", () => {
+  assert.deepEqual(copies([mail(TO, [OTHER], [CC])]), { cc: [], bcc: [] });
+  assert.deepEqual(copies([mail(TO, [OTHER], [CC], [FROM])]), { cc: [], bcc: [] });
 });
 
 await Effect.runPromise(pool.closeAll());

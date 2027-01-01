@@ -131,8 +131,13 @@ export function ChatListPaneProvider({ children }: PropsWithChildren) {
       : section === "channel" && typeof channelId === "string"
         ? channelId
         : null;
-  const threadAgentId = section === "task" && typeof agentId === "string" ? agentId : null;
-  const openChatId = topChatId ?? threadAgentId;
+  const threadChatId =
+    section === "task" && typeof agentId === "string"
+      ? agentId
+      : section === "channel-thread" && typeof channelId === "string"
+        ? channelId
+        : null;
+  const openChatId = topChatId ?? threadChatId;
   const onConnected = segments.at(-1) === "connected";
   const [store] = useState(() => createChatListPaneStore(topChatId, openChatId));
 

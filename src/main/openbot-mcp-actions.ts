@@ -64,6 +64,8 @@ export interface McpActionHost {
   crm: Pick<TeamApiCrm, "customers" | "customersByIds" | "settings" | "apply">;
 }
 
+const OUTSIDE_WORK = { outsideWork: true };
+
 const id = z.string().min(1).max(INPUT_LIMITS.identifier);
 const agent = { agentId: id };
 const text = z.string().trim().min(1).max(INPUT_LIMITS.messageText);
@@ -147,13 +149,13 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
     (input) =>
       mcpSync(() => {
         requireAgent(input.agentId);
-        return { routine: schedule(agents.createRoutine(input)) };
+        return { routine: schedule(agents.createRoutine(input, OUTSIDE_WORK)) };
       }),
   );
   register("routines", "run_routine", "Start a manual run of a shared routine.", routine, true, (input) =>
     Effect.gen(function* () {
       yield* mcpSync(() => requireRoutine(input.agentId, input.routineId));
-      return { run: runSummary(yield* agents.testRoutine(input)) };
+      return { run: runSummary(yield* agents.testRoutine(input, OUTSIDE_WORK)) };
     }),
   );
   register(
@@ -204,7 +206,7 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
     (input) =>
       mcpSync(() => {
         requireRoutine(input.agentId, input.routineId);
-        return { routine: schedule(agents.updateRoutine(input)) };
+        return { routine: schedule(agents.updateRoutine(input, OUTSIDE_WORK)) };
       }),
   );
   register(
@@ -216,7 +218,7 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
     (input) =>
       mcpSync(() => {
         requireRoutine(input.agentId, input.routineId);
-        return { routine: schedule(agents.updateRoutine(input)) };
+        return { routine: schedule(agents.updateRoutine(input, OUTSIDE_WORK)) };
       }),
   );
 
@@ -239,7 +241,7 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
   const start = (workflowId: string, revision: number, requestId: string, input?: string) =>
     Effect.gen(function* () {
       yield* mcpSync(() => requireWorkflow(workflowId, revision));
-      const { run } = yield* workflows.startRun({ workflowId, requestId }, input);
+      const { run } = yield* workflows.startRun({ workflowId, requestId, ...OUTSIDE_WORK }, input);
       return { id: run.id, workflowId, status: run.status };
     });
   const revision = z.int().nonnegative().describe("Use the revision from list_workflows.");
@@ -340,7 +342,13 @@ export function registerMcpActions(host: McpActionHost, { grant, sender, registe
     (input) =>
       Effect.gen(function* () {
         yield* mcpSync(() => requireWorkflow(input.workflowId, input.revision));
-        return { workflow: yield* workflows.setPaused({ workflowId: input.workflowId, paused: input.paused }) };
+        return {
+          workflow: yield* workflows.setPaused({
+            workflowId: input.workflowId,
+            paused: input.paused,
+            ...OUTSIDE_WORK,
+          }),
+        };
       }),
   );
 

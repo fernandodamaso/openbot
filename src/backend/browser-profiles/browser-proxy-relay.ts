@@ -2,6 +2,7 @@ import { randomBytes, timingSafeEqual } from "node:crypto";
 import { connect, createServer, isIP, type Server, type Socket } from "node:net";
 import type { Duplex } from "node:stream";
 import type { BrowserProxyFailure } from "@openbot/contracts/ipc";
+import { isLocalNetworkHost } from "@openbot/contracts/local-network-host";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { type BrowserOperationError, browserFailure } from "../browser-effects";
@@ -62,6 +63,8 @@ const HEAD_MAX_BYTES = 64 * 1024;
 const HEAD_TIMEOUT_MS = 30_000;
 const SOCKS_TIMEOUT_MS = 20_000;
 const MAX_CONNECTIONS = 256;
+const COMPUTER_ANSWER_TIMEOUT_MS = 12_000;
+const SERVER_CONNECT_TIMEOUT_MS = 20_000;
 const HOP_HEADERS = new Set(["proxy-authorization", "proxy-connection", "connection", "keep-alive"]);
 
 const BAD_GATEWAY = "HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
@@ -252,6 +255,43 @@ export function socksExit(upstream: SocksUpstream): RelayExit {
       throw error;
     } finally {
       signal.removeEventListener("abort", abort);
+    }
+  };
+}
+
+function serverConnection(target: RelayTarget, signal: AbortSignal): Promise<RelayExitConnection> {
+  return new Promise((resolve, reject) => {
+    const site = connect({ host: target.host.replace(/^\[(.*)\]$/u, "$1"), port: target.port });
+    site.setNoDelay(true);
+    const finish = (error: Error | null) => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+      site.off("error", failed);
+      if (error === null) return resolve({ stream: site, early: Buffer.alloc(0) });
+      site.on("error", () => {});
+      site.destroy();
+      reject(error);
+    };
+    const failed = (error: Error & { code?: string; syscall?: string }) =>
+      finish(new RelaySiteRefused(error.syscall === "getaddrinfo" ? "lookup" : "connect"));
+    const stop = () => finish(new Error("The connection was stopped"));
+    const timer = setTimeout(() => finish(new RelaySiteRefused("connect")), SERVER_CONNECT_TIMEOUT_MS);
+    signal.addEventListener("abort", stop, { once: true });
+    site.once("error", failed);
+    site.once("connect", () => finish(null));
+    if (signal.aborted) stop();
+  });
+}
+
+export function serverFallbackExit(exit: RelayExit): RelayExit {
+  return async (target, signal) => {
+    if (isLocalNetworkHost(isIP(target.host) === 6 ? `[${target.host}]` : target.host))
+      return serverConnection(target, signal);
+    try {
+      return await exit(target, AbortSignal.any([signal, AbortSignal.timeout(COMPUTER_ANSWER_TIMEOUT_MS)]));
+    } catch (error) {
+      if (signal.aborted) throw error;
+      return serverConnection(target, signal);
     }
   };
 }

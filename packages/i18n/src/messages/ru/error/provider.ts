@@ -33,6 +33,8 @@ export const messages = {
     "{provider} не загрузил инструменты OpenBot, поэтому этот агент не может ими пользоваться и связываться с коллегами. Политика команды {provider} может блокировать локальные MCP-серверы. Попросите администратора команды разрешить их и повторите попытку.",
   "error.provider.acpToolsNotLoaded":
     "{provider} выполнил это сообщение без инструментов OpenBot, поэтому агент не смог связаться с коллегами, воспользоваться браузером или прикрепить файлы. Повторите попытку.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} не смог загрузить инструменты OpenBot, поэтому это сообщение не началось и никакая работа не была выполнена. Подождите немного, затем повторите попытку.",
   "error.provider.acpToolsMissingInChat":
     "{provider} не загрузил инструменты OpenBot в этом чате, поэтому здесь агент не может связаться с коллегами, воспользоваться браузером или прикрепить файлы. Начните новый чат, чтобы загрузить их снова.",
   "error.provider.acpRefusesOpenBotTools":
@@ -190,6 +192,8 @@ export const messages = {
   "error.provider.codexManagedNotStarted":
     "ChatGPT загружен, но запустить его не удалось. Загрузите его заново в OpenBot.",
   "error.provider.codexMissing": "ChatGPT не скачан. Скачайте его в OpenBot, чтобы продолжить.",
+  "error.provider.codexToolHostMissing":
+    "В Codex нет компонента для выполнения команд. Параметры сервера > Провайдеры > ChatGPT: выберите версию OpenBot или переустановите Codex. Затем отправьте сообщение ещё раз. На сервере это делает владелец или администратор.",
   "error.provider.claudeOutdated": "Claude Code {version} устарел. OpenBot требует версию 2.1.232 или новее.",
   "error.provider.claudeNotStarted": "Claude CLI найден, но его не удалось запустить.",
   "error.provider.claudeNotStartedHint":
@@ -235,6 +239,8 @@ export const messages = {
     "{provider} не может подключиться к своему сервису. Проверьте подключение к интернету, затем обновите провайдеров.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} не может подключиться к своему сервису. Проверьте подключение к интернету, затем повторите попытку.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} не может подключиться к своему сервису. Проверьте подключение к интернету компьютера, на котором работает этот агент, и его VPN, прокси или брандмауэр, если они используются. Затем повторите попытку.\n{detail}",
   "error.provider.acpStartTimedOut": "{provider} не завершил запуск за {seconds} с. Возможно, компьютер занят.",
   "error.provider.acpModelsTimedOut": "{provider} не вывел список моделей за {seconds} с. Возможно, компьютер занят.",
   "error.provider.acpChatUnsupported":

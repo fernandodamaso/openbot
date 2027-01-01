@@ -294,7 +294,9 @@ export class Assistance {
     const id = saved.settings.agentId;
     const blocked = new Set<string>();
     if (!id || !saved.offers.length || !state.pending.length) return blocked;
-    const pending = state.pending.filter((signal) => signal.agentId === id && !awaitsRetry(signal));
+    const pending = state.pending.filter(
+      (signal) => signal.agentId === id && !signal.channelId && !awaitsRetry(signal),
+    );
     const incoming = pending.some((signal) => signal.mail);
     const chat = pending.filter((signal) => !signal.mail && !signal.result);
     const texts = this.texts(
@@ -391,7 +393,9 @@ export class Assistance {
     const current = allowed && choice?.selection === settings.selection;
     const account =
       current && providerKey && this.options.sources?.owner?.(memberId) ? this.store.account(providerKey, now) : null;
-    const pending = state.pending.filter((signal) => signal.agentId === id && !signal.result).length;
+    const pending = state.pending.filter(
+      (signal) => signal.agentId === id && !signal.result && !signal.channelId,
+    ).length;
     const blocked = current ? this.#blocked(memberId, state, saved) : new Set<string>();
     const schedule = this.#schedule(memberId, state, saved, blocked);
     const redact = this.options.redact;
@@ -557,7 +561,7 @@ export class Assistance {
         ...(different ? { facts: [], offers: [], quietChat: 0, quietMail: 0, lastCheckedAt: null } : {}),
       };
       const pending = state.pending
-        .filter((signal) => !different || signal.agentId !== saved.settings.agentId)
+        .filter((signal) => !different || !!signal.channelId || signal.agentId !== saved.settings.agentId)
         .map((signal) => (signal.agentId === id ? { ...signal, retryAt: undefined, sharedHold: undefined } : signal));
       state = { ...state, revision: nextRevision(), pending, reviewAt: reviewSchedule(pending, iso(now)).next };
     } else if (change.kind === "account") {

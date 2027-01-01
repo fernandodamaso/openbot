@@ -2950,3 +2950,25 @@ button.ui-bubble-content {
 .ui-toaster [data-sonner-toast]::after {
   -webkit-app-region: no-drag;
 }
+
+.runner-icon {
+  display: inline-flex;
+  width: var(--runner-icon-size, 16px);
+  height: var(--runner-icon-size, 16px);
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+}
+
+.runner-icon > svg {
+  width: 100%;
+  height: 100%;
+  stroke-width: 1.5;
+}
+
+.runner-icon > img {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--openbot-radius-sm);
+  object-fit: cover;
+}

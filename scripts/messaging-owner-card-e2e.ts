@@ -55,6 +55,7 @@ mkdirSync(home, { recursive: true });
 
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
+const { discoverTools } = await import("../src/backend/agent/tool-catalog");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
@@ -973,6 +974,170 @@ try {
       voiceQueries.every((setting) => chatPlaceTitles.get(setting) === "Voice conversation") &&
       chatPlaceTitles.get("feature request") === undefined,
     JSON.stringify(Object.fromEntries(chatPlaceTitles)),
+  );
+  const featureAwarenessChecks: readonly {
+    query: string;
+    matchId?: string;
+    serverPlace?: string;
+    chatPlace?: string;
+    phonePlace?: string;
+    polishSection?: { english: string; key: "server.settings.auditTitle" | "server.settings.storageTitle" };
+  }[] = [
+    { query: "wisper dictation into any app", matchId: "wisper.enable" },
+    { query: "glide live screen assistant", matchId: "glide.shortcut" },
+    { query: "talk to agents while looking at another app without switching", matchId: "glide.shortcut" },
+    { query: "read selected text aloud", matchId: "read-aloud.shortcut" },
+    { query: "notification rules phone when away", matchId: "notifications.rules" },
+    { query: "smart turn voice", matchId: "voice.smart-turn" },
+    { query: "google meet transcription model", matchId: "voice.meet-model", chatPlace: "Google Meet" },
+    { query: "customize keyboard shortcuts", matchId: "keyboard.shortcuts" },
+    { query: "revoke account sessions", matchId: "profile.sessions" },
+    { query: "commercial team license", matchId: "billing.license" },
+    { query: "invite friends referral link", matchId: "referral.invite" },
+    { query: "tailscale private network mobile connect", matchId: "phones.network-route" },
+    { query: "hold cmd q to quit", matchId: "app.quit-guard" },
+    { query: "hindsight memory source", matchId: "agent.builtin-memory" },
+    { query: "send email without asking", matchId: "agent.email-send" },
+    { query: "agent voice spoken replies", matchId: "agent.voice" },
+    { query: "site blocks this browser", matchId: "agent.browser-computer" },
+    { query: "browse through my computer", matchId: "agent.browser-computer" },
+    { query: "delete agent chat history", matchId: "agent.delete-history" },
+    { query: "ollama custom provider", serverPlace: "Custom providers" },
+    { query: "setup okta sso scim", serverPlace: "Company sign-in (SSO and SCIM)" },
+    { query: "server audit log", serverPlace: "Audit log" },
+    {
+      query: "data retention auto delete old chats",
+      serverPlace: "Data retention",
+      polishSection: { english: "Storage", key: "server.settings.storageTitle" },
+    },
+    { query: "stop running background processes", serverPlace: "Background processes" },
+    { query: "server personality natural classic", serverPlace: "Personality: Response style" },
+    { query: "shared rules for every agent", serverPlace: "Personality: About me and rules" },
+    { query: "server timezone", serverPlace: "Timezone" },
+    { query: "turn off co-author", serverPlace: "Server agent defaults" },
+    { query: "app studio experimental", serverPlace: "App Studio", chatPlace: "App Studio" },
+    { query: "build interactive web app game share friends", serverPlace: "App Studio", chatPlace: "App Studio" },
+    { query: "transfer server ownership", serverPlace: "Transfer ownership" },
+    { query: "discord allowed roles", serverPlace: "Messaging apps: Discord, Slack, and Telegram" },
+    { query: "ical calendar feed routines", serverPlace: "Calendar feed" },
+    { query: "channel lead and isolated memory", chatPlace: "Lead, browser, memory, and context" },
+    { query: "side question without interrupting", chatPlace: "Side questions" },
+    { query: "visual workflows canvas", chatPlace: "Workflows" },
+    { query: "chrome browser extension tab sharing", chatPlace: "Browser extension" },
+    { query: "obsidian plugin", chatPlace: "Obsidian plugin" },
+    { query: "app lock face id pin", phonePlace: "App lock" },
+    { query: "android default assistant", phonePlace: "Android Assistant" },
+    { query: "lock screen home widgets", phonePlace: "Widgets and Quick actions" },
+    { query: "apple watch companion", phonePlace: "Apple Watch and Wear OS" },
+    { query: "phone low power mode battery", phonePlace: "Low power mode" },
+  ];
+  const featureStart = toolLogs().length;
+  const featureCalls = [
+    ...featureAwarenessChecks.map(
+      ({ query }) => `<<ARGS${JSON.stringify({ __tool: "show_setting", setting: query })}ARGS>>`,
+    ),
+    `<<ARGS${JSON.stringify({ __tool: "show_setting", setting: "wisper.enable" })}ARGS>>`,
+    `<<ARGS${JSON.stringify({ __tool: "show_setting", setting: "agent.builtin-memory" })}ARGS>>`,
+    `<<ARGS${JSON.stringify({ __tool: "show_setting", setting: "voice.gemini-live" })}ARGS>>`,
+    `<<ARGS${JSON.stringify({ __tool: "show_setting", setting: "agent.new-chat" })}ARGS>>`,
+    `<<ARGS${JSON.stringify({ __tool: "show_setting", setting: "agent.browser-computer" })}ARGS>>`,
+  ];
+  await runCauseEffect(
+    agents.sendMessage({ agentId: agent.id, text: `${CALL_MARK} ${featureCalls.join(" ")}` }, PERSON),
+  );
+  for (const [index, check] of featureAwarenessChecks.entries()) {
+    const match = await logged(check.query, featureStart + index);
+    assert.ok(match.success, check.query);
+    const result: {
+      matches?: { id: string; place: string; about: string }[];
+      serverPlaces?: { title: string }[];
+      chatPlaces?: { title: string }[];
+      phonePlaces?: { title: string }[];
+      appNames?: { computer?: Record<string, Record<string, string>> };
+    } = JSON.parse(match.text);
+    if (check.matchId) {
+      assert.ok(
+        (result.matches ?? []).some(({ id }) => id === check.matchId),
+        `${check.query}: expected match ${check.matchId}, got ${JSON.stringify((result.matches ?? []).map(({ id }) => id))}`,
+      );
+    }
+    if (check.serverPlace) {
+      assert.ok(
+        (result.serverPlaces ?? []).some(({ title }) => title === check.serverPlace),
+        `${check.query}: expected serverPlace ${check.serverPlace}, got ${JSON.stringify((result.serverPlaces ?? []).map(({ title }) => title))}`,
+      );
+    }
+    if (check.chatPlace) {
+      assert.ok(
+        (result.chatPlaces ?? []).some(({ title }) => title === check.chatPlace),
+        `${check.query}: expected chatPlace ${check.chatPlace}, got ${JSON.stringify((result.chatPlaces ?? []).map(({ title }) => title))}`,
+      );
+    }
+    if (check.phonePlace) {
+      assert.ok(
+        (result.phonePlaces ?? []).some(({ title }) => title === check.phonePlace),
+        `${check.query}: expected phonePlace ${check.phonePlace}, got ${JSON.stringify((result.phonePlaces ?? []).map(({ title }) => title))}`,
+      );
+    }
+    if (check.polishSection) {
+      assert.equal(
+        result.appNames?.computer?.[check.polishSection.english]?.pl,
+        translateFor("pl")(check.polishSection.key),
+        check.query,
+      );
+    }
+  }
+  const wisperCardResult = JSON.parse(
+    (await logged("show wisper.enable", featureStart + featureAwarenessChecks.length)).text,
+  );
+  const memoryCardResult = JSON.parse(
+    (await logged("show agent.builtin-memory", featureStart + featureAwarenessChecks.length + 1)).text,
+  );
+  const geminiLiveResult = JSON.parse(
+    (await logged("show voice.gemini-live", featureStart + featureAwarenessChecks.length + 2)).text,
+  );
+  const newChatResult = JSON.parse(
+    (await logged("show agent.new-chat", featureStart + featureAwarenessChecks.length + 3)).text,
+  );
+  const browserComputerResult = JSON.parse(
+    (await logged("show agent.browser-computer", featureStart + featureAwarenessChecks.length + 4)).text,
+  );
+  pass(
+    "The card for Browse through my computer names the desktop app and who can turn it on",
+    browserComputerResult.status === "shown" &&
+      browserComputerResult.next.includes("OpenBot desktop app") &&
+      browserComputerResult.next.includes("Only the owner or an admin"),
+    JSON.stringify(browserComputerResult),
+  );
+  const toolSearchQueries = ["configure openbot feature", "openbot settings", "voice settings", "billing settings"];
+  const toolSearchFindsShowSetting = toolSearchQueries.every((query) =>
+    discoverTools(
+      {
+        threadId: "search",
+        turnId: "search",
+        callId: "search",
+        namespace: "openbot",
+        tool: "tool_search",
+        arguments: { query },
+      },
+      "claude",
+    ).tools.some(({ name }) => name === "openbot.show_setting"),
+  );
+  pass(
+    "Expanded feature awareness covers new desktop, agent, server, chat and phone features and tool_search finds show_setting",
+    wisperCardResult.status === "shown" &&
+      memoryCardResult.status === "shown" &&
+      memoryCardResult.setting.about.includes("Hindsight") &&
+      geminiLiveResult.setting.place.includes("Settings > Voice > Gemini live voice") &&
+      newChatResult.setting.about.includes("look up old messages") &&
+      toolSearchFindsShowSetting,
+    JSON.stringify({
+      wisper: wisperCardResult.status,
+      memory: memoryCardResult.status,
+      geminiLivePlace: geminiLiveResult.setting?.place,
+      newChatAbout: newChatResult.setting?.about,
+      toolSearchFindsShowSetting,
+    }),
   );
   const say = (text: string, person = PERSON) =>
     runCauseEffect(agents.sendMessage({ agentId: agent.id, text }, person));

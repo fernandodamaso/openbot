@@ -86,6 +86,7 @@ import {
   LARGE_AGENT_LISTS_CAPABILITY,
   LARGE_AGENT_LISTS_CLOSE_REASON,
 } from "@openbot/contracts/team-protocol/large-agent-lists-v1";
+import { LAYERED_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import { MCP_MANY_SERVERS_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-many-servers-v1";
 import {
   addMoreAttachments,
@@ -1320,6 +1321,7 @@ export class TeamWebRtcHostPeer {
                       channelIsolation: peerCapabilities.has(CHANNEL_ISOLATION_CAPABILITY),
                       channelPicture: peerCapabilities.has(CHANNEL_PICTURE_CAPABILITY),
                       channelBrowser: peerCapabilities.has(CHANNEL_BROWSER_CAPABILITY),
+                      channelVoiceRecording: peerCapabilities.has(LAYERED_VOICE_CAPABILITY),
                       channelTaskRetry: peerCapabilities.has(CHANNEL_TASK_RETRY_CAPABILITY),
                       channelParallelLimit: peerCapabilities.has(CHANNEL_PARALLEL_LIMIT_CAPABILITY),
                       channelAssignmentLimit: peerCapabilities.has(CHANNEL_ASSIGNMENT_LIMIT_CAPABILITY),

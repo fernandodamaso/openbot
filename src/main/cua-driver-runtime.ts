@@ -166,6 +166,7 @@ export interface CuaDriverRuntimeOptions {
   platform: NodeJS.Platform;
   drawsCursor?: boolean;
   foregroundInput?: boolean;
+  extraServer?: boolean;
   spawnProcess?: SpawnDriverProcess;
   onDiagnostic?: (message: string) => void;
   readPermissions?: (config: McpServerConfig, platform: NodeJS.Platform) => Promise<readonly ComputerUsePermission[]>;
@@ -262,6 +263,15 @@ export class CuaDriverRuntime {
   missingPermissions(): MacPermissionId[] {
     if (!this.#permissionsRead || this.#state.status !== "permissions-required") return [];
     return this.#state.permissions.filter((permission) => !permission.granted).map((permission) => permission.id);
+  }
+
+  needsRestart(): boolean {
+    return this.#state.status === "restart-required";
+  }
+
+  problemForAgent(): string | null {
+    if (!this.needsRestart()) return this.#state.message;
+    return sourceText(this.#options.extraServer ? "status.computerUse.restartServer" : "status.computerUse.restartApp");
   }
 
   running(): boolean {

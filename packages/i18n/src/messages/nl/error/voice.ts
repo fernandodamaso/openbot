@@ -64,6 +64,9 @@ export const messages = {
   "error.voice.live.limited":
     "Live spraak heeft een limiet bereikt. Probeer het later opnieuw, of zet live spraak uit in Instellingen om met je stem te praten.",
   "error.voice.live.off": "Codex live spraak staat uit. Zet het aan in Instellingen → Spraak.",
+  "error.voice.layered.off": "Snelle spraak staat uit. Zet het aan in Instellingen → Spraak.",
+  "error.voice.layered.noModel":
+    "Snelle spraak werkt alleen met Claude-, GPT- en Gemini-agents. Controleer of de aanbieder van deze agent verbonden is.",
   "error.voice.geminiLive.off": "Gemini live spraak staat uit. Zet het aan in Instellingen → Spraak.",
   "error.voice.geminiLive.serverKeyRequired":
     "Deze server heeft geen Gemini API-sleutel. De eigenaar of een beheerder voegt die toe in Serverinstellingen → Standaarden voor agents.",

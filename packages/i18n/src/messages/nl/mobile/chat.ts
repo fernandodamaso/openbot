@@ -190,6 +190,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "Ongedaan maken",
   "mobile.chat.backdrop.dismiss": "Sluiten",
   "mobile.chat.attachment.sharingUnavailable": "Bestanden delen is niet beschikbaar op dit apparaat.",
+  "mobile.chat.attachment.missing": "Niet meer beschikbaar. Voeg het opnieuw toe.",
   "mobile.chat.attachment.unavailable": "De bijlage is niet beschikbaar. Probeer opnieuw.",
   "mobile.chat.attachment.downloadStopped": "De download is gestopt. Hij start opnieuw zodra de server verbonden is.",
   "mobile.chat.attachment.openFailed": "Kan bijlage niet openen",

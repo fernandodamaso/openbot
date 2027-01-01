@@ -1,6 +1,7 @@
 import {
   type AddedAgent,
   type AgentAdminSettings,
+  type AgentCyberAccessSettings,
   type AgentFastModeSettings,
   agentFastModeSettings,
   agentSpeed,
@@ -10,6 +11,7 @@ import {
   decodeAgentBrowserProfile,
   decodeAgentBuiltinMemorySettings,
   decodeAgentCompactionSizeSettings,
+  decodeAgentCyberAccessSettings,
   decodeAgentDefaultsOverview,
   decodeAgentEmailSendSettings,
   decodeAgentMemorySourceSettings,
@@ -20,6 +22,7 @@ import {
   decodeBrowserProfileSummary,
   decodeBrowserProxyList,
   decodeBrowserProxySummary,
+  decodeBrowserServerComputerState,
   decodeComputerAccessSetting,
   decodeHostAddedAgent,
   decodeHostAgentTemplatePreview,
@@ -34,12 +37,14 @@ import {
   parseSaveBrowserProxyInput,
   parseSetAgentDefaultChoiceInput,
   parseSetBrowserProfileProxyInput,
+  parseSetBrowserServerComputerInput,
   parseUpdateAgentAdminSettingsInput,
   parseUpdateAgentAutoContinueInput,
   parseUpdateAgentBackupModelsInput,
   parseUpdateAgentBrowserProfileInput,
   parseUpdateAgentBuiltinMemoryInput,
   parseUpdateAgentCompactionSizeInput,
+  parseUpdateAgentCyberAccessInput,
   parseUpdateAgentDefaultsInput,
   parseUpdateAgentEmailSendInput,
   parseUpdateAgentFastModeInput,
@@ -48,6 +53,7 @@ import {
   parseUpdateAgentNewChatInput,
   parseUpdateAgentPlanCardInput,
   parseUpdateBrowserProfileInput,
+  type UpdateAgentCyberAccessInput,
   type UpdateAgentFastModeInput,
 } from "@openbot/contracts/ipc";
 import { AGENT_ADMIN_CAPABILITY, AGENT_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/agent-admin-v1";
@@ -67,6 +73,10 @@ import {
   AGENT_COMPACTION_SIZE_CAPABILITY,
   AGENT_COMPACTION_SIZE_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
+import {
+  AGENT_CYBER_ACCESS_CAPABILITY,
+  AGENT_CYBER_ACCESS_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import {
   AGENT_EMAIL_SEND_CAPABILITY,
@@ -107,6 +117,10 @@ import {
   BROWSER_PROXIES_CAPABILITY,
   BROWSER_PROXIES_ROUTES,
 } from "@openbot/contracts/team-protocol/browser-proxies-v1";
+import {
+  BROWSER_SERVER_COMPUTER_CAPABILITY,
+  BROWSER_SERVER_COMPUTER_ROUTES,
+} from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import { GITHUB_SKILLS_CAPABILITY, GITHUB_SKILLS_ROUTES } from "@openbot/contracts/team-protocol/github-skills-v1";
 import { SKILL_LIBRARY_CAPABILITY, SKILL_LIBRARY_ROUTES } from "@openbot/contracts/team-protocol/skill-library-v1";
@@ -149,6 +163,7 @@ type AgentAdminRemoteServers = Pick<
   RemoteServerManager,
   | "supportsCapability"
   | "browserComputerSharing"
+  | "setBrowserServerComputer"
   | "setBrowserComputerSharing"
   | "computerAccess"
   | "setComputerAccess"
@@ -342,6 +357,14 @@ export function agentAdminIpcHandlers({
         local: (input) => runCauseEffect(hostSettings.updateFastMode(input)),
         remote: (input, serverId) => remoteFastMode(serverId, { agentId: input.agentId }, input),
       }),
+      getAgentCyberAccess: scopedHandler((value) => requireString(value, "agentId"), {
+        local: (agentId) => hostSettings.readCyberAccessProgram(agentId),
+        remote: (agentId, serverId) => remoteCyberAccess(serverId, { agentId }),
+      }),
+      updateAgentCyberAccess: scopedHandler(parseUpdateAgentCyberAccessInput, {
+        local: (input) => runCauseEffect(hostSettings.updateCyberAccessProgram(input)),
+        remote: (input, serverId) => remoteCyberAccess(serverId, { agentId: input.agentId }, input),
+      }),
       listBrowserProfiles: scopedQueryHandler({
         local: () => browserProfiles.list(),
         remote: (serverId) =>
@@ -428,6 +451,25 @@ export function agentAdminIpcHandlers({
           throw new Error(sourceText("error.team.agentSettingsUnsupported"));
         },
         remote: ({ sharing }, serverId) => runCauseEffect(remoteServers.setBrowserComputerSharing(serverId, sharing)),
+      }),
+      getBrowserServerComputer: scopedQueryHandler({
+        local: () => ({ computer: browserProfiles.serverComputer() }),
+        remote: (serverId) =>
+          remoteServers.supportsCapability(serverId, BROWSER_SERVER_COMPUTER_CAPABILITY)
+            ? runCauseEffect(
+                remoteServers.request(serverId, BROWSER_SERVER_COMPUTER_ROUTES.read, decodeBrowserServerComputerState, {
+                  method: "POST",
+                  body: {},
+                }),
+              )
+            : null,
+      }),
+      setBrowserServerComputer: scopedHandler(parseSetBrowserServerComputerInput, {
+        local: async ({ on }) => {
+          if (on) throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+          await runCauseEffect(browserProfiles.stopServerComputer());
+        },
+        remote: ({ on }, serverId) => runCauseEffect(remoteServers.setBrowserServerComputer(serverId, on)),
       }),
       getComputerAccess: scopedQueryHandler({
         local: () => null,
@@ -571,6 +613,20 @@ export function agentAdminIpcHandlers({
     const body = update ? { agentId, fastMode: update.fastMode } : { agentId };
     return runCauseEffect(
       remoteServers.request(serverId, path, decodeRemoteAgentFastModeSettings, { method: "POST", body }),
+    );
+  }
+
+  function remoteCyberAccess(
+    serverId: string,
+    { agentId }: { agentId: string },
+    update?: UpdateAgentCyberAccessInput,
+  ): Promise<AgentCyberAccessSettings> {
+    if (!remoteServers.supportsCapability(serverId, AGENT_CYBER_ACCESS_CAPABILITY))
+      throw new Error(sourceText("error.team.agentSettingsUnsupported"));
+    const path = update ? AGENT_CYBER_ACCESS_ROUTES.update : AGENT_CYBER_ACCESS_ROUTES.settings;
+    const body = update ? { agentId, cyberAccessProgram: update.cyberAccessProgram } : { agentId };
+    return runCauseEffect(
+      remoteServers.request(serverId, path, decodeAgentCyberAccessSettings, { method: "POST", body }),
     );
   }
 }

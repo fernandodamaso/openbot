@@ -22,8 +22,8 @@ import type {
 } from "@openbot/contracts/ipc";
 import {
   isRemoteControlAccess,
+  isServerMuteDuration,
   type RemoteControlPolicy,
-  SERVER_MUTE_DURATIONS_MS,
   SERVER_NOTIFICATION_LEVELS,
 } from "@openbot/contracts/ipc";
 import { isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
@@ -221,7 +221,7 @@ export function parseSetServerMuted(value: unknown): SetServerMutedInput {
   if (!isObject(value) || !isBoolean(value.muted)) throw new Error("Invalid server mute setting.");
   const serverId = requireString(value.serverId, "serverId", INPUT_LIMITS.identifier);
   if (value.durationMs === undefined) return { serverId, muted: value.muted };
-  if (!value.muted || !isOneOf(SERVER_MUTE_DURATIONS_MS, value.durationMs)) {
+  if (!value.muted || !isServerMuteDuration(value.durationMs)) {
     throw new Error("Invalid server mute duration.");
   }
   return { serverId, muted: true, durationMs: value.durationMs };

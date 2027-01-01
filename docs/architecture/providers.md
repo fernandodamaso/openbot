@@ -5,15 +5,15 @@ To add a provider, or to see how a provider signs in on a joined server, read
 
 ## Built-in tool discovery
 
-`agent/tool-catalog.ts` exposes eleven direct tools and three discovery tools to every adapter.
+`agent/tool-catalog.ts` exposes eight direct tools and three discovery tools to every adapter.
 Claude uses its native question tool instead of `ask_user`. The direct tools are `ask_user`,
-`attach_files_to_response`, `list_agents`, `send_message`, `search_memories`, `remember`,
-`forget_memory`, `react_to_user_message`, `request_api_key`, `routine_no_update`, and
-`routine_report_failure`. `generate_image` and `generate_video` are direct tools too: as a
-deferred tool behind `tool_call`, Claude did not find `generate_video` and made a video with ffmpeg.
-`acknowledge_request`, the plan card of **Show the plan before long tasks**, is direct and always loaded for
-Claude: as a deferred tool, agents started long work without it (#37741). Every agent sees it, so its
-description says to call it only when the instructions say that the setting is on.
+`attach_files_to_response`, `start_task`, `message_task`, `search_memories`, `remember`,
+`react_to_user_message`, and `routine_no_update`. OpenCode agents, also a custom agent that runs OpenCode,
+get `list_agents` and `send_message` as direct tools too: OpenCode refuses a call in `execute` to a tool
+that is not listed before OpenBot sees it, and suggests `message_task` for `send_message` (#46617).
+`generate_image`, `generate_video` and `acknowledge_request`, the plan card of **Show the plan before long
+tasks**, are behind `tool_call` since #44696. Before that they were direct: Claude did not find
+`generate_video` and made a video with ffmpeg, and agents started long work without the plan card (#37741).
 `list_media_models` stays behind `tool_call`. The guidance tells an agent with its own image or video tool,
 such as Codex `image_gen`, to use that tool. It uses the credits tools only when the user asks for
 OpenBot credits, or names a model that its own tool cannot make. When its own tool fails because of its
@@ -132,10 +132,11 @@ session through the core tools, a subagent, a skill, a deferred tool, and a comm
 `.openbot-build/claude-agent-smoke/report-setup-<on|off>.json`.
 
 The Claude model list is the CLI's own `supportedModels()`. Anthropic sends that list for each account, and for
-some Claude Pro accounts it has no Opus model, although the CLI runs one that is named. When the CLI's first answer
-says "Claude Pro" on Anthropic's own API and the list has no Opus model, `claude-client.ts` adds the Opus versions of
-`FALLBACK_MODELS` whose Sonnet version is in the list. It adds nothing for another plan, an API key, another API
-address or a user's `availableModels` setting. A refusal of such a model is an ordinary turn error.
+some Claude Pro and Claude Max accounts it has no Opus model, although the CLI runs one that is named. When the CLI's
+first answer says "Claude Pro", "Claude Max" or "Claude Ultra" (the CLI's name for some Max 20x accounts) on Anthropic's
+own API and the list has no Opus model, `claude-client.ts` adds the Opus versions of `FALLBACK_MODELS` whose Sonnet
+version is in the list. It adds nothing for another plan (an owner can limit the models of Team and Enterprise), an API key, another
+API address or a user's `availableModels` setting. A refusal of such a model is an ordinary turn error.
 
 With `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY` on, the CLI answers from its saved gateway list and asks the gateway
 in the background. `claude-client.ts` gives the first list at once and keeps that CLI open for the CLI's own limit (3
@@ -162,6 +163,10 @@ Claude Code 2.1.232 ignores that setting when OpenBot runs it, so OpenBot uses t
 The history import uses the same kinds. It leaves out an update that the chat already shows as a progress message or
 in the thinking group of an older chat. `bun --conditions=browser scripts/claude-thinking-boundary-e2e.ts` tests this
 with a stand-in CLI, and with `--gateway` for another API address.
+
+Anthropic returns only a summary of an update, and that summary sometimes starts with "Claude writes:".
+`claudeUpdateText` removes this label from the live progress message and from an imported update. The import also ignores
+the label when it compares texts, because an older release stored it.
 
 The text of such an update is a summary of one or two sentences, and it can be empty. The full text does not reach
 OpenBot, so an explanation before a question, confirm or key card was lost (#20111). Claude agents have the
@@ -717,7 +722,8 @@ memory-changes line, also when the review changed no memory. Clients that do not
 show it as the agent's message, and it counts as unread. The provider history does not have it, so
 `deliveryPromptInput` puts it, with the skill-writing rules, before the user's first message after
 it (`agent/skill-suggestion.ts`). When the user agrees, the agent saves the skill with
-`create_skill`, or with `read_local_skill` and `revise_skill`, and the usual skill line shows. A later user message gets no note. When a clear of the context comes between
+`create_skill`, or with `read_local_skill` and `revise_skill`, and the usual skill line shows. A later user message gets no note, unless it is a reply to the question
+(`replyToMessageId`): then the note belongs to that question, whatever came after it. When a clear of the context comes between
 the reviewed chat and the user's answer, as when the clear started the review, the provider no
 longer has that chat. Then the note also repeats it: the transcript of the cleared chat, newest
 part first within 24,000 characters, and its tool steps.
@@ -736,12 +742,14 @@ from another window, returns at once; a press after the skill line saves nothing
 above is not added after a suggestion that a later skill line already saved. When the host saves
 nothing (the message is gone, no model, the writer or the save fails, or a joined host does not serve
 `skill-learning-v1`), the call returns `saved: false`, and the card sends a short yes as the user's
-message, which the note turns into the save. The yes goes to the chat of the press, also when the
+message, which the note turns into the save. The yes is a reply to the question, so typed messages,
+routine runs and other questions in between do not matter. A host without this rule still gives the
+agent the question as the referenced message. The yes goes to the chat of the press, also when the
 user opened another chat while the host wrote. On a joined server and in the web client, Save sends
 `POST /v1/skill-suggestions/save` to the host, which runs the same save. The card is busy from the press, and done
 when a skill line for the same skill follows (created for a new skill; revised or installed with the
-same id for an update). After a user message that saved nothing, the card has no action, because a
-later message gets no note. Dismiss and undo use the local dismissals of Marketplace suggestions.
+same id for an update). A new skill with another name counts only after
+the first answer to the question, or after a reply to it; a reply to another question does not count. Dismiss and undo use the local dismissals of Marketplace suggestions.
 
 ### Skill fixes while the agent works
 
@@ -784,10 +792,10 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   that is not a daemon holds the session while it runs, also with no output, until Antigravity reports
   its end, a Stop, or 4 hours after it started (#23225). Its wake in the agent's own chat waits as long.
   When memory is low, `releaseQuietBackgroundThreads` closes a held session that did not change for
-  10 minutes. On a Mac or Windows desktop only critical memory pressure does this
-  (`src/main/desktop-memory.ts`), not a macOS memory warning, which can last for hours. On Windows, critical
-  is less than 400 MiB of free memory, and it ends at 1000 MiB, or after 30 seconds above 400 MiB. On both,
-  the next message of a Claude chat also tells the agent which background work stopped
+  10 minutes. On a desktop only critical memory pressure does this
+  (`src/main/desktop-memory.ts`), not a macOS memory warning, which can last for hours. On Windows and Linux,
+  critical is less than 400 MiB of free memory (`MemAvailable` on Linux), and it ends at 1000 MiB, or after
+  30 seconds above 400 MiB. On each desktop, the next message of a Claude chat also tells the agent which background work stopped
   (`lostBackgroundWorkNote`).
   When Antigravity loads a session again, it can tell the agent that a server restart stopped its
   subagents and background tasks, also when nothing ran (#15853). So when OpenBot stops a session
@@ -846,8 +854,12 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   pool move (#42179) and a waiting change of the user do not wait.
 - Each move to another provider or account ends all old sessions of the agent, after a running turn. The request
   behind stopped background work goes back in the queue with a list of what stopped, so the agent continues with no
-  new message. A teammate's request with a final answer does not run again; an automatic interim reply is not a final
-  answer. In that case, in a channel and in a routine thread, the next turn gets the list
+  new message. The messages of a person that the agent already answered stay in the chat: all of one chat or thread
+  continue together in one turn, before new messages (`answered` in `MailboxStore`, #46771). Until that turn starts, the
+  queue lists them as queued with no position, so a usage limit still shows its card, but their chat rows stay
+  completed, and the queue panel leaves out a queued message with no position. A stop or a new chat ends that wait. At a usage limit with no move,
+  the request waits in the queue as before. A teammate's request with a final answer does not run again; an automatic
+  interim reply is not a final answer. In that case, in a channel and in a routine thread, the next turn gets the list
   (`TurnLifecycle.moveBackgroundWork`). After an account is left out, an agent that chose the account itself stays, and
   so does each agent while no account of the pool is ready.
 - Codex keeps the commands of a turn after `turn/interrupt`. So the Stop of a chat turn (`AgentService.interrupt`:
@@ -904,7 +916,8 @@ OpenBot unloads a session that has no turn, keeps its identity, and resumes it a
   progress and the background commands stay. OpenBot does not repeat the failed call, because it can
   have run. When no call to the server works after a reload, OpenBot waits 1 minute, then longer,
   before it tries again. A passed server test does not wait. An error that a running server relays
-  with the same words does not count. Computer Use does not start a reload (#29907).
+  with the same words does not count (#29907). The same applies to the Computer Use process of a chat
+  (#46562).
 - For an MCP tool that the model calls directly, Codex gives the model only `structuredContent` when
   the result has it, and drops the text and the pictures of `content`. The Computer Use driver sends
   each screenshot beside `structuredContent`, so the model got no picture (#19889). OpenBot sends
@@ -1282,6 +1295,14 @@ idleness. The start after an idle stop reuses the CLI that OpenBot found before,
 file again, and a missing file starts the full search (#36610). The download replaces the CLI as Download in Settings
 does.
 
+Codex itself checks for this file when a session starts, and sends a `warning` when it is missing. For an installed
+Codex on this computer, `noteCodexToolHostMissing` then marks the CLI as incomplete, also when a launcher starts it, and
+the chat says how to repair it (#46965). When the managed copy is on disk and the user did not choose "Use installed
+version", Codex restarts with that copy when it is idle. The mark holds the real path and version of the CLI, so a new version
+is checked again. Each incomplete Codex on the computer gets its own mark, at most 20. "Use installed version" clears it, and so does Restart in Settings when no managed copy is
+on disk, so a repaired Codex of the same version can run again.
+`openbot-provider-use-v1.json` keeps the mark, and a start uses it only while the managed copy is on disk. The same warning with "Falling back to direct tools" does nothing, because commands still work then.
+
 The start-up check verifies each installed copy, and a copy that fails is downloaded again. When an
 older copy passes, OpenBot uses it until the update check, which then downloads the failed version
 again or a newer release, never an older one. This also applies to Gemini, whose CLI replaces its own file when it
@@ -1601,8 +1622,11 @@ Antigravity waits 5 s for the servers of a session, then opens it without them a
 sent tool list is thus no proof that the CLI has it. From 1.5.31, the bridge adds one empty page to each
 list, and the request for that page shows that the list arrived (`mcpListLimit.confirmsSince`). A session
 that opened after more than 5 s, and in which a server did not ask for that page within 5 s of the first
-request of the CLI, opens again once in a new process. When the `openbot` server is still missing, the
-message fails with a notice (#45872). `scripts/antigravity-mcp-load-failure-e2e.ts` covers these cases.
+request of the CLI, opens again in a new process (#45872). While the `openbot` server is still missing,
+the session opens again after 5 s and after 15 s. Then the message fails before OpenBot sends it, so the
+agent does no work without the tools (#46984). After such a failure, a chat opens again only once, with no
+wait, until a session has the tools. A read of the history also does not wait.
+`scripts/antigravity-mcp-load-failure-e2e.ts` covers these cases.
 
 OpenCode opens the remote MCP connections of one URL one at a time, across all folders of its process.
 Its headers do not count, so 21 mailboxes at one URL in 5 agents make one line of 105 connections, and
@@ -2014,8 +2038,11 @@ newest `session_message` row of the failed turn (`{"error":{"type":"provider.aut
 OpenCode Go answers a bad key with 401, and refuses a valid key with 403, for example when the Go
 plan is not active or the network is blocked. The client's `providerRefusal` option reads that
 row read-only (`readOpenCodeRefusal` in `opencode-usage.ts`), and with a saved key a 403 shows
-`error.provider.opencodeGoRequestRefused`, which does not ask for a new key (#12281). No row, another
-status, or a database that cannot be read keeps `error.provider.opencodeKeyRefused`.
+`error.provider.opencodeGoRefusalReason` with the reason of OpenCode Go (#46954), or
+`error.provider.opencodeGoRequestRefused` when there is no readable reason (#12281). No row, another
+status, or a database that cannot be read keeps `error.provider.opencodeKeyRefused`. A chat app never
+posts the reason: `chatFailureReason` gives it `error.provider.opencodeGoRequestRefused`, or the general
+failure text when the reason names an invalid, expired or missing key.
 
 With no saved key and an `opencode-go/` model, a stored 401 or 403 shows
 `error.provider.opencodeGoRefusalReason`: OpenCode Go refused the request, and its reason (#39897). The
@@ -2776,6 +2803,12 @@ A plan can serve models that the first account's does not, so the account check 
 account's entry, with the models an admin turned off left out, and then these. `updateAgent` accepts a model
 of the agent's account. A failed list keeps the last one. `provider-accounts-v1` does not carry it;
 `provider-account-models-v1` does, so the web client, a joined desktop and mobile show these models for the account.
+An added Claude account can also list fewer models than the catalogue, for example with a gateway of its own (#46630).
+`accountListsComplete` marks a provider whose account lists are complete. `missingAccountModels` then gives the
+catalogue's models that the account does not list, and the row carries them as `missingModels`: the pickers and the backup
+models leave them out, `updateAgent` refuses a new choice of one, and an account pool uses an account that has the model.
+An agent keeps a model that it has already. A list that was not read, a gateway list that is still awaited, and a
+model that the catalogue got more than one minute after the account's last read hide nothing.
 For a model that the catalogue also lists, the row carries the account's speeds as `modelSpeeds`
 (`provider-account-speeds-v1` on a joined server), because a plan can have Ultrafast when the first
 account's plan does not (#7775). The speed menu uses them for the agent's account, also in an account pool.
@@ -2808,9 +2841,12 @@ signed-out CLI prints a sign-in link and opens no browser, and none of the `AGY_
 once. A sign-in prompt, a timeout or an answer with no usage is a failed read, so the usage gate keeps
 the last reading and waits before the next read. The log line names only the failure (`sign-in`,
 `verify-account` or `other`) and the exit code, never the output: a verification answer holds a link
-with a one-time token. When Google must verify the account ("Eligibility check failed", "Verify your
-account"), the account's usage is `readFailed` with `readFailedReason: "accountVerification"`, in
-place of the last reading, and the ring and the usage details say that Google must verify the account.
+with a one-time token. When Google must verify the account ("Verify your account", "Verification
+required", `VALIDATION_REQUIRED`), the account's usage is `readFailed` with
+`readFailedReason: "accountVerification"`, in place of the last reading. The ring, the usage details
+and the phone say that Google must verify the account, and `read_usage` gives it as `reason`. Another
+"Eligibility check failed" answer (a lost connection, an account or a location that is not supported)
+also stops the run after its line, but it is an `other` failure.
 Another failed read that is not a sign-in prompt or a timeout shows `readFailed` only when the account
 has no reading. A good reading, a sign-out and the removal of the account clear the failure. The
 reason reaches joined clients with `usage-read-failed-reason-v1`; a peer without it gets only
@@ -2914,7 +2950,10 @@ entries in its `dist-package` folder; staging renames that folder to `bin`. The 
 is not usable on Windows, where the launcher is a `.cmd` file, so staging writes
 `cursor-package.json` and `verifyInstalledRuntime` reads the version from it. A lock install also
 checks the SHA-256 of each file in `files`. `resolveCursorCli` looks for `cursor-agent` on `PATH`,
-never `cursor`, which starts the Cursor editor.
+never `cursor`, which starts the Cursor editor. That is the first time that OpenBot starts a new copy. When
+the managed copy does not start on Windows, or prints no Cursor version, the error names a security program
+as a possible cause and gives the next step (`error.provider.windowsBlockedStart`, #46969). The log keeps
+the exit code only.
 
 Sign in is an ACP `authenticate` call with `cursor_login`, in a separate process, as for Gemini.
 `CURSOR_API_KEY` in the environment also signs the CLI in. A confined Cursor process gets
@@ -4032,6 +4071,11 @@ Claude Code: when it is missing or not known, the limit has only `readFailed`. F
 `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC` stops the request with no error line. Unlike `readFailedReason`, the
 cause does not replace a last reading that is still valid.
 
+A sign-in with a token from `claude setup-token` cannot read the plan usage: Claude Code answers
+`rate_limits_available: false`. Each reply still has the 5-hour and weekly limits (`unifiedWindows` in
+`rate_limit_event`), and `applyPushedUsage` gives them to the account that sent the reply. An empty read keeps
+these limits until one of the windows resets. Then the account has no usage until its next reply.
+
 An expired sign-in token that the reader finds in the provider's own file (Kimi) sends no request, so it starts no
 wait, also not from the refresh or the reading before it: the first read after the CLI renewed the token gets the usage. **Refresh usage** still says that the
 usage could not be read while the token is expired.
@@ -4069,9 +4113,11 @@ account after the first also counts as a read.
 
 An account after the first whose check failed for a reason other than its sign-in, for example because the
 provider could not be reached at the start of OpenBot, also stays in the usage with `readFailed`
-(`#noteFailedCheck` in `ProviderAccounts`). Agents do not use it until a check passes. **Refresh usage** checks it
-again, at most once a minute for each account, and waits for the check. A wake of the computer also
-checks it again, after the network check (#43799). An account that is signed out, or that uses a key with no
+(`#noteFailedCheck` in `ProviderAccounts`). Agents do not use it until a check passes. OpenBot checks it again by
+itself after 1, 2 and 4 minutes, then each 5 minutes (`#retryFailedCheck`), until the provider answers or refuses
+the sign-in. The account keeps its failed state during such a check, so the server settings do not flicker (#46940).
+**Refresh usage** checks it again, at most once a minute for each account, and waits for the check. A wake of the
+computer also checks it again, after the network check (#43799). An account that is signed out, or that uses a key with no
 plan usage, does not get this row.
 
 A usage-limit hold reads the usage of its own account and model. When no agent process of that account runs,
@@ -4218,6 +4264,15 @@ normal rule of `openbot.generate_image`.
 The pool moves an agent only when a message waits, so an idle agent can stay on a spent account.
 `AgentService.#agentsWithPoolRoom` tells the clients that its next message still runs: a ready member that is
 below 100% has room. An agent that keeps its pinned account has room only when that account has room.
+
+An account that an agent names with `update_profile` or `create_agent` is the agent's `pinnedAccountId`, and the
+pool does not move the agent while that account is ready. The account also keeps the agent while its check runs,
+for example after a start, so a message in that time goes to it at once (`AgentService.#accountCheckRuns`, #46954).
+This is also true for a pinned account that the pool leaves out. When the agent's process cannot start on that
+account, for example because the account is signed out, the message goes back in the queue and runs on another ready
+account of the pool (`startsDuringAccountCheck` in `DrainScheduler`). A usage limit, a failed check or a sign-out lets
+the pool move the agent, and the move ends the pin. A choice of a person in the app makes no pin, because the app shows
+the pool as one choice.
 
 When no account is open, both strategies use the least used account. `setPool` keeps the strategy
 when an update gives none, so a pool change from a client without the strategy keeps Spread. Turning

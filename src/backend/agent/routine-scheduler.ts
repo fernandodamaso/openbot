@@ -49,6 +49,7 @@ import type { AgentStore } from "../agent-store";
 import type { ShownTaskReport } from "../agent-tasks/agent-tasks";
 import { type AgentWaits, type EndedRunTarget, nearWaitNote, waitReminderKey } from "../agent-waits/agent-waits";
 import { BusyDatabasePeriods, isDatabaseBusy } from "../database/busy-database";
+import { withTransaction } from "../database/sqlite-transaction";
 import { causeHelpers } from "../effect-boundary";
 import { conflictLocale, languageOf } from "../follow-ups/assistance-language";
 import type { MailboxStore } from "../mailbox-store";
@@ -82,6 +83,7 @@ import { OTHER_WORK_HOLDS } from "./drain-scheduler";
 import { historyExcerpt } from "./handoff-history";
 import { MAIN_CHAT_TASK_ID } from "./history-tools";
 import { type OpenBotToolResponse, openBotToolFailure, openBotToolResult } from "./openbot-tool-result";
+import { type OutsideWorkAccess, OutsideWorkMarks, onlyPausesRoutine } from "./outside-work-marks";
 import { RoutineCards, type RoutineProviderFailure, type RoutineReportThreads } from "./routine-cards";
 import {
   type RoutineCheckScriptResult,
@@ -140,15 +142,16 @@ import {
   webhookRoutineToolResult,
   webhookToolTrigger,
 } from "./webhook-routine-tool";
+import type { StartedRoutineRun, StartedWorkflowRun } from "./work-origin";
 
-export interface RoutineMutationOptions {
+export interface RoutineMutationOptions extends OutsideWorkAccess {
   legacyChat?: boolean;
   recordConversationEvent?: boolean;
   turnId?: string | undefined;
   sideThreadId?: string | undefined;
 }
 
-export interface RoutineTriggerAccess {
+export interface RoutineTriggerAccess extends OutsideWorkAccess {
   sideThreadId?: string | null | undefined;
   webhook?: boolean | undefined;
 }
@@ -161,6 +164,7 @@ export interface RoutineHooks extends RoutineReportThreads {
   scheduleDrain(agentId: string): void;
   interrupt(agentId: string, turnId: string): Effect.Effect<void, RoutineOperationFailed>;
   endStarts(deliveryIds: readonly string[]): Effect.Effect<void, RoutineOperationFailed> | undefined;
+  releaseStarts(deliveryIds: readonly string[]): void;
   syncMailboxMessages(snapshot: ConversationSnapshot): void;
   listAgents(): AgentSummary[];
   excludedAgents(): ReadonlySet<string>;
@@ -387,6 +391,7 @@ export class RoutineScheduler implements RoutineDueSource {
   readonly #sentDeliveries = new Map<string, string>();
   readonly #busyPeriods = new BusyDatabasePeriods();
   readonly #streaks: RoutineFailureStreaks;
+  readonly #outsideWork: OutsideWorkMarks;
   readonly #failureCauses = new Map<string, CauseCode>();
   readonly #runFailures = new Map<string, RoutineRunFailure>();
   readonly #dueRetries = new Map<string, DueRetry>();
@@ -401,6 +406,7 @@ export class RoutineScheduler implements RoutineDueSource {
     this.#timer = options.timer;
     this.#routines = new AgentRoutineStore(options.store.database);
     this.#streaks = new RoutineFailureStreaks(options.store.database);
+    this.#outsideWork = new OutsideWorkMarks(options.store.database);
     this.cards = new RoutineCards(options.store, options.mailbox, options.conversation, this.#routines, options.hooks);
     this.#workflowRuns = new WorkflowRunStore({ database: options.store.database });
     this.#waits = options.waits;
@@ -522,6 +528,30 @@ export class RoutineScheduler implements RoutineDueSource {
       count: rows.reduce((total, row) => total + row.count, 0),
       complete,
       reasons: [...new Set(rows.map((row) => (row.error ? redactText(row.error) : SKIPPED_WITHOUT_KNOWN_CAUSE)))],
+    };
+  }
+
+  startedRun(runId: string): StartedRoutineRun | null {
+    const run = this.#routines.run(runId);
+    return (
+      run && {
+        source: run.source,
+        outsideWork: this.#outsideWork.has("routine-run", run.id) || this.#outsideWork.has("routine", run.routineId),
+      }
+    );
+  }
+
+  noteOutsideWork(routineId: string): void {
+    this.#outsideWork.mark("routine", routineId);
+  }
+
+  startedWorkflowRun(runId: string): StartedWorkflowRun | null {
+    const source = this.#workflowRuns.handoffSource(runId);
+    if (source === null) return null;
+    return {
+      source,
+      starter: this.#workflowRuns.starterOf(runId),
+      outsideWork: this.#workflowRuns.startedOutside(runId),
     };
   }
 
@@ -893,7 +923,12 @@ export class RoutineScheduler implements RoutineDueSource {
   }
 
   duplicate(sourceAgentId: string, targetAgentId: string, now: Date): Map<string, Routine> {
-    return this.#routines.duplicate(sourceAgentId, targetAgentId, now);
+    return withTransaction(this.#store.database.connection, () => {
+      const copies = this.#routines.duplicate(sourceAgentId, targetAgentId, now);
+      for (const [sourceId, copy] of copies)
+        if (this.#outsideWork.has("routine", sourceId)) this.noteOutsideWork(copy.id);
+      return copies;
+    });
   }
 
   skipMissed(now: Date, held?: RoutineHoldWindow, closedPeriod?: ClosedPeriod): void {
@@ -992,13 +1027,14 @@ export class RoutineScheduler implements RoutineDueSource {
   create(input: CreateRoutineInput, options: RoutineMutationOptions = {}): Routine {
     this.#conversation.requireKnownAgent(input.agentId);
     const fields = options.legacyChat && input.runIn !== "thread" ? { ...input, legacyChat: true } : input;
+    const save = () => this.#saveRoutine(() => this.#routines.create(fields), options.outsideWork);
     const routine =
       options.recordConversationEvent === false
-        ? this.#routines.create(fields)
+        ? save()
         : this.#mutateWithConversation(
             input.agentId,
             "created",
-            () => this.#routines.create(fields),
+            save,
             (created) => created,
             options.turnId,
             undefined,
@@ -1009,6 +1045,10 @@ export class RoutineScheduler implements RoutineDueSource {
     return routine;
   }
 
+  #saveRoutine(save: () => Routine, outsideWork: boolean | undefined): Routine {
+    return this.#outsideWork.save("routine", outsideWork, save, (routine) => routine.id);
+  }
+
   update(input: UpdateRoutineInput & { timezone?: string }, options: RoutineMutationOptions = {}): Routine {
     this.#conversation.requireKnownAgent(input.agentId);
     const fields = input.runIn
@@ -1017,13 +1057,15 @@ export class RoutineScheduler implements RoutineDueSource {
     const pauses =
       this.#pauses(input.agentId, input.routineId, input.active) &&
       !this.#ownRunTurn(input.agentId, input.routineId, options.turnId);
+    const save = () =>
+      this.#saveRoutine(() => this.#routines.update(fields), options.outsideWork && !onlyPausesRoutine(input));
     const routine =
       options.recordConversationEvent === false
-        ? this.#routines.update(fields)
+        ? save()
         : this.#mutateWithConversation(
             input.agentId,
             "updated",
-            () => this.#routines.update(fields),
+            save,
             (updated) => updated,
             options.turnId,
             undefined,
@@ -1180,15 +1222,12 @@ export class RoutineScheduler implements RoutineDueSource {
       }
       return routine;
     });
+    const live = yield* routineStep(() => this.#routines.activeRuns(input.agentId, input.routineId));
     yield* Effect.acquireUseRelease(
       Effect.sync(() => this.#deletionAgents.add(input.agentId)),
       () =>
         Effect.gen({ self: this }, function* () {
-          const interruptedRuns = yield* this.#interruptRunsEffect(
-            input.agentId,
-            this.#routines.activeRuns(input.agentId, input.routineId),
-            "delete",
-          );
+          const interruptedRuns = yield* this.#interruptRunsEffect(input.agentId, live, "delete");
           yield* routineStep(() => {
             const activeRuns: RoutineRun[] = [];
             for (const run of this.#runsToCancelOnDeletion(input.agentId, input.routineId, interruptedRuns)) {
@@ -1240,6 +1279,7 @@ export class RoutineScheduler implements RoutineDueSource {
       () =>
         Effect.sync(() => {
           this.#deletionAgents.delete(input.agentId);
+          this.#releaseStarts(live);
           if (this.#mailbox.nextQueued(input.agentId)) this.#hooks.scheduleDrain(input.agentId);
         }),
     );
@@ -1254,14 +1294,22 @@ export class RoutineScheduler implements RoutineDueSource {
       this.#routines.activeRuns(input.agentId, input.routineId).filter((run) => run.id === input.runId),
     );
     if (!live.length) return;
-    const stopped = yield* this.#interruptRunsEffect(input.agentId, live, "stop");
-    yield* routineStep(() => {
-      for (const run of stopped) this.#cancelRun(run);
-      this.#hooks.emitQueue(input.agentId);
-      this.stateChanged(input.agentId);
-      if (this.#mailbox.nextQueued(input.agentId)) this.#hooks.scheduleDrain(input.agentId);
-    });
+    yield* this.#interruptRunsEffect(input.agentId, live, "stop").pipe(
+      Effect.flatMap((stopped) =>
+        routineStep(() => {
+          for (const run of stopped) this.#cancelRun(run);
+          this.#hooks.emitQueue(input.agentId);
+          this.stateChanged(input.agentId);
+          if (this.#mailbox.nextQueued(input.agentId)) this.#hooks.scheduleDrain(input.agentId);
+        }),
+      ),
+      Effect.ensuring(Effect.sync(() => this.#releaseStarts(live))),
+    );
   }, Effect.uninterruptible);
+
+  #releaseStarts(runs: readonly RoutineRun[]): void {
+    this.#hooks.releaseStarts(runs.flatMap(({ deliveryId }) => deliveryId ?? []));
+  }
 
   #runsNotStarted(agentId: string, routineId: string): RoutineRun[] {
     return this.#routines.activeRuns(agentId, routineId).filter((run) => {
@@ -1369,7 +1417,13 @@ export class RoutineScheduler implements RoutineDueSource {
         }
       });
     }
-    return yield* this.runWithPayload({ ...input, payload: "", source: "test", sideThreadId: access.sideThreadId });
+    return yield* this.runWithPayload({
+      ...input,
+      payload: "",
+      source: "test",
+      sideThreadId: access.sideThreadId,
+      outsideWork: access.outsideWork,
+    });
   });
 
   readonly runForScript = Effect.fn("RoutineScheduler.runForScript")(function* (
@@ -1403,6 +1457,7 @@ export class RoutineScheduler implements RoutineDueSource {
       waitId?: string;
       note?: string;
       sideThreadId?: string | null | undefined;
+      outsideWork?: boolean | undefined;
     },
   ) {
     const run = yield* routineStep(() => {
@@ -1425,12 +1480,16 @@ export class RoutineScheduler implements RoutineDueSource {
           : []),
         ...(input.note ? ["", input.note] : []),
       ].join("\n");
-      return this.#routines.createRun(
-        { id: routine.id, agentId: routine.ownerId, name: routine.name, instruction },
-        null,
-        input.source,
-        new Date().toISOString(),
-      );
+      return withTransaction(this.#store.database.connection, () => {
+        const created = this.#routines.createRun(
+          { id: routine.id, agentId: routine.ownerId, name: routine.name, instruction },
+          null,
+          input.source,
+          new Date().toISOString(),
+        );
+        if (input.outsideWork) this.#outsideWork.mark("routine-run", created.id);
+        return created;
+      });
     });
     const queued = yield* this.#enqueueRunEffect(run, input.waitId ?? null, input.sideThreadId).pipe(
       Effect.tapError((failure) =>
@@ -1507,8 +1566,9 @@ export class RoutineScheduler implements RoutineDueSource {
     senderAgentId: string,
     requestedByPerson: () => boolean,
     webhookRequester: () => WebhookRoutineRequester,
+    outsideWork: () => boolean,
   ): Effect.Effect<OpenBotToolResponse | null, RoutineOperationFailed> {
-    return this.#handleTool(params, senderAgentId, requestedByPerson, webhookRequester).pipe(
+    return this.#handleTool(params, senderAgentId, requestedByPerson, webhookRequester, outsideWork).pipe(
       Effect.catchDefect((cause) => Effect.fail(new RoutineOperationFailed({ cause }))),
       Effect.catch((failure) =>
         failure.cause instanceof RoutineInputError
@@ -1555,6 +1615,7 @@ export class RoutineScheduler implements RoutineDueSource {
     senderAgentId: string,
     requestedByPerson: () => boolean,
     webhookRequester: () => WebhookRoutineRequester,
+    outsideWork: () => boolean,
   ) {
     if (params.tool === "list_routines") {
       const args = routineToolArguments(params.arguments, ["agentId", "routineId"]);
@@ -1638,7 +1699,7 @@ export class RoutineScheduler implements RoutineDueSource {
           ...routineToolCreatedCheckScript(args),
           ...routineToolCreatedEndTime(args),
         },
-        this.#toolMutationOptions(agentId, senderAgentId, params),
+        { ...this.#toolMutationOptions(agentId, senderAgentId, params), outsideWork: outsideWork() },
       );
       return openBotToolResult(this.#savedByTool(routine, args));
     }
@@ -1662,6 +1723,7 @@ export class RoutineScheduler implements RoutineDueSource {
         ...(limitPolicy === undefined ? {} : { limitPolicy }),
         ...routineToolRunPlace(args),
       });
+      if (outsideWork()) this.noteOutsideWork(routine.id);
       const { turnId, sideThreadId } = this.#toolMutationOptions(agentId, senderAgentId, params);
       const recorded = this.#recordWebhookEvent(agentId, "created", routine, turnId, sideThreadId);
       return openBotToolResult(
@@ -1700,6 +1762,7 @@ export class RoutineScheduler implements RoutineDueSource {
         ...(limitPolicy === undefined ? {} : { limitPolicy }),
         ...routineToolRunPlace(args),
       });
+      if (!onlyPausesRoutine(args) && outsideWork()) this.noteOutsideWork(routine.id);
       const { turnId, sideThreadId } = this.#toolMutationOptions(agentId, senderAgentId, params);
       const recorded = this.#recordWebhookEvent(agentId, "updated", routine, turnId, sideThreadId);
       return openBotToolResult(
@@ -1761,7 +1824,10 @@ export class RoutineScheduler implements RoutineDueSource {
         throw new RoutineInputError(`Routine ${input.routineId} is a webhook routine. Use update_webhook_routine.`);
       }
       if (!requestedByPerson()) refuseEndTimeExtension(current, input);
-      const updated = this.update(input, this.#toolMutationOptions(input.agentId, senderAgentId, params));
+      const updated = this.update(input, {
+        ...this.#toolMutationOptions(input.agentId, senderAgentId, params),
+        outsideWork: outsideWork(),
+      });
       return openBotToolResult(this.#savedByTool(updated, args));
     }
 
@@ -1807,7 +1873,7 @@ export class RoutineScheduler implements RoutineDueSource {
       }
       const source = this.#toolMutationOptions(agentId, senderAgentId, params);
       const access = agentId === senderAgentId ? { sideThreadId: source.sideThreadId ?? null } : {};
-      return openBotToolResult(yield* this.test({ agentId, routineId }, access));
+      return openBotToolResult(yield* this.test({ agentId, routineId }, { ...access, outsideWork: outsideWork() }));
     }
 
     return null;

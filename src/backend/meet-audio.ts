@@ -17,7 +17,7 @@ export function installMeetListener(
       value: async (request: PermissionDescriptor) => (request.name === "camera" ? virtualCamera : query(request)),
     });
   }
-  const signal: AvatarSignal = { level: 0, thinking: false };
+  const signal: AvatarSignal = { level: 0, thinking: false, answeredAt: Number.NEGATIVE_INFINITY };
   const cameraTracks = new Set<string>();
   let stream: Promise<MediaStream> | undefined;
   const video = async (face: MeetAvatar) => {
@@ -337,6 +337,9 @@ export function installMeetListener(
       participantCount,
       thinking: (active: boolean) => {
         signal.thinking = active;
+      },
+      answered: () => {
+        signal.answeredAt = performance.now();
       },
       next,
       switchModel: () => {

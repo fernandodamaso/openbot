@@ -820,9 +820,62 @@ dictated message outside a voice conversation also waits.
 
 ### Spoken replies
 
-The phone's own voice conversation sends each request through `spoken-message-v1`. The host adds a
-note to the prompt that asks for one or two short spoken sentences (`SPOKEN_NOTE` in
-`src/backend/agent/delivery-content.ts`).
+The voice conversations of the phone and the desktop mark each request as spoken; the phone sends it through
+`spoken-message-v1`. The host adds a note to the prompt (`SPOKEN_NOTE` in `src/backend/agent/delivery-content.ts`).
+It says that the user listens and does not read, asks for one or two short spoken sentences, and asks for one
+short sentence such as "Let me check that." before longer work, then for new facts while the work goes on.
+
+In Fast voice (`src/backend/agent/layered-voice.ts`) a light model talks and the agent works. The voice tells a
+complete answer before the finish check of the turn ends. When the check sends the agent back to work, the voice
+tells only new or corrected facts, and stays silent when there are none.
+The chat keeps what the voice says: direct answers, "Let me check that." and the updates during the work. A
+line about a request is saved as a work note (`commentary`, `voiceLineItemId`) of the turn of that request, so it
+stays between the request and the answer. The chat shows it in both response styles. The spoken version of an
+answer, a question card or an approval card is not saved, because the chat shows the original. The voice reads
+each progress note that the chat shows; a long note is shortened. When the chat hides the notes, the light model
+words the update and the chat keeps that line.
+An answer has one or two sentences, about 30 words (`SPOKEN_ANSWER`). The finish check knows this
+(`answerHeard`), so it does not ask for left-out details, and its next turn gets `SPOKEN_CONTINUATION_NOTE`.
+
+The user can speak at each moment of a Fast voice call, also over the voice. The light model selects what the words do:
+
+- `STOP` cancels all work of the call and the work that started from the chat. A request that is still on its way
+  is cancelled when it arrives. When only a background command runs, the agent gets the words and stops it.
+- `QUIET` stops the voice, and the work goes on. The voice then tells results only, until the user speaks again.
+- `CHANGE` adds to the current work or corrects it. The agent gets the words in the running turn (`steers`).
+- `IGNORE` is for "mhm", noise and words for another person. The voice goes on with its words.
+
+When the user takes the turn, the voice does not go back to old words. Progress updates that wait are dropped. The
+client estimates how much of the current line it played (`heardSpeechLength`). A line of which the user heard about
+one second is not told again; the light model only learns which end was not heard. A result that the user did not
+hear, because it came while the user spoke or was cut in its first second, goes back to the host in `unheardCallIds`.
+The host words it one more time after its answer (`#tellAgain`), or drops it when the user no longer wants it. The
+interrupt button drops the current words and the words that wait. A question card or an approval card is told only while it is open.
+
+The user can give a second task while the first one runs. In the "steer" mode of the agent both tasks share one turn, and the
+prompt asks the agent to do independent tasks at the same time and to write each result at once (`LAYERED_VOICE_TASKS`).
+The result of one task is then often only in a progress note. So in a turn with two or more requests a note is a result,
+not an update: the voice keeps it when the user speaks, and tells it after its answer. A note that waits when the turn
+ends goes into the prompt of the final result.
+
+A member of a joined server uses the same voice through `layered-voice-v1` (`team-protocol/layered-voice-v1.ts`,
+`src/main/team-api/route-layered-voice.ts`). Audio stays on the computer of the member: the client turns speech into text and
+text into speech. `POST /v1/layered-voice/start` takes `{ agentId, taskId?, languages? }` and answers `{ sessionId }`,
+`/ask` takes the words of the member, and `/stop` ends the call. The spoken lines go out as `layered-voice` events
+(`say`, `waiting`, `ignored`, `ended`) only to the member who started the call. A start needs the chat level and an open event
+connection. Another member cannot ask in the call or stop it. A new call of a member ends only the earlier call of that member.
+The call ends when the last event connection of its session closes, or when the member loses the chat level.
+A request that the light model still decides at the end of the call goes to the agent, but not when the access is lost. When the host
+restarted, `ask` answers 409; the desktop app then starts a new session and sends the words one more time. Without the
+capability, the desktop app uses the normal voice conversation. The web client has no local speech models, so it has
+no Fast voice.
+
+The same capability lets a member send the recording of a spoken channel message (`voiceRecordingDraftId`). There is
+no separate capability because the protocol 10 list of a host has no free place (256 names).
+
+The voice also tells the answers of turns that did not start in the call, such as a typed message or the late result of a background
+command, but not of routines. During a call the host keeps the light model session, speech-to-text, the speech
+check and text-to-speech loaded.
 
 The Claude client keeps the text of a turn until it knows if the text is an answer or a progress
 note, so the chat gets it late. For a turn with a spoken message, the client also sends each piece of
@@ -884,8 +937,13 @@ it adds the sentence with the language names to the relay instructions, and it s
 `inputAudioTranscription.languageCodes` for the transcript. The codes are the tags that Google lists for
 live transcription (`googleLanguageTags` in `spoken-languages.ts`), and `zh-Hant` from the list of
 `gemini-4-live`. If Google does not list one of the languages, the host
-sends no codes and keeps the sentence. Google can refuse a code. At the token request, the host asks again
-without codes. At the first connection (close code 1007 or 1008), the client starts the session once more with an empty list.
+sends no codes and keeps the sentence. With the codes, the host also sends the first language as
+`speechConfig.languageCode`, because Google otherwise prepares the voice for `en-US` (#46758). The code is from the
+list of supported languages of `gemini-4-live` (`googleSpeechLanguage`). The list of the client has no region, thus Portuguese is
+always `pt-BR`. When the first language is English or is not in that list, the host sends no speech language. Google can
+refuse a code. At the token request, the host asks again without the speech language, and then without the other codes.
+At the first connection (close code 1007 or 1008), the client starts the session once more with an empty list. It
+does this only when the setup has `languageCodes`, so the host never sends the speech language without them.
 No test with a real call has measured the effect of the codes.
 
 When the model calls `ask_agent`, the client sends `POST /v1/gemini-live-voice/ask` with
@@ -988,7 +1046,18 @@ a local model that is not on the host, the request starts its download and answe
 `error.voice.host.preparing`; any other missing recognizer is 409 `error.voice.host.notSetUp`. A WAV that
 is not valid is 400, and a longer one is 413. The host advertises the capability to protocol 10 clients
 only. The browser extension uses it for the mic of its composer; the desktop on a joined server
-transcribes on its own computer, and the web client and the phone do not use it yet.
+transcribes on its own computer, the web client uses it when the browser cannot recognize the speech
+itself, and the phone does not use it yet.
+
+The optional query `languages` of this route gives up to three language codes that TinyASR knows,
+without English. It has no capability, because the protocol 10 list of a host has no free place (256
+names): a released host reads only the path and ignores the query. The browser extension and the web
+client send the languages of the browser. They count for that request only, and only when the host uses
+TinyASR and its language is Automatic: TinyASR then finds the language among English, the languages of
+the host and these. The host downloads a missing language without a change to the status of its model. A
+request waits at most 30 seconds for the download, then the host uses the languages that it has. When
+that gives no text, the answer is 409 `error.voice.host.preparing`. The host tries a file that failed
+again after 10 minutes.
 
 ### Agent import from a joined server
 
@@ -1530,8 +1599,13 @@ It adds `olderCount` and `oldestAt` (at most 64 characters) beside the frozen ke
 level of the `POST /v1/channels/read` page. The host adds them only on protocol 7 and only when the
 request advertises the capability, so a released client reads the same bytes as before. A host
 without the capability never sends them, so a client keeps them whenever they are present, and a
-malformed value fails closed. The WebRTC host peer encodes the local response again with the same
-option, so the fields reach the web client and a joined desktop through the data channel too.
+malformed value fails closed. An agent page that is read with `around` also has `dates` in `pageInfo`:
+at most 40 `{ at, messageId }` items that cover the whole chat in equal steps of one or more days, each
+with the first question or answer of its step. The rail reads one such page (`limit=1`) when a chat has
+history that is not loaded, draws a marker for each date, and opens a marker with a second `around` page.
+The host adds `dates` under the same capability. When a host does not send them, the client keeps the one
+"Earlier" marker. The live sync does not send `dates`, because its page record goes out again on each
+change. The WebRTC host peer encodes the local response again with the same option, so the fields reach the web client and a joined desktop through the data channel too.
 
 ### UI blocks
 
@@ -2139,10 +2213,11 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `agent-speed-v1` | The speed of the agent: standard, fast or ultrafast. Its model list adds the Ultrafast tier ids and the Claude models, which `agent-fast-mode-v1` leaves out. A client that advertises it asks the user to confirm the price before it turns on a faster speed for a Claude agent. The access is that of `agent-fast-mode-v1`. A client uses it in place of `agent-fast-mode-v1` when the host has both. Protocol 9 only | `agentAdmin` |
 | `agent-folders-v1` | The folders that an agent can change besides its workspace, and the folders in them that it must not change: read, add, remove, exclude, include. Lists the folders in one host folder (no files, no hidden folders, at most 500), with the home folder and at most 32 disks, so that a phone or the desktop app of a member can pick one. The host checks each folder as the desktop folder picker does (`src/main/agent-folders.ts`). Protocol 9 only | `agentFolders` |
 | `channel-folders-v1` | The folders of a group chat, which all its member agents can change: read, add, remove, and a list of the folders in one host folder, as `agent-folders-v1` gives. The host checks each folder as the desktop folder picker does (`src/main/channel-folders.ts`). Owner and admin only. Protocol 10 only | `channelFolders` |
-| `channel-threads-v1` | The side threads of the group chats: list, create, rename, archive, restore, delete (`/v1/channel-threads/list`, `/command`). Each member who sees the channel can use them; only an owner or an admin can delete one. Messages use the channel routes with the thread ID. Only the desktop app and the web client advertise it; for another client, the host adds the agent contexts of the threads to the channel (see [Channel side threads](channels-and-messaging.md#channel-side-threads)). Protocol 10 only | none: each member, for a channel they can see |
+| `channel-threads-v1` | The side threads of the group chats: list, create, rename, archive, restore, delete (`/v1/channel-threads/list`, `/command`). Each member who sees the channel can use them; only an owner or an admin can delete one. Messages use the channel routes with the thread ID. The desktop app, the web client and the phone app advertise it; for another client, the host adds the agent contexts of the threads to the channel (see [Channel side threads](channels-and-messaging.md#channel-side-threads)). Protocol 10 only | none: each member, for a channel they can see |
 | `agent-instructions-v1` | Read and save the instruction file at the root of an agent's workspace (`AGENTS.md`, or `CLAUDE.md` in an older workspace). A save sends the text that the edit started from; the host refuses it with 409 when the file changed. The workspace path does not cross the wire, and a client cannot show the file in its file manager. Protocol 9 only | `agentInstructions` |
 | `browser-profiles-v1` | Named browser profiles of the host: list, create, rename, recolor, clear, delete, and the profile of each agent. One route, `/v1/browser/tab-profiles`, also answers a member: the profile label of each tab that the member can see. Cookies and site data stay on the host. Advertised when the host has `browserProfiles` | `agentAdmin` |
 | `browser-proxies-v1` | Saved proxies of the host's named browser profiles: list, save, delete, and the proxy of each named profile (`/v1/admin/browser-proxies`, `/save`, `/delete`, `/v1/admin/browser-profiles/proxy`). The list also has the computers of members, and `/computer` adds the computer of the member who sends it; no member can add the computer of another. A password goes to the host only in a save request and never comes back. Advertised when the host has `browserProfiles` | `agentAdmin` |
+| `browser-server-computer-v1` | The one computer of a member that carries the browser of all agents: read it and its state, and turn it on or off (`/v1/admin/browser-server-computer`, `/set`). On always takes the computer of the member who sends it. Off is for any owner or admin. When the computer is offline, the browser uses the connection of the server. Advertised when the host has `browserProfiles` | `agentAdmin` |
 | `browser-egress-v1` | The data channel `openbot.browser-egress.v1`, which a desktop client opens only while its member shares the internet connection of that computer with the server. Only the host opens streams: each is one TCP connection of a browser profile with that member's computer as its proxy. The client connects only to a public internet address that it resolved itself, on any port. At most 256 streams, 256 KiB of credit for each stream. A lost egress channel never closes the connection. Advertised when the host has `browserProfiles` | the member's own computer |
 | `browser-profiles-events-v1` | One event with no data, `browser-profiles-changed`, after each change of the named browser profiles or of an agent's profile. A client reads the `browser-profiles-v1` routes again. Advertised when the host has `browserProfiles` | `browserProfiles` |
 | `skills-admin-v1` | List, install, remove, enable skills by marketplace id | `agentAdmin` |
@@ -2211,6 +2286,7 @@ host advertises a capability only when its `TeamApiAdmin` member exists.
 | `voice-agent-prepare-v1` | Load an idle Codex chat for a voice conversation. Protocol 10 and later | Each member who can chat with the agent |
 | `gemini-live-voice-v1` | Read if the host has a Gemini API key; start, ask and stop Gemini 4 Live voice with an agent; the `gemini-live-voice` event goes to the member who started it. Owner or admin set or remove the key. Protocol 10 only | none: each member who can chat with the agent; the key: owner or admin |
 | `gemini-live-voice-early-answers-v1` | Get an answer of Gemini live voice before its finish check ends (`more` in the `gemini-live-voice` event), and later only the new part. Protocol 10 only | Each member who can chat with the agent |
+| `layered-voice-v1` | Start, ask and stop Fast voice with a Claude, GPT or Gemini agent; the `layered-voice` event goes to the member who started it. Send the recording of a spoken channel message. Protocol 10 only | Each member who can chat with the agent; the recording: each member who can write in the channel |
 | `machine-resources-v1` | Read the disk, memory and CPU use of the host machine; read and set the alert levels and the owner or admin who gets the `machine-alert` event | `storage`, `hostAdmin` |
 | `prompt-cache-ttl-v1` | Read and set how long Claude keeps the prompt cache of the host's agents | `hostAdmin` |
 | `claude-compact-window-v1` | Read and set the size at which Claude Code compacts the chats of the host's agents. Protocol 9 only | `hostAdmin` |
@@ -2302,12 +2378,12 @@ defaults for a joined server; mobile shows it in Server settings > Agents.
 
 `host-voice-language-v1` adds the saved language to the answers of `host-voice-model-v1` and one route
 that changes it (`POST /v1/admin/host/voice-model/language`). A client without the capability gets the
-answers without the language, and its model changes keep the saved language. Cohere Transcribe does not
-find the language itself: without a saved language that it knows, it uses English, and the clients show
-that English. Each client shows a Language row for a model that takes a language, so a language that was
-set for one model stays visible for the next one. The language applies to member dictation and
-`read_video`. Google Meet does not use it, because a call can be in another language than the dictation:
-its models find the language, and Cohere Transcribe uses English there.
+answers without the language, and its model changes keep the saved language. The Cohere models do not
+find the language themselves: without a saved language that they know, they use English, and the
+clients show that English. Each client shows a Language row for a model that takes a language, so a
+language that was set for one model stays visible for the next one. The language applies to member
+dictation and `read_video`. Google Meet does not use it, because a call can be in another language
+than the dictation: its models find the language, and the Cohere models use English there.
 
 `host-signal-home-v1` gives the Signal server (Signal home) of the host to an owner or an admin
 (`HostSignalHomeService`, `src/main/host-signal-home.ts`). The host asks the account service for the
@@ -2345,7 +2421,8 @@ desktop does not use that list.
 
 `host-turn-limits-v1` reads and sets the turn limits of the host (`openbot-host-turn-limits-v1.json`).
 `turnLimit` is the most turns that run at the same time on the host; `null` is automatic: 2, 8 or 16 by
-the memory of a server, no limit on a desktop computer. `automaticTurnLimit` gives that value. A chosen
+the memory of a server, or one turn for each 1 GiB of memory on a desktop computer, at least 4, without the turns on runners.
+`automaticTurnLimit` gives that value; a desktop host before this rule gives `null`, no limit. A chosen
 value can be above it; low memory still holds a new turn. `agentTaskLimit` is the task limit of an
 agent with no limit of its own; `null` is `defaultAgentTaskLimit` (4). A value above 8 also raises the
 number of unfinished threads that an agent can start (#20682). A save starts the turns that a
@@ -2548,11 +2625,28 @@ desktop. The phone uses the member's away time, or does not wait for the member 
 Activity leaves out an agent that sends nothing to the phone, and the level of the phone registration
 is not used.
 
-Settings › Notifications is the one place that changes these levels: a matrix of the servers and their
-agents (`NotificationMatrix` in `@openbot/ui`, and its own screen on the phone). Server settings have no
-notification section on any device; the server menu (desktop and web) and the agent settings show the
-current level and open the matrix. A joined server
-without the capability keeps the level of each device and shows "This computer only".
+A host that sends `pauses: true` in the rules keeps the pause fields. They have no capability, because the
+capability lists of protocol 10 are at their released limit of 256 names. `pausedUntil` in the defaults stops every notification on every
+device until that time. A mute with `silent` stops every kind for its server, agent or channel; a mute
+without it comes from an older client and still lets questions and approvals through. `phoneOff` sends
+nothing to the phone and the watch. A client that knows the fields always sends `phoneOff` and `silent`
+(`notificationDefaultsForHost`, `notificationExceptionForHost`). When they are absent, the client is older:
+the host keeps `pausedUntil` and `phoneOff`, and it keeps `silent` for a mute with the same end. Older
+hosts drop the fields. Clients copy the fields only between servers that send `pauses`
+(`newestNotificationDefaultsOf`, `serverHasNotificationDefaults`). A timed pause and `phoneOff` do not
+remove agents from the Live Activity (`withoutTimedNotificationPauses`). `RemoteServerManager` adds a
+silent mute and the pause of everything to `notificationsMuted` of each `ServerSummary`, so sounds, the
+rail and the island follow them, also for a server that does not keep the pause. It also reports
+`notificationChoice`, which the server menu shows, and `everythingPausedUntil`, so that a menu or a matrix
+offers Resume only for a pause of that server (`ownServerPause`).
+
+Settings › Notifications (`NotificationRules` in `@openbot/ui`, and its own screen on the phone) has one
+choice for everything, the exceptions, and one choice for the phone and watch. The server menu (desktop
+and web) changes the exception of that server with the same words (`changeServerNotifications`). There is
+no choice per device: an exception that an older client limited to one device keeps that limit and shows
+it. Server settings have no notification section. A joined server without `notification-rules-v1` shows
+in a matrix below (`NotificationMatrix`), and its pause stays on the device. For a server with the rules
+but without `pauses`, the server menu saves the mute on the server and also pauses this device.
 
 `sidebar-pins-v1` keeps the agents and channels that the signed-in member pinned on this server, in
 their order, for all of their devices. The host keeps the lists in `openbot-sidebar-pins-v1.json` by
@@ -3070,14 +3164,15 @@ routes need a host administrator. See [Webhook routines](events.md) and the
 
 Each desktop profile stores muted server IDs in `servers.json`. `RemoteServerStore` saves a
 mute change before publishing it. These preferences survive restart, re-login, and host-list
-reconciliation. The server context menu controls mute for local and remote servers.
+reconciliation. This is the pause of the server menu for a server that does not keep the pause; for other servers the
+pause is in the notification rules of the server.
 
 `renderer-forwarders.ts` continues to deliver live events for muted servers, but suppresses
 system notifications. Remote notification content uses the source server's agent list. Both
 server mute and per-agent notification settings apply. Unread state is unchanged. The iPhone app
 has its own level and mute for each server, which the host applies to the notifications it sends to
-that phone (see [iPhone notifications](channels-and-messaging.md#iphone-notifications)). Mute
-settings are not synchronized between devices.
+that phone (see [iPhone notifications](channels-and-messaging.md#iphone-notifications)). These
+mutes of one device are not synchronized between devices.
 
 ## Billing
 

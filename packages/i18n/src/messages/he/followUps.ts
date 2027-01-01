@@ -32,6 +32,9 @@ export const messages = {
   "followUps.goalDetail": "״להכין רשימת משימות להשקה?״",
   "followUps.ideaDetail": "שמירת הצעות להמשך ללא התראות.",
   "followUps.agentChats": "שיחות עם סוכנים",
+  "followUps.channels": "ערוצים",
+  "followUps.channelsDetail":
+    "רק ההודעות שלך בערוצים המסומנים משמשות כמקור. אם מבטלים את הסימון של ערוץ, OpenBot לא משתמש בו.",
   "followUps.checkNow": "בדיקה עכשיו",
   "followUps.sourceNotice":
     "ספק המודל רואה חלקים מההודעות שלך ואת סדרי העדיפויות שלך. הבדיקות עשויות לנצל את המכסה בתוכנית או את הקרדיטים שלך. OpenBot לעולם לא שולח טיוטות.",

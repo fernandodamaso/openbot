@@ -1,12 +1,12 @@
 .question-prompt-bubble.ui-bubble {
-  width: min(var(--ui-card-width), 100%);
-  max-width: 100%;
+  width: fit-content;
+  min-width: min(var(--ui-card-min-width), 100%);
+  max-width: min(var(--ui-card-max-width), 100%);
   scroll-margin-top: var(--openbot-space-2);
 }
 
 .question-prompt-bubble.ui-bubble[data-state="done"]:has(> .ui-bubble-content .question-prompt-summary) {
-  width: fit-content;
-  max-width: min(var(--ui-card-width), 100%);
+  min-width: 0;
 }
 
 .question-prompt-with-author {
@@ -64,6 +64,7 @@
   align-self: start;
   min-width: 0;
   padding: var(--ui-card-inset) var(--ui-card-bleed);
+  outline: 0;
   transition:
     opacity var(--page-fade-dur) var(--page-fade-ease),
     transform var(--page-slide-dur) var(--page-slide-ease),
@@ -79,6 +80,10 @@
   opacity: 0;
   filter: blur(var(--page-blur));
   visibility: hidden;
+}
+
+.question-prompt-bubble:not([data-state="done"]) .question-prompt-page:not(.question-prompt-summary) {
+  position: relative;
 }
 
 .question-prompt-page[data-pos="prev"] {
@@ -137,8 +142,13 @@
     filter var(--acc-expand) var(--acc-ease);
 }
 
-.question-prompt-header {
-  padding-block-end: var(--openbot-space-1-5);
+.question-prompt-header.ui-block-header {
+  display: flex;
+  padding-block-end: var(--openbot-space-2);
+}
+
+.question-prompt-header > .ui-block-heading {
+  flex: 1;
 }
 
 .question-prompt-body {
@@ -146,32 +156,19 @@
   color: var(--openbot-text-primary);
 }
 
-.question-prompt-detail.ui-block-subtitle,
 .question-prompt-detail .question-prompt-body {
-  color: var(--openbot-text-secondary);
+  color: inherit;
 }
 
 p.question-prompt-detail {
   white-space: pre-line;
 }
 
-.question-prompt-given.ui-block-answers {
-  padding-block-end: var(--openbot-space-2);
-}
-
-.question-prompt-given-value {
-  color: var(--openbot-text-primary);
-}
-
-.question-prompt-position {
-  white-space: nowrap;
-}
-
 .question-prompt-option.ui-block-option {
   display: grid;
 }
 
-.question-prompt-option.ui-questionnaire-choice:focus-within {
+.question-prompt-option.ui-questionnaire-choice:focus-within:not(.ui-block-option:has(:focus-visible)) {
   outline: 0;
 }
 
@@ -250,26 +247,60 @@ p.question-prompt-detail {
   color: var(--openbot-text-muted);
 }
 
-.question-prompt-open {
-  padding-inline-start: var(--ui-card-indent);
-}
-
 .question-prompt-footer {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
   gap: var(--openbot-space-1);
+  min-height: var(--openbot-control-md);
+  padding-block-start: var(--openbot-space-2);
 }
 
-.question-prompt-footer:not(:has(.ui-block-other)) {
-  padding-block-start: var(--openbot-space-1);
+.question-prompt-dots {
+  display: flex;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+}
+
+.question-prompt-dots > span {
+  width: var(--openbot-space-1-5);
+  height: var(--openbot-space-1-5);
+  border-radius: var(--openbot-radius-pill);
+  background: var(--openbot-text-dim);
+  opacity: 0.5;
+  transition:
+    width var(--page-slide-dur) var(--page-slide-ease),
+    background-color var(--page-slide-dur) var(--page-slide-ease),
+    opacity var(--page-slide-dur) var(--page-slide-ease);
+}
+
+.question-prompt-dots > span[data-current] {
+  width: calc(3 * var(--openbot-space-1-5));
+  background: var(--openbot-text-primary);
+  opacity: 1;
 }
 
 .question-prompt-actions {
   display: flex;
+  margin-inline-start: auto;
   align-items: center;
   gap: var(--openbot-space-1);
+}
+
+.question-prompt-other-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-1);
+}
+
+.question-prompt-other-row > .question-prompt-custom {
+  flex: 1;
+  margin-inline-end: 0;
+}
+
+.question-prompt-other-row > .question-prompt-actions {
+  flex: none;
 }
 
 .question-prompt-summary {
@@ -322,7 +353,7 @@ p.question-prompt-detail {
 }
 
 .question-prompt-history-entry {
-  width: min(440px, 100%);
+  width: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -330,7 +361,13 @@ p.question-prompt-detail {
     animation: none;
   }
 
-  :is(.question-prompt-stage, .question-prompt-page, .question-prompt-fold, .question-prompt-fold-inner) {
+  :is(
+    .question-prompt-stage,
+    .question-prompt-page,
+    .question-prompt-fold,
+    .question-prompt-fold-inner,
+    .question-prompt-dots > span
+  ) {
     transition: none;
   }
 }

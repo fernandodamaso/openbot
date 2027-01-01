@@ -95,9 +95,21 @@ OpenBot keeps the proxy password encrypted on the computer that runs OpenBot, se
 proxy, and does not log it or send it back to a client.
 The desktop app, the web client and the mobile app send a new password to that computer only in a
 save, through the encrypted host connection, and do not keep it.
+An owner can let their agents run on another of their own computers (a runner). OpenBot then copies the
+workspace of each agent that runs there, the shared folder and the attachments of its prompts to that
+computer through the encrypted host connection, and copies changed files back. The AI provider that is
+signed in on the runner gets the prompts. OpenBot does not send saved keys, tokens, connected apps, the
+chat database or memories as files. The copies stay on the runner until the user deletes them. When the user deletes
+an agent or its history, OpenBot also deletes the Claude history of its chats on the runner. When the runner is offline
+or off, OpenBot does this after it is back. While an agent
+works there, the runner also keeps its messages and output on its disk, so the work can continue without
+the home computer. OpenBot deletes them a few minutes after the process ends, or after 24 hours when the home
+computer did not read them. With an SSH connection, OpenBot uses the
+SSH program and keys of the user to reach the address that the user wrote. It does not read, copy or
+store the keys.
 An owner or admin of a joined server can also share the internet connection of their own computer
 with that server. While their desktop app is open and sharing is on, the pages of the profiles that
-use that computer go through it: the sites see the address of that computer, and the bytes go
+use that computer, or of all agents on the server when "Browse through my computer" is on, go through it: the sites see the address of that computer, and the bytes go
 through the encrypted host connection. That connection can use an OpenBot TURN or WebSocket relay.
 The computer connects only to public internet addresses, so the server cannot reach its local
 network. Neither computer logs the sites or the bytes. Stop sharing, or a closed app, stops it.
@@ -685,7 +697,8 @@ The local host also records how the agents are used:
   starts in 30 minutes, and at most one is sent in 6 hours.
 - **Window crash.** When the process of an OpenBot window stops without a clean exit, the host sends
   one event, at most once per app start: the kind of stop from a fixed list (such as `crashed` or
-  `oom`) and whether this computer is a server. It holds no address, path, text or crash dump.
+  `oom`), its exit number, the kind of window from a fixed list (such as `app` or `connection`) and
+  whether this computer is a server. It holds no address, path, text or crash dump.
 - **Startup time.** Once per start, the host sends how long the start took, rounded: until the
   app code was loaded and set up, with the time to read the system certificates; until the
   window could show, until the services were ready, and until the workspace loaded; the name of the
@@ -1546,13 +1559,16 @@ the old and the new machine type, and the ID of the old machine.
 
 ## Data stored on the OpenBot computer
 
-Proactivity is on by default for new messages you send in main agent chats. You can pause
-it in your Settings. A connected client sends your settings to each supported server. Before you
+Proactivity is on by default for new messages you send in main agent chats and in channels. You can pause
+it in your Settings. You can also clear a channel in Settings > Proactivity > Sources. Then OpenBot does not
+use your messages in that channel or in its threads, and it deletes the open items that came from them. A connected client sends your settings to each supported server. Before you
 save settings, it uses your device time zone. A disconnected server can use the last settings until
 a client reconnects. Each server checks only the messages you sent there. With each message, OpenBot
 also sends up to 500 characters of the agent message directly before it, so that the check knows what
 you answered, and up to 500 characters of the agent's answer after it, with your short replies, so that
-the check skips finished work. OpenBot sends the agent's
+the check skips finished work. In a channel, those short messages can come from other people and agents in
+the channel. One agent of the channel checks your message, and only you get the item and its alert. OpenBot
+does not post it in the channel. OpenBot sends the agent's
 model provider short excerpts, the date and time, your topics, your priorities for that server and
 relevant open items for that agent. OpenBot applies secret redaction first.
 All agents can review new information throughout the day. There is no fixed daily number of
@@ -1944,10 +1960,11 @@ no review reads are deleted after 30 days. Turning the setting off deletes all r
   turn on two-step verification; only a person's message can start that save. An agent can add and change contact info, change the username of a login (not
   its site) and the name, expiry and billing address of a card, and delete items, with no approval: the
   chat shows each change, and an item that an agent adds keeps the agent's name. Agents cannot see,
-  add, change or delete a Vault API key as an item. When an agent lists its API keys, OpenBot writes
-  each Vault key that the agent can use, readable only by the user, to
+  add, change or delete a Vault API key as an item. When an agent lists its API keys, or when
+  the user chooses the agent for a Vault key, OpenBot writes each Vault key that the agent can use,
+  readable only by the user, to
   `~/Library/Application Support/OpenBot/agent-api-keys/.vault/<agentId>/<NAME>`, outside every
-  workspace, and gives the agent the path. All agents run as the same system user, so every agent on
+  workspace. The agent gets the path when it lists its keys. All agents run as the same system user, so every agent on
   the server can read these files in its commands, also the files of a key that is for other agents
   or for "Only this agent". The choice of agents controls which agents OpenBot gives a key to; it does
   not keep a key from the other agents. A changed
@@ -2183,8 +2200,8 @@ Sign-out removes the session and the chosen server. It keeps no chats, agents or
 them from the server through the same encrypted connection as the web app each time the side panel
 opens, and they go when the panel closes.
 
-Dictation in the extension uses the microphone only while you record. The recording goes through the
-same encrypted connection to your server, and the server turns it into text with its own speech
+Dictation in the extension uses the microphone only while you record. The recording and up to three
+languages of your browser go through the same encrypted connection to your server, and the server turns it into text with its own speech
 recognition (Settings → Voice on that server: a model on the server, or the voice service that its owner
 set up there). The server keeps no recording. The text goes into your draft, and nothing is sent until
 you press Send. The extension never sends the recording to OpenBot or to a speech service itself.
@@ -2232,8 +2249,14 @@ The desktop app can let the agents of a joined server use this computer: run com
 read, write and list files, open links and files in your apps, and take a screenshot of the main
 display. It is off by default, and you turn it on for each server in Server Settings > General. While
 it is on, the app tells the server a random computer id, the computer's name, its system, your home folder, your shell and
-the approval mode, through the same encrypted connection, when they change and every 30 seconds. Only
-a message that you send yourself can make an agent use your computer. In "Ask each time" mode, the app
+the approval mode, through the same encrypted connection, when they change and every 30 seconds. At
+first, only a message that you send yourself can make an agent use your computer. "Use without my
+message" is off by default. When you choose agents there, the app also tells the server which agents
+you chose, and these agents can use your computer in routines, in channels, for other agents and for
+other members of the server. Each person who can give work to such an agent can then use your computer
+through it, and members of a channel can read the results. Work that starts from an email, a webhook, an
+outside chat, a script or a connected MCP app cannot use your computer, but an agent can still read
+such text itself while it does other work. In "Ask each time" mode, the app
 asks you before each action (Deny, Allow, Allow this agent until you stop sharing). The last choice also ends when the app quits.
 In "Full access" mode, the app does not ask, so the people who control the server can control this
 computer. What an action returns goes to your server and to the model provider of the agent: command
@@ -2290,8 +2313,8 @@ Network traffic can also occur when:
   the browser to `https://openbot.run/oauth/mcp-callback` with the grant and the sign-in's random state. The account service keeps nothing and sends the browser on at once
   to `127.0.0.1` on the same computer. The grant cannot be used without a code that only OpenBot on
   that computer holds. For Google's MCP servers (Gmail,
-  Google Drive, Google Docs, Google Sheets, Google Slides and Google Calendar), OpenBot uses its own Google sign-in
-  app and does not register. The two token requests of that sign-in, the exchange of the grant and
+  Google Drive, Google Docs, Google Sheets, Google Slides and Google Calendar) and for Google Search
+  Console, OpenBot uses its own Google sign-in app and does not register. The two token requests of that sign-in, the exchange of the grant and
   the renewal of the token, go through OpenBot's Signal service (`signal.openbot.run`) with a ticket
   of the computer, because only Signal holds the app's client secret. Signal passes the grant, the
   PKCE verifier or the refresh token to Google, and returns Google's answer with the new tokens to the
@@ -2309,7 +2332,10 @@ Network traffic can also occur when:
   computer ask the Gmail API to send it. When an agent asks to save the attachments of a Gmail thread
   or message, the computer reads that thread or message and its attachments from the Gmail API with
   the same token and saves the files in the agent's workspace. The token does not go to the agent or
-  its provider;
+  its provider. For Google Search Console, the computer calls the Search Console API
+  (`searchconsole.googleapis.com`) with the token of that sign-in, which can only read. It sends the
+  site, the dates and filters, or the page address that the agent asks about. The reports go to the
+  agent and its provider, and not through OpenBot's services;
 - an owner or admin pastes a GitHub link into the Marketplace Skills search. The computer that runs
   OpenBot, or the joined server, reads that public repository from `api.github.com` and
   `raw.githubusercontent.com` without a GitHub account, with `User-Agent: OpenBot`. It reads the
@@ -2339,12 +2365,16 @@ Network traffic can also occur when:
   TinyASR as the default speech model), dictates or starts a voice conversation for the first time,
   or presses Download in **Settings → Voice**. OpenBot downloads the speech model that it pins,
   TinyASR, Parakeet TDT, Parakeet Unified EN, Underdog Bark 3.0 Plus, Whisper turbo, Cohere
-  Transcribe or Lomasub-open, from `huggingface.co`, checks its size and SHA-256, and keeps it in
-  `runtimes` in the application data folder. For TinyASR, OpenBot downloads English and the chosen
-  app or preferred language packs automatically in the background unless the user cancels or removes
-  TinyASR, chooses another model, or uses a voice server for dictation. When a new version of
-  OpenBot pins newer files of Parakeet TDT, OpenBot downloads them in the background the next time
-  it recognizes speech, and uses the files that it has until then. The request carries no user data.
+  Transcribe, Cohere Transcribe 2 Nano or Lomasub-open, from `huggingface.co`, checks its size and
+  SHA-256, and keeps it in `runtimes` in the application data folder. For TinyASR, OpenBot downloads
+  English and the chosen app or preferred language packs automatically in the background unless the
+  user cancels or removes TinyASR, chooses another model, or uses a voice server for dictation.
+  When a member dictates in the Chrome extension or the web app through a server that uses TinyASR,
+  the server gets up to three languages of the browser with the recording, and downloads the packs of
+  these languages that it does not have.
+  When a new version of OpenBot pins newer files of Parakeet TDT, OpenBot downloads them in the
+  background the next time it recognizes speech, and uses the files that it has until then. The
+  request carries no user data.
   Dictation audio from these models stays on the computer, and the chosen model and language are
   saved in `voice-preference.json` in the same folder;
 - the user selects ElevenLabs Scribe v2 Realtime in **Settings → Voice** and dictates or talks in
@@ -2376,11 +2406,11 @@ Network traffic can also occur when:
   API key in a separate keychain entry. **Remove voice server** deletes both;
 - the user turns on Read replies aloud, starts a voice conversation for the first time, starts
   reading a text selection, or presses Download in the Spoken replies section of
-  **Settings → Voice**. If necessary, OpenBot downloads the Supertonic 3 voice
-  model that it pins from `huggingface.co`, checks its size and SHA-256, and keeps it in `runtimes`
-  in the application data folder. The request carries no user data. When Supertonic reads a reply
-  aloud, the text and its audio stay on the computer. The setting and the chosen voice are saved in
-  `speech-preference.json` in the same folder. When the user selects an ElevenLabs model (Flash
+  **Settings → Voice**. If necessary, OpenBot downloads the local voice model that it pins
+  (Supertonic 3, Pokka Mini, or Pokka) from `huggingface.co`, checks its size and SHA-256, and keeps it
+  in `runtimes` in the application data folder. The request carries no user data. When a local voice
+  reads a reply aloud, the text and its audio stay on the computer. The setting and the chosen voice are
+  saved in `speech-preference.json` in the same folder. When the user selects an ElevenLabs model (Flash
   v2.5, Multilingual v2 or Eleven v3) or xAI Text to Speech as the spoken replies model, OpenBot
   sends the text of each reply that it reads, the chosen model, the voice and the speech language to
   `api.elevenlabs.io` or `api.x.ai` with the user's own API key, and receives the audio. Listen
@@ -2391,12 +2421,25 @@ Network traffic can also occur when:
   In a voice conversation, the spoken reply runs on this
   computer, also for an agent on a remote server. Speech recognition uses the model chosen in
   **Settings → Voice**: a local model runs on this computer, and ElevenLabs or Groq gets the audio as
-  described above. A message that the user speaks to an agent on this computer keeps its recording,
-  a WebM/Opus file in the message's own transfer folder, so that the user can play it again in the
-  chat. The agent, its provider and team members get only the text. A remote server gets only the
-  text, as for a typed message, and no recording is kept. Recordings show in the Storage tab of
+  described above. A message that the user speaks to an agent or in a channel keeps its recording,
+  a WebM/Opus or WAV file in the message's own transfer folder, so that the user can play it again in the
+  chat. On a joined server, OpenBot keeps a recording only for a channel message and for Fast voice: the recording
+  goes to that server with the text, if the server supports it, and stays there. The people who can read that chat
+  can play it. The agent and its provider get only the text. Recordings show in the Storage tab of
   **Server Settings**, where the user can delete them, and are part of a data export. A recording is
   deleted with the agent's or channel's data;
+- the user turns on Fast voice in **Settings → Voice** and starts a voice conversation with a Claude, GPT or
+  Gemini agent. Speech recognition and the spoken reply work as described above, with the models chosen in
+  **Settings → Voice**. The computer that runs the agent sends the transcribed words of the call to a quick model of
+  the agent's own provider, under a sign-in that is already on that computer. This includes words that the user says before a
+  sentence is complete. The quick model also gets the agent's name, the languages that the user speaks, recent lines of
+  the call, and the progress and the results of the agent, with saved secrets masked. It does not get audio, files or the earlier
+  chat history. For work or questions about the user or the files, the request goes to the agent, whose provider also gets recent
+  lines of the call. Requests, direct answers and progress updates show in the chat. Words that the quick model
+  ignores, such as noise, are not saved. The chat keeps recordings as described above. For an agent on a joined
+  server, the words go through the Team API to that server, which uses its own provider sign-in, and only the member who
+  started the call gets the spoken lines. The call stops when the member ends it, disconnects or loses access.
+  The setting is saved in `speech-preference.json` in the application data folder. It is off by default;
 - the user turns on GPT live voice in **Settings → Voice**, or clicks **Use GPT live voice** in the notice
   of a voice conversation, and starts a voice conversation with an
   agent on this computer, with any provider. OpenBot starts a separate Codex App Server process for the
@@ -2430,7 +2473,8 @@ Network traffic can also occur when:
   starts a voice conversation with an agent on this computer, with any provider. OpenBot sends the key
   to `generativelanguage.googleapis.com` to get a short-lived token for one session, with the model
   `gemini-4-live`, the short relay instructions of OpenBot with the agent's name, the tool that
-  passes a request to the agent, and the languages that the user speaks, as hints for speech recognition:
+  passes a request to the agent, and the languages that the user speaks, as hints for speech recognition and
+  for the pronunciation of the voice:
   the dictation language and the preferred languages in **Settings → Voice**, or the languages of the app
   and the system if they are not only English. The app window then opens a WebSocket to Google with that token: the
   microphone audio goes from this computer to Google, and the spoken reply and the transcript come back,
@@ -3188,9 +3232,10 @@ computer. These choices apply only to selected text.
 
 Only when you click **Read aloud** or press the shortcut does OpenBot request the text.
 It uses macOS Accessibility, Windows UI Automation or the Linux primary selection. OpenBot
-does not change your clipboard. By default, Supertonic 3 on this computer reads the text, even if
-you use a cloud voice or a voice server for chat. If the model is missing, OpenBot downloads it
-from `huggingface.co`. The download request contains no selected text. When you select an
+does not change your clipboard. By default, a local voice model on this computer reads the text,
+even if you use a cloud voice or a voice server for chat. OpenBot selects Pokka Mini, Pokka or
+Supertonic 3 from your preferred languages, and you can choose another one. If the model is missing,
+OpenBot downloads it from `huggingface.co`. The download request contains no selected text. When you select an
 ElevenLabs model or xAI Text to Speech in **Settings → Read aloud**, OpenBot sends the text that it
 reads, the chosen model, the voice and the speech language to `api.elevenlabs.io` or `api.x.ai`
 with your own API key, and receives the audio. It first masks the passwords and API keys that it
@@ -3228,7 +3273,7 @@ for Glide. With the automatic choice, Glide uses Claude, Codex or Gemini on that
 of them fails, OpenBot can send the same request and picture to another available one. If you
 choose a model, OpenBot uses only the provider of that model. It does not need a chat agent. The server records usage separately for Glide.
 OpenBot can prepare an empty session on the Codex or Claude account. A preparation request to a
-joined server identifies Glide and can include the model and Fast mode setting. It
+joined server identifies Glide and can include the model and speed setting. It
 contains no chat agent ID, request text, audio or picture.
 You can type a request or turn on only the microphone. OpenBot can show its pointer,
 check that it heard you and change the size or color of a reply without a model request.
@@ -3422,8 +3467,10 @@ query, and no other part of the chat, to one of the web search services that it 
 Exa, Firecrawl, Parallel, Tavily or TinyFish. OpenCode 2 asks before its first search; OpenBot gives
 the answer "allow" for it, so that an agent in a Slack, Discord, Telegram or WhatsApp chat can search
 too. OpenBot does not give this answer when OpenCode already has an answer that you gave, or when
-your global OpenCode configuration file or the project's `opencode.json` sets `websearch`. Set
-`"websearch": false` in one of them to stop web search.
+your global OpenCode configuration file or the project's `opencode.json` sets `websearch`. There is
+one exception: when that answer or your global file names Perplexity or OpenCode's own web search,
+and OpenCode has no key or sign-in for it, OpenBot gives the answer "allow", so the query goes to
+one of the other services. Set `"websearch": false` in one of the files to stop web search.
 
 An OpenCode Go key is optional and unlocks the paid catalog. OpenBot encrypts it with the operating
 system's secret storage, writes it to a file that only your user account can read, and passes it
@@ -3753,9 +3800,11 @@ not store channel chats or make routing decisions. This feature adds no mobile c
 
 ## Mobile queue drafts
 
-A phone stores the text that you typed in each chat but did not send in a file in its own
-application storage, so it can show that text again after the app stops. The file stays on the
-phone. Sign-out, session expiry, a change of account and server removal delete it.
+A phone stores the text that you typed in each chat but did not send, and a copy of each file that
+you attached to it, in its own application storage, so it can show them again after you leave the
+chat or the app stops. They stay on the phone. Sign-out, session expiry, a change of account and
+server removal delete them. After you send the message or remove a file, the next start of the app
+deletes the copy of that file.
 
 A phone stores the text and attachment references of an active queue edit in its secure local
 storage, and keeps a copy of each file the edit adds in its own application storage, so it can
@@ -4121,6 +4170,14 @@ service gets the IP address as part of the connection and stores nothing. The ap
 version with the answer on the computer. The phone app sends no new request: the answer of the
 feature flag request that it already makes now also has the lowest supported store version.
 
+
+## Tasks that an agent gives to another model
+
+When an agent gives a task to a model of another provider, that provider receives the task text. If
+the other model can use the connected apps of the agent, its provider also receives the tool
+definitions of these apps, and the app data that the model reads for the task. The access settings of
+the agent apply: an app that the agent cannot use is not given to the other model. The task does not
+include the chat of the agent.
 
 ## Pi, Muse, and ACP registry setup
 

@@ -21,6 +21,15 @@ const GOOGLE_LANGUAGE_NAMES: Readonly<Record<string, string>> = {
   tl: "fil",
   zh: "cmn",
 };
+const GOOGLE_SPEECH_CODES: Readonly<Record<string, string | null>> = {
+  cmn: "zh-Hans",
+  en: null,
+  jv: null,
+  kea: null,
+  ln: null,
+  pt: "pt-BR",
+  yue: null,
+};
 
 const languageNames = (languages: readonly string[] | undefined) =>
   (languages ?? []).flatMap((language) => LANGUAGE_NAMES.of(language) ?? []);
@@ -40,4 +49,12 @@ export function googleLanguageTags(languages: readonly string[] | undefined): st
     GOOGLE_LANGUAGE_TAGS.get(GOOGLE_LANGUAGE_NAMES[language] ?? language),
   );
   return tags.includes(undefined) ? [] : [...new Set(tags.flatMap((tag) => tag ?? []))];
+}
+
+export function googleSpeechLanguage(languages: readonly string[] | undefined): string | null {
+  const first = languages?.[0];
+  if (first === undefined || googleLanguageTags(languages).length === 0) return null;
+  const language = GOOGLE_LANGUAGE_NAMES[first] ?? first;
+  const code = GOOGLE_SPEECH_CODES[language];
+  return code === undefined ? language : code;
 }

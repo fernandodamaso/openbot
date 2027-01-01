@@ -22,8 +22,11 @@ export const messages = {
   "prompt.approval.grantFailed": "Nie udało się zapisać stałego zatwierdzenia. Spróbuj ponownie.",
   "prompt.approval.files": "Pliki",
   "prompt.approval.agentWorkspace": "Obszar roboczy agenta",
+  "prompt.approval.outsideWorkspace":
+    "To miejsce jest poza obszarem roboczym agenta, folderem współdzielonym i folderami tymczasowymi.",
   "prompt.approval.allow": "Zezwól",
   "prompt.approval.alwaysAllow": "Zawsze zezwalaj",
+  "prompt.approval.alwaysAllowScope": "{name} dostaje Pełny dostęp i nie pyta ponownie.",
   "prompt.approval.allowForRequest": "Zezwól w tej prośbie",
   "prompt.approval.deny": "Odrzuć",
   "prompt.approval.cut":
@@ -66,7 +69,9 @@ export const messages = {
   "prompt.approval.title.fileChange": "Zmień pliki",
   "prompt.approval.title.permissions": "Przyznaj uprawnienia",
   "prompt.approval.title.appTool": "{app}: {tool}",
-  "prompt.approval.appTool.agentAsks": "{agent} chce użyć tego narzędzia aplikacji.",
+  "prompt.approval.ask.command": "Czy {name} może uruchomić polecenie?",
+  "prompt.approval.ask.fileChange": "Czy {name} może zmienić pliki?",
+  "prompt.approval.ask.permissions": "Czy {name} może dostać większy dostęp?",
   "prompt.approval.appTool.asks": "Agent chce użyć tego narzędzia aplikacji.",
   "prompt.approval.appTool.input": "Dane narzędzia",
   "prompt.approval.permissions": "Żądane uprawnienia",
@@ -90,7 +95,6 @@ export const messages = {
   "prompt.browser.pageFallback": "Strona przeglądarki",
   "prompt.browser.hostFallback": "przeglądarka",
   "prompt.browser.signInBlocked.title": "Strona {host} zablokowała logowanie z {server}",
-  "prompt.browser.signInBlocked.cancelledTitle": "Logowanie do {host} anulowane",
   "prompt.browser.signInBlocked.body":
     "Zaloguj się na tym komputerze. OpenBot wyśle do {server} tylko logowanie do {host}, a {name} będzie kontynuować.",
   "prompt.browser.signInBlocked.desktopBody":

@@ -188,6 +188,7 @@ function consentWindow(topInset = 0, watchTalkKey?: () => () => boolean) {
     hasScreenAccess: () => true,
     shortcuts: { register: vi.fn(), unregister: vi.fn(), isRegistered: vi.fn(() => false) },
     shortcutInUse: () => false,
+    watchKeyDown: () => null,
     holdShortcut: () => null,
     ...(watchTalkKey && { watchTalkKey }),
     getMainWindow: () => null,

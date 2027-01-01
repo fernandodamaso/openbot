@@ -197,6 +197,7 @@ export const messages = {
   "email.compose.removeRecipient": "Rimuovi {address}",
   "email.compose.invalidRecipient": "{address} non è un indirizzo email valido",
   "email.compose.replyAll": "Rispondi a tutti",
+  "email.compose.replyOnly": "Rispondi solo a {name}",
   "email.compose.attach": "Allega file",
   "email.compose.subject": "Oggetto",
   "email.compose.message": "Messaggio",

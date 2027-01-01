@@ -101,12 +101,12 @@ const Updates = createSimpleContext({
       setStatus(await updatesPort().update.restartNow());
     }
 
-    const { openAppSettings } = useSettings();
+    const { openAppSettings, openAppSettingRow } = useSettings();
     const openUpdateSettings = (trigger?: HTMLElement) => openAppSettings(trigger ?? null, "updates");
     const idleRestartToast = createIdleRestartToast({
       status,
       cancel: cancelIdleRestart,
-      openSettings: () => openUpdateSettings(),
+      openSettings: () => openAppSettingRow("updates", "settings.updates.idleRestart.title"),
     });
 
     const platform = usePlatform();
@@ -133,7 +133,7 @@ const Updates = createSimpleContext({
         status,
         preference,
         ready: () => setup.setupState()?.completed === true && !whatsNew.state.open,
-        openSettings: () => openUpdateSettings(),
+        openSettings: () => openAppSettingRow("updates", "settings.updates.autoInstall.title"),
       });
 
       const reportedRefusals = new Set<string>();

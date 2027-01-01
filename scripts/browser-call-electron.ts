@@ -221,6 +221,7 @@ async function checkQueuedRequests(organizer: WebContents, guest: WebContents, c
         yield* Effect.promise(() => guest.executeJavaScript(`openbotListener.thinking(${active})`));
         if (!active) yield* Deferred.succeed(finished, undefined);
       }),
+    answered: () => Effect.promise(() => guest.executeJavaScript("openbotListener.answered()")),
   });
   await guest.executeJavaScript("openbotListener.start()");
   await Effect.runPromise(
@@ -1241,9 +1242,12 @@ async function checkCorrections(chat: TestChat, first: WebContents, connect: () 
   }
 }
 
+const guestSessions = new Set<Session>();
+
 async function checkLocalWorkThread(chat: TestChat, organizer: WebContents) {
   const link = `${meet}/abc-defg-hij`;
   const fixture = (session: Session) => {
+    if (session.isPersistent() || session.protocol.isProtocolHandled("https")) return;
     session.protocol.handle("https", (request) => {
       const url = new URL(request.url);
       if (url.origin !== meet) return new Response(null, { status: 404 });
@@ -1273,6 +1277,7 @@ async function checkLocalWorkThread(chat: TestChat, organizer: WebContents) {
     await waitFor(async () => chat.calls().at(-1)?.phase === "live");
     return guest;
   };
+  for (const session of guestSessions) fixture(session);
   app.on("session-created", fixture);
   try {
     phase("open a work thread in a local meeting");
@@ -1379,6 +1384,8 @@ async function checkLocalWorkThread(chat: TestChat, organizer: WebContents) {
     phase("restart with pending work, clear the queue, restore the archive and restart again");
   } finally {
     app.off("session-created", fixture);
+    for (const session of guestSessions)
+      if (session.protocol.isProtocolHandled("https")) session.protocol.unhandle("https");
   }
 }
 
@@ -1386,6 +1393,9 @@ async function main() {
   app.setPath("userData", join(root, "profile"));
   app.setPath("sessionData", join(root, "session"));
   app.setActivationPolicy("accessory");
+  app.on("session-created", (session) => {
+    if (!session.isPersistent()) guestSessions.add(session);
+  });
   await app.whenReady();
   app.on("window-all-closed", () => {});
   if (speech) {

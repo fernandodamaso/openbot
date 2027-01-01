@@ -27,15 +27,25 @@ import {
 } from "@openbot/contracts/team-protocol/computer-activity-v1";
 import { CONNECTORS_ROUTES } from "@openbot/contracts/team-protocol/connectors-v1";
 import { CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
+import { EMAIL_ROUTES } from "@openbot/contracts/team-protocol/email-v1";
 import {
   FOLLOW_UP_CONTROLS_CAPABILITY,
   FOLLOW_UP_CONTROLS_ROUTES,
 } from "@openbot/contracts/team-protocol/follow-up-controls-v1";
 import { FOLLOW_UP_ROUTES, FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
+import { ANDROID_LIVE_ACTIVITY_PUSH_ROUTES } from "@openbot/contracts/team-protocol/live-activity-push-android-v1";
+import { LIVE_ACTIVITY_PUSH_ROUTES } from "@openbot/contracts/team-protocol/live-activity-push-v1";
 import { MCP_SIGN_IN_ROUTES } from "@openbot/contracts/team-protocol/mcp-sign-in-v1";
+import { MEMBER_MESSAGE_STATS_ROUTE } from "@openbot/contracts/team-protocol/member-message-stats-v1";
+import { NEAR_WALLET_ROUTES } from "@openbot/contracts/team-protocol/near-wallet-v1";
+import { NOTIFICATION_RULES_ROUTES } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { PENDING_PROMPTS_ROUTES } from "@openbot/contracts/team-protocol/pending-prompts-v1";
 import { ASSISTANCE_CAPABILITY, ASSISTANCE_ROUTES } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import { PROVIDER_ACCOUNTS_ROUTES } from "@openbot/contracts/team-protocol/provider-accounts-v1";
+import { PROVIDERS_V8_ROUTES } from "@openbot/contracts/team-protocol/providers-v8";
+import { ANDROID_PUSH_NOTIFICATIONS_ROUTES } from "@openbot/contracts/team-protocol/push-notifications-android-v1";
+import { PUSH_NOTIFICATIONS_ROUTES } from "@openbot/contracts/team-protocol/push-notifications-v1";
+import { REMOTE_CHAT_CONTENT_ROUTES } from "@openbot/contracts/team-protocol/remote-chat-content-v1";
 import { WORKFLOWS_ROUTES } from "@openbot/contracts/team-protocol/workflows-v1";
 import { createOpenBotLogger } from "@openbot/logging";
 import { encodeLiveActivityBytes, LIVE_ACTIVITY_SECRET_BYTES } from "@openbot/team-client/live-activity-seal";
@@ -60,7 +70,17 @@ const OWNER_PHONE = "owner-phone-session";
 const WITNESS = "witness-member";
 const WITNESS_PHONE = "witness-phone-session";
 const logger = createOpenBotLogger("computer-activity-e2e");
-const AUTOMATIC_READS = [
+const AUTOMATIC_REQUESTS = [
+  EMAIL_ROUTES.settings,
+  NOTIFICATION_RULES_ROUTES.read,
+  REMOTE_CHAT_CONTENT_ROUTES.settings,
+  MEMBER_MESSAGE_STATS_ROUTE,
+  NEAR_WALLET_ROUTES.status,
+  PROVIDERS_V8_ROUTES.runtimesStatus,
+  LIVE_ACTIVITY_PUSH_ROUTES.register,
+  ANDROID_LIVE_ACTIVITY_PUSH_ROUTES.register,
+  PUSH_NOTIFICATIONS_ROUTES.register,
+  ANDROID_PUSH_NOTIFICATIONS_ROUTES.register,
   CRM_ROUTES.settings,
   PROVIDER_ACCOUNTS_ROUTES.list,
   PROVIDER_ACCOUNTS_ROUTES.usage,
@@ -379,25 +399,28 @@ try {
     return { presence: presence.status, answer: answer.status, ...result };
   });
 
-  await step("Automatic reads of an open client keep the routine push, and an action still hides it", async () => {
+  await step("Automatic requests of an open client keep the routine push, and an action still hides it", async () => {
     const ownerId = team.getOwnerMemberId();
     assert.ok(ownerId && server);
     const before = server.lastMemberUseElsewhere(ownerId, OWNER_PHONE);
-    for (const path of AUTOMATIC_READS) {
-      const read = await wire(port, { method: "POST", path, body: {}, token });
-      assert.notEqual(read.status, 401, `The host did not accept the session for ${path}.`);
+    for (const path of AUTOMATIC_REQUESTS) {
+      const answer = await wire(port, { method: "POST", path, body: {}, token });
+      assert.notEqual(answer.status, 401, `The host did not accept the session for ${path}.`);
+      assert.equal(server.lastMemberUseElsewhere(ownerId, OWNER_PHONE), before, `${path} counted as use.`);
     }
-    assert.equal(server.lastMemberUseElsewhere(ownerId, OWNER_PHONE), before, "An automatic read counted as use.");
     hostNow = Math.max(hostNow, Date.now());
-    const afterReads = await phonesFor("turn-after-reads", routineReply(agentId, threadId, "turn-after-reads"));
-    assert.equal(afterReads.owner, true, "An automatic read of another client hid the routine reply.");
+    const afterRequests = await phonesFor(
+      "turn-after-requests",
+      routineReply(agentId, threadId, "turn-after-requests"),
+    );
+    assert.equal(afterRequests.owner, true, "An automatic request of another client hid the routine reply.");
     await wire(port, { method: "POST", path: CRM_ROUTES.setSettings, body: {}, token });
     const used = server.lastMemberUseElsewhere(ownerId, OWNER_PHONE);
     assert.ok(used !== null && used !== before, "An action on another client did not count as use.");
     hostNow = Math.max(hostNow, Date.now());
     const afterAction = await phonesFor("turn-after-action", routineReply(agentId, threadId, "turn-after-action"));
     assert.equal(afterAction.owner, false, "The routine reply went to the phone right after an action elsewhere.");
-    return { reads: AUTOMATIC_READS, afterReads, afterAction };
+    return { requests: AUTOMATIC_REQUESTS, afterRequests, afterAction };
   });
 
   await step("Automatic Proactivity requests keep the routine push, and a saved server choice is use", async () => {

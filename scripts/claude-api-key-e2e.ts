@@ -103,6 +103,7 @@ function accountsHost(key: Pick<ProviderAccountsHost, "apiKey" | "defaultUsesApi
     ...key,
     accountKey: () => null,
     saveAccountKey: unused("saveAccountKey"),
+    failedCheckRetryMaxMs: 300_000,
     scope: unused("scope"),
     cli: () => ({ executable, version: "2.1.310" }),
     defaultLogin: () => null,

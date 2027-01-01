@@ -22,6 +22,7 @@ import {
   SERVER_NOTIFICATION_LEVELS,
   type ServerCompatibility,
   type ServerConnectionIssue,
+  type ServerNotificationChoice,
   type ServerSummary,
   type TeamInviteSummary,
   type TeamMemberSummary,
@@ -41,7 +42,14 @@ import {
   requiredString,
 } from "@openbot/contracts/ipc-decoding";
 import { readOrganizationName } from "@openbot/contracts/license";
-import { type DynamicRecord, isBoolean, isNumber, isOneOf, isString } from "@openbot/contracts/runtime-values";
+import {
+  type DynamicRecord,
+  isBoolean,
+  isDynamicRecord,
+  isNumber,
+  isOneOf,
+  isString,
+} from "@openbot/contracts/runtime-values";
 import { type ServerAppearance, serverAppearanceOrNull } from "@openbot/contracts/team-protocol/host-appearance-v1";
 
 const HOST_PHASES = ["unconfigured", "idle", "starting", "online", "stopping", "error"] as const;
@@ -49,6 +57,7 @@ const TEAM_ROLES = ["owner", "admin", "member"] as const;
 const INVITE_ROLES = ["admin", "member"] as const;
 const REMOTE_DESKTOP_PHASES = ["starting_host", "connecting", "connected", "disconnecting", "error"] as const;
 const REMOTE_DESKTOP_TRANSPORTS = ["unknown", "p2p", "relay"] as const;
+const NOTIFICATION_CHOICES = ["all", "needs-me", "nothing", "custom"] as const;
 const SERVER_KINDS = ["local", "remote"] as const;
 const SERVER_STATES = ["online", "connecting", "offline", "error", "incompatible"] as const;
 const SERVER_ISSUE_CODES = [
@@ -261,9 +270,24 @@ export function decodeRemoteDesktopConnectResult(value: unknown): RemoteDesktopC
   }
 }
 
+function serverNotificationChoice(value: unknown): ServerNotificationChoice {
+  if (!isDynamicRecord(value)) throw new Error("Invalid notificationChoice.");
+  const { own, fallback, pause } = value;
+  if (own !== null && !isOneOf(NOTIFICATION_CHOICES, own)) throw new Error("Invalid notificationChoice.");
+  if (!isOneOf(NOTIFICATION_CHOICES, fallback)) throw new Error("Invalid notificationChoice.");
+  if (pause !== null && !isDynamicRecord(pause)) throw new Error("Invalid notificationChoice.");
+  return {
+    own,
+    fallback,
+    pause: pause && { until: nullableNumber(pause, "until") },
+  };
+}
+
 function server(summary: DynamicRecord): ServerSummary {
   const {
     notificationLevel,
+    notificationChoice,
+    everythingPausedUntil,
     kind,
     state,
     role,
@@ -338,6 +362,10 @@ function server(summary: DynamicRecord): ServerSummary {
     notificationsMuted: requiredBoolean(summary, "notificationsMuted"),
     notificationsMutedUntil: nullableNumber(summary, "notificationsMutedUntil"),
     notificationLevel,
+    ...(notificationChoice === undefined ? {} : { notificationChoice: serverNotificationChoice(notificationChoice) }),
+    ...(everythingPausedUntil === undefined
+      ? {}
+      : { everythingPausedUntil: requiredNumber(summary, "everythingPausedUntil") }),
     id: requiredString(summary, "id"),
     name: requiredString(summary, "name"),
     kind,

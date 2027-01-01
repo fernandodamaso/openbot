@@ -55,6 +55,10 @@ export default function ServerSettingsLayout() {
         options={{ title: t("mobile.server.connectors.github.repositoriesTitle") }}
       />
       <Stack.Screen name="whatsapp-link" options={{ title: t("mobile.server.connectors.whatsapp.linkTitle") }} />
+      <Stack.Screen name="whatsapp-number" options={{ title: t("mobile.server.connectors.whatsapp.title") }} />
+      <Stack.Screen name="whatsapp-people" options={{ title: t("mobile.server.connectors.whatsapp.whoCanWrite") }} />
+      <Stack.Screen name="whatsapp-person" options={{ title: t("mobile.server.connectors.whatsapp.whoCanWrite") }} />
+      <Stack.Screen name="whatsapp-status-messages" options={{ title: t("common.statusMessages.title") }} />
       <Stack.Screen name="whatsapp-contact" options={{ title: t("mobile.server.connectors.whatsapp.contactTitle") }} />
       <Stack.Screen name="whatsapp-group" options={{ title: t("mobile.server.connectors.whatsapp.groupTitle") }} />
       <Stack.Screen name="updates" options={{ title: t("mobile.server.settings.updates") }} />

@@ -7,7 +7,7 @@ import type {
 } from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
-import type { Effect } from "effect";
+import type { Deferred, Effect } from "effect";
 import { hasZeroRealtimeLimit } from "./agent/realtime-limit";
 import type { CodexLeftOutTools } from "./codex-mcp-tools";
 import type { McpToolArguments } from "./mcp-probe";
@@ -103,6 +103,9 @@ export const LOCAL_MODEL_COMPACTION_TIMEOUT_MS = 30 * 60_000;
 
 export interface AgentClient {
   readonly provider: AgentProvider;
+  readonly onRunner?: boolean;
+  readonly commandPlatform?: NodeJS.Platform;
+  readonly runnerId?: string | undefined;
   readonly cliVersion?: string;
   readonly contextCompaction?: "events" | "request" | "native" | "handoff" | "unsupported";
   readonly compactsOnDemand?: boolean;
@@ -174,6 +177,7 @@ export interface AgentClient {
   forgetBackgroundStop?(externalThreadId: string): void;
   refreshAppTools?(externalThreadId: string): Effect.Effect<void>;
   connectMcpServers?(externalThreadId: string): Effect.Effect<void>;
+  endToolWaitWith?(agentId: string, threadId: string | null, ended: Deferred.Deferred<void>): () => void;
   callRelayedMcpTool?(
     externalThreadId: string,
     config: McpServerConfig,
@@ -279,6 +283,8 @@ export class MuseSessionInUseError extends Error {
 export class ProviderSessionOpenTimedOutError extends Error {}
 
 export class ProviderSavedSessionOpenTimedOutError extends Error {}
+
+export class ProviderToolsNotLoadedError extends Error {}
 
 export class RetryableSessionSetupError extends RequestError {
   constructor(

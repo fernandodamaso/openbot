@@ -27,7 +27,7 @@ import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-
 import { ChatHeader } from "@/features/chat/components/chat-header";
 import { ChatMessageList } from "@/features/chat/components/chat-message-list";
 import { ChatSyncStatus } from "@/features/chat/components/chat-sync-status";
-import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
+import type { ChatThreadActions, ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import type { ComposerContextMeter } from "@/features/chat/components/composer-context-ring";
 import { DraftedChatComposer } from "@/features/chat/components/drafted-chat-composer";
 import { useChatAttachments } from "@/features/chat/components/use-chat-attachments";
@@ -187,6 +187,9 @@ export interface ChatViewProps {
   channelTurnSummaries?: ReadonlyMap<string, TurnStepsSummary>;
   activityAccessory?: ReactNode;
   threadMenu?: ChatThreadMenu;
+  threadActions?: ChatThreadActions;
+  threadTitle?: string;
+  starter?: boolean;
   contextMeter?: ComposerContextMeter;
   promptSuggestion?: string | null;
   onPromptSuggestionUsed?: () => void;
@@ -306,6 +309,9 @@ export function ChatView({
   channelTurnSummaries,
   activityAccessory,
   threadMenu,
+  threadActions,
+  threadTitle,
+  starter = true,
   contextMeter,
   promptSuggestion = null,
   onPromptSuggestionUsed,
@@ -423,6 +429,7 @@ export function ChatView({
     undefined,
     () => workspace().attachmentSupport(target.serverId),
     () => workspace().attachmentLimit(target.serverId),
+    { chat: draftChat, focused: isFocused, editing: () => editedMessages.current.size > 0 },
   );
   const [messageAliases, setMessageAliases] = useState<ReadonlyMap<string, string>>(new Map());
   const hostMessageIds = useMemo(
@@ -1096,6 +1103,7 @@ export function ChatView({
       setDraft("");
       const submitted = questionForm.answerText(mentionDraft(body).text);
       for (const id of takeEditedMessages()) void outbox.cancel(id);
+      attachments.clear();
       return submitted;
     }
 
@@ -1260,14 +1268,17 @@ export function ChatView({
     if (writable) deliver(t("mobile.chat.keepWorkingMessage"), null, []);
   };
   const keepWorking = useCallback(() => latestKeepWorking.current(), []);
-  const latestCardReply = useRef<(text: string) => boolean>(() => false);
-  latestCardReply.current = (text) => {
+  const latestCardReply = useRef<(text: string, replyToMessageId: string) => boolean>(() => false);
+  latestCardReply.current = (text, replyToMessageId) => {
     const pending = sendsToQueue || awaitingTurn || outboxMessages.some((message) => message.state !== "sent");
     if (!writable || pending || !mounted.current || !stillShown(target.id)) return false;
-    deliver(text, null, []);
+    deliver(text, replyToMessageId, []);
     return true;
   };
-  const sendCardReply = useCallback((text: string) => latestCardReply.current(text), []);
+  const sendCardReply = useCallback(
+    (text: string, replyToMessageId: string) => latestCardReply.current(text, replyToMessageId),
+    [],
+  );
   const cancelReply = useCallback(() => setReplyTarget(null), []);
   const respondToApproval = useCallback(
     (approval: PendingApproval, decision: ApprovalDecision, scope?: ApprovalScope) =>
@@ -1364,6 +1375,8 @@ export function ChatView({
                 chatBackground={chatBackground}
                 onBack={leaveConversation}
                 threadMenu={threadMenu}
+                threadActions={threadActions}
+                title={threadTitle}
               />
               {target.kind === "agent" ? (
                 <ChatBackdropUndo
@@ -1457,7 +1470,13 @@ export function ChatView({
                   onDismissSelection={dismissSelection}
                   muted={muted}
                   showStarter={
-                    showStarter && serverOnline && canSend && ready && !activity && projectedMessages.length === 0
+                    starter &&
+                    showStarter &&
+                    serverOnline &&
+                    canSend &&
+                    ready &&
+                    !activity &&
+                    projectedMessages.length === 0
                   }
                   topInset={insets.top}
                   onRetryHistory={fetchHistory}
@@ -1626,6 +1645,7 @@ export function ChatView({
                     align="center"
                     className="pt-2 text-text-secondary"
                     style={{
+                      backgroundColor: chatBackground,
                       paddingLeft: insets.left + 24,
                       paddingRight: insets.right + 24,
                       paddingBottom: composerBottomGap(insets.bottom) + 6,

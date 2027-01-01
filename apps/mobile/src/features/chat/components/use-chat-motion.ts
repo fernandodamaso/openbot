@@ -671,7 +671,8 @@ export function useChatMotion(
         const animated = !reducedMotion;
         if (state.distanceFromEnd <= LANDED_DISTANCE) return;
         if (arrived <= visibleRoom()) glideToEnd(animated, startDrags);
-        else if (!afterOwnMessage) void list.scrollToIndex({ index, viewOffset: header + FOCUS_GAP, animated });
+        else if (!afterOwnMessage)
+          void list.scrollToIndex({ index, viewPosition: 0, viewOffset: header + FOCUS_GAP, animated });
       });
     },
     [atLatestNow, header, visibleRoom, reducedMotion, glideToEnd],

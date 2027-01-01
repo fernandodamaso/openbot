@@ -36,6 +36,8 @@ export const messages = {
     "{provider} non ha caricato gli strumenti di OpenBot, quindi questo agente non può usarli né contattare i suoi compagni. Una policy del team {provider} può bloccare i server MCP locali. Chiedi all’amministratore del team di consentirli, poi riprova.",
   "error.provider.acpToolsNotLoaded":
     "{provider} ha eseguito questo messaggio senza gli strumenti di OpenBot, quindi l’agente non ha potuto contattare i compagni, usare il browser né allegare file. Riprova.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} non è riuscito a caricare gli strumenti di OpenBot, quindi questo messaggio non è iniziato e non è stato svolto alcun lavoro. Attendi un momento, poi riprova.",
   "error.provider.acpToolsMissingInChat":
     "{provider} non ha caricato gli strumenti di OpenBot in questa chat, quindi qui l’agente non può contattare i compagni, usare il browser né allegare file. Avvia una nuova chat per caricarli di nuovo.",
   "error.provider.acpRefusesOpenBotTools":
@@ -202,6 +204,8 @@ export const messages = {
   "error.provider.codexManagedNotStarted":
     "ChatGPT è stato scaricato ma non è stato possibile avviarlo. Scaricalo di nuovo in OpenBot.",
   "error.provider.codexMissing": "ChatGPT non è stato scaricato. Scaricalo in OpenBot per continuare.",
+  "error.provider.codexToolHostMissing":
+    "A Codex manca un componente necessario per eseguire i comandi. In Impostazioni server > Provider > ChatGPT, usa la versione di OpenBot, o reinstalla Codex. Poi invia di nuovo il messaggio. Su un server, lo fa un proprietario o un amministratore.",
   "error.provider.claudeOutdated":
     "Claude Code {version} è troppo vecchio. OpenBot richiede la versione 2.1.232 o successiva.",
   "error.provider.claudeNotStarted": "Claude CLI è stata trovata ma non è stato possibile avviarla.",
@@ -251,6 +255,8 @@ export const messages = {
     "{provider} non riesce a connettersi al suo servizio. Controlla la connessione a internet, poi aggiorna i provider.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} non riesce a connettersi al suo servizio. Controlla la connessione a internet, poi riprova.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} non riesce a connettersi al suo servizio. Controlla la connessione a internet del computer che esegue questo agente e la sua VPN, il suo proxy o il suo firewall, se presenti. Poi riprova.\n{detail}",
   "error.provider.acpStartTimedOut":
     "{provider} non ha finito di avviarsi entro {seconds} s. Il computer potrebbe essere occupato.",
   "error.provider.acpModelsTimedOut":

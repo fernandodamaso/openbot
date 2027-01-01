@@ -21,6 +21,8 @@ export const messages = {
   "error.computerUse.changed": "A janela de destino mudou. Diga o que fazer agora.",
   "error.computerUse.promptInTheWay": "Uma mensagem do macOS cobre esse ponto. Responda a ela e peça de novo.",
   "error.computerUse.backgroundDrag": "Não posso arrastar nesta janela sem mover seu ponteiro. Interrompi a ação.",
+  "error.computerUse.protectedApp":
+    "Não posso controlar o OpenBot, gerenciadores de senhas, terminais nem configurações e ferramentas do sistema. Faça esta etapa por conta própria.",
   "error.computerUse.limit": "Pausei esta tarefa. Peça para eu continuar.",
   "error.computerUse.noDriver": "Este computador não tem um driver do Uso do computador.",
   "error.computerUse.socketPathTooLong":

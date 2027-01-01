@@ -190,7 +190,7 @@ function BackgroundVoiceCall({ request }: { request: ShortcutVoiceCallRequest })
       request.answer("no-voice");
       return;
     }
-    beginVoiceCall(target, "phone");
+    beginVoiceCall(target, "phone", { fromShortcut: true });
     const callId = useVoiceCall.getState().request?.id;
     if (!callId) {
       request.answer("declined");
@@ -248,7 +248,7 @@ function PendingVoiceCall({
       return;
     }
     if (callRunsWith(target)) return;
-    if (mode) beginVoiceCall(target, mode);
+    if (mode) beginVoiceCall(target, mode, { fromShortcut: true });
     else router.push("/settings/voice");
   }, [ready, request, agentId, serverId, viewOnly, live, phoneVoice]);
 

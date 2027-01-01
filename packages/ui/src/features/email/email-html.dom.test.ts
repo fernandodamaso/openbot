@@ -38,7 +38,7 @@ describe("cleanEmailHtml", () => {
         '<a id="web" href="https://example.com/x">c</a>',
         '<a id="mail" href="mailto:ann@example.com">d</a>',
         '<div id="box" onmouseover="alert(4)" style="color:red">e</div>',
-        '<img id="pic" src="x" onerror="alert(5)">',
+        '<img id="pic" name="createElement" src="x" onerror="alert(5)">',
       ].join(""),
       false,
     );
@@ -54,6 +54,7 @@ describe("cleanEmailHtml", () => {
     expect(page.getElementById("box")?.hasAttribute("onmouseover")).toBe(false);
     expect(page.getElementById("box")?.getAttribute("style")).toBe("color:red");
     expect(page.getElementById("pic")?.hasAttribute("onerror")).toBe(false);
+    expect(page.getElementById("pic")?.hasAttribute("name")).toBe(false);
     expect(page.getElementById("pic")?.hasAttribute("src")).toBe(false);
   });
 

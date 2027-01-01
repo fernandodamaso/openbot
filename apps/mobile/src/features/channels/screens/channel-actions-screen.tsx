@@ -6,16 +6,15 @@ import { LoadFailedView } from "@/shared/components/states/state-views";
 import { useText } from "@/shared/lib/text";
 import { ChannelTaskActions } from "../components/channel-task-actions";
 import { useChannelTaskCommand } from "../components/use-channel-task-command";
-import { useChannels } from "../components/use-channels";
+import { useChannel } from "../components/use-channels";
 import { channelRunAgentIds, channelTasksNeedingAction } from "../model/channel-task-actions";
 
 export function ChannelActionsScreen() {
   const { t } = useText();
   const { channelId, serverId } = useLocalSearchParams<{ channelId: string; serverId: string }>();
   const { agents, servers } = useMobileWorkspace();
-  const state = useChannels(serverId, channelId);
-  const page = state.pages.get(channelId);
-  const channel = state.channels.find((item) => item.id === channelId);
+  const state = useChannel(serverId, channelId);
+  const { page, summary: channel } = state;
   const online = servers.some((server) => server.id === serverId && server.state === "online");
   const members = agents.filter(
     (agent) => agent.serverId === serverId && channel?.members.some((member) => member.agentId === agent.id),

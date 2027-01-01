@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Kuyruktaki bir mesajı düzenliyorsunuz. Çalışmasına izin vermek için düzenlemeyi kaydedin veya iptal edin.",
   "composer.queueEdit.cancel": "Düzenlemeyi iptal et",
+  "composer.queueEdit.discardBody":
+    "Kuyruktaki başka bir mesajı düzenliyorsunuz. O mesajda kaydedilmemiş değişiklikleriniz kaybolacak.",
   "composer.feedbackFix.body":
     "#{number} numaralı rapor düzeltiliyor. İsteği gönderin veya raporu olduğu gibi bırakmak için iptal edin.",
   "composer.feedbackFix.cancel": "İptal",
@@ -185,6 +187,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Ses modeli hazır hale getirilemedi. Yeniden deneyin.",
   "composer.voice.noSpeechRecorded": "Konuşma kaydedilmedi.",
   "composer.voice.noSpeechDetected": "Konuşma algılanmadı.",
+  "composer.voice.notUnderstood": "Üzgünüm, anlayamadım. Lütfen tekrar söyleyin.",
   "composer.voice.otherLanguageOffer":
     "Dikte varsayılan olarak İngilizceyi ve seçtiğiniz dili yükler. Başka bir dil konuştuysanız paketini ({size}) yüklemek için o dili seçin.",
   "composer.voice.transcriptTooShort": "Bu kaydın yalnızca küçük bir kısmı metne döküldü.",
@@ -203,6 +206,7 @@ export const messages = {
   "composer.error.changeModel": "Model değiştirme başarısız oldu. Yeniden deneyin.",
   "composer.error.changeEffort": "Efor değiştirilemedi. Tekrar deneyin.",
   "composer.error.changeFastMode": "Hızlı mod değiştirilemedi. Tekrar deneyin.",
+  "composer.error.changeDaybreak": "Daybreak değiştirilemedi. Tekrar deneyin.",
   "composer.fastMode.confirmTitle": "Hızlı mod açılsın mı?",
   "composer.fastMode.confirmDescription":
     "Claude daha hızlı yanıt verir, ancak her token daha pahalıdır. Claude aboneliğinde hızlı mod, planınızda kullanım kalsa bile her zaman kullanım kredisi harcar.",
@@ -248,6 +252,15 @@ export const messages = {
   "composer.picker.section.tabs": "Tarayıcı sekmeleri",
   "composer.picker.section.threads": "Mesaj dizileri",
   "composer.picker.section.messages": "Mesajlarda",
+  "composer.runner.label": "Çalıştığı yer",
+  "composer.runner.menu": "Bu sohbetin bilgisayarı",
+  "composer.runner.copying": "Dosyalar kopyalanıyor {done}/{total}",
+  "composer.runner.offline": "Çevrimdışı",
+  "composer.runner.update": "Güncelleme gerekli",
+  "composer.runner.off": "Runner değil",
+  "composer.runner.noProvider": "AI sağlayıcısı yok",
+  "composer.runner.removed": "Kaldırılan bilgisayar",
+  "composer.runner.changeFailed": "Bilgisayar değiştirilemedi.",
   "composer.token.tab": "Tarayıcı sekmesi {name}",
   "composer.token.thread": "Mesaj dizisi {name}",
   "composer.token.unavailableTab": "Kapalı tarayıcı sekmesi {name}",

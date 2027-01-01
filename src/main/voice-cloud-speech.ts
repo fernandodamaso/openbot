@@ -2,8 +2,8 @@ import {
   type CloudSpeechModelId,
   type CloudSpeechModelInfo,
   type ElevenLabsSpeechVoice,
+  type LocalSpeechLanguage,
   type SpeechAudio,
-  type SpeechLanguage,
   VOICE_KEY_PROVIDER_NAMES,
   type XaiSpeechVoice,
 } from "@openbot/contracts/ipc";
@@ -29,7 +29,17 @@ const ELEVENLABS_MODELS: Partial<Record<CloudSpeechModelId, { modelId: string; l
   "elevenlabs-v4": { modelId: "eleven_v4", languageCode: true },
 };
 
-const ELEVENLABS_UNLISTED_LANGUAGES: ReadonlySet<SpeechLanguage> = new Set(["et", "lt", "lv", "sl"]);
+const ELEVENLABS_UNLISTED_LANGUAGES: ReadonlySet<LocalSpeechLanguage> = new Set([
+  "bn",
+  "et",
+  "fa",
+  "lt",
+  "lv",
+  "sl",
+  "th",
+  "ur",
+  "yue",
+]);
 
 const ELEVENLABS_VOICE_IDS: Record<ElevenLabsSpeechVoice, string> = {
   alice: "Xb7hH8MSUJpSbSDYk0k2",
@@ -40,7 +50,7 @@ const ELEVENLABS_VOICE_IDS: Record<ElevenLabsSpeechVoice, string> = {
   sarah: "EXAVITQu4vr4xnSDxMaL",
 };
 
-const XAI_LANGUAGES: Partial<Record<SpeechLanguage, string>> = {
+const XAI_LANGUAGES: Partial<Record<LocalSpeechLanguage, string>> = {
   ar: "ar-SA",
   de: "de",
   en: "en",
@@ -55,6 +65,7 @@ const XAI_LANGUAGES: Partial<Record<SpeechLanguage, string>> = {
   ru: "ru",
   tr: "tr",
   vi: "vi",
+  zh: "zh",
 };
 
 interface XaiSpeechBody {
@@ -67,7 +78,7 @@ interface XaiSpeechBody {
 interface ElevenLabsSpeechBody {
   text: string;
   model_id: string;
-  language_code?: SpeechLanguage;
+  language_code?: LocalSpeechLanguage;
 }
 
 const ErrorDetail = Schema.Union([
@@ -85,7 +96,7 @@ export interface CloudSpeechRequest {
   model: CloudSpeechModelInfo;
   key: string;
   text: string;
-  language: SpeechLanguage | null;
+  language: LocalSpeechLanguage | null;
   elevenLabsVoice: ElevenLabsSpeechVoice;
   xaiVoice: XaiSpeechVoice;
 }

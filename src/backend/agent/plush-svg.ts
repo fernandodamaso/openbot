@@ -1,18 +1,15 @@
 import { PLUSH_SHAPES, type PlushShapeId } from "@norbert_bodziony/bloub/plush";
-
-type Matrix = readonly [number, number, number, number, number, number];
-
-const IDENTITY: Matrix = [1, 0, 0, 1, 0, 0];
+import { IDENTITY_MATRIX, multiplyMatrix, parseSvgTransform, type SvgMatrix, svgTags } from "@openbot/brand/svg-markup";
 
 export interface PlushEyeLayer {
   alpha: number;
-  matrix: Matrix;
+  matrix: SvgMatrix;
   pieces: number[][];
   mask: number[][] | null;
 }
 
 interface PlushNode {
-  matrix: Matrix;
+  matrix: SvgMatrix;
   alpha: number;
   mask: number[][] | null;
   eye: PlushEyeLayer | null;
@@ -20,63 +17,17 @@ interface PlushNode {
   inMask: boolean;
 }
 
-function multiply(left: Matrix, right: Matrix): Matrix {
-  return [
-    left[0] * right[0] + left[2] * right[1],
-    left[1] * right[0] + left[3] * right[1],
-    left[0] * right[2] + left[2] * right[3],
-    left[1] * right[2] + left[3] * right[3],
-    left[0] * right[4] + left[2] * right[5] + left[4],
-    left[1] * right[4] + left[3] * right[5] + left[5],
-  ];
-}
-
-function transformOperation(name: string, values: number[]): Matrix {
-  const [a = 0, b, c = 0, d = 0, e = 0, f = 0] = values;
-  if (name === "translate") return [1, 0, 0, 1, a, b ?? 0];
-  if (name === "scale") return [a, 0, 0, b ?? a, 0, 0];
-  if (name === "matrix") return [a, b ?? 0, c, d, e, f];
-  if (name === "rotate") {
-    const angle = (a * Math.PI) / 180;
-    const turn: Matrix = [Math.cos(angle), Math.sin(angle), -Math.sin(angle), Math.cos(angle), 0, 0];
-    return multiply(multiply([1, 0, 0, 1, b ?? 0, c], turn), [1, 0, 0, 1, -(b ?? 0), -c]);
-  }
-  return IDENTITY;
-}
-
-function parseTransform(list: string | undefined): Matrix {
-  let matrix = IDENTITY;
-  for (const [, name = "", args = ""] of (list ?? "").matchAll(/(\w+)\(([^)]*)\)/gu)) {
-    matrix = multiply(
-      matrix,
-      transformOperation(
-        name,
-        args
-          .split(/[\s,]+/u)
-          .filter(Boolean)
-          .map(Number),
-      ),
-    );
-  }
-  return matrix;
-}
-
-function parseAttributes(source: string): Map<string, string> {
-  return new Map(Array.from(source.matchAll(/([\w:-]+)="([^"]*)"/gu), ([, key = "", value = ""]) => [key, value]));
-}
-
 export function parsePlushEyes(markup: string, pads: string[]): PlushEyeLayer[] {
   const eyes: PlushEyeLayer[] = [];
   const stack: PlushNode[] = [];
-  for (const [, closing, tag = "", source = "", selfClosing] of markup.matchAll(/<(\/?)([a-zA-Z]+)([^>]*?)(\/?)>/gu)) {
+  for (const { closing, selfClosing, name: tag, attributes: attrs } of svgTags(markup)) {
     if (closing) {
       stack.pop();
       continue;
     }
     const parent = stack.at(-1);
-    const attrs = parseAttributes(source);
     const node: PlushNode = {
-      matrix: parent ? multiply(parent.matrix, parseTransform(attrs.get("transform"))) : IDENTITY,
+      matrix: parent ? multiplyMatrix(parent.matrix, parseSvgTransform(attrs.get("transform"))) : IDENTITY_MATRIX,
       alpha: (parent?.alpha ?? 1) * Number(attrs.get("opacity") ?? 1),
       mask: tag === "g" && attrs.has("mask") ? [] : (parent?.mask ?? null),
       eye: parent?.eye ?? null,

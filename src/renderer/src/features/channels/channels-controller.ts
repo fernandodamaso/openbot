@@ -32,6 +32,8 @@ import { channelDraftId, createDraftThreadOnHost, forgetChannelDraftId } from ".
 import type { ChannelFoldersMode } from "./channel-folders-port";
 import type { ChannelsPort } from "./channels-port";
 
+const MESSAGE_SEARCH_PAGES = 40;
+
 interface ChannelsState {
   channels: ChannelSummary[];
   threads: ChannelSideThread[];
@@ -774,6 +776,19 @@ export function createChannelsController(env: ChannelsEnvironment) {
         });
     }
   }
+  async function openMessage(channelId: string, messageId: string): Promise<boolean> {
+    const account = env.scopeKey();
+    const shown = () => !disposed && account === env.scopeKey() && state.selectedId === channelId;
+    const found = () => !!state.page?.messages.some((message) => message.id === messageId);
+    await open(channelId);
+    for (let page = 0; page < MESSAGE_SEARCH_PAGES && shown() && !found(); page += 1) {
+      const cursor = state.page?.olderCursor;
+      await loadOlder();
+      flush();
+      if (state.page?.olderCursor === cursor) break;
+    }
+    return shown() && found();
+  }
   createEffect(
     () => ({ scope: env.scopeKey(), supported: supported() }),
     (next, previous) => {
@@ -1071,6 +1086,7 @@ export function createChannelsController(env: ChannelsEnvironment) {
     laterSentMessage,
     perform,
     loadOlder,
+    openMessage,
     close: () => {
       env.writeSelection(null);
       const current = state.page;

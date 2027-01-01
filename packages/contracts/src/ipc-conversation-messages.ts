@@ -126,6 +126,10 @@ export function takesTypedAnswer(question: AgentPromptQuestion, picked: number):
   return question.typedTextApart === true || takesMoreChoices(question, picked);
 }
 
+export function promptQuestionText({ id, question }: AgentPromptQuestion, translate: (text: string) => string): string {
+  return id === MCP_ELICITATION_DECISION_QUESTION_ID ? translate(question) : question;
+}
+
 export function promptQuestionDetail(
   { detail, maxChoices }: AgentPromptQuestion,
   translate: (text: string) => string,

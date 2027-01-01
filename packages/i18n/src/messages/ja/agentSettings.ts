@@ -115,6 +115,7 @@ export const messages = {
   "agentSettings.groups.brain": "頭脳",
   "agentSettings.groups.knows": "知識",
   "agentSettings.groups.does": "実行",
+  "agentSettings.groups.browser": "ブラウザー",
   "agentSettings.groups.rules": "ルール",
   "agentSettings.saveFailed": "エージェントの設定を保存できませんでした。",
   "agentSettings.voice.title": "声",
@@ -160,6 +161,7 @@ export const messages = {
   "agentSettings.avatar.style": "アバターのスタイル",
   "agentSettings.avatar.stylePlush": "ぬいぐるみ",
   "agentSettings.avatar.styleFlat": "フラット",
+  "agentSettings.avatar.styleGlow": "グロー",
   "agentSettings.avatar.shapes": "アバターの形",
   "agentSettings.avatar.shapeOption": "形 {number}",
   "agentSettings.avatar.eyes": "目",
@@ -319,6 +321,19 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "http:// または https:// で始まるサーバーアドレスを入力してください。",
   "agentSettings.memorySource.bankInvalid": "メモリーバンク名はもっと短く入力してください。",
   "agentSettings.memorySource.readFailed": "メモリー設定を読み込めませんでした。",
+  "agentSettings.browserComputer.label": "自分のコンピュータ経由で閲覧",
+  "agentSettings.browserComputer.memberLabel": "メンバーのコンピュータ経由で閲覧",
+  "agentSettings.browserComputer.off":
+    "エージェントはサーバーから閲覧します。オンにすると、OpenBot を開いている間、このサーバーのすべてのエージェントがこのコンピュータのインターネット接続を使って閲覧します。",
+  "agentSettings.browserComputer.online":
+    "{computer}はオンラインです。このサーバーのすべてのエージェントがこのコンピュータ経由で閲覧します。",
+  "agentSettings.browserComputer.offline":
+    "{computer}はオフラインです。オンラインに戻るまで、エージェントはサーバーから閲覧します。",
+  "agentSettings.browserComputer.desktopOnly":
+    "エージェントはサーバーから閲覧します。自分のコンピュータを使うには、OpenBot のデスクトップアプリでオンにしてください。",
+  "agentSettings.browserComputer.ownProxy":
+    "このブラウザープロファイルには専用のプロキシ {proxy} があります。コンピュータは使用しません。",
+  "agentSettings.browserComputer.failed": "ブラウザーの接続を変更できませんでした。",
   "agentSettings.browserProfile.label": "ブラウザープロファイル",
   "agentSettings.browserProfile.shared": "共有",
   "agentSettings.browserProfile.agent": "このエージェントのみ",

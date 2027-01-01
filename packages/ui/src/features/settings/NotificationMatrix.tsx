@@ -1,5 +1,6 @@
 import { SERVER_NOTIFICATION_LEVELS, type ServerNotificationLevel } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
+import { NOTIFICATION_PAUSES, notificationPauseEnd } from "@openbot/team-client/notification-rules";
 import { classifyFailure } from "@openbot/telemetry";
 import {
   Badge,
@@ -23,9 +24,10 @@ import {
 import type { JSX } from "@solidjs/web";
 import { createEffect, createStore, For, onCleanup, Show, untrack } from "solid-js";
 import type { AgentProfile } from "../../data";
+import { spotlight } from "../../spotlight";
 import { useText } from "../../text";
 import { AgentFace } from "../agents/AgentFace";
-import { SERVER_MUTE_CHOICES, serverMuteDescription } from "../servers/ServerActionItems";
+import { NOTIFICATION_PAUSE_LABELS, notificationPauseText } from "../servers/ServerActionItems";
 import { ServerMark } from "../servers/ServerRail";
 
 export interface NotificationMatrixAgent extends Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarUrl"> {
@@ -58,7 +60,7 @@ export interface NotificationMatrixProps {
   device: "computer" | "browser";
   onSetServerLevel: (serverId: string, level: ServerNotificationLevel) => Promise<void>;
   onSetAgentLevel: (serverId: string, agentId: string, level: ServerNotificationLevel | null) => Promise<void>;
-  onMute: (serverId: string, durationMs: number | null) => Promise<void>;
+  onMute: (serverId: string, durationMs: number) => Promise<void>;
   onUnmute: (serverId: string) => Promise<void>;
   onRetry?: ((serverId: string) => void) | undefined;
   focusRequest?: { serverId: string; nonce: number } | null | undefined;
@@ -177,6 +179,7 @@ export function NotificationMatrix(props: NotificationMatrixProps) {
         const card = serverCards.get(request.serverId);
         if (!card) return;
         card.scrollIntoView({ block: "start" });
+        spotlight(() => serverCards.get(request.serverId) ?? null);
         const target =
           card.querySelector<HTMLElement>('.notification-matrix-level[aria-selected="true"]:not(:disabled)') ??
           card.querySelector<HTMLElement>("button:not(:disabled)");
@@ -320,7 +323,7 @@ function ServerNotes(props: { server: NotificationMatrixServer; device: Notifica
       if (server.agents.status === "unsupported") keys.push("settings.notificationMatrix.updateServer");
     }
     const texts = keys.map((key) => t(key));
-    if (server.muted) texts.unshift(serverMuteDescription({ notificationsMutedUntil: server.mutedUntil }, t, format));
+    if (server.muted) texts.unshift(notificationPauseText(server.mutedUntil, t, format));
     return texts;
   };
   return (
@@ -400,7 +403,7 @@ function MuteMenu(props: {
   name: string;
   muted: boolean;
   menuMount: HTMLElement | undefined;
-  onMute: (durationMs: number | null) => void;
+  onMute: (durationMs: number) => void;
   onUnmute: () => void;
 }) {
   const { t } = useText();
@@ -419,14 +422,19 @@ function MuteMenu(props: {
           <Show when={props.muted}>
             <DropdownMenu.Item onSelect={() => props.onUnmute()}>
               <Bell class="agent-context-icon size-4" aria-hidden="true" />
-              <span>{t("server.rail.unmute")}</span>
+              <span>{t("server.pause.resumeNow")}</span>
             </DropdownMenu.Item>
             <DropdownMenu.Separator />
           </Show>
-          <For each={SERVER_MUTE_CHOICES}>
-            {(choice) => (
-              <DropdownMenu.Item onSelect={() => props.onMute(choice.durationMs ?? null)}>
-                <span>{t(choice.label)}</span>
+          <For each={NOTIFICATION_PAUSES}>
+            {(pause) => (
+              <DropdownMenu.Item
+                onSelect={() => {
+                  const now = Date.now();
+                  props.onMute(notificationPauseEnd(pause, now) - now);
+                }}
+              >
+                <span>{t(NOTIFICATION_PAUSE_LABELS[pause])}</span>
               </DropdownMenu.Item>
             )}
           </For>

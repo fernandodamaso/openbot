@@ -805,6 +805,8 @@ export class VaultService {
             .apiKeys.filter((item) => item.agents === undefined)
             .map((item) => ({ name: item.name, value: item.key }))
         : [],
+    apiKeyAgentIds: () =>
+      this.#status === "ready" ? this.#store.read().apiKeys.flatMap((item) => item.agents ?? []) : [],
     hasCards: (agentId) =>
       this.#status === "ready" && this.#store.read().cards.some((item) => vaultItemAllows(item, agentId)),
     hasContacts: (agentId) =>

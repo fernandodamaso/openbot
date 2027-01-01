@@ -1,4 +1,5 @@
-import type { AgentPromptQuestion } from "@openbot/contracts/ipc";
+import { type AgentPromptQuestion, MCP_ELICITATION_DECISION_QUESTION_ID } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { Pencil, Search, Sparkles } from "@openbot/ui";
 import { QuestionPromptBubble } from "@openbot/ui/components/QuestionPromptBubble";
 import { fn } from "storybook/test";
@@ -54,6 +55,36 @@ const multipleQuestions: AgentPromptQuestion[] = [
     ],
   },
 ];
+
+const appConsentQuestion: AgentPromptQuestion[] = [
+  {
+    id: MCP_ELICITATION_DECISION_QUESTION_ID,
+    header: "My notes",
+    question: sourceText("status.agent.appConsentQuestion", { name: "Iris", app: "My notes" }),
+    detail: "Create a note\nTitle: Router login\nBody: Kitchen shelf.",
+    isSecret: false,
+    options: [
+      {
+        label: sourceText("status.agent.mcpConsentAllowOnce"),
+        description: sourceText("status.agent.appConsentAllowOnceDetail"),
+      },
+      {
+        label: sourceText("status.agent.mcpConsentAllowAlways"),
+        description: sourceText("status.agent.mcpConsentAllowAlwaysToolDetail", { name: "My notes" }),
+      },
+      {
+        label: sourceText("status.agent.mcpConsentDecline"),
+        description: sourceText("status.agent.appConsentDeclineDetail"),
+      },
+    ],
+  },
+];
+
+const consentAnswer = (label: string, answeredBy?: string) => ({
+  status: "answered" as const,
+  ...(answeredBy ? { answeredBy } : {}),
+  responses: { [MCP_ELICITATION_DECISION_QUESTION_ID]: { status: "answered" as const, answers: [label] } },
+});
 
 const customQuestion: AgentPromptQuestion[] = [
   {
@@ -153,6 +184,24 @@ export const InChat: Story = {
 };
 
 export const SingleQuestion: Story = {};
+
+export const AppConsent: Story = {
+  args: { questions: appConsentQuestion, onSubmit: fn(async () => true) },
+};
+
+export const AppConsentAllowed: Story = {
+  args: {
+    questions: appConsentQuestion,
+    resolution: consentAnswer(sourceText("status.agent.mcpConsentAllowOnce"), "Anna"),
+  },
+};
+
+export const AppConsentDeclined: Story = {
+  args: {
+    questions: appConsentQuestion,
+    resolution: consentAnswer(sourceText("status.agent.mcpConsentDecline")),
+  },
+};
 
 export const ChoicesOnly: Story = {
   args: { questions: singleQuestion, allowCustomAnswer: false },

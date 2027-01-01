@@ -3,7 +3,7 @@ import { memo } from "react";
 import { Pressable } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { ThreadAgentAvatar } from "@/features/servers/components/thread-agent-avatar";
-import { THREAD_ROW_EDGE } from "@/features/servers/components/thread-list-row";
+import { THREAD_ROW_EDGE } from "@/features/servers/components/thread-row-frame";
 import type { ThreadAgentGroup } from "@/features/servers/model/thread-list";
 import type { MobileAgent } from "@/features/workspace/model/workspace-types";
 import { haptics } from "@/shared/lib/haptics";

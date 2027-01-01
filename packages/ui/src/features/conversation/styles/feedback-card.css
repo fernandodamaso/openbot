@@ -10,14 +10,15 @@
 
 .feedback-offer-quote strong {
   color: var(--openbot-text-primary);
-  font-weight: var(--openbot-weight-medium);
+  font-weight: var(--openbot-weight-regular);
   overflow-wrap: anywhere;
 }
 
 .feedback-offer-quote p {
   margin: 0;
-  font-size: var(--openbot-text-md);
-  line-height: var(--openbot-leading-md);
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
   white-space: pre-line;
   overflow-wrap: anywhere;
 }

@@ -222,6 +222,7 @@ const refuse = (error, text) => {
   assistant(text, { error });
   result({ is_error: true, result: text });
 };
+const endlessTasks = [];
 let retryTimer = null;
 let ignoresStop = false;
 const stopRetries = () => {
@@ -268,14 +269,14 @@ const turn = (message) => {
       stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
     for (const { callId, task } of commands)
       write({ type: "system", subtype: "task_started", tool_use_id: callId, ...task, session_id: sessionId, uuid: randomUUID() });
-    write({ type: "system", subtype: "background_tasks_changed", tasks: commands.map(({ task }) => task), session_id: sessionId, uuid: randomUUID() });
+    write({ type: "system", subtype: "background_tasks_changed", tasks: [...endlessTasks, ...commands.map(({ task }) => task)], session_id: sessionId, uuid: randomUUID() });
     write({ type: "user", message: { role: "user", content: commands.map(({ callId, task }) => ({ type: "tool_result", tool_use_id: callId, content: "Command running in background with ID: " + task.task_id })) },
       parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
     assistant("The build and the lint run in the background.");
     result({ is_error: false, result: "The build and the lint run in the background." });
     setTimeout(() => {
       const watching = commands.filter(({ name }) => name === "watch");
-      write({ type: "system", subtype: "background_tasks_changed", tasks: watching.map(({ task }) => task), session_id: sessionId, uuid: randomUUID() });
+      write({ type: "system", subtype: "background_tasks_changed", tasks: [...endlessTasks, ...watching.map(({ task }) => task)], session_id: sessionId, uuid: randomUUID() });
       for (const { name, callId, task } of commands.filter(({ name }) => name !== "watch"))
         write({ type: "system", subtype: "task_notification", task_id: task.task_id, tool_use_id: callId, status: "completed",
           summary: 'Background command "npm run ' + name + '" completed (exit code 0)', output_file: "/tmp/" + name + "-output.txt", session_id: sessionId, uuid: randomUUID() });
@@ -298,7 +299,8 @@ const turn = (message) => {
       content: [{ type: "tool_use", id: callId, name: "Bash", input: { command: "npm run build", run_in_background: true } }],
       stop_reason: null, usage: { input_tokens: 1, output_tokens: 1 } }, parent_tool_use_id: null, session_id: sessionId, uuid: randomUUID() });
     write({ type: "system", subtype: "task_started", tool_use_id: callId, ...task, session_id: sessionId, uuid: randomUUID() });
-    write({ type: "system", subtype: "background_tasks_changed", tasks: [task], session_id: sessionId, uuid: randomUUID() });
+    write({ type: "system", subtype: "background_tasks_changed", tasks: [...endlessTasks, task], session_id: sessionId, uuid: randomUUID() });
+    if (input.includes("switch-wait-forever")) endlessTasks.push(task);
     const endTurn = () => {
       if (input.includes("switch-wait-held") && !fs.existsSync(${JSON.stringify(heldTurnFile)})) return setTimeout(endTurn, 25);
       assistant("The build runs in the background.");
@@ -4311,6 +4313,69 @@ try {
       return { startedPid: started.pid, continuedPid: stopped?.pid };
     });
   }
+
+  await check(
+    "answered messages whose background work a move stops stay in the chat and continue in one turn",
+    async () => {
+      const { agent, second } = await agentWithSecondAccount("Answered");
+      await runCauseEffect(service.updateAgent({ agentId: agent.id, backupModels: accountBackup(second.id) }));
+      const before = turns().length;
+      const texts = [
+        "switch-wait-forever: keep the first build running.",
+        "switch-wait-forever: keep the second build running.",
+        "usage-watch: build and watch in the background, then deploy.",
+      ];
+      const answered: string[] = [];
+      for (const text of texts) {
+        const outcome = await send(agent.id, text);
+        assert.equal(outcome.status, "completed", "The agent answers the message.");
+        answered.push(outcome.deliveryId);
+      }
+      const since = events.length;
+      const continued = () =>
+        turns()
+          .slice(before)
+          .filter((turn) => turn.config !== defaultClaudeConfig);
+      await waitFor("the stopped work to continue on the backup", () => continued().length > 0);
+      assert.equal((await send(agent.id, "What is the state?")).status, "completed");
+      const [first, next, ...more] = continued();
+      for (const text of texts) assert.ok(first?.input.includes(text), "One turn continues every answered message.");
+      assert.ok(next?.input.includes("What is the state?"), "The new message runs after that turn.");
+      assert.ok(!next?.input.includes("Continue the unfinished task"), "The answered messages do not run again.");
+      assert.deepEqual(more, [], "No other turn runs.");
+      const left = events
+        .slice(since)
+        .flatMap((event) =>
+          event.type === "conversation" && event.snapshot.agentId === agent.id ? [event.snapshot.messages] : [],
+        )
+        .filter((messages) =>
+          answered
+            .slice(0, 2)
+            .some((id) => messages.find((message) => message.id === id)?.delivery?.status === "queued"),
+        );
+      assert.deepEqual(left, [], "An answered message does not leave the chat for the queue.");
+      assert.equal(agentOf(agent.id).providerAccountId, second.id, "The agent is on its backup account.");
+      await restart();
+      return { continued: continued().length };
+    },
+  );
+
+  await check("a usage limit with no backup model shows the waiting request in the queue", async () => {
+    failing([]);
+    const agent = await createReady("Limited");
+    const outcome = await send(agent.id, "usage-watch: build and watch in the background, then deploy.");
+    assert.equal(outcome.status, "completed", "The agent answers the message.");
+    await waitFor("the request to wait for the limit", () =>
+      service
+        .listQueue(agent.id)
+        .deliveries.some(
+          ({ id, status, position }) => id === outcome.deliveryId && status === "queued" && position === 1,
+        ),
+    );
+    await runCauseEffect(service.cancelQueuedMessage(agent.id, outcome.deliveryId));
+    assert.equal(mailbox.getDelivery(outcome.deliveryId)?.delivery.status, "cancelled", "The user can take it back.");
+    await restart();
+  });
 
   for (const place of ["channel", "closed task"] as const) {
     await check(`an account change does not wait for background work in a ${place}`, async () => {

@@ -34,6 +34,9 @@ export const messages = {
   "followUps.goalDetail": "« Vous voulez une liste de tâches pour le lancement ? »",
   "followUps.ideaDetail": "Conserver les suggestions pour plus tard, sans alerte.",
   "followUps.agentChats": "Discussions avec les agents",
+  "followUps.channels": "Canaux",
+  "followUps.channelsDetail":
+    "Seuls vos messages dans les canaux cochés servent de source. Si vous décochez un canal, OpenBot ne l’utilise pas.",
   "followUps.checkNow": "Vérifier",
   "followUps.sourceNotice":
     "Le fournisseur du modèle voit des extraits de vos messages et vos priorités. Les vérifications peuvent utiliser votre forfait ou vos crédits. OpenBot n’envoie jamais de brouillons.",

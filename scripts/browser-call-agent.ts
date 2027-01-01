@@ -1144,20 +1144,23 @@ export async function testTranscript(
       avatar: async (page) => {
         const plush = await runCauseEffect(meetAvatar(page, agent, null));
         assert(plush.kind === "plush", "The agent must join with its plush avatar.");
-        assert(plush.body && plush.ball && plush.pads.length, "The plush avatar must carry its felt pictures.");
-        assert(plush.idle.length && plush.idle.every((eyes) => eyes.length && eyes.every((eye) => eye.pieces.length)));
-        assert(new Set(plush.idle.map((eyes) => JSON.stringify(eyes))).size > 1, "The plush eyes must move.");
+        assert(plush.body && plush.pads.length, "The plush avatar must carry its felt pictures.");
+        const { quiet, attentive, happy } = plush.faces;
+        for (const { frames } of [quiet, attentive, happy]) {
+          assert(frames.length && frames.every((eyes) => eyes.length && eyes.every((eye) => eye.pieces.length)));
+          assert(new Set(frames.map((eyes) => JSON.stringify(eyes))).size > 1, "The plush eyes must move.");
+        }
+        assert.notDeepEqual(attentive.frames, happy.frames, "The plush must change its face for an answer.");
         assert(
-          plush.idle.some((eyes) => eyes.some((eye) => eye.mask?.length)),
+          quiet.frames.some((eyes) => eyes.some((eye) => eye.mask?.length)),
           "The plush must blink.",
         );
-        assert(
-          plush.thinking.every((balls) => balls.length === 3),
-          "The plush must show three thinking balls.",
-        );
         const flat = await runCauseEffect(meetAvatar(page, { ...agent, avatarSeed: "notes:flat:0" }, null));
-        assert(flat.kind === "flat" && flat.idle.every((frame) => frame.body), "The flat avatar must draw its body.");
-        assert(new Set(flat.idle.map((frame) => frame.eyes.map((eye) => eye[1]).join())).size > 1);
+        assert(
+          flat.kind === "flat" && flat.faces.quiet.frames.every((eyes) => eyes.length),
+          "The flat avatar must have eyes.",
+        );
+        assert(new Set(flat.faces.quiet.frames.map((eyes) => eyes.map((eye) => eye.matrix.join()).join())).size > 1);
         const bytes = Buffer.from(plush.body, "base64");
         const updated = await runCauseEffect(store.setAvatar(agent.id, { bytes, mimeType: "image/png" }));
         const uploaded = await runCauseEffect(meetAvatar(page, updated, store.resolveAvatar(agent.id)));

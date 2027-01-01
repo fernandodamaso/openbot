@@ -32,6 +32,8 @@ export const messages = {
   "followUps.goalDetail": "“需要我列一份发布清单吗？”",
   "followUps.ideaDetail": "保存建议供日后查看，不发送提醒。",
   "followUps.agentChats": "助手对话",
+  "followUps.channels": "频道",
+  "followUps.channelsDetail": "只使用你在已勾选频道中发送的消息。取消勾选某个频道后，OpenBot 不会使用它。",
   "followUps.checkNow": "立即检查",
   "followUps.sourceNotice":
     "模型提供商会看到部分消息和你的优先事项。检查可能会消耗套餐额度或点数。OpenBot 绝不会发送草稿。",

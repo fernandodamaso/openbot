@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
+import type { EmailErrorCode, WorkflowGraph, WorkflowNode } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Exit, Scope } from "effect";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -22,6 +22,9 @@ import { workflowScheduleDueAt } from "../src/backend/workflows/workflow-trigger
 import { createWorkflows, type WorkflowEmailFailure, type WorkflowsHandle } from "../src/backend/workflows/workflows";
 import { receiveArrivals } from "../src/main/email/email-arrivals";
 import { emailError } from "../src/main/email/email-errors";
+import { EmailThrottle } from "../src/main/email/email-throttle";
+import { EmailWatcher } from "../src/main/email/email-watcher";
+import { ArrivalMailServer } from "./arrival-mail-server";
 import { makeCheck } from "./e2e-report";
 import { ended, newestRun, node, stepOf, workflowWith } from "./workflow-e2e-support";
 
@@ -153,6 +156,155 @@ async function open() {
     }),
   );
   return service;
+}
+
+async function checkWatcher() {
+  const mail = new ArrivalMailServer();
+  const port = await mail.listen(directory);
+  const server = { host: "127.0.0.1", port, security: "tls" as const };
+  const access = {
+    account: {
+      id: MAILBOX,
+      address: "support@example.com",
+      name: "Support",
+      hue: 210,
+      username: "support@example.com",
+      imap: server,
+      smtp: server,
+      providerId: null,
+      savesSent: false,
+      aliases: [],
+      aliasesFound: true,
+      catchAll: false,
+    },
+    password: "test",
+  };
+  const found: string[] = [];
+  const states: (EmailErrorCode | null)[] = [];
+  const watcher = new EmailWatcher({
+    rules: () => [{ accountId: MAILBOX, address: "news@example.com", folderPath: "INBOX/News" }],
+    domainRules: () => [],
+    onMail: () => undefined,
+    wantsArrivals: () => true,
+    onArrived: (arrivals) => {
+      found.push(...arrivals.map((arrival) => `${arrival.subject} in ${arrival.folderPath}`));
+    },
+    onState: (_accountId, error) => {
+      states.push(error);
+    },
+    throttle: new EmailThrottle(() => undefined),
+  });
+  const until = async (ready: () => boolean) => {
+    for (let tries = 0; tries < 200 && !ready(); tries += 1) await Effect.runPromise(Effect.sleep(50));
+    await Effect.runPromise(Effect.sleep(100));
+  };
+  const nextSearch = async (act: () => void | Promise<void>) => {
+    const before = mail.searches.length;
+    await act();
+    await until(() => mail.searches.length > before);
+  };
+  const connect = () => Effect.runPromise(watcher.restart([access]));
+  const arrive = (subject: string) =>
+    nextSearch(() => {
+      mail.add(subject);
+      mail.signal();
+    });
+  const foundOnly = (subjects: string[]) => found.splice(0).join() === subjects.join();
+  try {
+    mail.add("old");
+    await nextSearch(connect);
+    await arrive("one");
+    check("the watcher reports a new email", foundOnly(["one in INBOX"]), { found });
+
+    mail.hiddenFromFetch.add(mail.add("news", "news@example.com"));
+    await arrive("two");
+    check("an email that the mail server does not return holds no later email", foundOnly(["two in INBOX"]), { found });
+    mail.hiddenFromFetch.clear();
+    await arrive("three");
+    check(
+      "the watcher asks again for that email, and moves it by its sender rule",
+      found.toSorted().join() === "news in INBOX/News,three in INBOX" && mail.moved.join() === "news -> INBOX/News",
+      { found, moved: mail.moved },
+    );
+    found.length = 0;
+
+    await Effect.runPromise(watcher.stop());
+    const late = mail.add("late");
+    mail.hiddenFromSearch.add(late);
+    await nextSearch(connect);
+    mail.hiddenFromSearch.clear();
+    await arrive("four");
+    check(
+      "an email that the first search of a new connection does not show is found later",
+      found.toSorted().join() === "four in INBOX,late in INBOX",
+      { found, searches: mail.searches },
+    );
+    found.length = 0;
+
+    mail.hiddenFromFetch.add(mail.add("kept"));
+    await nextSearch(() => mail.signal());
+    mail.refuseSearch = true;
+    await arrive("five");
+    mail.refuseSearch = false;
+    mail.hiddenFromFetch.clear();
+    await nextSearch(connect);
+    check(
+      "a refused search and a new connection keep the missing email",
+      found.toSorted().join() === "five in INBOX,kept in INBOX",
+      { found, searches: mail.searches },
+    );
+    found.length = 0;
+
+    const deleted = mail.add("deleted");
+    mail.hiddenFromFetch.add(deleted);
+    await nextSearch(() => mail.signal());
+    mail.remove(deleted);
+    await arrive("six");
+    await arrive("seven");
+    check(
+      "the watcher stops asking for a deleted email",
+      foundOnly(["six in INBOX", "seven in INBOX"]) && !mail.searches.at(-1)?.includes(`${deleted},`),
+      { found, searches: mail.searches },
+    );
+
+    mail.hiddenFromFetch.add(mail.add("stale"));
+    await nextSearch(() => mail.signal());
+    mail.hiddenFromFetch.clear();
+    mail.validity += 1;
+    await nextSearch(connect);
+    await arrive("eight");
+    check("a new inbox state forgets the missing email", foundOnly(["eight in INBOX"]), { found });
+
+    mail.sendUidNext = false;
+    mail.validity += 1;
+    mail.moved.length = 0;
+    await nextSearch(connect);
+    await arrive("nine");
+    mail.add("offer", "news@example.com");
+    await nextSearch(() => mail.signal());
+    await until(() => found.length > 1);
+    check(
+      "a mail server that does not send UIDNEXT gives only the new emails, and the sender rule moves its email",
+      foundOnly(["nine in INBOX", "offer in INBOX/News"]) && mail.moved.join() === "offer -> INBOX/News",
+      { found, moved: mail.moved, searches: mail.searches },
+    );
+
+    mail.validity += 1;
+    mail.refuseLastUid = true;
+    await connect();
+    await until(() => states.at(-1) === "server");
+    check("a refused request for the last email shows an error", states.at(-1) === "server", { states });
+    await nextSearch(connect);
+    await arrive("ten");
+    check(
+      "the next connection gives the new email and no old email",
+      foundOnly(["ten in INBOX"]) && states.at(-1) === null,
+      { found, states },
+    );
+  } finally {
+    await Effect.runPromise(watcher.stop());
+    mail.close();
+  }
 }
 
 async function close() {
@@ -441,6 +593,8 @@ try {
   await Effect.runPromise(Scope.close(background, Exit.void));
   await Effect.runPromise(Effect.sleep(80));
   check("no try is left after the email service closes", triesOf("order closed").join() === "false");
+
+  await checkWatcher();
 
   const hook = await workflowWith(workflows, "Hook", graphOf(webhookTrigger));
   const now = new Date().toISOString();

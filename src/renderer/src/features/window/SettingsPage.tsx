@@ -2,7 +2,6 @@ import type { ConnectorId } from "@openbot/contracts/ipc";
 import { type AppTextKey, translateFor } from "@openbot/i18n";
 import { Button, Server, Store } from "@openbot/ui";
 import { CONNECTOR_LISTINGS } from "@openbot/ui/features/connectors/connector-catalog";
-import { waitForSettingRow } from "@openbot/ui/features/conversation/agent-setting-links";
 import { createEffect, createSignal, For, flush, onCleanup, Show } from "solid-js";
 import { useI18n } from "../../i18n-context";
 import { usePlatform } from "../../platform";
@@ -20,6 +19,7 @@ import {
 import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { useSettings } from "../settings/settings-context";
+import { showSettingsRow, spotlightSettingsRow } from "../settings/settings-row-reveal";
 import {
   navItem,
   navItems,
@@ -215,6 +215,10 @@ export function SettingsPage(props: { kind: SettingsKind; followUps: FollowUpSea
   const [contentElement, setContentElement] = createSignal<HTMLElement | undefined>();
   let nav: HTMLElement | undefined;
 
+  const clearSearchMatch = (root: HTMLElement) => {
+    for (const marked of root.querySelectorAll("[data-search-match]")) marked.removeAttribute("data-search-match");
+  };
+
   const openResult = (row: SearchRow) => {
     setQuery("");
     if ("app" in row) {
@@ -234,36 +238,12 @@ export function SettingsPage(props: { kind: SettingsKind; followUps: FollowUpSea
     else settings.openAppSettings(null, row.tab);
     flush();
     if (!content) return;
-    for (const marked of content.querySelectorAll("[data-search-match]")) marked.removeAttribute("data-search-match");
-    if (row.anchor) markRow(content, row.tab, row.anchor);
-  };
-
-  const markRow = (root: HTMLElement, tab: SettingsTab, anchor: AppTextKey): boolean => {
-    const selector: string = `.settings-modal-tab-panel[data-tab="${tab}"] [data-settings-row="${anchor}"]`;
-    const found = root.querySelector(selector);
-    const target = found?.closest(".settings-modal-card > *") ?? found;
-    if (!(target instanceof HTMLElement)) return false;
-    for (const marked of root.querySelectorAll("[data-search-match]")) marked.removeAttribute("data-search-match");
-    if (target.getAttribute("role") === "tab") {
-      target.scrollIntoView({ block: "nearest" });
-      requestAnimationFrame(() => target.focus({ preventScroll: true }));
-      return true;
+    clearSearchMatch(content);
+    if (row.anchor) {
+      showSettingsRow(content, { tab: row.tab, anchor: row.anchor }, (target) =>
+        target.setAttribute("data-search-match", ""),
+      );
     }
-    for (
-      let details = target.closest("details");
-      details;
-      details = details.parentElement?.closest("details") ?? null
-    ) {
-      details.open = true;
-    }
-    target.setAttribute("data-search-match", "");
-    target.scrollIntoView({ block: "center" });
-    const control =
-      target.tagName === "SUMMARY"
-        ? target
-        : target.querySelector<HTMLElement>("summary, button, input, select, [tabindex]");
-    control?.focus({ preventScroll: true });
-    return true;
   };
 
   let handledRowNonce = 0;
@@ -272,8 +252,8 @@ export function SettingsPage(props: { kind: SettingsKind; followUps: FollowUpSea
     ({ request, root }) => {
       if (props.kind !== "personal" || !request || !root || request.nonce === handledRowNonce) return;
       handledRowNonce = request.nonce;
-      if (markRow(root, request.tab, request.anchor)) return;
-      return waitForSettingRow(root, () => markRow(root, request.tab, request.anchor));
+      clearSearchMatch(root);
+      return spotlightSettingsRow(root, request, request.suggestedBy);
     },
   );
 

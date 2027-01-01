@@ -38,8 +38,15 @@ export class ThreadModels extends LaneModels {
     return this.lastRanOwnModel(agent, threadId) || this.choice(threadId) !== null;
   }
 
-  override lastRunAgent(agent: AgentSummary, threadId: string, sessionThreadId: string | null): AgentSummary {
-    return this.leavesAgent(agent, threadId) ? super.lastRunAgent(agent, threadId, sessionThreadId) : agent;
+  override lastRunAgent(
+    agent: AgentSummary,
+    threadId: string,
+    sessionThreadId: string | null,
+    movesToBackup = true,
+  ): AgentSummary {
+    return this.leavesAgent(agent, threadId)
+      ? super.lastRunAgent(agent, threadId, sessionThreadId, movesToBackup)
+      : agent;
   }
 
   move(agent: AgentSummary, threadId: string, run: AgentSummary): ThreadModelMove | null {

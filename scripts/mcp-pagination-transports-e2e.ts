@@ -227,9 +227,11 @@ async function probeRelayedEndpoint(
 
     const first = CallToolResultSchema.parse(await client.callTool({ name: "dump_big", arguments: {} }));
     const page1Bytes = Buffer.byteLength(JSON.stringify(first), "utf8");
-    assert.ok(
+    const savesFiles = provider === "claude";
+    assert.equal(
       page1Bytes <= MCP_RESULT_BYTES,
-      `${provider}/${transport}: page 1 was ${page1Bytes} bytes (> ${MCP_RESULT_BYTES}).`,
+      !savesFiles,
+      `${provider}/${transport}: page 1 was ${page1Bytes} bytes (limit ${MCP_RESULT_BYTES}).`,
     );
 
     const cursorOf = (result: typeof first) => {
@@ -242,8 +244,8 @@ async function probeRelayedEndpoint(
       );
 
     let cursor = cursorOf(first);
-    assert.ok(cursor, `${provider}/${transport}: missing pagination cursor on page 1.`);
-    const parts = [...textsOf(first, true)];
+    assert.equal(Boolean(cursor), !savesFiles, `${provider}/${transport}: only Claude gets the whole reply at once.`);
+    const parts = [...textsOf(first, Boolean(cursor))];
     let pagesRead = 1;
     let secretSeen = JSON.stringify(first).includes(SECRET);
     while (cursor) {

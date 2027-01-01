@@ -63,6 +63,9 @@ export const messages = {
   "error.voice.live.limited":
     "A voz ao vivo atingiu um limite. Tente novamente mais tarde ou desative a voz ao vivo em Definições para falar por voz.",
   "error.voice.live.off": "A voz ao vivo do Codex está desativada. Ative-a em Definições → Voz.",
+  "error.voice.layered.off": "A voz rápida está desativada. Ative-a em Configurações → Voz.",
+  "error.voice.layered.noModel":
+    "A voz rápida funciona apenas com agentes Claude, GPT e Gemini. Verifique se o provedor deste agente está conectado.",
   "error.voice.geminiLive.off": "A voz ao vivo do Gemini está desativada. Ative-a em Configurações → Voz.",
   "error.voice.geminiLive.serverKeyRequired":
     "Este servidor não tem uma chave de API do Gemini. O proprietário ou um administrador a adiciona em Configurações do servidor → Padrões dos agentes.",

@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Siz navbatdagi xabarni tahrirlayapsiz. U ishlashi uchun tahrirni saqlang yoki bekor qiling.",
   "composer.queueEdit.cancel": "Tahrirni bekor qilish",
+  "composer.queueEdit.discardBody":
+    "Siz navbatdagi boshqa xabarni tahrirlayapsiz. Undagi saqlanmagan oʻzgarishlaringiz yoʻqoladi.",
   "composer.feedbackFix.body":
     "#{number} hisobot tuzatilmoqda. Soʻrovni yuboring yoki hisobotni oʻzgarishsiz qoldirish uchun bekor qiling.",
   "composer.feedbackFix.cancel": "Bekor qilish",
@@ -186,6 +188,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Ovoz modelini tayyorlab boʻlmadi. Qayta urinib koʻring.",
   "composer.voice.noSpeechRecorded": "Hech qanday nutq yozib olinmadi.",
   "composer.voice.noSpeechDetected": "Hech qanday nutq aniqlanmadi.",
+  "composer.voice.notUnderstood": "Kechirasiz, tushunmadim. Iltimos, qayta ayting.",
   "composer.voice.otherLanguageOffer":
     "Diktovka sukut boʻyicha ingliz tili va siz tanlagan tilni oʻrnatadi. Agar boshqa tilda gapirgan boʻlsangiz, uning paketini ({size}) oʻrnatish uchun oʻsha tilni tanlang.",
   "composer.voice.transcriptTooShort": "Bu yozuvning faqat kichik qismi matnga aylantirildi.",
@@ -205,6 +208,7 @@ export const messages = {
   "composer.error.changeModel": "Modelni oʻzgartirib boʻlmadi. Qayta urinib koʻring.",
   "composer.error.changeEffort": "Fikrlash darajasini oʻzgartirib boʻlmadi. Qayta urinib koʻring.",
   "composer.error.changeFastMode": "Tezkor rejimni oʻzgartirib boʻlmadi. Qayta urinib koʻring.",
+  "composer.error.changeDaybreak": "Daybreak ni oʻzgartirib boʻlmadi. Qayta urinib koʻring.",
   "composer.fastMode.confirmTitle": "Tezkor rejim yoqilsinmi?",
   "composer.fastMode.confirmDescription":
     "Claude tezroq javob beradi, ammo har bir token qimmatroq turadi. Claude obunasida tarifingizda limit qolgan boʻlsa ham, tezkor rejim har doim foydalanish kreditlaridan foydalanadi.",
@@ -250,6 +254,15 @@ export const messages = {
   "composer.picker.section.tabs": "Brauzer varaqlari",
   "composer.picker.section.threads": "Tarmoqlar",
   "composer.picker.section.messages": "Xabarlarda",
+  "composer.runner.label": "Ishlash joyi",
+  "composer.runner.menu": "Bu chat uchun kompyuter",
+  "composer.runner.copying": "Fayllar nusxalanmoqda: {done}/{total}",
+  "composer.runner.offline": "Oflayn",
+  "composer.runner.update": "Yangilash kerak",
+  "composer.runner.off": "Agentlar uchun qoʻshilmagan",
+  "composer.runner.noProvider": "AI provayderi yoʻq",
+  "composer.runner.removed": "Olib tashlangan kompyuter",
+  "composer.runner.changeFailed": "Kompyuterni oʻzgartirib boʻlmadi.",
   "composer.token.tab": "Brauzer varagʻi {name}",
   "composer.token.thread": "Tarmoq {name}",
   "composer.token.unavailableTab": "Yopilgan brauzer varagʻi {name}",

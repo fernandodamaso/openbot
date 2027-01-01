@@ -458,6 +458,8 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "이 연락처와 그룹은 내 에이전트에게 작업을 맡길 수 있어요.",
   "connector.whatsapp.sendersEmpty": "나만 메시지를 보낼 수 있어요. 연락처나 그룹을 추가하세요.",
   "connector.whatsapp.sendersLimit": "번호 하나에 연락처와 그룹을 최대 {count}개까지 허용할 수 있어요.",
+  "connector.whatsapp.sendersPaused":
+    "이 번호는 일시 중지되어 있어요. 그룹을 추가하려면 먼저 ‘{action}’을(를) 클릭하세요.",
   "connector.whatsapp.senderGroup": "그룹",
   "connector.whatsapp.removeSender": "제거",
   "connector.whatsapp.senderAccess": "{name} 접근 권한",

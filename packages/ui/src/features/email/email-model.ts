@@ -719,6 +719,16 @@ export function restoredDraftList<T>(restored: readonly T[], newer: readonly T[]
   return [...restored, ...newer.filter((item) => !seen.has(id(item)))];
 }
 
+export function restoredRecipients(
+  restored: readonly string[],
+  newer: readonly string[],
+  inherited: readonly string[],
+): string[] {
+  const known = new Set(inherited.map((address) => address.toLowerCase()));
+  const typed = newer.filter((address) => !known.has(address.toLowerCase()));
+  return restoredDraftList(restored, typed, (address) => address.toLowerCase());
+}
+
 export interface EmailChosenTemplate {
   key: string;
   style: EmailTemplateStyle;

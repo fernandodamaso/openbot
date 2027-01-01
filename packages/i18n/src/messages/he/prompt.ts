@@ -22,8 +22,10 @@ export const messages = {
   "prompt.approval.grantFailed": "לא ניתן לשמור את האישור הקבוע. יש לנסות שוב.",
   "prompt.approval.files": "קבצים",
   "prompt.approval.agentWorkspace": "סביבת העבודה של הסוכן",
+  "prompt.approval.outsideWorkspace": "המיקום הזה נמצא מחוץ לסביבת העבודה של הסוכן, לתיקייה המשותפת ולתיקיות הזמניות.",
   "prompt.approval.allow": "אישור",
   "prompt.approval.alwaysAllow": "אישור תמיד",
+  "prompt.approval.alwaysAllowScope": "{name} יקבל גישה מלאה ולא ישאל שוב.",
   "prompt.approval.allowForRequest": "אישור לבקשה הזו",
   "prompt.approval.deny": "דחייה",
   "prompt.approval.cut":
@@ -65,7 +67,9 @@ export const messages = {
   "prompt.approval.title.fileChange": "שינוי קבצים",
   "prompt.approval.title.permissions": "מתן הרשאות",
   "prompt.approval.title.appTool": "{app}: {tool}",
-  "prompt.approval.appTool.agentAsks": "{agent} רוצה להשתמש בכלי האפליקציה הזה.",
+  "prompt.approval.ask.command": "לאפשר ל-{name} להריץ פקודה?",
+  "prompt.approval.ask.fileChange": "לאפשר ל-{name} לשנות קבצים?",
+  "prompt.approval.ask.permissions": "לתת ל-{name} גישה נוספת?",
   "prompt.approval.appTool.asks": "הסוכן רוצה להשתמש בכלי האפליקציה הזה.",
   "prompt.approval.appTool.input": "קלט הכלי",
   "prompt.approval.permissions": "הרשאות מבוקשות",
@@ -89,7 +93,6 @@ export const messages = {
   "prompt.browser.pageFallback": "דף דפדפן",
   "prompt.browser.hostFallback": "הדפדפן",
   "prompt.browser.signInBlocked.title": "{host} חסם את ההתחברות מ-{server}",
-  "prompt.browser.signInBlocked.cancelledTitle": "ההתחברות אל {host} בוטלה",
   "prompt.browser.signInBlocked.body":
     "יש להתחבר במחשב הזה. OpenBot שולח אל {server} רק את ההתחברות אל {host}, ו-{name} ממשיך.",
   "prompt.browser.signInBlocked.desktopBody":

@@ -132,6 +132,8 @@ export const messages = {
     "コンテキストを圧縮する前に、実行中のターンとキューが終わるのを待ってください。",
   "error.agent.waitBeforeDeleteHistory": "履歴を削除する前に、実行中のターンとキューが終わるまでお待ちください。",
   "error.agent.compactContextUnavailable": "このエージェントは今コンテキストを圧縮できません。",
+  "error.agent.endpointReloadWaits":
+    "{provider} は実行中のタスクが終わると再起動します。その後でもう一度お試しください。",
   "error.agent.compactProviderUnavailable":
     "このエージェントのプロバイダーが現在動作していません。プロバイダーを更新してから、もう一度コンテキストを圧縮してください。",
   "error.agent.unknown": "不明なエージェントです: {id}",
@@ -354,4 +356,10 @@ export const messages = {
   "error.agent.subagentStartFailed": "サブエージェントのスレッドを開始できませんでした。",
   "error.agent.subagentDisconnected": "サブエージェントのプロバイダーが切断されました。",
   "error.agent.subagentFailed": "サブエージェントに失敗しました。",
+  "error.agent.subagentReadOnlyUnavailable":
+    "このコンピューターでは、{provider} はツールを使う読み取り専用のタスクを実行できません。サブエージェントに ChatGPT または Claude のモデルを使うか、ツールなしで開始するか、エージェント自身にタスクを任せてください。",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "このコンピューターでは、{provider} はツールを使う読み取り専用のタスクを実行できません。サブエージェントに ChatGPT または Claude のモデルを使うか、エージェント自身にタスクを任せてください。",
+  "error.agent.subagentNoAnswer":
+    "サブエージェントが回答なしで終了しました。作業の一部はすでに完了している可能性があります。",
 } as const satisfies PartialTranslation<typeof source>;

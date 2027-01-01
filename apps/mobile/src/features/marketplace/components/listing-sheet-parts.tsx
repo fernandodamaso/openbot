@@ -63,7 +63,7 @@ export function ListingHeaderAction({
 
 export function ListingHeader({ listing, children }: { listing: MarketplaceListing; children?: ReactNode }) {
   const { t } = useText();
-  const subtitle = useListingSubtitle()(listing, true);
+  const subtitle = useListingSubtitle()(listing);
   return (
     <View className="overflow-hidden rounded-3xl" style={{ borderCurve: "continuous" }}>
       <Stack.Screen options={{ title: listing.name }} />

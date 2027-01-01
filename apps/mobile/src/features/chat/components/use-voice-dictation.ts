@@ -481,12 +481,14 @@ export function useVoiceDictation({
   onDraft,
   endsOnPause = false,
   background = false,
+  retriesFirstStart = false,
   readRetryDraft,
 }: {
   enabled: boolean;
   onDraft: (text: string, settled?: boolean) => void;
   endsOnPause?: boolean;
   background?: boolean;
+  retriesFirstStart?: boolean;
   readRetryDraft?: () => string;
 }): VoiceDictation {
   const active = useActiveRecognition();
@@ -500,6 +502,7 @@ export function useVoiceDictation({
     onDraft,
     endsOnPause,
     background,
+    retriesFirstStart,
     speechLocale: speechCaptureLocale,
     readRetryDraft,
   });

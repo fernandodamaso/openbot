@@ -8,7 +8,7 @@ const GROUP_GAP = 4;
 const GROUPED_BAR_MAX = 28;
 export const SINGLE_BAR_MAX = 40;
 
-type Corners = Readonly<{ topLeft: number; topRight: number; bottomRight: number; bottomLeft: number }>;
+type Span = Readonly<{ from: number; to: number }>;
 
 export type Segment = Readonly<{
   band: number;
@@ -29,6 +29,7 @@ export type BarGeometry = Readonly<{
   thickness: number;
   from: number;
   to: number;
+  growth: number;
   outer: boolean;
 }>;
 
@@ -114,52 +115,46 @@ export function mixBars(from: BarShape, to: BarShape, progress: number): BarShap
         thickness: lerp(start.thickness, target.thickness, progress),
         from: lerp(start.from, target.from, progress),
         to: lerp(start.to, target.to, progress),
+        growth: lerp(start.growth, target.growth, progress),
       };
     }),
   };
 }
 
-export function barPath(
-  horizontal: boolean,
-  crossStart: number,
-  thickness: number,
-  from: number,
-  to: number,
-  round: boolean,
-) {
-  const length = Math.abs(to - from);
-  const radius = round ? Math.min(BAR_RADIUS, thickness / 2, length) : 0;
-  const start = Math.min(from, to);
-  if (horizontal) {
-    const towardEnd = to > from;
-    return roundedRect(start, crossStart, length, thickness, {
-      topLeft: towardEnd ? 0 : radius,
-      bottomLeft: towardEnd ? 0 : radius,
-      topRight: towardEnd ? radius : 0,
-      bottomRight: towardEnd ? radius : 0,
-    });
+export function stackSpans(bars: readonly BarGeometry[]): Span[] {
+  const stackOf = (bar: BarGeometry) => `${bar.band}:${Math.sign(bar.growth)}`;
+  const edges = new Map<string, { low: number; high: number }>();
+  for (const bar of bars) {
+    const { low, high } = edges.get(stackOf(bar)) ?? { low: bar.from, high: bar.from };
+    edges.set(stackOf(bar), { low: Math.min(low, bar.from, bar.to), high: Math.max(high, bar.from, bar.to) });
   }
-  const upward = to < from;
-  return roundedRect(crossStart, start, thickness, length, {
-    topLeft: upward ? radius : 0,
-    topRight: upward ? radius : 0,
-    bottomLeft: upward ? 0 : radius,
-    bottomRight: upward ? 0 : radius,
+  return bars.map((bar) => {
+    const { low, high } = edges.get(stackOf(bar)) ?? { low: bar.from, high: bar.to };
+    return bar.growth > 0 ? { from: low, to: high } : { from: high, to: low };
   });
 }
 
-function roundedRect(x: number, y: number, width: number, height: number, corners: Corners): string {
-  const { topLeft, topRight, bottomRight, bottomLeft } = corners;
+export function barPath(horizontal: boolean, crossStart: number, thickness: number, bar: Span, stack: Span): string {
+  const radius = Math.min(BAR_RADIUS, thickness / 2, Math.abs(stack.to - stack.from));
+  const outward = Math.sign(stack.to - stack.from);
+  const distances = [Math.abs(stack.to - bar.from), Math.abs(stack.to - bar.to)];
+  const near = Math.max(...distances);
+  const far = Math.min(...distances);
+  const bend = Math.min(near, Math.max(far, radius));
+  const crossEnd = crossStart + thickness;
+  const sweep = horizontal === outward > 0 ? 1 : 0;
+  const inset = (distance: number) => radius - Math.sqrt(radius ** 2 - Math.max(0, radius - distance) ** 2);
+  const point = (distance: number, cross: number) => {
+    const along = stack.to - outward * distance;
+    return horizontal ? `${along},${cross}` : `${cross},${along}`;
+  };
   return [
-    `M${x + topLeft},${y}`,
-    `H${x + width - topRight}`,
-    `A${topRight},${topRight} 0 0 1 ${x + width},${y + topRight}`,
-    `V${y + height - bottomRight}`,
-    `A${bottomRight},${bottomRight} 0 0 1 ${x + width - bottomRight},${y + height}`,
-    `H${x + bottomLeft}`,
-    `A${bottomLeft},${bottomLeft} 0 0 1 ${x},${y + height - bottomLeft}`,
-    `V${y + topLeft}`,
-    `A${topLeft},${topLeft} 0 0 1 ${x + topLeft},${y}`,
+    `M${point(near, crossStart + inset(near))}`,
+    `L${point(bend, crossStart + inset(bend))}`,
+    `A${radius},${radius} 0 0 ${sweep} ${point(far, crossStart + inset(far))}`,
+    `L${point(far, crossEnd - inset(far))}`,
+    `A${radius},${radius} 0 0 ${sweep} ${point(bend, crossEnd - inset(bend))}`,
+    `L${point(near, crossEnd - inset(near))}`,
     "Z",
   ].join("");
 }

@@ -60,6 +60,7 @@ const windowState = (args) => {
 };
 const answerOf = (name, args) => {
   const text = [{ type: "text", text: "pid " + process.pid }];
+  if (args.macos_refuses) return { content: [{ type: "text", text: "click failed: AXError -25211 (kAXErrorAPIDisabled)" }], isError: true };
   if (name === "block") blocked.add(args.target);
   if (name === "unblock") blocked.delete(args.target);
   if (name === "get_window_state") return { content: text, structuredContent: windowState(args) };
@@ -133,6 +134,7 @@ interface DriverCallArguments {
   no_approval?: boolean;
   include_screenshot?: boolean;
   hangs?: boolean;
+  macos_refuses?: boolean;
   half?: boolean;
   refused?: boolean;
   shows_refusal?: boolean;
@@ -215,7 +217,11 @@ function socketOf(config: McpServerConfig | null): string {
   return address;
 }
 
-async function openRig(socketCheckMs: number, platform: "linux" | "darwin" | "win32" = "linux"): Promise<Rig> {
+async function openRig(
+  socketCheckMs: number,
+  platform: "linux" | "darwin" | "win32" = "linux",
+  extraServer = false,
+): Promise<Rig> {
   const directory = await mkdtemp(join(tmpdir(), "obls-"));
   const fakeDriver = join(directory, "fake-cua-driver.cjs");
   writeFileSync(fakeDriver, FAKE_DRIVER);
@@ -238,6 +244,7 @@ async function openRig(socketCheckMs: number, platform: "linux" | "darwin" | "wi
     hostBundleId: "run.openbot.computer-use-lost-socket-e2e",
     platform,
     drawsCursor: false,
+    extraServer,
     actionTap: new CuaDriverActionTap(
       () => Date.now() + skew,
       null,
@@ -758,6 +765,44 @@ async function permissionChecks(): Promise<Record<string, boolean>> {
   }
 }
 
+async function refusedActionChecks(): Promise<Record<string, boolean>> {
+  const reasonAfterRefusal = async (extraServer: boolean) => {
+    const rig = await openRig(3_600_000, "darwin", extraServer);
+    try {
+      const { runtime } = rig;
+      await callDriver(socketOf(runtime.mcpServerForProviders(AGENT)), "click", { macos_refuses: true });
+      await waitFor("the state after macOS refused a click", () => runtime.lastState.status === "restart-required");
+      const reason = runtime.problemForAgent();
+      const again = await Effect.runPromise(runtime.state());
+      assert(
+        again.status === "restart-required" && runtime.problemForAgent() === reason,
+        "A new check changed the reason.",
+      );
+      assert(again.message === null, "Settings got the reason, so a failed check there hides its own error.");
+      assert(
+        runtime.missingPermissions().length === 0 && again.permissions.every(({ granted }) => granted),
+        "The refusal was shown as a missing permission.",
+      );
+      assert(runtime.mcpServerForProviders(AGENT) === null, "The agent kept Computer Use after the refusal.");
+      return reason ?? "";
+    } finally {
+      await rig.close();
+    }
+  };
+  const [server, app] = await Promise.all([reasonAfterRefusal(true), reasonAfterRefusal(false)]);
+  const givesReason = (text: string) =>
+    text.includes("although both permissions are on") && text.includes("remove OpenBot from “Accessibility”");
+  assert(
+    givesReason(server) && server.includes("“Restart server”") && !server.includes("“Restart OpenBot”"),
+    `An extra server gave this reason after macOS refused a click: ${server || "none"}`,
+  );
+  assert(
+    givesReason(app) && app.includes("“Restart OpenBot”") && !app.includes("“Restart server”"),
+    `The app gave this reason after macOS refused a click: ${app || "none"}`,
+  );
+  return { refusedActionNamesTheServerRestart: true, refusedActionNamesTheAppRestart: true };
+}
+
 async function openAgentSession(): Promise<Record<string, boolean | string>> {
   const target = cuaDriverTarget();
   const file = CUA_DRIVER_TARGETS[target].files.find((candidate) => candidate.executable);
@@ -820,15 +865,16 @@ async function main(): Promise<void> {
     return;
   }
   mkdirSync(OUT, { recursive: true });
-  const [settings, background, capture, input, permissions, session] = await Promise.all([
+  const [settings, background, capture, input, permissions, refused, session] = await Promise.all([
     settingsChecks(),
     backgroundChecks(),
     captureChecks(),
     inputChecks(),
     permissionChecks(),
+    refusedActionChecks(),
     openAgentSession(),
   ]);
-  const report = `${JSON.stringify({ ok: true, checks: { ...settings, ...background, ...capture, ...input, ...permissions, ...session } }, null, 2)}\n`;
+  const report = `${JSON.stringify({ ok: true, checks: { ...settings, ...background, ...capture, ...input, ...permissions, ...refused, ...session } }, null, 2)}\n`;
   writeFileSync(join(OUT, "report.json"), report);
   process.stdout.write(report);
 }

@@ -1,3 +1,4 @@
+import { setsConversationLanguage } from "@openbot/contracts/conversation-language";
 import type { VoiceTranscriptionContext } from "@openbot/contracts/ipc";
 import type { SpeechModelFile } from "@openbot/contracts/speech-models";
 import {
@@ -15,10 +16,12 @@ import {
   tinyAsrPackForLanguage,
   tinyAsrPacksForLanguages,
 } from "@openbot/contracts/tinyasr-models";
+import { type DetectedSpeechLanguage, readInConversationLanguage } from "@openbot/contracts/tinyasr-reading";
 
 const CACHE_NAME = "openbot-tinyasr-v1";
 const TINYASR_BEAM_WIDTH = 4;
 const TINYASR_CONTEXT_SCORE = 1.5;
+const SECOND_READ = { beamWidth: 1, leadingSamples: 4_800 };
 const ERROR_BUFFER_BYTES = 512;
 const LANG_BUFFER_BYTES = 32;
 
@@ -66,6 +69,7 @@ let exportsRef: TinyAsrWasmExports | null = null;
 let vadBytes: Uint8Array | null = null;
 let paraBytes: Uint8Array | null = null;
 let lidHandle = 0;
+let conversationLanguage: string | undefined;
 const loadedPacks = new Map<string, number>();
 
 function memoryBytes(ex: TinyAsrWasmExports): Uint8Array {
@@ -325,14 +329,14 @@ function parseWords(raw: string): TinyAsrWord[] {
   return words;
 }
 
-function pickLanguage(
-  ex: TinyAsrWasmExports,
-  samples: Float32Array,
-  packs: readonly TinyAsrPack[],
-  requested: readonly string[],
-): { pack: TinyAsrPack; code: string } | null {
+interface WebTinyAsrCandidate {
+  pack: TinyAsrPack;
+  code: string;
+}
+
+function languageCandidates(packs: readonly TinyAsrPack[], requested: readonly string[]): WebTinyAsrCandidate[] {
   const packIds = new Set(packs.map((entry) => entry.id));
-  const candidates: Array<{ pack: TinyAsrPack; code: string }> = [];
+  const candidates: WebTinyAsrCandidate[] = [];
   const seen = new Set<string>();
   const add = (language: string) => {
     const normalized = normalizeTinyAsrLanguage(language);
@@ -347,16 +351,21 @@ function pickLanguage(
   if (candidates.length === 0) {
     for (const pack of packs) for (const language of pack.languages) add(language);
   }
-  const first = candidates[0];
-  if (!first) return null;
-  if (candidates.length === 1 || !lidHandle) return first;
+  return candidates;
+}
+
+function detectLanguage(
+  ex: TinyAsrWasmExports,
+  samples: Float32Array,
+  candidates: readonly WebTinyAsrCandidate[],
+): DetectedSpeechLanguage<WebTinyAsrCandidate> | "silence" | null {
   const pAudio = ex.tinyasr_alloc(samples.byteLength);
   new Float32Array(ex.memory.buffer, pAudio, samples.length).set(samples);
   const candidateStr = allocCString(ex, candidates.map((entry) => entry.code).join(","));
   const pLangOut = ex.tinyasr_alloc(LANG_BUFFER_BYTES);
   const pProbOut = ex.tinyasr_alloc(4);
   try {
-    const rc = ex.tinylid_detect(
+    const result = ex.tinylid_detect(
       lidHandle,
       pAudio,
       samples.length,
@@ -365,12 +374,11 @@ function pickLanguage(
       LANG_BUFFER_BYTES,
       pProbOut,
     );
-    if (rc === 0) return null;
-    if (rc === 1) {
-      const detected = readCString(ex, pLangOut).toLowerCase();
-      return candidates.find((entry) => entry.code.toLowerCase() === detected) ?? first;
-    }
-    return first;
+    if (result === 0) return "silence";
+    if (result !== 1) return null;
+    const code = readCString(ex, pLangOut).toLowerCase();
+    const candidate = candidates.find((entry) => entry.code.toLowerCase() === code);
+    return candidate ? { candidate, certainty: new Float32Array(ex.memory.buffer, pProbOut, 1)[0] ?? 0 } : null;
   } finally {
     ex.tinyasr_dealloc(pAudio, samples.byteLength);
     ex.tinyasr_dealloc(candidateStr.ptr, candidateStr.len);
@@ -379,24 +387,18 @@ function pickLanguage(
   }
 }
 
-async function transcribe(
-  wav: ArrayBuffer,
-  languages: readonly string[],
+function readWords(
+  ex: TinyAsrWasmExports,
+  samples: Float32Array,
+  candidate: WebTinyAsrCandidate,
   context: VoiceTranscriptionContext | undefined,
-  report: (progress: number) => void,
-): Promise<string> {
-  const packs = await prepareForLanguages(languages, report);
-  const ex = exportsRef;
-  if (!ex) throw new Error("TinyASR WebAssembly is not loaded.");
-  const samples = wavToSamples(wav);
-  if (samples.length === 0) return "";
-  const chosen = pickLanguage(ex, samples, packs, languages);
-  if (!chosen) return "";
-  const model = loadedPacks.get(chosen.pack.id);
+  beamWidth: number,
+): TinyAsrWord[] {
+  const model = loadedPacks.get(candidate.pack.id);
   if (!model) throw new Error("TinyASR language pack is not loaded.");
-  const lang = allocCString(ex, chosen.code);
+  const lang = allocCString(ex, candidate.code);
   const pErr = ex.tinyasr_alloc(ERROR_BUFFER_BYTES);
-  const file = ex.tinyasr_file_new(model, lang.ptr, TINYASR_BEAM_WIDTH, pErr, ERROR_BUFFER_BYTES);
+  const file = ex.tinyasr_file_new(model, lang.ptr, beamWidth, pErr, ERROR_BUFFER_BYTES);
   ex.tinyasr_dealloc(lang.ptr, lang.len);
   if (!file) {
     const message = readCString(ex, pErr) || "Could not start TinyASR transcription.";
@@ -427,10 +429,47 @@ async function transcribe(
       if (!pRes) break;
       words.push(...parseWords(readCString(ex, pRes)));
     }
-    return joinTinyAsrWords(words);
+    return words;
   } finally {
     ex.tinyasr_file_free(file);
   }
+}
+
+async function transcribe(
+  wav: ArrayBuffer,
+  languages: readonly string[],
+  context: VoiceTranscriptionContext | undefined,
+  report: (progress: number) => void,
+): Promise<string> {
+  const packs = await prepareForLanguages(languages, report);
+  const ex = exportsRef;
+  if (!ex) throw new Error("TinyASR WebAssembly is not loaded.");
+  const samples = wavToSamples(wav);
+  if (samples.length === 0) return "";
+  const [first, ...others] = languageCandidates(packs, languages);
+  if (!first) return "";
+  const detect = (candidates: readonly WebTinyAsrCandidate[]) =>
+    others.length > 0 && lidHandle ? detectLanguage(ex, samples, candidates) : null;
+  const detected = detect([first, ...others]);
+  if (detected === "silence") return "";
+  const { candidate, words } = readInConversationLanguage({
+    candidates: [first, ...others],
+    detected,
+    expectedCode: conversationLanguage,
+    detect: (candidates) => {
+      const found = detect(candidates);
+      return found === "silence" ? null : found;
+    },
+    read: (candidate) => readWords(ex, samples, candidate, context, TINYASR_BEAM_WIDTH),
+    readAgain: (candidate) => {
+      const shifted = new Float32Array(SECOND_READ.leadingSamples + samples.length);
+      shifted.set(samples, SECOND_READ.leadingSamples);
+      return readWords(ex, shifted, candidate, context, SECOND_READ.beamWidth);
+    },
+  });
+  const text = joinTinyAsrWords(words);
+  if (setsConversationLanguage(text)) conversationLanguage = candidate.code;
+  return text;
 }
 
 function isWorkerRequest(value: unknown): value is WorkerRequest {

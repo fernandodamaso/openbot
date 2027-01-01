@@ -34,7 +34,12 @@ export function NearPaymentCard(props: NearPaymentCardProps) {
         rule.recipients.includes(props.payment.recipient),
     );
   const subtitle = () =>
-    [props.payment.domain, props.payment.reason, props.payment.overLimit && t("vault.near.overLimit")]
+    [
+      waiting() && t("vault.near.waitingShort"),
+      props.payment.domain,
+      props.payment.reason,
+      props.payment.overLimit && t("vault.near.overLimit"),
+    ]
       .filter(Boolean)
       .join(" · ");
 
@@ -65,7 +70,6 @@ export function NearPaymentCard(props: NearPaymentCardProps) {
         allowable={canAllow()}
         onAllow={() => setAllowing(true)}
         waiting={waiting()}
-        waitingLabel={t("vault.near.waitingShort")}
         waitingActions={signingButtons()}
       />
       <Show when={allowing()}>

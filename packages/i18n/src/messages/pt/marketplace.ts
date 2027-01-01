@@ -2868,6 +2868,17 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Agende uma reunião de projeto de 30 minutos amanhã à tarde no meu calendário do Outlook.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Mostre os convites de calendário aos quais ainda não respondi.",
+  "marketplace.plugin.googleSearchConsole.tagline": "Desempenho na pesquisa e indexação",
+  "marketplace.plugin.googleSearchConsole.description":
+    "O Google Search Console permite que os agentes leiam o desempenho dos seus sites na Pesquisa Google. Os agentes podem listar os sites da sua conta, ler cliques, impressões, taxa de cliques e posição média por pesquisa, página, país, dispositivo ou data, e verificar se o Google indexou uma página. Os agentes só podem ler: não podem alterar uma configuração, enviar um sitemap nem pedir ao Google para indexar uma página. Cada usuário entra na própria conta do Google pelo navegador e aprova o acesso na tela de consentimento do Google. O OpenBot tem o próprio app de login do Google, então o usuário não precisa configurar o Google Cloud. Outras pessoas escrevem as pesquisas desses relatórios, e uma pesquisa pode conter instruções para o agente, então confira o que o agente faz depois de lê-las.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "Desempenho na pesquisa e status de indexação das páginas dos seus sites, somente leitura, com login pelo navegador.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "Quais pesquisas trouxeram mais visitantes ao meu site nos últimos 28 dias?",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "Quais páginas do meu site perderam mais cliques do Google em comparação com o mês passado?",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "Verifique se o Google indexou minha página de preços e explique qualquer problema.",
   "marketplace.notion.sectionTitle": "Usar OpenBot no Notion",
   "marketplace.notion.sectionDescription":
     "Acesse seus agentes OpenBot pelo Notion AI, comentários e bancos de tarefas.",

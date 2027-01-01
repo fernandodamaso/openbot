@@ -2484,6 +2484,17 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "קבע מחר אחר הצהריים פגישת סנכרון פרויקט של 30 דקות ביומן ה-Outlook שלי.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "הצג את הזמנות היומן שעוד לא עניתי עליהן.",
+  "marketplace.plugin.googleSearchConsole.tagline": "ביצועי חיפוש ואינדוקס דפים",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Google Search Console מאפשר לסוכנים לקרוא איך האתרים שלך מצליחים בחיפוש Google. סוכנים יכולים להציג את האתרים בחשבון שלך, לקרוא קליקים, חשיפות, שיעור קליקים ומיקום ממוצע לפי חיפוש, דף, מדינה, מכשיר או תאריך, ולבדוק אם Google הוסיף דף לאינדקס. סוכנים יכולים רק לקרוא: הם לא יכולים לשנות הגדרה, לשלוח מפת אתר או לבקש מ-Google להוסיף דף לאינדקס. כל משתמש מתחבר לחשבון Google שלו דרך הדפדפן ומאשר גישה בדף ההסכמה של Google. ל-OpenBot יש אפליקציית התחברות משלו ל-Google, כך שהמשתמש לא צריך להגדיר את Google Cloud. אנשים אחרים כותבים את החיפושים בדוחות האלה, וחיפוש יכול להכיל הוראות לסוכן, לכן יש לבדוק מה הסוכן עושה אחרי שהוא קורא אותם.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "ביצועי חיפוש ומצב האינדוקס של דפי האתרים שלך, לקריאה בלבד, עם התחברות בדפדפן.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "אילו חיפושים הביאו הכי הרבה מבקרים לאתר שלי ב-28 הימים האחרונים?",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "אילו דפים באתר שלי איבדו הכי הרבה קליקים מ-Google לעומת החודש הקודם?",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "בדוק אם Google הוסיף לאינדקס את דף המחירים שלי, והסבר כל בעיה.",
   "marketplace.notion.sectionTitle": "שימוש ב-OpenBot ב-Notion",
   "marketplace.notion.sectionDescription": "הגע לסוכני OpenBot מ-Notion AI, תגובות בדפים ומסדי נתונים של משימות.",
   "marketplace.notion.ai.title": "Notion AI ו-Custom Agents",

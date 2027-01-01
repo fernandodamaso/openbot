@@ -13,7 +13,15 @@ declare var openbotField: WeakRef<Element> | undefined;
 declare var openbotTarget: { element: WeakRef<Element>; cover: WeakRef<Element> | undefined } | undefined;
 declare var openbotPressGuard: { missed: () => boolean; end: () => void } | undefined;
 declare var openbotOverlayHost: HTMLElement | undefined;
+declare var openbotOverlayRaise: ReturnType<typeof setInterval> | undefined;
 declare var openbotControlQueue: string[] | undefined;
 declare var openbotControlWake: (() => void) | undefined;
 declare var openbotControlListening: boolean | undefined;
 declare var openbotAgentPress: { x: number; y: number; until: number } | undefined;
+declare var openbotAsked: WeakRef<Element> | undefined;
+declare var openbotAskFrame:
+  | {
+      leave: () => void;
+      move: (box: { x: number; y: number; width: number; height: number } | null) => void;
+    }
+  | undefined;

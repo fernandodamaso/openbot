@@ -10,7 +10,7 @@ import type {
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import type { AssistanceChange, AssistanceSnapshot } from "@openbot/contracts/team-protocol/proactive-assistance-v1";
 import type { AppTextKey } from "@openbot/i18n";
-import type { FollowUpGroup, FollowUpServer } from "@openbot/team-client/follow-ups";
+import type { FollowUpGroup, FollowUpMessage, FollowUpServer } from "@openbot/team-client/follow-ups";
 import { toast } from "@openbot/ui";
 import type { FollowUpSettingsAction, PrimaryAgentProposal } from "@openbot/ui/features/follow-ups/FollowUpsPanel";
 import { useText } from "@openbot/ui/text";
@@ -32,7 +32,7 @@ interface FollowUpsSource {
   server: (serverId: string, change: FollowUpInclusion | null) => Promise<FollowUpServerStatus>;
   request: (serverId: string, change?: FollowUpChange) => Promise<FollowUpSnapshot>;
   subscribe: (listener: (serverId: string, event?: FollowUpsEvent | "agents-changed") => void) => () => void;
-  openMessage: (serverId: string, agentId: string, messageId: string) => Promise<void>;
+  openMessage: (serverId: string, message: FollowUpMessage) => Promise<void>;
   openApps: (serverId: string) => Promise<void>;
   openSettings: () => void;
 }
@@ -371,9 +371,9 @@ export function createFollowUps(source: FollowUpsSource) {
     setProposedPrimary(null);
     source.openSettings();
   }
-  function openMessage(serverId: string, agentId: string, messageId: string) {
+  function openMessage(serverId: string, message: FollowUpMessage) {
     void write(async () => {
-      await source.openMessage(serverId, agentId, messageId);
+      await source.openMessage(serverId, message);
       return true;
     });
   }

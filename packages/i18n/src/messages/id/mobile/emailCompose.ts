@@ -24,6 +24,7 @@ export const messages = {
   "mobile.emailCompose.previewShow": "Tampilkan pratinjau",
   "mobile.emailCompose.previewHide": "Sembunyikan pratinjau",
   "mobile.emailCompose.replyAll": "Balas semua",
+  "mobile.emailCompose.replyOnly": "Balas hanya {name}",
   "mobile.emailCompose.subject": "Subjek",
   "mobile.emailCompose.subjectPlaceholder": "Rapat hari Jumat",
   "mobile.emailCompose.message": "Pesan",

@@ -200,6 +200,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "Rückgängig",
   "mobile.chat.backdrop.dismiss": "Schließen",
   "mobile.chat.attachment.sharingUnavailable": "Dateifreigabe ist auf diesem Gerät nicht verfügbar.",
+  "mobile.chat.attachment.missing": "Nicht mehr verfügbar. Erneut anhängen.",
   "mobile.chat.attachment.unavailable": "Der Anhang ist nicht verfügbar. Versuche es erneut.",
   "mobile.chat.attachment.downloadStopped":
     "Der Download wurde unterbrochen. Er startet erneut, wenn der Server verbunden ist.",

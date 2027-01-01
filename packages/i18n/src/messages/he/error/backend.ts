@@ -451,7 +451,7 @@ export const messages = {
   "error.backend.mcpServerKeyForProvider":
     "{provider} לא הצליח להשתמש בשרת ה-MCP {name}, כי השרת דורש מפתח. יש לפתוח את {name} בחנות, אפליקציות, לבחור עריכה ולהזין את המפתח הנכון בכותרות.",
   "error.backend.mcpServerFailedForProvider":
-    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}. יש לפתוח את {name} בחנות, אפליקציות, ולבחור Test connection כדי לראות את הסיבה.",
+    "{provider} לא הצליח להפעיל את שרת ה-MCP {name}. יש לפתוח את {name} בחנות, אפליקציות, ולבחור ״בדיקת חיבור״ כדי לראות את הסיבה.",
   "error.backend.mcpServerFailedInProvider":
     "{provider} לא הצליח להפעיל את שרת ה-MCP {name}. הכלים שלו אינם זמינים ל-{provider}. {provider} מפעיל את השרת בעצמו, ולכן בדיקת החיבור ב-OpenBot יכולה לעבור. יש להתחיל צ׳אט חדש כדי לנסות שוב.",
   "error.backend.mcpServerRateLimitedInProvider":

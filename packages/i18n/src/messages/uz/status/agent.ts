@@ -29,6 +29,9 @@ export const messages = {
     "Bu vosita uchun qayta soʻramaslik. Boshqa {name} vositalari baribir soʻrashi mumkin.",
   "status.agent.mcpConsentDecline": "Ruxsat bermaslik",
   "status.agent.mcpConsentDeclineDetail": "Kirishni bloklangan holda qoldirish.",
+  "status.agent.appConsentQuestion": "{name} uchun {app} ilovasidan foydalanishga ruxsat berilsinmi?",
+  "status.agent.appConsentAllowOnceDetail": "Faqat shu safar.",
+  "status.agent.appConsentDeclineDetail": "Bu bajarilmaydi.",
   "status.agent.planApprovalHeader": "Rejani tasdiqlash",
   "status.agent.planApprovalEmpty": "Agent reja yozmadi.",
   "status.agent.planApprovalDetail":

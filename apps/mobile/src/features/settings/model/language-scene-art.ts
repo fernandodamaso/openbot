@@ -145,6 +145,48 @@ export const LANGUAGE_SCENE_ART: Readonly<Record<TranslatedLocale, readonly Scen
       places: HOME,
     },
   ],
+  cs: [
+    {
+      frames: [require("../../../../assets/language-scenes/layer-petrin.webp")],
+      beat: 0,
+      delay: 0.32,
+      box: { left: -0.0769, bottom: 0.045, width: 1.1538, height: 0.3419 },
+      motion: { kind: "still" },
+      places: HOME,
+    },
+    {
+      frames: [require("../../../../assets/language-scenes/layer-prague.webp")],
+      beat: 0,
+      delay: 0.22,
+      box: { left: -0.0769, bottom: 0.045, width: 1.1538, height: 0.5888 },
+      motion: { kind: "still" },
+      places: HOME,
+    },
+    {
+      frames: [require("../../../../assets/language-scenes/layer-charles-bridge.webp")],
+      beat: 0,
+      delay: 0.12,
+      box: { left: -0.0769, bottom: 0.024, width: 1.1538, height: 0.2089 },
+      motion: { kind: "still" },
+      places: HOME,
+    },
+    {
+      frames: [require("../../../../assets/language-scenes/layer-tram-cs.webp")],
+      beat: 0,
+      delay: 0,
+      box: { left: 0, bottom: 0.124, width: 0.42, height: 0.095 },
+      motion: { kind: "cross", speed: 0.1, bob: 0, cycle: 1.85 },
+      places: HOME,
+    },
+    {
+      frames: [require("../../../../assets/language-scenes/layer-vltava.webp")],
+      beat: 0,
+      delay: 0,
+      box: { left: -0.1282, bottom: 0, width: 1.2564, height: 0.0532 },
+      motion: { kind: "shuttle", x: -0.0462, y: 0, seconds: 9 },
+      places: HOME,
+    },
+  ],
   de: [
     {
       frames: [require("../../../../assets/language-scenes/layer-haze-de.webp")],

@@ -11,6 +11,7 @@ import type { EmailMessage, EmailMessageRef } from "@openbot/contracts/ipc";
 import { Button, Image } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, onCleanup, Show } from "solid-js";
+import { BLOCKED_IMAGE_STYLE, prepareBlockedImages } from "./email-blocked-images";
 
 export interface EmailHtmlHost {
   pictureUrl(ref: EmailMessageRef, part: string): string | null;
@@ -31,6 +32,9 @@ export function EmailHtmlBody(props: {
   const [frameDocument, setFrameDocument] = createSignal<Document | null>(null);
   const [height, setHeight] = createSignal<number | null>(null);
   const content = createMemo(() => cleanEmailHtml(props.html, showRemote()));
+  const documentHtml = createMemo(() =>
+    emailHtmlDocument({ ...content(), html: content().html + BLOCKED_IMAGE_STYLE }, showRemote()),
+  );
   const inlineParts = createMemo(
     () => new Map((props.message.inline ?? []).map((part) => [emailContentIdKey(part.contentId), part.part])),
   );
@@ -74,6 +78,7 @@ export function EmailHtmlBody(props: {
     const page = target.contentDocument;
     const view = page?.defaultView;
     if (!page || !view) return;
+    prepareBlockedImages(page, view);
     const open = follow(view);
     page.addEventListener("click", open);
     page.addEventListener("auxclick", open);
@@ -106,7 +111,7 @@ export function EmailHtmlBody(props: {
         title={t("email.thread.content")}
         sandbox="allow-same-origin"
         referrerpolicy="no-referrer"
-        srcdoc={emailHtmlDocument(content(), showRemote())}
+        srcdoc={documentHtml()}
         style={frameStyle()}
         onLoad={(event) => loaded(event.currentTarget)}
       />

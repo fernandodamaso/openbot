@@ -51,6 +51,7 @@ export interface AgentRemovalHooks {
   deleteTasks(agentId: string): Effect.Effect<void, AgentRemovalFailed>;
   clearChannelContexts(agentId: string): Effect.Effect<void, AgentRemovalFailed>;
   cancelMemoryReview(agentId: string): Effect.Effect<void>;
+  forgetRunners(agentId: string, threadId: string | null): Effect.Effect<void, AgentRemovalFailed>;
   stopAgentProcess(agentId: string): Effect.Effect<boolean, AgentRemovalFailed>;
   releaseFolderHolders(agentId: string): Effect.Effect<boolean, AgentRemovalFailed>;
   folderProviders(agentId: string): AgentProvider[];
@@ -58,6 +59,8 @@ export interface AgentRemovalHooks {
   chatClient(agentId: string, provider: AgentProvider): AgentClient | null;
   sessionHistoryEnvironments(provider: AgentProvider): SessionHistoryEnvironment[];
   sessionHistoryClient(provider: AgentProvider): Effect.Effect<AgentClient | null>;
+  sessionOnRunner(externalSessionId: string): boolean;
+  forgetRunnerSessions(externalSessionIds: readonly string[]): Effect.Effect<boolean, AgentRemovalFailed>;
   usageLimitHolds(agentId: string): boolean;
   settleModelMoves(agentId: string): Effect.Effect<void>;
 }
@@ -236,9 +239,20 @@ export class AgentRemoval {
 
   readonly #deleteSessionHistory = Effect.fn("AgentRemoval.deleteSessionHistory")(function* (
     this: AgentRemoval,
-    sessions: readonly SessionHistory[],
+    allSessions: readonly SessionHistory[],
   ) {
+    const onRunner = allSessions.filter(
+      ({ provider, externalSessionId }) => provider === "claude" && this.#hooks.sessionOnRunner(externalSessionId),
+    );
+    const sessions = allSessions.filter((session) => !onRunner.includes(session));
     const outcomes: SessionHistoryOutcome[] = [];
+    if (onRunner.length > 0) {
+      const forgotten = yield* Effect.result(
+        this.#hooks.forgetRunnerSessions(onRunner.map(({ externalSessionId }) => externalSessionId)),
+      );
+      const deleted = Result.isSuccess(forgotten) && forgotten.success;
+      outcomes.push(...onRunner.map(({ provider }) => ({ provider, deleted })));
+    }
     const clients = new Map<AgentProvider, AgentClient | null>();
     const deletedOutput: OpenCodeSessionOutput[] = [];
     for (const session of sessions.filter((candidate) => !sessionHistoryInFiles(candidate.provider))) {
@@ -463,6 +477,18 @@ export class AgentRemoval {
             ),
           ),
         ),
+        Effect.tapError(() =>
+          this.#apiKeys && this.#store.has(agent.id)
+            ? this.#apiKeys.keepAgent(agent.id).pipe(
+                toAgentRemovalFailed,
+                Effect.catch((failure) =>
+                  Effect.sync(() =>
+                    this.#logger.warn("Could not restore the key files of an agent.", removalErrorCode(failure)),
+                  ),
+                ),
+              )
+            : Effect.void,
+        ),
         Effect.mapError((failure) => {
           const code = removalErrorCode(failure);
           this.#logger.warn("Agent deletion failed.", { stage, ...code });
@@ -491,6 +517,9 @@ export class AgentRemoval {
     yield* this.#providerStep("provider-history", agent.id, this.#deleteSessionHistory(removedHistory), undefined);
     if (Exit.isFailure(removal)) return yield* Effect.failCause(removal.cause);
     yield* this.closeBrowserTabs(agent);
+    const forgotten = yield* Effect.result(this.#hooks.forgetRunners(agent.id, agent.threadId));
+    if (Result.isFailure(forgotten))
+      this.#logger.warn("Could not forget the computer of a deleted agent.", removalErrorCode(forgotten.failure));
     yield* this.#providerStep("memory-review", agent.id, this.#hooks.cancelMemoryReview(agent.id), undefined);
     const cleared = yield* Effect.result(this.#browser.clearAgentSession(agent.id));
     if (Result.isFailure(cleared))

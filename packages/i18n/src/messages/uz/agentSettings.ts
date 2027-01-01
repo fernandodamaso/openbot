@@ -127,6 +127,7 @@ export const messages = {
   "agentSettings.groups.brain": "Aql",
   "agentSettings.groups.knows": "Bilimlari",
   "agentSettings.groups.does": "Vazifalari",
+  "agentSettings.groups.browser": "Brauzer",
   "agentSettings.groups.rules": "Qoidalar",
   "agentSettings.saveFailed": "Agent sozlamalarini saqlab boʻlmadi.",
   "agentSettings.voice.title": "Ovoz",
@@ -179,6 +180,7 @@ export const messages = {
   "agentSettings.avatar.style": "Avatar uslubi",
   "agentSettings.avatar.stylePlush": "Yumshoq",
   "agentSettings.avatar.styleFlat": "Tekis",
+  "agentSettings.avatar.styleGlow": "Nurli",
   "agentSettings.avatar.shapes": "Avatar shakllari",
   "agentSettings.avatar.shapeOption": "{number}-shakl",
   "agentSettings.avatar.eyes": "Koʻzlar",
@@ -348,6 +350,18 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "http:// yoki https:// server manzilini kiriting.",
   "agentSettings.memorySource.bankInvalid": "Qisqaroq xotira banki nomini kiriting.",
   "agentSettings.memorySource.readFailed": "Xotira sozlamasini oʻqib boʻlmadi.",
+  "agentSettings.browserComputer.label": "Mening kompyuterim orqali koʻrish",
+  "agentSettings.browserComputer.memberLabel": "Aʼzoning kompyuteri orqali koʻrish",
+  "agentSettings.browserComputer.off":
+    "Agentlar saytlarni serverdan ochadi. OpenBot ochiq turganda bu serverdagi barcha agentlar shu kompyuterning internet ulanishidan foydalanishi uchun yoqing.",
+  "agentSettings.browserComputer.online": "{computer} onlayn. Bu serverdagi barcha agentlar saytlarni u orqali ochadi.",
+  "agentSettings.browserComputer.offline":
+    "{computer} oflayn. U yana onlayn boʻlguncha agentlar saytlarni serverdan ochadi.",
+  "agentSettings.browserComputer.desktopOnly":
+    "Agentlar saytlarni serverdan ochadi. Oʻz kompyuteringizdan foydalanish uchun buni OpenBot kompyuter ilovasida yoqing.",
+  "agentSettings.browserComputer.ownProxy":
+    "Bu brauzer profilining oʻz proksisi bor: {proxy}. U kompyuterdan foydalanmaydi.",
+  "agentSettings.browserComputer.failed": "Brauzer ulanishini oʻzgartirib boʻlmadi.",
   "agentSettings.browserProfile.label": "Brauzer profili",
   "agentSettings.browserProfile.shared": "Umumiy",
   "agentSettings.browserProfile.agent": "Faqat shu agent",

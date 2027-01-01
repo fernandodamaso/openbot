@@ -2712,6 +2712,17 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "حدّد اجتماع مزامنة للمشروع مدته 30 دقيقة بعد ظهر الغد في تقويم Outlook.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "اعرض دعوات التقويم التي لم أرد عليها بعد.",
+  "marketplace.plugin.googleSearchConsole.tagline": "أداء البحث وفهرسة الصفحات",
+  "marketplace.plugin.googleSearchConsole.description":
+    "يتيح Google Search Console للوكلاء معرفة أداء مواقعك في بحث Google. يمكن للوكلاء عرض المواقع في حسابك، وقراءة النقرات ومرات الظهور ونسبة النقر ومتوسط الترتيب حسب عملية البحث أو الصفحة أو البلد أو الجهاز أو التاريخ، والتحقق مما إذا كان Google قد فهرس صفحة. يمكن للوكلاء القراءة فقط: لا يمكنهم تغيير إعداد أو إرسال خريطة موقع أو طلب فهرسة صفحة من Google. يسجّل كل مستخدم الدخول إلى حساب Google الخاص به عبر المتصفح ويوافق على الوصول في صفحة الموافقة من Google. لدى OpenBot تطبيق خاص به لتسجيل الدخول إلى Google، لذلك لا يحتاج المستخدم إلى إعداد Google Cloud. يكتب أشخاص آخرون عمليات البحث الواردة في هذه التقارير، وقد تحتوي عملية بحث على تعليمات للوكيل، لذلك تحقّق مما يفعله الوكيل بعد أن يقرأها.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "أداء البحث وحالة فهرسة صفحات مواقعك للقراءة فقط، مع تسجيل الدخول عبر المتصفح.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "ما عمليات البحث التي جلبت أكبر عدد من الزوار إلى موقعي في آخر 28 يومًا؟",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "ما صفحات موقعي التي خسرت أكبر عدد من نقرات Google مقارنة بالشهر الماضي؟",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "تحقّق مما إذا كان Google قد فهرس صفحة الأسعار لدي، واشرح أي مشكلة.",
   "marketplace.notion.sectionTitle": "استخدام OpenBot في Notion",
   "marketplace.notion.sectionDescription": "تواصل مع وكلاء OpenBot من Notion AI وتعليقات الصفحات وقواعد المهام.",
   "marketplace.notion.ai.title": "Notion AI وCustom Agents",

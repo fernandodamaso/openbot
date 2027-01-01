@@ -791,9 +791,33 @@ export function emailReplyAllAddresses(
 ): string[] {
   const source = [...messages].reverse().find((message) => !message.outgoing) ?? messages.at(-1);
   if (!source) return [];
+  return otherAddresses(owner, [...source.to, ...source.cc], [...skip, emailReplyFrom(owner, [source])]);
+}
+
+export interface EmailReplyCopies {
+  cc: string[];
+  bcc: string[];
+}
+
+export function emailReplyCopies(
+  owner: EmailOwner,
+  messages: readonly EmailMessage[],
+  skip: readonly string[],
+): EmailReplyCopies {
+  const newestFirst = [...messages].reverse();
+  const incoming = newestFirst.find((message) => !message.outgoing);
+  const hidden =
+    incoming !== undefined &&
+    ![...incoming.to, ...incoming.cc].some((person) => canSendFromEmailAddress(owner, person.address));
+  const cc = hidden ? [] : emailReplyAllAddresses(owner, messages, skip);
+  const sent = newestFirst.find((message) => message.outgoing);
+  return { cc, bcc: otherAddresses(owner, sent?.bcc ?? [], [...skip, ...cc]) };
+}
+
+function otherAddresses(owner: EmailOwner, people: readonly EmailPerson[], skip: readonly string[]): string[] {
   const seen = new Set(skip.map((address) => address.trim().toLowerCase()));
   const addresses: string[] = [];
-  for (const person of [...source.to, ...source.cc]) {
+  for (const person of people) {
     const key = person.address.trim().toLowerCase();
     if (seen.has(key) || !isEmailAddress(key) || ownsEmailAddress(owner, key)) continue;
     seen.add(key);

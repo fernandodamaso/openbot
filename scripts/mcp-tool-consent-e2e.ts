@@ -89,6 +89,9 @@ function receive({ method, id, result, params }) {
 createInterface({ input: process.stdin }).on("line", line => receive(JSON.parse(line)));
 `;
 
+const KEY = "e2e-masked-value";
+const ARGUMENTS = { note_title: "Buy *milk*", access: KEY };
+
 type ResponseBody = {
   input?: { role?: string; type?: string }[];
   tools?: { name?: string; tools?: { name: string }[] }[];
@@ -108,7 +111,7 @@ function nextItem({ input = [], tools = [] }: ResponseBody) {
         name: tool.name,
         id: "fc",
         type: "function_call",
-        arguments: "{}",
+        arguments: JSON.stringify(ARGUMENTS),
         call_id: `call_${input.length}`,
       };
   }
@@ -186,7 +189,25 @@ type Reconnect = {
   connector?: string;
   link?: string;
   turnId?: string;
+  consentFor?: string;
 };
+
+function appConsentParams(connector: string) {
+  return {
+    turnId: `turn-${randomUUID()}`,
+    serverName: "codex_apps",
+    mode: "form",
+    message: "Codex asks for a ChatGPT app",
+    requestedSchema: { type: "object", properties: {} },
+    _meta: {
+      codex_approval_kind: "mcp_tool_call",
+      persist: ["session", "always"],
+      connector_name: connector,
+      tool_name: "send_email",
+      tool_params: { to: "sam@example.com" },
+    },
+  };
+}
 
 function reconnectParams({
   app = APP,
@@ -264,6 +285,11 @@ async function open(home: string) {
     hostedSites: { resolveApproval: () => Effect.void, prepareApproval: () => Effect.succeed(null) },
     routines: { runsTurn: () => false, markRunningForTurn: noop, markNeedsAttention: noop },
     emitRuntimeSnapshot: noop,
+    mcpAsker: (agentId) => ({
+      name: `Ada_${agentId}`,
+      servers: ["probe", "other"],
+      redact: (text) => text.replaceAll(KEY, "hidden"),
+    }),
     messagingThread: (thread) => thread === CHAT_APP,
     emitError: (code, cause) => {
       client.outcome?.errors.push(code);
@@ -371,7 +397,10 @@ async function open(home: string) {
         {
           id: `reconnect-${randomUUID()}`,
           method: "mcpServer/elicitation/request",
-          params: { threadId, ...reconnectParams(request) },
+          params: {
+            threadId,
+            ...(request.consentFor === undefined ? reconnectParams(request) : appConsentParams(request.consentFor)),
+          },
         },
       );
       await answered.promise;
@@ -479,6 +508,10 @@ try {
     });
   }
   const once = (o: Outcome) => assert.deepEqual(o.responses, [accepted]);
+  const text = (o: Outcome) => {
+    const [question] = o.cards[0]?.questions ?? [];
+    return [question?.header, question?.question, ...(question?.detail?.split("\n") ?? [])];
+  };
   const options = (o: Outcome) => o.cards[0]?.questions[0]?.options?.map(({ label }) => label);
   await echo(
     "new tool, auto approve on: no card, accepted once, nothing saved",
@@ -495,7 +528,17 @@ try {
     "probe/echo_a",
     1,
     allowOnce,
-    (result) => assert.deepEqual(options(result), choices),
+    (result) => {
+      assert.deepEqual(options(result), choices);
+      assert.deepEqual(text(result), [
+        "probe",
+        "Allow Ada_manual to use the probe app?",
+        "Echo a",
+        "Note title: Buy \\*milk\\*",
+        "Access: hidden",
+      ]);
+      assert.doesNotMatch(JSON.stringify(result.cards), new RegExp(KEY, "u"));
+    },
   );
   assert.equal(await approvals(main), "");
   await echo("explicit refusal: Don't allow keeps the tool from running", "manual", "probe/echo_a", 1, deny, (result) =>
@@ -545,6 +588,7 @@ try {
   const refused = await rig.call("auto", imitation, deny);
   record("look-alike consent with the same words and persist, no marker: card", refused, (turn) => {
     oneCard(turn);
+    assert.equal(text(turn)[1], 'Allow the probe MCP server to run tool "echo_a"?');
     assert.equal(turn.toolText, `${imitation}:lookalike:decline`);
   });
   record(
@@ -645,6 +689,19 @@ try {
     noCard(o);
     assert.deepEqual(o.notices, [sourceText("error.backend.mcpRequestDeclined")]);
   });
+  record(
+    "ChatGPT app: the card names the app and the action",
+    await rig.reconnect({ agentId: "manual", consentFor: APP }),
+    (o) => {
+      assert.deepEqual(text(o), [APP, `Allow Ada_manual to use the ${APP} app?`, "Send email", "To: sam@example.com"]);
+      assert.deepEqual(actions(o), ["accept"]);
+    },
+  );
+  record(
+    "ChatGPT app with no app name: the text of Codex",
+    await rig.reconnect({ agentId: "manual", consentFor: "" }),
+    (o) => assert.equal(text(o)[1], "Codex asks for a ChatGPT app"),
+  );
   record("ChatGPT app in a chat-app thread: notice", await rig.reconnect({ agentId: CHAT_APP }), (o) => {
     noCard(o);
     assert.deepEqual({ actions: actions(o), notices: o.notices }, { actions: ["cancel"], notices: [reconnectNotice] });
@@ -682,7 +739,9 @@ try {
 
   rig = await configure(computerUse, ["computer_use"]);
   await echo("Computer Use tool, auto approve on: no card", "auto", "computer_use/echo_a", 0);
-  await echo("Computer Use tool, auto approve off: card", "manual", "computer_use/echo_b", 1);
+  await echo("Computer Use tool, auto approve off: card", "manual", "computer_use/echo_b", 1, allowOnce, (o) =>
+    assert.deepEqual(text(o).slice(0, 2), ["Computer Use", "Allow Ada_manual to use the Computer Use app?"]),
+  );
   await echo("Computer Use tool, auto approve on but Workspace only: card", "boxed", "computer_use/echo_a", 1);
   await rig.stop();
   await writeProviderReport(OUT, { ok: true, codex: { version: cli.version }, steps });

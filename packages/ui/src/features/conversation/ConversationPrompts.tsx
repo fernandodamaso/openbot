@@ -11,7 +11,7 @@ import type {
   MediaApprovalRead,
 } from "@openbot/contracts/ipc";
 import { browserPermissionSite } from "@openbot/contracts/team-protocol/browser-permissions-v1";
-import type { AppTextKey } from "@openbot/i18n";
+import { type AppTextKey, sourceTextValues } from "@openbot/i18n";
 import { approvalToolKey } from "@openbot/team-client/approval-tool";
 import { type FeedbackApproval, feedbackApproval } from "@openbot/team-client/feedback-approval";
 import { approvalIsCut } from "@openbot/team-client/runtime-attention";
@@ -19,22 +19,7 @@ import { skillEditsApproval } from "@openbot/team-client/skill-edits-approval";
 import type { WholeApprovalControls, WholeApprovalRead } from "@openbot/team-client/whole-approval-reads";
 import { workflowChangeApproval } from "@openbot/team-client/workflow-change-approval";
 import { classifyFailure } from "@openbot/telemetry";
-import {
-  Bug,
-  Button,
-  FileText,
-  Globe2,
-  LogIn,
-  MapIcon,
-  Maximize2,
-  Megaphone,
-  Monitor,
-  Puzzle,
-  ShieldCheck,
-  SquareTerminal,
-  toast,
-  Workflow,
-} from "@openbot/ui";
+import { Button, LogIn, Maximize2, toast } from "@openbot/ui";
 import { StandingApprovalConfirmation } from "@openbot/ui/components/StandingApprovalConfirmation";
 import { BrowserSecretCard } from "@openbot/ui/features/conversation/BrowserSecretCard";
 import { BrowserTakeoverPreview } from "@openbot/ui/features/conversation/BrowserTakeoverPreview";
@@ -45,9 +30,10 @@ import {
   mediaApprovalCandidate,
 } from "@openbot/ui/features/conversation/MediaApprovalCard";
 import { type TextValue, useText } from "@openbot/ui/text";
-import { createEffect, createMemo, createSignal, For, Match, Show, Switch, untrack } from "solid-js";
+import { createEffect, createMemo, createSignal, Show, untrack } from "solid-js";
+import { ApprovalDetails, ApprovalScopeNote } from "./ApprovalDetails";
 import { createAnswerHold, type HoldAnswer } from "./answer-hold";
-import { type AppToolInputField, appToolCall, appToolInputFields } from "./app-tool-approval";
+import { type AppToolCall, appToolCall, appToolInputFields } from "./app-tool-approval";
 import { CreditsHoldCard } from "./CreditsHoldCard";
 import { ResultWave } from "./ResultWave";
 import { type AnswerStep, answerTransition } from "./result-waves";
@@ -79,7 +65,6 @@ export function ApprovalCard(props: {
     props.wholeApproval?.retry(props.approval);
   };
   const appTool = createMemo(() => appToolCall(props.approval));
-  const appToolFields = createMemo(() => (appTool() ? appToolInputFields(props.approval.command) : null));
   const skillEdits = createMemo(() => skillEditsApproval(props.approval));
   const workflow = createMemo(() => (cut() ? null : workflowChangeApproval(props.approval)));
   const cardTitle = () => {
@@ -94,15 +79,24 @@ export function ApprovalCard(props: {
         ? t("prompt.approval.skill.removeTitle", { skill: edits.skill })
         : t("prompt.approval.skill.replaceTitle", { skill: edits.skill, version: edits.replaceWith });
     const call = appTool();
-    return call ? t("prompt.approval.title.appTool", { ...call }) : t(approvalTitle(props.approval));
+    const name = props.agentName;
+    if (!name) return call ? t("prompt.approval.title.appTool", { ...call }) : t(APPROVAL_TITLE[props.approval.kind]);
+    return call
+      ? t("status.agent.appConsentQuestion", { name, app: call.app })
+      : t(APPROVAL_QUESTION[props.approval.kind], { name });
+  };
+  const approvalReason = () => {
+    const { reason, grantRoot } = props.approval;
+    if (!reason) return undefined;
+    const outside = grantRoot && sourceTextValues(reason, "status.agent.claudeWriteOutside")?.path === grantRoot;
+    return outside ? t("prompt.approval.outsideWorkspace") : sourceText(reason);
   };
   const cardSubtitle = () => {
     const edits = skillEdits();
     if (edits) return t("prompt.approval.skill.editsLost", { files: format.list(edits.files) });
     if (workflow()) return undefined;
-    if (!appTool()) return props.approval.reason ? sourceText(props.approval.reason) : undefined;
-    const agent = props.agentName;
-    return agent ? t("prompt.approval.appTool.agentAsks", { agent }) : t("prompt.approval.appTool.asks");
+    if (!appTool()) return approvalReason();
+    return props.agentName ? undefined : t("prompt.approval.appTool.asks");
   };
   const denyLabel = () => {
     if (workflow()) return t("prompt.approval.report.dontSend");
@@ -162,6 +156,9 @@ export function ApprovalCard(props: {
   };
   const allowForRequest = () =>
     props.onAllowForRequest && approvalToolKey(props.approval) ? props.onAllowForRequest : null;
+  const standingApproval = () => Boolean(props.onAlwaysAllow) && !cut() && !skillEdits();
+  const standingScope = () =>
+    standingApproval() && props.agentName ? t("prompt.approval.alwaysAllowScope", { name: props.agentName }) : null;
   const submit = async (decision: "accept" | "decline", choice?: MediaApprovalChoice | "request") => {
     if (submitting()) return;
     setSubmitting(true);
@@ -249,14 +246,6 @@ export function ApprovalCard(props: {
             <UiBlockCard
               class="approval-card"
               status="pending"
-              icon={
-                <Show
-                  when={workflow()}
-                  fallback={<ApprovalMark kind={appTool() || skillEdits() ? "app-tool" : props.approval.kind} />}
-                >
-                  <Workflow />
-                </Show>
-              }
               title={cardTitle()}
               subtitle={cardSubtitle()}
               busy={submitting()}
@@ -274,7 +263,7 @@ export function ApprovalCard(props: {
                   >
                     {denyLabel()}
                   </Button>
-                  <Show when={props.onAlwaysAllow && !cut() && !skillEdits()}>
+                  <Show when={standingApproval()}>
                     <Button
                       ref={alwaysAllowButton}
                       variant="ghost"
@@ -314,42 +303,13 @@ export function ApprovalCard(props: {
                 </>
               }
             >
-              <Show
-                when={workflow()}
-                fallback={
-                  <Show
-                    when={appToolFields()}
-                    fallback={
-                      <Show when={props.approval.command}>
-                        {(command) => (
-                          <div class="approval-command-block">
-                            <Show when={props.approval.cwd}>
-                              <div class="approval-cwd">{props.approval.cwd}</div>
-                            </Show>
-                            <code>{command()}</code>
-                          </div>
-                        )}
-                      </Show>
-                    }
-                  >
-                    {(fields) => <AppToolInput fields={fields()} />}
-                  </Show>
-                }
-              >
+              <Show when={workflow()} fallback={<ApprovalRequestDetails approval={props.approval} tool={appTool()} />}>
                 {(change) => <WorkflowChangeList changes={change().changes} />}
-              </Show>
-              <Show when={props.approval.kind === "file-change"}>
-                <dl class="ui-block-fields">
-                  <dt>{t("prompt.approval.files")}</dt>
-                  <dd>{props.approval.grantRoot ?? t("prompt.approval.agentWorkspace")}</dd>
-                </dl>
-              </Show>
-              <Show when={props.approval.kind === "permissions" && !workflow()}>
-                <PermissionDetails permissions={props.approval.permissions} />
               </Show>
               <Show when={cut()}>
                 <CutApprovalNote read={wholeRead()} />
               </Show>
+              <Show when={standingScope()}>{(scope) => <ApprovalScopeNote text={scope()} />}</Show>
             </UiBlockCard>
             <StandingApprovalConfirmation
               open={confirmingAlways()}
@@ -396,7 +356,7 @@ function CutApprovalNote(props: { read: WholeApprovalRead | undefined }) {
 function RetryWholeButton(props: { disabled: boolean; onRetry: () => void }) {
   const { t } = useText();
   return (
-    <Button variant="outline" size="sm" type="button" disabled={props.disabled} onClick={() => props.onRetry()}>
+    <Button size="sm" type="button" disabled={props.disabled} onClick={() => props.onRetry()}>
       {t("common.tryAgain")}
     </Button>
   );
@@ -426,11 +386,6 @@ function FeedbackOffer(props: {
       status="pending"
       waiting
       busy={busy()}
-      icon={
-        <Show when={idea()} fallback={<Bug />}>
-          <Megaphone />
-        </Show>
-      }
       title={t(idea() ? "prompt.approval.report.ideaHeadline" : "prompt.approval.report.bugHeadline")}
       actions={
         <>
@@ -541,7 +496,6 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
     const blocked = props.signInBlocked;
     if (!blocked) return t("prompt.browser.title.pending", { host });
     if (completed()) return t("browser.signIn.sent", { site: blocked.site ?? host, server: blocked.server });
-    if (cancelled()) return t("prompt.browser.signInBlocked.cancelledTitle", { host });
     return t("prompt.browser.signInBlocked.title", { host, server: blocked.server });
   };
   const body = () => {
@@ -597,7 +551,6 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
   return (
     <UiBlockCard
       class="browser-takeover-card"
-      icon={<Globe2 />}
       status={completed() ? "answered" : cancelled() ? "closed" : "pending"}
       outcome={completed() ? t("common.done") : cancelled() ? t("prompt.browser.cancelled") : undefined}
       title={title()}
@@ -679,39 +632,44 @@ function BrowserManualTakeoverCard(props: BrowserTakeoverCardProps) {
       <Show when={pageStopped()}>
         <p role="alert">{t("prompt.browser.pageStopped")}</p>
       </Show>
-      <figure class="browser-takeover-preview ui-block-wide">
-        <figcaption class="browser-takeover-preview-bar">
-          <Monitor aria-hidden="true" />
-          <span title={pageDetails().title}>{pageDetails().title}</span>
-          <small title={pageHost()}>{pageHost()}</small>
-        </figcaption>
-        <Show
-          when={props.onOpen}
-          fallback={
-            <div class="browser-takeover-preview-viewport">
+      <Show when={props.previewStatus !== "failed"}>
+        <figure class="browser-takeover-preview ui-block-wide">
+          <figcaption class="browser-takeover-preview-bar">
+            <span title={pageDetails().title}>{pageDetails().title}</span>
+            <small title={pageHost()}>{pageHost()}</small>
+          </figcaption>
+          <Show
+            when={props.onOpen}
+            fallback={
+              <div class="browser-takeover-preview-viewport">
+                <BrowserTakeoverPreview
+                  preview={props.preview}
+                  previewStatus={props.previewStatus}
+                  page={pageDetails()}
+                />
+              </div>
+            }
+          >
+            <Button
+              variant="ghost"
+              type="button"
+              class="browser-takeover-preview-viewport browser-takeover-preview-open"
+              aria-label={t("prompt.browser.openPage", { title: pageDetails().title })}
+              onClick={openPage}
+            >
               <BrowserTakeoverPreview
                 preview={props.preview}
                 previewStatus={props.previewStatus}
                 page={pageDetails()}
               />
-            </div>
-          }
-        >
-          <Button
-            variant="ghost"
-            type="button"
-            class="browser-takeover-preview-viewport browser-takeover-preview-open"
-            aria-label={t("prompt.browser.openPage", { title: pageDetails().title })}
-            onClick={openPage}
-          >
-            <BrowserTakeoverPreview preview={props.preview} previewStatus={props.previewStatus} page={pageDetails()} />
-            <span class="browser-takeover-preview-open-label" aria-hidden="true">
-              <Maximize2 />
-              {t("common.open")}
-            </span>
-          </Button>
-        </Show>
-      </figure>
+              <span class="browser-takeover-preview-open-label" aria-hidden="true">
+                <Maximize2 />
+                {t("common.open")}
+              </span>
+            </Button>
+          </Show>
+        </figure>
+      </Show>
     </UiBlockCard>
   );
 }
@@ -726,59 +684,56 @@ function browserPageDetails(tab: BrowserTab | undefined, t: TextValue["t"]): { t
   }
 }
 
-function approvalTitle(approval: AgentApproval) {
-  if (approval.kind === "command") return "prompt.approval.title.command";
-  if (approval.kind === "file-change") return "prompt.approval.title.fileChange";
-  return "prompt.approval.title.permissions";
-}
+const APPROVAL_TITLE = {
+  command: "prompt.approval.title.command",
+  "file-change": "prompt.approval.title.fileChange",
+  permissions: "prompt.approval.title.permissions",
+} as const satisfies Record<AgentApproval["kind"], AppTextKey>;
 
-function ApprovalMark(props: { kind: AgentApproval["kind"] | "app-tool" }) {
-  return (
-    <Switch fallback={<ShieldCheck />}>
-      <Match when={props.kind === "app-tool"}>
-        <Puzzle />
-      </Match>
-      <Match when={props.kind === "command"}>
-        <SquareTerminal />
-      </Match>
-      <Match when={props.kind === "file-change"}>
-        <FileText />
-      </Match>
-    </Switch>
-  );
-}
+const APPROVAL_QUESTION = {
+  command: "prompt.approval.ask.command",
+  "file-change": "prompt.approval.ask.fileChange",
+  permissions: "prompt.approval.ask.permissions",
+} as const satisfies Record<AgentApproval["kind"], string>;
 
-function AppToolInput(props: { fields: readonly AppToolInputField[] }) {
+function ApprovalRequestDetails(props: { approval: AgentApproval; tool: AppToolCall | null }) {
   const { t } = useText();
-  return (
-    <dl class="ui-block-fields approval-input-fields" aria-label={t("prompt.approval.appTool.input")}>
-      <For each={props.fields}>
-        {(field) => (
-          <>
-            <dt>{field.name}</dt>
-            <dd>{field.value}</dd>
-          </>
-        )}
-      </For>
-    </dl>
-  );
-}
-
-function PermissionDetails(props: { permissions: AgentApproval["permissions"] }) {
-  const { t } = useText();
-  const details = createMemo(() => {
-    const permissions = props.permissions;
-    if (!permissions) return [];
+  const fields = createMemo(() => (props.tool ? appToolInputFields(props.approval.command) : null));
+  const permissions = createMemo(() => {
+    const asked = props.approval.kind === "permissions" ? props.approval.permissions : null;
+    if (!asked) return [];
     return [
-      ...(permissions.network ? [t("prompt.approval.network")] : []),
-      ...permissions.fileSystem.read.map((path) => t("prompt.approval.read", { path })),
-      ...permissions.fileSystem.write.map((path) => t("prompt.approval.write", { path })),
-    ];
+      ...(asked.network ? [t("prompt.approval.network")] : []),
+      ...asked.fileSystem.read.map((path) => t("prompt.approval.read", { path })),
+      ...asked.fileSystem.write.map((path) => t("prompt.approval.write", { path })),
+    ].map((value) => ({ value }));
   });
+  const command = () => (fields() ? undefined : (props.approval.command ?? undefined));
   return (
-    <section class="approval-permissions" aria-label={t("prompt.approval.permissions")}>
-      <For each={details()}>{(detail) => <span>{detail}</span>}</For>
-    </section>
+    <>
+      <Show when={props.tool || command()}>
+        <ApprovalDetails
+          label={t(props.tool ? "prompt.approval.appTool.input" : "prompt.approval.title.command")}
+          heading={props.tool?.tool}
+          rows={fields() ?? (props.approval.cwd ? [{ value: props.approval.cwd }] : [])}
+          code={command()}
+        />
+      </Show>
+      <Show when={props.approval.kind === "file-change"}>
+        <ApprovalDetails
+          label={t("prompt.approval.files")}
+          rows={[
+            {
+              name: t("prompt.approval.files"),
+              value: props.approval.grantRoot ?? t("prompt.approval.agentWorkspace"),
+            },
+          ]}
+        />
+      </Show>
+      <Show when={permissions().length > 0}>
+        <ApprovalDetails label={t("prompt.approval.permissions")} rows={permissions()} />
+      </Show>
+    </>
   );
 }
 
@@ -792,7 +747,6 @@ export function BrowserLocationCard(props: {
     <UiBlockCard
       class="approval-card"
       status="pending"
-      icon={<MapIcon />}
       title={t("browser.location.title", { site: browserPermissionSite(props.request.origin) })}
       subtitle={t("browser.location.description")}
       busy={props.pending}
@@ -838,7 +792,6 @@ export function BrowserTakeoverInTaskCard(props: { task: string; onOpen: () => v
     <UiBlockCard
       class="approval-card"
       status="pending"
-      icon={<Globe2 />}
       title={t("prompt.browser.inTask.title", { task: props.task })}
       waiting
       actions={

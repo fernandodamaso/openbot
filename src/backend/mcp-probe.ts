@@ -32,7 +32,8 @@ import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { GITHUB_CONNECTOR_MCP_SERVER_ID, hasMcpCredentialHeader, type McpServerConfig } from "@openbot/contracts/ipc";
 import { parseRecord } from "@openbot/contracts/json-value";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
-import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { type DynamicRecord, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import { isSearchConsoleMcpUrl } from "@openbot/contracts/search-console-mcp";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import crossSpawn from "cross-spawn";
@@ -42,6 +43,7 @@ import { forgetWindowsRegistryPath } from "./cli";
 import { type CodexMcpRefusal, codexToolsPageRefusal } from "./codex-mcp-refusal";
 import { type CodexLeftOutTools, codexLeftOutTools, isMcpToolForModel } from "./codex-mcp-tools";
 import { causeHelpers } from "./effect-boundary";
+import { withSearchConsoleMcp } from "./google-search-console-mcp";
 import { asksForApproval } from "./mcp-approval-relay";
 import { failedRequestHost, recordFailedRequest } from "./mcp-effects";
 import { forgetRememberedServers } from "./mcp-http-lists";
@@ -165,6 +167,35 @@ export const callMcpServerTool = Effect.fnUntraced(function* (
   oauth?: Pick<McpOAuthAuthority, "accessToken">,
   kept?: McpToolSessionOwner,
 ): Effect.fn.Return<McpToolCallOutcome, McpShapeFailed> {
+  return yield* askMcpServer(config, (connection) => callToolOnClient(connection, name, args), tools, oauth, kept);
+});
+
+export interface ListedMcpTool {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: unknown;
+}
+
+export const listMcpServerTools = Effect.fnUntraced(function* (
+  config: McpServerConfig,
+  tools: McpToolRuntimes,
+  oauth?: Pick<McpOAuthAuthority, "accessToken">,
+  kept?: McpToolSessionOwner,
+): Effect.fn.Return<McpAnswer<readonly ListedMcpTool[]>, McpShapeFailed> {
+  const timeoutMs = probeTimeoutMs(config);
+  const list = (connection: McpToolConnection) => listToolsOnClient(connection).pipe(failAfter(timeoutMs));
+  return yield* askMcpServer(config, list, tools, oauth, kept);
+});
+
+type AskMcpClient<Answer> = (connection: McpToolConnection) => Effect.Effect<Answer, McpProbeFailure>;
+
+const askMcpServer = Effect.fnUntraced(function* <Answer>(
+  config: McpServerConfig,
+  ask: AskMcpClient<Answer>,
+  tools: McpToolRuntimes,
+  oauth?: Pick<McpOAuthAuthority, "accessToken">,
+  kept?: McpToolSessionOwner,
+): Effect.fn.Return<McpAnswer<Answer>, McpShapeFailed> {
   const server = yield* usableMcpServer(
     config,
     tools,
@@ -176,7 +207,7 @@ export const callMcpServerTool = Effect.fnUntraced(function* (
       : undefined,
   );
   if (server.error !== undefined) return { error: boundedError(server.error) };
-  if (kept && server.config.transport === "http") return yield* kept.sessions.call(kept.owner, server, name, args);
+  if (kept && server.config.transport === "http") return yield* kept.sessions.ask(kept.owner, server, ask);
   const timeoutMs = probeTimeoutMs(config);
   const seen: { challenge: McpChallenge | null } = { challenge: null };
   const called = yield* Effect.result(
@@ -193,8 +224,7 @@ export const callMcpServerTool = Effect.fnUntraced(function* (
         }),
         catch: (cause) => new McpProbeFailure({ cause }),
       }),
-      (connection) =>
-        connectToolClient(connection, timeoutMs).pipe(Effect.andThen(callToolOnClient(connection, name, args))),
+      (connection) => connectToolClient(connection, timeoutMs).pipe(Effect.andThen(ask(connection))),
       closeToolClient,
     ),
   );
@@ -202,9 +232,16 @@ export const callMcpServerTool = Effect.fnUntraced(function* (
   return toolCallFailure(called.failure.cause, server, seen.challenge);
 });
 
-export type McpToolCallOutcome =
-  | { result: McpToolCallResult }
-  | { error: string; refusedScope?: string | null; status?: number; answered?: true; asksApproval?: true };
+interface McpCallFailure {
+  error: string;
+  refusedScope?: string | null;
+  status?: number;
+  answered?: true;
+  asksApproval?: true;
+}
+
+export type McpAnswer<Answer> = { result: Answer } | McpCallFailure;
+export type McpToolCallOutcome = McpAnswer<McpToolCallResult>;
 
 const TOOL_CLIENT_INFO = { name: "openbot", version: "1" };
 
@@ -257,11 +294,29 @@ function closeToolClient({ client, transport, newer: { opened } }: McpToolConnec
   return opened ? closeQuietlyEffect(opened.client, opened.transport).pipe(Effect.andThen(closed)) : closed;
 }
 
-function toolCallFailure(
-  cause: unknown,
-  server: ResolvedMcpServer,
-  challenge: McpChallenge | null,
-): Exclude<McpToolCallOutcome, { result: McpToolCallResult }> {
+const listToolsOnClient = Effect.fnUntraced(function* ({ client, newer: { opened } }: McpToolConnection) {
+  const lister = opened ? newerToolLister(opened.client) : toolLister(client, LISTED_TOOLS_PAGE);
+  const tools: ListedMcpTool[] = [];
+  const seen = new Set<string>();
+  let cursor: string | undefined;
+  while (tools.length < INPUT_LIMITS.mcpToolCount) {
+    const page = yield* probeIo((signal) =>
+      lister.listTools(cursor === undefined ? undefined : { cursor }, { signal }),
+    ).pipe(Effect.mapError((failure) => unreadableToolList(opened ? opened.explain(failure) : failure)));
+    for (const { name, description, inputSchema } of page.tools)
+      tools.push({
+        name,
+        description: isString(description) ? description : "",
+        inputSchema: inputSchema ?? { type: "object" },
+      });
+    cursor = page.nextCursor;
+    if (cursor === undefined || seen.has(cursor)) break;
+    seen.add(cursor);
+  }
+  return tools.slice(0, INPUT_LIMITS.mcpToolCount);
+});
+
+function toolCallFailure(cause: unknown, server: ResolvedMcpServer, challenge: McpChallenge | null): McpCallFailure {
   const described = describeMcpError(cause, server.config);
   const error = boundedError(redactMcpValues(described, probeSecrets(server, null)));
   const scope = challenge?.scope;
@@ -325,17 +380,16 @@ export class McpToolSessions {
   readonly #scope = Scope.makeUnsafe();
   #sweeping = false;
 
-  readonly call = Effect.fnUntraced(function* (
+  readonly ask = Effect.fnUntraced(function* <Answer>(
     this: McpToolSessions,
     owner: string,
     server: ResolvedMcpServer,
-    name: string,
-    args: McpToolArguments,
-  ): Effect.fn.Return<McpToolCallOutcome> {
+    ask: AskMcpClient<Answer>,
+  ): Effect.fn.Return<McpAnswer<Answer>> {
     const key = `${owner}\u0000${server.config.id}`;
-    const first = yield* this.#callOnce(key, server, name, args);
+    const first = yield* this.#askOnce(key, server, ask);
     if (!first.expired) return first.outcome;
-    return (yield* this.#callOnce(key, server, name, args)).outcome;
+    return (yield* this.#askOnce(key, server, ask)).outcome;
   });
 
   readonly release = Effect.fnUntraced(function* (this: McpToolSessions, owner: string) {
@@ -347,13 +401,12 @@ export class McpToolSessions {
     yield* Scope.close(this.#scope, Exit.void);
   });
 
-  readonly #callOnce = Effect.fnUntraced(function* (
+  readonly #askOnce = Effect.fnUntraced(function* <Answer>(
     this: McpToolSessions,
     key: string,
     server: ResolvedMcpServer,
-    name: string,
-    args: McpToolArguments,
-  ) {
+    ask: AskMcpClient<Answer>,
+  ): Effect.fn.Return<{ expired: boolean; outcome: McpAnswer<Answer> }> {
     const opened = yield* Effect.result(
       Effect.acquireUseRelease(
         this.#open(key, server),
@@ -366,7 +419,7 @@ export class McpToolSessions {
                   session.connected = true;
                 }),
               ),
-              Effect.andThen(callToolOnClient(session, name, args)),
+              Effect.andThen(ask(session)),
             ),
           ).pipe(Effect.map((called) => ({ session, reused, called })));
         },
@@ -756,13 +809,28 @@ const connectAndCountOlderEffect = Effect.fnUntraced(function* (
   return yield* countOverEffect(timeoutMs, () => {
     const client = new Client(PROBE_CLIENT_INFO, { capabilities: {} });
     const transport = createTransport(server, signIn, onChallenge, onAnswer, onMoved);
-    const lister: ProbeClient = {
-      listTools: (params, options) => client.request({ method: "tools/list", params }, page, options),
-      close: () => client.close(),
+    return {
+      client: toolLister(client, page),
+      transport,
+      connect: (signal) => client.connect(transport, { signal }),
+      checkTool,
     };
-    return { client: lister, transport, connect: (signal) => client.connect(transport, { signal }), checkTool };
   });
 });
+
+function toolLister(client: Client, page: typeof CHECKED_TOOLS_PAGE | typeof LISTED_TOOLS_PAGE): ProbeClient {
+  return {
+    listTools: (params, options) => client.request({ method: "tools/list", params }, page, options),
+    close: () => client.close(),
+  };
+}
+
+function newerToolLister(client: NewerMcpConnection["client"]): Pick<ProbeClient, "listTools"> {
+  return {
+    listTools: async (params, options) =>
+      LISTED_TOOLS_PAGE.parse(await client.request({ method: "tools/list", ...(params ? { params } : {}) }, options)),
+  };
+}
 
 const LISTED_TOOLS_PAGE = z.looseObject({
   tools: z.array(
@@ -1317,7 +1385,7 @@ function challengeRecordingFetch(
   const request = signIn
     ? botProtectionRefusingFetch(secureOAuthFetch({ resource, mcpTraffic: true }))
     : failureRecordingFetch(fetchAgainWhenNotConnected);
-  const run = withMicrosoftGraphMcpFetch(request, resource);
+  const run = withSearchConsoleMcp(withMicrosoftGraphMcpFetch(request, resource), resource);
   const send = signIn ? signIn.watchRegistration(run) : botProtectionRefusingFetch(run);
   return async (input, init) => {
     const response = await send(input, init);
@@ -1433,7 +1501,7 @@ function signInMetadata(url: string): string[] {
 }
 
 const advertisesOAuth = Effect.fnUntraced(function* (url: string, remainingMs: number, paths: readonly string[]) {
-  if (isOutlookMcpUrl(url)) return true;
+  if (isOutlookMcpUrl(url) || isSearchConsoleMcpUrl(url)) return true;
   if (remainingMs <= 0) return null;
   const { origin } = new URL(url);
   const lookups = paths.map((path) =>

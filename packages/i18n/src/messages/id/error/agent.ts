@@ -126,6 +126,8 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "Tunggu hingga giliran aktif dan antrean selesai sebelum memadatkan konteks.",
   "error.agent.waitBeforeDeleteHistory": "Tunggu hingga giliran aktif dan antrean selesai sebelum menghapus riwayat.",
   "error.agent.compactContextUnavailable": "Agen ini tidak dapat memadatkan konteksnya saat ini.",
+  "error.agent.endpointReloadWaits":
+    "{provider} dimulai ulang saat tugas yang berjalan selesai. Coba lagi setelah itu.",
   "error.agent.compactProviderUnavailable":
     "Penyedia agen ini sedang tidak berfungsi. Segarkan daftar penyedia, lalu coba padatkan konteks lagi.",
   "error.agent.unknown": "Agen tidak dikenal: {id}",
@@ -354,4 +356,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "Gagal memulai thread subagen.",
   "error.agent.subagentDisconnected": "Penyedia subagen terputus.",
   "error.agent.subagentFailed": "Subagen gagal.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} tidak dapat menjalankan tugas hanya baca dengan alat di komputer ini. Gunakan model ChatGPT atau Claude untuk subagen, jalankan tanpa alat, atau biarkan agen mengerjakan tugas itu sendiri.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} tidak dapat menjalankan tugas hanya baca dengan alat di komputer ini. Gunakan model ChatGPT atau Claude untuk subagen, atau biarkan agen mengerjakan tugas itu sendiri.",
+  "error.agent.subagentNoAnswer": "Subagen berakhir tanpa jawaban. Sebagian pekerjaan mungkin sudah dilakukan.",
 } as const satisfies PartialTranslation<typeof source>;

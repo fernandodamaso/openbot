@@ -159,6 +159,45 @@ export const NewBrowserProfile: Story = {
     );
   },
 };
+export const SuggestedSetting: Story = {
+  args: {
+    agent: { ...STORY_AGENT, avatarColor: "#ff4d14" },
+    reveal: { settingId: "agent.model", nonce: 1 },
+  },
+};
+export const BrowserComputerOff: Story = {
+  args: { browserComputer: { computer: null, canTurnOn: true, onChange: fn(async () => undefined) } },
+};
+export const BrowserComputerOnline: Story = {
+  args: {
+    browserComputer: {
+      computer: { memberId: "sam", name: "Sam", online: true, mine: true },
+      canTurnOn: true,
+      onChange: fn(async () => undefined),
+    },
+  },
+};
+export const BrowserComputerOffline: Story = {
+  args: {
+    browserComputer: {
+      computer: { memberId: "sam", name: "Sam", online: false, mine: true },
+      canTurnOn: true,
+      onChange: fn(async () => undefined),
+    },
+  },
+};
+export const BrowserComputerOfMember: Story = {
+  args: {
+    browserComputer: {
+      computer: { memberId: "ana", name: "Ana", online: true, mine: false },
+      canTurnOn: true,
+      onChange: fn(async () => undefined),
+    },
+  },
+};
+export const BrowserComputerWebClient: Story = {
+  args: { browserComputer: { computer: null, canTurnOn: false, onChange: fn(async () => undefined) } },
+};
 export const SaveFailure: Story = {
   args: {
     onUpdateAgent: fn(async () => {

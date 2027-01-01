@@ -270,7 +270,7 @@ export const messages = defineMessages("vault", {
   "vault.near.disconnectTitle": "Disconnect crypto wallet?",
   "vault.near.disconnectDescription":
     "Agents can no longer pay from this wallet, and OpenBot forgets it. The funds stay in the wallet on NEAR Intents.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "Pay {amount} {symbol}",
   "vault.near.overLimit": "Over the daily limit",
   "vault.near.approve": "Approve",
   "vault.near.reject": "Reject",

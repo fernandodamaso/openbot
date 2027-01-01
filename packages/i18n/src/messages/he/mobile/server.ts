@@ -1362,6 +1362,40 @@ export const messages = {
   "mobile.server.connectors.telegram.disconnectDeleted":
     "זה הצ'אט האחרון, ולכן Telegram Orchestrator והשיחות שלו נמחקים מ-OpenBot.",
   "mobile.server.connectors.whatsapp.title": "WhatsApp",
+  "mobile.server.connectors.whatsapp.whoCanWrite": "מי יכול לכתוב",
+  "mobile.server.connectors.whatsapp.whoAnswers": "מי עונה",
+  "mobile.server.connectors.whatsapp.addSender": "הוספת אדם או קבוצה",
+  "mobile.server.connectors.whatsapp.onlyYou": "רק הבעלים",
+  "mobile.server.connectors.whatsapp.requestsNote": "יש לאשר רק אם האדם מסר לך את אותו קוד.",
+  "mobile.server.connectors.whatsapp.otherPeople": "אנשים אחרים",
+  "mobile.server.connectors.whatsapp.otherNoReply": "ללא תשובה",
+  "mobile.server.connectors.whatsapp.otherCode": "מקבלים קוד",
+  "mobile.server.connectors.whatsapp.replies": "תשובות",
+  "mobile.server.connectors.whatsapp.workingMessageDescription": "רק הצ'אט ״הודעה לעצמך״ מקבל אותה.",
+  "mobile.server.connectors.whatsapp.statusReactions": "תגובה עם 👀 ו-✅",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "שליחת כשלים בקבוצות רק אליי",
+  "mobile.server.connectors.whatsapp.sendersEmpty": "רק הבעלים יכול לכתוב.",
+  "mobile.server.connectors.whatsapp.note": "הכתיבה שלך היא בצ'אט ״הודעה לעצמך״.",
+  "mobile.server.connectors.whatsapp.replyDetail": "סוכנים עונים לאדם הזה.",
+  "mobile.server.connectors.whatsapp.mentionsDetail": "עונה כשמישהו מתייג את המספר או משיב לו.",
+  "mobile.server.connectors.whatsapp.senderSearch": "חיפוש אנשים וקבוצות",
+  "mobile.server.connectors.whatsapp.senderGone": "האדם או הקבוצה האלה כבר לא ברשימה.",
+  "mobile.server.connectors.whatsapp.sendersNoMatch": "אין אדם או קבוצה בשם הזה.",
+  "mobile.server.connectors.whatsapp.numberGone": "המספר הזה כבר לא מקושר.",
+  "mobile.server.connectors.whatsapp.statusMessagesOther":
+    "כשאנשים אחרים מקבלים קוד, הצ'אטים הישירים שלהם מקבלים גם את הטקסט שלך עבור ״הועבר לחבר צוות״, והודעה קצרה כשבקשה נעצרת או מסתיימת ללא תשובה.",
+  "mobile.server.connectors.whatsapp.accessReply": "יכול לתת משימות",
+  "mobile.server.connectors.whatsapp.accessMentions": "אזכורים בלבד",
+  "mobile.server.connectors.whatsapp.accessEvery": "כל הודעה",
+  "mobile.server.connectors.whatsapp.accessRead": "קריאה בלבד",
+  "mobile.server.connectors.whatsapp.everyMessageDetail": "הסוכן קורא כל הודעה בקבוצה הזו ועונה לבקשות.",
+  "mobile.server.connectors.whatsapp.readOnlyDetail": "סוכנים יכולים לקרוא את הצ'אט הזה, ו-OpenBot אף פעם לא כותב בו.",
+  "mobile.server.connectors.whatsapp.chats": { one: "צ'אט אחד", two: "שני צ'אטים", other: "{count} צ'אטים" },
+  "mobile.server.connectors.whatsapp.waiting": {
+    one: "אדם אחד רוצה לכתוב",
+    two: "שני אנשים רוצים לכתוב",
+    other: "{count} אנשים רוצים לכתוב",
+  },
   "mobile.server.connectors.whatsapp.description":
     "קישור מספר WhatsApp לשרת הזה. WhatsApp Orchestrator פונה לסוכן המתאים ועונה.",
   "mobile.server.connectors.whatsapp.attention": {
@@ -1371,9 +1405,6 @@ export const messages = {
   },
   "mobile.server.connectors.whatsapp.numbersTitle": "מספרים",
   "mobile.server.connectors.whatsapp.linkNumber": "קישור מספר",
-  "mobile.server.connectors.whatsapp.ownNumberNote": "הצ'אט ״הודעה לעצמך״ שלך והאנשים שאישרת יכולים לפנות ל-OpenBot.",
-  "mobile.server.connectors.whatsapp.dedicatedNote":
-    "הצ'אט ״הודעה לעצמך״ שלך והאנשים שאישרת יכולים לפנות ל-OpenBot. אנשים אחרים מקבלים קוד למסור לך.",
   "mobile.server.connectors.whatsapp.helpLoggedOut":
     "WhatsApp הסיר את השרת הזה ממכשירים מקושרים. יש לקשר את המספר שוב.",
   "mobile.server.connectors.whatsapp.helpError":
@@ -1384,26 +1415,13 @@ export const messages = {
     "OpenBot לא מצליח לקרוא את המפתחות השמורים של המספר הזה. יש לקשר את המספר שוב.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp ביקש מ-OpenBot להמתין. הוא ינסה שוב בשעה {time}.",
   "mobile.server.connectors.whatsapp.linkAgain": "קישור מחדש",
-  "mobile.server.connectors.whatsapp.ownNumber": "מספר אישי",
-  "mobile.server.connectors.whatsapp.ownNumberDescription":
-    "רק הצ'אט ״הודעה לעצמך״ שלך והאנשים שאישרת יכולים לכתוב. אנשים אחרים לא מקבלים תשובה. כשהאפשרות כבויה, OpenBot משיב לאנשים לא מוכרים עם קוד.",
   "mobile.server.connectors.whatsapp.workingMessage": "הודעת ״עובד על זה…״",
-  "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot שולח אותה בזמן שהסוכן עובד, ואז מחליף אותה בתשובה. בקשה שממתינה לבקשה קודמת מקבלת גם הודעת המתנה. רק הצ'אט ״הודעה לעצמך״ מקבל את ההודעות האלה, ולא צ'אטים וקבוצות אחרים. כאשר ״מספר אישי״ כבוי, צ'אט ישיר עדיין מקבל את הטקסט שלך עבור ״הועבר לחבר צוות״, והודעה קצרה כשבקשה נעצרת או מסתיימת ללא תשובה. יש לכבות כדי לשלוח רק את התשובה.",
-  "mobile.server.connectors.whatsapp.statusReactions": "תגובות סטטוס",
-  "mobile.server.connectors.whatsapp.statusReactionsDescription":
-    "OpenBot מגיב עם 👀 כשהודעה מגיעה ועם ✅ כשהתשובה מוכנה. יש לכבות כדי לא לשלוח תגובות.",
-  "mobile.server.connectors.whatsapp.privateGroupFailures": "שליחת הודעות כשל מקבוצות באופן פרטי",
-  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
-    "OpenBot שולח את ההודעה, שם הקבוצה והשעה אל ״הודעה לעצמך״. הקבוצה לא מקבלת את ההודעה או את התגובה ❌.",
   "mobile.server.connectors.whatsapp.failureLanguage": "שפת ההודעה",
-  "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "הסוכן הזה מקבל את ההודעות ל-OpenBot מכל המספרים המקושרים שלך. הוא עונה בעצמו על הודעות קצרות, מעביר עבודה אחרת לסוכן המתאים, ועונה ב-WhatsApp.",
   "mobile.server.connectors.whatsapp.orchestratorNone":
     "יש להוסיף את WhatsApp Orchestrator, אחרת WhatsApp לא יקבל תשובה.",
   "mobile.server.connectors.whatsapp.addAgent": "הוספת WhatsApp Orchestrator",
-  "mobile.server.connectors.whatsapp.note": "במספר האישי שלך יש לכתוב בצ'אט ״הודעה לעצמך״. האנשים שאישרת כותבים למספר.",
   "mobile.server.connectors.whatsapp.linkTitle": "קישור WhatsApp",
   "mobile.server.connectors.whatsapp.linkDescription": "יש לבחור את המספר, ואז לקשר את השרת הזה מ-WhatsApp בטלפון.",
   "mobile.server.connectors.whatsapp.codeOnly":
@@ -1449,22 +1467,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "זה המספר האחרון, ולכן WhatsApp Orchestrator והשיחות שלו נמחקים מ-OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "השארה כמקושר",
-  "mobile.server.connectors.whatsapp.sendersTitle": "מי יכול לכתוב ל-{number}",
-  "mobile.server.connectors.whatsapp.sendersDescription": "אנשי הקשר והקבוצות האלה יכולים לתת עבודה לסוכנים שלך.",
-  "mobile.server.connectors.whatsapp.sendersEmpty": "רק הבעלים יכול לכתוב. אפשר להוסיף איש קשר או קבוצה.",
   "mobile.server.connectors.whatsapp.sendersLimit": "מספר יכול לאשר עד {count} אנשי קשר וקבוצות.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "המספר הזה מושהה. כדי להוסיף קבוצה, יש להפעיל קודם את „{setting}”.",
   "mobile.server.connectors.whatsapp.senderGroup": "קבוצה",
   "mobile.server.connectors.whatsapp.removeSender": "הסרה",
-  "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · קריאה בלבד",
-  "mobile.server.connectors.whatsapp.makeReadOnly": "הגדר לקריאה בלבד",
-  "mobile.server.connectors.whatsapp.allowWork": "אפשר לתת משימות",
-  "mobile.server.connectors.whatsapp.readOnlyDetail":
-    "קריאה בלבד: סוכנים יכולים לקרוא את הצ'אט הזה, ו-OpenBot אף פעם לא כותב בו.",
-  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · כל הודעה",
-  "mobile.server.connectors.whatsapp.answerEveryMessage": "לענות לכל הודעה",
-  "mobile.server.connectors.whatsapp.answerMentionsOnly": "לענות לאזכורים בלבד",
-  "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "כל הודעה: הסוכן קורא כל הודעה בקבוצה הזו ועונה לבקשות. ברכות, תודות ושיחות בין אנשים לא מקבלות תשובה. תיוג של המספר תמיד מקבל תשובה.",
   "mobile.server.connectors.whatsapp.addContact": "הוספת איש קשר",
   "mobile.server.connectors.whatsapp.addGroup": "הוספת קבוצה",
   "mobile.server.connectors.whatsapp.contactTitle": "הוספת איש קשר",
@@ -1481,10 +1488,6 @@ export const messages = {
   "mobile.server.connectors.whatsapp.groupsEmpty": "המספר הזה אינו בשום קבוצה.",
   "mobile.server.connectors.whatsapp.groupsNoMatch": "אין קבוצה בשם הזה.",
   "mobile.server.connectors.whatsapp.groupAdded": "נוספה",
-  "mobile.server.connectors.whatsapp.requestsTitle": "בקשות עבור {number}",
-  "mobile.server.connectors.whatsapp.requestsDescription":
-    "האנשים האלה כתבו למספר וקיבלו קוד. יש לאשר אדם רק אם מסר לך את אותו קוד. אחרי דחיית בקשה, האדם יכול לכתוב שוב ולקבל קוד חדש.",
-  "mobile.server.connectors.whatsapp.requestsEmpty": "אין בקשות.",
   "mobile.server.connectors.whatsapp.requestDetail": "קוד {code} · {number}",
   "mobile.server.connectors.whatsapp.approve": "אישור",
   "mobile.server.connectors.whatsapp.deny": "דחייה",
@@ -2054,6 +2057,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "אף ספק עדיין לא דיווח על המגבלות שלו.",
   "mobile.server.planLimits.notReported": "אין נתוני שימוש",
   "mobile.server.planLimits.readFailed": "לא ניתן לקרוא את השימוש",
+  "mobile.server.planLimits.verifyAccount": "נדרש אימות של החשבון הזה ב-Google. יש לאמת אותו בדפדפן.",
   "mobile.server.planLimits.sameAccount": "אותו חשבון כמו {name}",
   "mobile.server.planLimits.accountsLeftOut":
     'אנשים אחרים יכולים לפתוח את הצ\'אט הזה, ולכן חלק מהחשבונות לא מוצגים כאן. "מגבלות המסלול" מעל רשימת הסוכנים מציג את כל החשבונות שאפשר לך לראות.',

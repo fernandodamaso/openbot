@@ -35,6 +35,13 @@ const BUILT_IN_RULES: Readonly<Record<string, PluralRule>> = {
     if (lastTwo >= 11) return "many";
     return "other";
   },
+  cs: (count) => {
+    const absolute = Math.abs(count);
+    if (!Number.isInteger(absolute)) return "many";
+    if (absolute === 1) return "one";
+    if (absolute >= 2 && absolute <= 4) return "few";
+    return "other";
+  },
   de: (count) => (Math.abs(count) === 1 ? "one" : "other"),
   es: romancePlural,
   fr: (count) => (count >= 0 && count < 2 ? "one" : "other"),

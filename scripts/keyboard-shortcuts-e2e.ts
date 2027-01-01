@@ -480,7 +480,7 @@ async function checkShortcuts(page: Page, client: "web" | "desktop") {
   passed(`${client} hides and shows the sidebar`);
 
   await page.keyboard.press(`${modifier}+Shift+e`);
-  const setup = page.getByRole("main", { name: "Create a new agent" });
+  const setup = page.getByRole(client === "desktop" ? "dialog" : "main", { name: "Create a new agent" });
   await setup.waitFor();
   assert.ok(await pressKey(page, composingEscape), "Agent setup took Escape during composition.");
   await page.keyboard.press("Escape");

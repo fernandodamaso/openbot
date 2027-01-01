@@ -154,6 +154,26 @@ export type AgentModelListing = (typeof AGENT_MODEL_LISTINGS)[number];
 export const AGENT_MODEL_INPUTS = ["image", "pdf"] as const;
 export type AgentModelInput = (typeof AGENT_MODEL_INPUTS)[number];
 
+export const CYBER_ACCESS_PROGRAMS = ["standard", "daybreakBlue", "daybreakRed"] as const;
+export type CyberAccessProgram = (typeof CYBER_ACCESS_PROGRAMS)[number];
+
+export function isCyberAccessProgram(value: unknown): value is CyberAccessProgram {
+  return isOneOf(CYBER_ACCESS_PROGRAMS, value);
+}
+
+export function isCyberAccessProgramList(value: unknown): value is CyberAccessProgram[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= CYBER_ACCESS_PROGRAMS.length &&
+    value.every(isCyberAccessProgram) &&
+    new Set(value).size === value.length
+  );
+}
+
+export function hasDaybreakAccessProgram(programs: readonly CyberAccessProgram[] | undefined): boolean {
+  return Boolean(programs?.some((program) => program === "daybreakBlue" || program === "daybreakRed"));
+}
+
 export interface AgentModelOption {
   provider: AgentProviderId;
   id: AgentModelId;
@@ -165,6 +185,7 @@ export interface AgentModelOption {
   reasoningEffortsPending?: boolean;
   fastServiceTier?: string;
   ultrafastServiceTier?: string;
+  cyberAccessPrograms?: CyberAccessProgram[];
   listing?: AgentModelListing;
   steersTurns?: boolean;
   hearsAudio?: boolean;
@@ -217,6 +238,7 @@ function hasAgentModelOptionFields(value: DynamicRecord): boolean {
     (value.fastServiceTier === undefined || isBoundedString(value.fastServiceTier, INPUT_LIMITS.serviceTier)) &&
     (value.ultrafastServiceTier === undefined ||
       isBoundedString(value.ultrafastServiceTier, INPUT_LIMITS.serviceTier)) &&
+    (value.cyberAccessPrograms === undefined || isCyberAccessProgramList(value.cyberAccessPrograms)) &&
     (value.listing === undefined || isOneOf(AGENT_MODEL_LISTINGS, value.listing)) &&
     (value.steersTurns === undefined || isBoolean(value.steersTurns)) &&
     (value.hearsAudio === undefined || isBoolean(value.hearsAudio)) &&

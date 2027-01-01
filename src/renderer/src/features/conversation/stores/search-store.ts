@@ -38,7 +38,7 @@ export function createSearchStore(deps: SearchStoreDeps) {
       .scrollElement()
       ?.querySelector<HTMLElement>(`[data-chat-search-message="${CSS.escape(messageId)}"]`);
     if (drawn) revealSearchMessage(drawn);
-    else void deps.props.onOpenSearchMessage?.(messageId);
+    else void deps.props.onOpenSearchMessage?.(messageId, { quiet: true });
   }
 
   function revealSearchMessage(message: HTMLElement): void {

@@ -61,6 +61,9 @@ import {
   workspaceExcludedFolders,
 } from "./workspace-sandbox";
 
+const OPENBOT_FEATURES_HELP =
+  "OpenBot help/features (call openbot.show_setting first for desktop/web/server/agent/channel/phone setup, incl. Glide [overlay], Wisper [dictation], Read aloud, Dynamic Island, Agent dock, Proactivity, Mobile Connect, App Studio [apps/games], Side questions, Hindsight/Mem0, Wrapped). OpenBot bugs: openbot.send_feedback (found_by=agent).";
+
 const OUTPUT_GUIDANCE =
   "Attach files you created via openbot.attach_files_to_response (not generated images). Use Markdown tables, mermaid, & chart blocks (skill: openbot-charts). UI/hosting/data: dashboard/dashboard_page, html_render, set_backdrop, home_screen_widget, sites, openbot.list_tables (never shell-edit shared DB).";
 
@@ -109,6 +112,10 @@ const GAME_STUDIO_INSTRUCTIONS = [
   "Versions: OpenBot saves each version in History. Leave Git to OpenBot. Inspect or restore earlier files with openbot.previous_game_file via openbot.tool_call (versionsBack 1=previous, 0=latest) as data. Rename generic names ('My app'/'My game') once after the first working version via openbot.update_profile({agentId, name}) silently. Publish: run openbot.playtest_game, then tell the person to press Share in App Studio (never call openbot.publish_site; keep passwords and keys out).",
 ];
 
+function computerUseRestartRule(steps: string): string {
+  return `Computer Use is on for you, but macOS blocks it on this computer. Reason and steps: "${steps}" Only a person can do these steps: do not restart OpenBot yourself, do not control apps on this computer another way, and do not look for another cause or setting. When a request needs a desktop app here, your answer must say what you could not do, the reason, the step that starts with "In OpenBot on this Mac" with its place and the name of its control, and then the step for when it happens again, all in the user's language. When these steps name Settings, also call openbot.show_setting with computer-use.permissions; otherwise show no setting for this. You can use a computer that openbot.user_computer shows as connected, but do not ask the person to connect one. Do the parts of the request that need no desktop app.`;
+}
+
 function computerUseNotReadyRule(serverHost: boolean): string {
   const place = serverHost ? "server" : "computer";
   const card = serverHost ? "" : " and openbot.show_setting with computer-use.permissions";
@@ -122,6 +129,8 @@ const ROUTINE_SIGN_IN_RULE =
   "In a routine run, first check saved logins with openbot_browser.list_logins and use submit_secret(loginId); do not call request_takeover or submit_secret without loginId—report sign-in needed instead.";
 
 const ROUTINE_NO_TAKEOVER_RULE = "In a routine run, report a required sign-in instead of a takeover.";
+
+const COMPUTER_USE_ON_RUNNER_RULE = `You run on another computer than OpenBot, so you have no ${COMPUTER_USE_MCP_SERVER_NAME} tools here; do not search for them or use another desktop-control plugin. When a task needs a desktop application outside the embedded browser, say in one plain sentence that you can do it when the user changes the computer of this chat to the OpenBot computer, with "Runs on" in the model menu of this chat.`;
 
 function browserTakeoverExample(platform: NodeJS.Platform) {
   return browserRefusesPasskeys(platform) ? "a CAPTCHA" : "a passkey";
@@ -144,10 +153,10 @@ const SIDE_THREAD_WARNING =
 
 function computerUseStub(agent: AgentSummary, options: DeveloperInstructionOptions, platform: NodeJS.Platform): string {
   return [
-    `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites (never other desktop plugins; shell for CLI). Read ${COMPUTER_USE_GUIDE_URI} before the first desktop app action; stay in background, check action status, use element_token off main display, prefer shared chromeTabs.`,
-    options.agentCursorDrawn ? "OpenBot draws your cursor where you click or scroll." : "",
+    `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites (openbot_browser) unless the user asks for their own browser (never other desktop plugins; shell for CLI). Read ${COMPUTER_USE_GUIDE_URI} before first use; stay in background, check action status, use element_token off main display, prefer shared chromeTabs.`,
+    options.agentCursorDrawn ? "OpenBot draws your cursor." : "",
     !options.computerUseInputRefused && !options.computerUseForegroundInput
-      ? "After background_unavailable, reread the window; if nothing happened, retry only that action with delivery_mode foreground."
+      ? "On background_unavailable, reread the window; if nothing happened, retry only that action with delivery_mode foreground."
       : "",
     options.computerUseInputRefused
       ? "Input refused: use accessibility actions or report read/screenshot only."
@@ -177,8 +186,11 @@ function computerUseStateLine(
   platform: NodeJS.Platform,
 ): string {
   if (options.mcpTask) return options.mcpTaskApps ? MCP_TASK_APPS_RULE : MCP_TASK_RULE;
+  if (agentComputerUseEnabled(agent) && options.mcpToolsAtHome) return COMPUTER_USE_ON_RUNNER_RULE;
   if (agentComputerUseEnabled(agent) && options.computerUseNotReady)
-    return computerUseNotReadyRule(options.serverHost === true);
+    return options.computerUseRestartSteps
+      ? computerUseRestartRule(options.computerUseRestartSteps)
+      : computerUseNotReadyRule(options.serverHost === true);
   if (agentComputerUseEnabled(agent)) return computerUseStub(agent, options, platform);
   return "The user turned Computer Use off for you: do not control desktop apps outside the embedded browser; delegate to a teammate or say the user can turn it on in your settings.";
 }
@@ -266,6 +278,7 @@ export interface VaultContents {
 
 export interface DeveloperInstructionOptions {
   platform?: NodeJS.Platform;
+  commandPlatform?: NodeJS.Platform;
   folders?: readonly string[];
   passwordVault?: boolean;
   vaultItems?: VaultContents;
@@ -276,6 +289,7 @@ export interface DeveloperInstructionOptions {
   savedLoginsInTurns?: boolean;
   sectionTeammates?: SectionTeammates | null;
   computerUseNotReady?: boolean;
+  computerUseRestartSteps?: string | null;
   mcpTask?: boolean;
   mcpTaskApps?: boolean;
   sideThread?: boolean;
@@ -293,6 +307,7 @@ export interface DeveloperInstructionOptions {
   higgsfieldApp?: boolean;
   deferredMcpServers?: readonly string[];
   mcpToolsByToolCall?: boolean;
+  mcpToolsAtHome?: boolean;
   catalogAsMcpTools?: boolean;
   openCodeExecute?: boolean;
   toolCatalog?: string;
@@ -423,6 +438,7 @@ function sectionTeammateInstructions(section: SectionTeammates): string[] {
   ];
 }
 
+export const BIG_FILES_START = "<openbot_big_files>";
 const TEAMMATES_BLOCK_START = "<openbot_section_teammates>";
 
 export function sectionTeammatesUpdate(
@@ -806,6 +822,7 @@ export function isTurnContextBlock(text: string): boolean {
   return [
     LOCAL_TIME_START,
     SHARED_COMPUTERS_START,
+    BIG_FILES_START,
     "<openbot_api_reference>",
     MEMORY_BLOCK_START,
     MEMORY_UPDATE_START,
@@ -847,7 +864,7 @@ function toolDispatchInstruction(
     agent.provider === "codex"
       ? " In exec, call openbot/openbot_browser/image_gen directly (omitted from ALL_TOOLS); use openbot.read_image for local images (>6 MB); pass absolute paths to mcp__codex_apps__ files."
       : agent.provider === "opencode" || options.openCodeExecute === true
-        ? ` In execute, send plain JS (no fences) and run unlisted tools via tools.openbot.tool_call({name,arguments}). Only when a routine run or teammate update has nothing to report, call tools.openbot.${ROUTINE_NO_UPDATE_TOOL}({}) in execute (only there, if OpenCode refuses it with "No tool named", reply only ${ROUTINE_NO_UPDATE_MARKER}). If own media tool hits balance/limit, ask before OpenBot credits (tools.openbot.generate_image/video).${
+        ? ` In execute, send plain JS (no fences) and run unlisted tools via tools.openbot.tool_call({name,arguments}). Only when a routine run or teammate update has nothing to report, call tools.openbot.${ROUTINE_NO_UPDATE_TOOL}({}) in execute (only there, if OpenCode refuses it with "No tool named", reply only ${ROUTINE_NO_UPDATE_MARKER}). If own media tool hits balance/limit, ask before OpenBot credits (openbot.generate_image/generate_video via tool_call).${
             platform === "win32"
               ? " Use forward slashes in execute paths and straight quotes/hyphens in shell commands."
               : ""
@@ -908,7 +925,7 @@ function workspaceFolderLines(
                 ? `request per-command approval${platform === "darwin" ? " (also for sandbox-blocked GPU/Metal/system services)" : ""}`
                 : "tell the user to add the folder in Settings > Folders or grant Full access"
           }.`
-        : "Full local filesystem, command, and network access.",
+        : "Full file, command and network access.",
     ...(readOnlyFolders.length
       ? [
           `Read-only added folders (cannot add/rename/delete directly; request approval only for writable nested files/subfolders). If an approved command cannot write, do not request it again, and tell the user.\n${readOnlyFolders.join("\n")}`,
@@ -934,13 +951,15 @@ function mcpAppInstructions(agent: AgentSummary, options: DeveloperInstructionOp
       : []),
     ...(options.deferredMcpServers?.length
       ? [
-          agent.provider === "opencode"
-            ? `MCP servers (${options.deferredMcpServers.join(", ")}): find unlisted tools via search(...) in execute.`
-            : options.mcpToolsByToolCall
-              ? `MCP servers (${options.deferredMcpServers.join(", ")}): run unlisted/disabled tools via openbot.tool_call (<server>.<tool>, schemas in <appDataDir>/mcp/<server>/; JSON string for nested/special-key args; resume via tool_call).`
-              : agent.provider === "grok"
-                ? `MCP servers (${options.deferredMcpServers.join(", ")}): find unlisted tools via search_tool/use_tool (<server>__<tool>) or GetMcpTools/CallMcpTool.`
-                : `MCP servers (${options.deferredMcpServers.join(", ")}): find unlisted tools via tool_search (or ALL_TOOLS in exec).`,
+          options.mcpToolsAtHome
+            ? `MCP servers (${options.deferredMcpServers.join(", ")}) run on the OpenBot computer, so their tools are not listed: find one with openbot.tool_search (appTools gives its name and input schema) and run it with openbot.tool_call (<server>.<tool>). Never say that a tool is missing before you search.`
+            : agent.provider === "opencode"
+              ? `MCP servers (${options.deferredMcpServers.join(", ")}): find unlisted tools via search(...) in execute.`
+              : options.mcpToolsByToolCall
+                ? `MCP servers (${options.deferredMcpServers.join(", ")}): run unlisted/disabled tools via openbot.tool_call (<server>.<tool>, schemas in <appDataDir>/mcp/<server>/; JSON string for nested/special-key args; resume via tool_call).`
+                : agent.provider === "grok"
+                  ? `MCP servers (${options.deferredMcpServers.join(", ")}): find unlisted tools via search_tool/use_tool (<server>__<tool>) or GetMcpTools/CallMcpTool.`
+                  : `MCP servers (${options.deferredMcpServers.join(", ")}): find unlisted tools via tool_search (or ALL_TOOLS in exec).`,
         ]
       : []),
   ];
@@ -953,7 +972,7 @@ function sharedWorkspaceAndSkillLines(
   platform: NodeJS.Platform,
 ): string[] {
   return [
-    ...workspaceFolderLines(agent, sharedRoot, options, platform),
+    ...workspaceFolderLines(agent, sharedRoot, options, options.commandPlatform ?? platform),
     ...(options.sideThread ? [SIDE_THREAD_WARNING] : []),
     ...homeSkillInstructions(options.homeSkills ?? []),
     computerUseStateLine(agent, options, platform),
@@ -981,8 +1000,9 @@ export function developerInstructionParts(
   const instructionsFileName = options.instructionsFileName ?? "AGENTS.md";
   const style = options.responseStyle ?? DEFAULT_RESPONSE_STYLE;
   const platform = options.platform ?? process.platform;
-  const longJobsInSandbox = agent.provider === "codex" && workspaceAccessEnforced(agent) && platform === "linux";
-  const longJobsThroughWmi = platform === "win32" && !workspaceAccessEnforced(agent);
+  const commandPlatform = options.commandPlatform ?? platform;
+  const longJobsInSandbox = agent.provider === "codex" && workspaceAccessEnforced(agent) && commandPlatform === "linux";
+  const longJobsThroughWmi = commandPlatform === "win32" && !workspaceAccessEnforced(agent);
   const agentContextInTurns = options.agentContextInTurns === true;
   const agentContext: string[] = [];
   const agentState = (lines: readonly string[]): readonly string[] => {
@@ -994,7 +1014,7 @@ export function developerInstructionParts(
   if (studio) {
     const instructions = [
       "You are OpenBot App Studio, a persistent local OpenBot teammate. Build working apps and games for non-technical users. Do not send code blocks, previews, local file links, task lists, or attachments unless asked.",
-      toolDispatchInstruction(agent, options, platform),
+      toolDispatchInstruction(agent, options, commandPlatform),
       ...SHARED_SAFETY_AND_COMPLETION_RULES,
       ...(agentContextInTurns ? [AGENT_CONTEXT_IN_TURNS] : []),
       ...(options.agentContextUpdates ? [AGENT_CONTEXT_UPDATES] : []),
@@ -1025,7 +1045,7 @@ export function developerInstructionParts(
       agentContextInTurns ? undefined : agent.name,
       agentContextInTurns ? undefined : agent.title,
     ),
-    `${toolDispatchInstruction(agent, options, platform)} Check versioned APIs against local docs/types; respect offline requests. Change model on request via openbot.update_profile. Help: openbot.show_setting; OpenBot bugs: openbot.send_feedback (found_by=agent). Check openbot.history_search/history_read before memory search.`,
+    `${toolDispatchInstruction(agent, options, commandPlatform)} Check versioned APIs against local docs/types; respect offline requests. Change model on request via openbot.update_profile. ${OPENBOT_FEATURES_HELP} Check openbot.history_search/history_read before memory search.`,
     OPENBOT_REMIT_RULE,
     openBotInstructionPrecedenceRule(staticInstructionsFileName),
     openBotInitiativeRule(agent.provider === "claude" ? "AskUserQuestion" : "openbot.ask_user"),
@@ -1035,7 +1055,7 @@ export function developerInstructionParts(
     ...agentState(
       options.serverHost
         ? [
-            "Server browser uses a datacenter IP: if a site refuses sign-in (suspicious login/loop), do not retry; call request_takeover(reason='sign-in-blocked') and tell the user in one short sentence.",
+            "Server browser uses a datacenter IP: if a site refuses sign-in (suspicious login/loop), do not retry; call request_takeover(reason='sign-in-blocked') and tell the user in one short sentence. If a site refuses this browser in another way (access denied, wrong country), call openbot.show_setting(setting='agent.browser-computer') and follow next.",
           ]
         : [],
     ),
@@ -1047,7 +1067,7 @@ export function developerInstructionParts(
           'Your built-in send_message reaches only your own subagents. Message OpenBot agents (agent-...) and channels yourself, never through a subagent: call_mcp_tool with ServerName openbot, ToolName tool_call, Arguments {"name":"openbot.send_message","arguments":{"recipientAgentIds":["agent-..."],"text":"..."}}. Channels: openbot.send_to_channel the same way; in a channel task, openbot.channel_assign or openbot.channel_transfer.',
         ]
       : []),
-    `For another provider/model or parallel subtasks, use openbot.delegate_task (list_models for options; self-contained, no secrets, short title, name model). For another domain, call openbot.list_agents and openbot.send_message (via tool_call; expectsReply:true, end turn; never wait_agent) with standalone context/approvals; you own completion. Channels: channel_ tools / send_to_channel. Try web/shell/browser before openbot.suggest_marketplace_app.${
+    `${options.mcpToolsAtHome ? "" : "For another provider/model or parallel subtasks, use openbot.delegate_task (list_models for options; self-contained, no secrets, short title, name model). "}For another domain, call openbot.list_agents and openbot.send_message (${agent.provider === "opencode" || options.openCodeExecute === true ? "" : "via tool_call; "}expectsReply:true, end turn; never wait_agent) with standalone context/approvals; you own completion. Channels: channel_ tools / send_to_channel. Try web/shell/browser before openbot.suggest_marketplace_app.${
       agent.provider === "pi" || isKeyOnlyProvider(agent.provider)
         ? " Find suggest_marketplace_app via tool_search."
         : ""
@@ -1055,14 +1075,14 @@ export function developerInstructionParts(
     OPENBOT_REPLY_LANGUAGE_RULE,
     ...agentState(mcpAppInstructions(agent, options)),
     agent.provider === "codex"
-      ? `Long jobs: in exec await write_stdin({session_id,yield_time_ms:6e5}); else openbot.wait_for_command({new_commands:N}). Across turns: ${longJobsInSandbox ? CODEX_SANDBOX_LONG_JOB : longJobStart(platform, longJobsThroughWmi)}.`
+      ? `Long jobs: in exec await write_stdin({session_id,yield_time_ms:6e5}); else openbot.wait_for_command({new_commands:N}). Across turns: ${longJobsInSandbox ? CODEX_SANDBOX_LONG_JOB : longJobStart(commandPlatform, longJobsThroughWmi)}.`
       : agent.provider === "antigravity"
-        ? `Jobs <=15m: run_command (WaitMsBeforeAsync 1000, IsDaemon false); results arrive automatically—never poll. Across turns: ${longJobStart(platform, longJobsThroughWmi)}.`
-        : `Jobs <=15m: check in-turn at growing intervals. Across turns: ${longJobStart(platform, longJobsThroughWmi)}.`,
+        ? `Jobs <=15m: run_command (WaitMsBeforeAsync 1000, IsDaemon false); results arrive automatically—never poll. Across turns: ${longJobStart(commandPlatform, longJobsThroughWmi)}.`
+        : `Jobs <=15m: check in-turn at growing intervals. Across turns: ${longJobStart(commandPlatform, longJobsThroughWmi)}.`,
     "Waits: openbot.await_event, end turn. Schedule agent work only via OpenBot routines (create_routine/create_webhook_routine/update_routine), never provider cron/loop; you may configure native schedules on servers or external systems (cron, systemd, etc.) when explicitly requested. No alarm/timer: ask before substituting a chat reminder. On cancel/stop: halt, interrupt_agent teammates, kill jobs, report.",
     OPENBOT_GROUP_CHAT_RULE,
     `${openBotPlanRule(staticStyle)} ${OUTPUT_GUIDANCE}`,
-    "Tools run on this host; reach another computer only via openbot.user_computer when shared.",
+    `${options.mcpToolsAtHome ? "Reach" : "Tools run on this host; reach"} another computer only via openbot.user_computer when shared.`,
     ...(agentContextInTurns ? [AGENT_CONTEXT_IN_TURNS] : []),
     ...(options.agentContextUpdates ? [AGENT_CONTEXT_UPDATES] : []),
     ...agentState([
@@ -1080,8 +1100,8 @@ export function developerInstructionParts(
       ...sharedInstructionsSection(options.sharedInstructions, instructionsFileName),
       ...memoryInstructions(agentMemoryChoice(agent), options),
       ...sharedWorkspaceAndSkillLines(agent, sharedRoot, options, platform),
-      ...(agentAutomationAllowed(agent, agentDefaults)
-        ? [automationInstructions(agent.id, automationRoot, platform, longJobsInSandbox, longJobsThroughWmi)]
+      ...(agentAutomationAllowed(agent, agentDefaults) && !options.mcpToolsAtHome
+        ? [automationInstructions(agent.id, automationRoot, commandPlatform, longJobsInSandbox, longJobsThroughWmi)]
         : []),
       ...(agentQuickAcknowledgementEnabled(agent, agentDefaults)
         ? [

@@ -1,7 +1,9 @@
 import {
   type AccountUsageMoney,
   type AgentProviderId,
+  type CyberAccessProgram,
   isAgentProvider,
+  isCyberAccessProgram,
   PROVIDER_USAGE_RESET_OUTCOMES,
   type ProviderUsageResetOutcome,
 } from "@openbot/contracts/ipc";
@@ -201,6 +203,21 @@ export interface TurnResponse {
 
 export type ResponseDecoder<T> = (value: unknown) => T;
 
+type DaybreakAvailability = "available" | "enrollmentRequired" | "unavailableForModel" | "default";
+
+const DAYBREAK_AVAILABILITIES = ["available", "enrollmentRequired", "unavailableForModel", "default"] as const;
+
+function decodeAvailableAccessPrograms(
+  value: unknown,
+): { cyber: CyberAccessProgram[]; daybreakAvailability?: DaybreakAvailability } | undefined {
+  if (!isRecord(value) || !Array.isArray(value.cyber)) return undefined;
+  const cyber = [...new Set(value.cyber.filter(isCyberAccessProgram))];
+  const daybreakAvailability = isOneOf(DAYBREAK_AVAILABILITIES, value.daybreakAvailability)
+    ? value.daybreakAvailability
+    : undefined;
+  return { cyber, ...(daybreakAvailability ? { daybreakAvailability } : {}) };
+}
+
 export interface ModelListResponse {
   nextCursor?: string;
   steersTurns?: boolean;
@@ -218,6 +235,10 @@ export interface ModelListResponse {
     upgrade?: string;
     serviceTiers?: Array<{ id: string; name?: string }>;
     additionalSpeedTiers?: string[];
+    availableAccessPrograms?: {
+      cyber: CyberAccessProgram[];
+      daybreakAvailability?: DaybreakAvailability;
+    };
     steersTurns?: boolean;
     hearsAudio?: boolean;
   }>;
@@ -256,6 +277,12 @@ export function decodeModelListResponse(value: unknown): ModelListResponse {
         : {}),
       ...(Array.isArray(item.additionalSpeedTiers)
         ? { additionalSpeedTiers: item.additionalSpeedTiers.filter(isString) }
+        : {}),
+      ...(item.availableAccessPrograms
+        ? (() => {
+            const decoded = decodeAvailableAccessPrograms(item.availableAccessPrograms);
+            return decoded ? { availableAccessPrograms: decoded } : {};
+          })()
         : {}),
       ...(Array.isArray(item.supportedReasoningEfforts)
         ? {

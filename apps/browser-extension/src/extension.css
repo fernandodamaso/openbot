@@ -21,6 +21,7 @@
 @import "@openbot/ui/features/settings/chat-color-picker.css";
 @import "@openbot/ui/features/agents/avatar-editor.css";
 @import "@openbot/ui/features/agents/avatar-crop-dialog.css";
+@import "@openbot/ui/features/agents/glow-avatar.css";
 
 @source "../../../packages/ui/src";
 

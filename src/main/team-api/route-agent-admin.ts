@@ -6,6 +6,7 @@ import {
   parseUpdateAgentBackupModelsInput,
   parseUpdateAgentBuiltinMemoryInput,
   parseUpdateAgentCompactionSizeInput,
+  parseUpdateAgentCyberAccessInput,
   parseUpdateAgentDefaultsInput,
   parseUpdateAgentEmailSendInput,
   parseUpdateAgentFastModeInput,
@@ -31,6 +32,7 @@ import {
   AGENT_BUILTIN_MEMORY_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
 import { AGENT_COMPACTION_SIZE_ROUTES } from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
+import { AGENT_CYBER_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { AGENT_DEFAULTS_CAPABILITY, AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import {
   AGENT_EMAIL_SEND_CAPABILITY,
@@ -66,7 +68,7 @@ import { runCauseEffect } from "../../backend/effect-boundary";
 import { AgentNotFoundError } from "../agent-admin-settings";
 import { MemorySourceAccountError } from "../agent-host-settings";
 import { EmailError } from "../email/email-operations";
-import type { TeamApiAdmin } from "./dependencies";
+import type { TeamApiAdmin, TeamApiProviderAccounts } from "./dependencies";
 import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import {
@@ -439,6 +441,40 @@ export async function routeAgentSpeed(
     if (read) return json(200, settings.readSpeed(agentId));
     const input = parsedInput(parseUpdateAgentSpeedInput, body, "Invalid speed setting.");
     return json(200, await runCauseEffect(settings.updateSpeed(input)));
+  } catch (error) {
+    if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
+    throw error;
+  }
+}
+
+export async function routeAgentCyberAccess(
+  context: TeamApiRequestContext,
+  admin: TeamApiAdmin | undefined,
+  accounts: TeamApiProviderAccounts | undefined,
+  hiddenAgentIds: ReadonlySet<string>,
+): Promise<RouteOutcome> {
+  const { method, url, member, request, json } = context;
+  const models = method === "POST" && url.pathname === AGENT_CYBER_ACCESS_ROUTES.models;
+  const accountModels = method === "POST" && url.pathname === AGENT_CYBER_ACCESS_ROUTES.accountModels;
+  const read = method === "POST" && url.pathname === AGENT_CYBER_ACCESS_ROUTES.settings;
+  const update = method === "POST" && url.pathname === AGENT_CYBER_ACCESS_ROUTES.update;
+  if (!models && !accountModels && !read && !update) return "unmatched";
+  if (accountModels) {
+    if (!accounts) throw new HttpError(400, sourceText("error.team.providersUnsupported"));
+    requireAdmin(member);
+    return json(200, accounts.cyberAccess());
+  }
+  const settings = admin?.agentHost;
+  if (!settings) throw new HttpError(400, sourceText("error.team.agentSettingsUnsupported"));
+  const body = await readJson(request);
+  if (models) return json(200, { models: settings.listCyberAccessModels() });
+  requireVisibleBodyAgent(body, hiddenAgentIds);
+  const agentId = stringField(body, "agentId");
+  requireAgentLevel(context, agentId, read ? "view" : "manage");
+  try {
+    if (read) return json(200, settings.readCyberAccessProgram(agentId));
+    const input = parsedInput(parseUpdateAgentCyberAccessInput, body, "Invalid Daybreak setting.");
+    return json(200, await runCauseEffect(settings.updateCyberAccessProgram(input)));
   } catch (error) {
     if (error instanceof AgentNotFoundError) throw new HttpError(404, error.message);
     throw error;

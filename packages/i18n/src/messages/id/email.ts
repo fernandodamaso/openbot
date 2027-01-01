@@ -179,6 +179,7 @@ export const messages = {
   "email.compose.removeRecipient": "Hapus {address}",
   "email.compose.invalidRecipient": "{address} bukan alamat email yang valid",
   "email.compose.replyAll": "Balas semua",
+  "email.compose.replyOnly": "Balas hanya {name}",
   "email.compose.attach": "Lampirkan file",
   "email.compose.subject": "Subjek",
   "email.compose.message": "Pesan",

@@ -3,6 +3,7 @@ import {
   answeredPromptResolution,
   type ConversationQuestionPrompt,
   promptQuestionDetail,
+  promptQuestionText,
 } from "@openbot/contracts/ipc";
 import { type ConversationUiBlock, UI_CHOICE_QUESTION_ID } from "@openbot/contracts/ui-blocks";
 import { sourceText as sourceMessage } from "@openbot/i18n/source";
@@ -152,7 +153,7 @@ export function ChatQuestionPrompt({
           <ConfirmBody spec={confirm} compact selectValue={answeredSelect(prompt, null, t)} />
         ) : (
           <QuestionText
-            question={formTitle ?? prompt.questions[0]?.question ?? ""}
+            question={formTitle ?? (prompt.questions[0] ? promptQuestionText(prompt.questions[0], sourceText) : "")}
             variant="body"
             header={formTitle ? undefined : prompt.questions[0]?.header}
             remoteContent={remoteContent}
@@ -200,7 +201,7 @@ export function ChatQuestionPrompt({
           secretQuestionsLast(prompt.questions).map((item) => (
             <View key={item.id} className="gap-1">
               <QuestionText
-                question={item.question}
+                question={promptQuestionText(item, sourceText)}
                 variant="secondary"
                 header={item.header}
                 remoteContent={remoteContent}
@@ -268,7 +269,7 @@ export function ChatQuestionPrompt({
   ) : null;
   const questionText = (
     <QuestionText
-      question={question.question}
+      question={promptQuestionText(question, sourceText)}
       variant={pageTitle ? "body" : "title"}
       header={question.header}
       remoteContent={remoteContent}
@@ -304,7 +305,7 @@ export function ChatQuestionPrompt({
         {givenQuestions.map((item) => (
           <View key={item.id} className="gap-0.5 pb-1">
             <QuestionText
-              question={item.question}
+              question={promptQuestionText(item, sourceText)}
               variant="secondary"
               header={item.header}
               remoteContent={remoteContent}

@@ -76,6 +76,7 @@ import {
 } from "@openbot/contracts/team-protocol/browser-permissions-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-proxies-v1";
+import { BROWSER_SERVER_COMPUTER_CAPABILITY } from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import { BROWSING_MEMORY_CAPABILITY } from "@openbot/contracts/team-protocol/browsing-memory-v1";
 import { CHANNEL_FOLDERS_CAPABILITY } from "@openbot/contracts/team-protocol/channel-folders-v1";
 import { CONNECTORS_CAPABILITY } from "@openbot/contracts/team-protocol/connectors-v1";
@@ -155,6 +156,7 @@ import { ROUTINE_CHECK_SCRIPTS_CAPABILITY } from "@openbot/contracts/team-protoc
 import { ROUTINE_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/routine-recovery-v1";
 import { ROUTINE_RESULTS_CAPABILITY } from "@openbot/contracts/team-protocol/routine-results-v1";
 import { ROUTINES_ONCE_CAPABILITY } from "@openbot/contracts/team-protocol/routines-once-v1";
+import { SEARCH_CONSOLE_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/search-console-mcp-v1";
 import { SERVER_AUDIT_CAPABILITY } from "@openbot/contracts/team-protocol/server-audit-v1";
 import {
   decodeServerSafeModeReason,
@@ -259,7 +261,7 @@ import { useCarPlayConnected } from "@/features/car-play/car-play-native";
 import { CarPlaySync } from "@/features/car-play/car-play-sync";
 import { MobileChannelStore } from "@/features/channels/model/channel-store";
 import { deleteServerChatMedia, retainChatMediaServers } from "@/features/chat/model/chat-media-folder";
-import { deleteServerDrafts } from "@/features/chat/model/composer-drafts";
+import { deleteServerDrafts, draftThreadParent, forgetDraftThread } from "@/features/chat/model/composer-drafts";
 import { forgetHealthAlwaysAllowed, retainHealthAlwaysAllowed } from "@/features/chat/model/health-always-allowed";
 import {
   forgetLocationAlwaysAllowed,
@@ -271,6 +273,7 @@ import { forgetDashboardViews, retainDashboardViews } from "@/features/dashboard
 import { expectEmailResync, publishEmailEvent } from "@/features/email/model/email-events";
 import { useLiveActivity } from "@/features/live-activity/use-live-activity";
 import { lowPowerReduces } from "@/features/low-power/model/low-power-mode";
+import { forgetMarketplaceAppOrders, retainMarketplaceAppOrders } from "@/features/marketplace/model/app-order";
 import { AppBadgeSync } from "@/features/push-notifications/app-badge-sync";
 import { NotificationAvatarSync } from "@/features/push-notifications/notification-avatar-sync";
 import {
@@ -1014,6 +1017,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       forgetMcpSignInReturns(serverIds);
       forgetSavedPlanLimits(serverIds);
       forgetDashboardViews(serverIds);
+      forgetMarketplaceAppOrders(serverIds);
       setSidebarByServer((current) => withoutKeys(current, serverIds));
       setMemberCountByServer((current) => withoutKeys(current, serverIds));
       setHostHidden((current) => withoutKeys(current, serverIds));
@@ -1102,6 +1106,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
           retainMcpSignInReturns,
           retainSavedPlanLimits,
           retainDashboardViews,
+          retainMarketplaceAppOrders,
         ])
           retain(ids);
         for (const host of hosts) removedServers.current.delete(host.hostId);
@@ -1463,6 +1468,11 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         },
         serverSync,
         (serverId, channelId) => hydrateCachedPageRef.current(serverId, "channel", channelId),
+        {
+          parentOf: draftThreadParent,
+          forget: forgetDraftThread,
+          title: () => currentText().t("mobile.chat.threads.new"),
+        },
       ),
     [request, preferenceStore, queryClient, queryScope, serverSync],
   );
@@ -1613,6 +1623,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         remoteChatContent,
         drawerSnapshot(serverId),
         channels?.channels,
+        channels?.threads,
         channels?.pages,
         ...agents.map((agent) => {
           const current = conversationStore.get(agent.id);
@@ -1740,7 +1751,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
       restored.push({ id, readPages: cached.readPages });
       replaceServerAgents(id, cached.agents);
       perfMarks.cacheStage("agents");
-      if (cached.channels && cached.capabilities) channelStore.restore(id, cached.capabilities, cached.channels);
+      if (cached.channels && cached.capabilities)
+        channelStore.restore(id, cached.capabilities, cached.channels, cached.channelThreads);
       const connection = connections.current.get(id);
       if (connection) connection.quietStart();
       else quietStarts.current.add(id);
@@ -4084,6 +4096,7 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         canManageVaultTwoStep: (serverId) => administers(serverId, VAULT_V3_CAPABILITY),
         canManageBrowserProfiles: (serverId) => administers(serverId, BROWSER_PROFILES_CAPABILITY),
         canManageBrowserProxies: (serverId) => administers(serverId, BROWSER_PROXIES_CAPABILITY),
+        canReadBrowserServerComputer: (serverId) => administers(serverId, BROWSER_SERVER_COMPUTER_CAPABILITY),
         serverUpdateAccess: (serverId) => {
           if (administers(serverId, HOST_UPDATE_CAPABILITY)) return "admin";
           const server = servers.find((candidate) => candidate.id === serverId);
@@ -4113,6 +4126,8 @@ export function MobileWorkspaceProvider({ children }: PropsWithChildren) {
         macAppsUnavailable: (serverId) => hasCapability(capabilities, serverId, MAC_APPS_LIMIT_CAPABILITY),
         hostLoadsPluginCatalog: (serverId) => hasCapability(capabilities, serverId, PLUGIN_CATALOG_CAPABILITY),
         hostSupportsOutlookMcp: (serverId) => hasCapability(capabilities, serverId, OUTLOOK_MCP_CAPABILITY),
+        hostSupportsSearchConsoleMcp: (serverId) =>
+          hasCapability(capabilities, serverId, SEARCH_CONSOLE_MCP_CAPABILITY),
         canEditUiBlockPreview: (serverId) => hasCapability(capabilities, serverId, UI_BLOCK_PREVIEW_EDIT_CAPABILITY),
         canManageMcpAccess: (serverId) => administers(serverId, MCP_ACCESS_CAPABILITY),
         canAddMarketplaceAgents: (serverId) => administers(serverId, AGENT_INSTALL_CAPABILITY),

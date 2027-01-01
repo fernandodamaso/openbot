@@ -32,6 +32,9 @@ export const messages = {
   "followUps.goalDetail": "「リリース用のチェックリストを作りましょうか？」",
   "followUps.ideaDetail": "通知せずに提案を保存し、後から確認できるようにします。",
   "followUps.agentChats": "エージェントとのチャット",
+  "followUps.channels": "チャンネル",
+  "followUps.channelsDetail":
+    "チェックを入れたチャンネルでのあなたのメッセージだけを使います。チェックを外したチャンネルは OpenBot が使いません。",
   "followUps.checkNow": "今すぐ確認",
   "followUps.sourceNotice":
     "モデルのプロバイダーは、メッセージの一部と優先事項を確認します。確認にはプランの利用枠やクレジットを使う場合があります。OpenBot が下書きを送信することはありません。",

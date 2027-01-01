@@ -67,6 +67,9 @@ export const messages = {
   "error.voice.live.limited":
     "Die Live-Sprache hat ein Limit erreicht. Versuche es später erneut, oder schalte die Live-Sprache in den Einstellungen aus, um per Sprache zu sprechen.",
   "error.voice.live.off": "Codex-Live-Sprache ist aus. Schalte sie unter Einstellungen → Diktat ein.",
+  "error.voice.layered.off": "Schnelle Sprache ist aus. Schalte sie unter Einstellungen → Diktat ein.",
+  "error.voice.layered.noModel":
+    "Schnelle Sprache funktioniert nur mit Claude-, GPT- und Gemini-Agenten. Prüfe, ob der Anbieter dieses Agenten verbunden ist.",
   "error.voice.geminiLive.off": "Gemini-Live-Sprache ist aus. Schalte sie unter Einstellungen → Diktat ein.",
   "error.voice.geminiLive.serverKeyRequired":
     "Dieser Server hat keinen Gemini-API-Schlüssel. Der Eigentümer oder ein Admin fügt ihn unter Servereinstellungen → Standardwerte für Agenten hinzu.",

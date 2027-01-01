@@ -275,7 +275,7 @@ async function readHtml(body: BodyPart): Promise<string> {
         [{ folderPath: "INBOX", uid: 1 }],
         { sent: null, drafts: null, readsDrafts: false },
         new BoundedCache(10),
-        { listedIds: null, empty: () => true, confirmNoReply: false, optionalReplies: null },
+        { listed: null, empty: () => true, confirmNoReply: false, optionalReplies: null },
       );
       yield* closeImap(client);
       return reads[0]?.message.html ?? "";

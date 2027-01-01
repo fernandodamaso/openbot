@@ -252,7 +252,7 @@ const Conversation = createSimpleContext({
       setAgentChatOpenRevision,
       appendUiError,
       analyticsAgentProperties,
-      agentSetupOpen,
+      agentSetupPage,
       explicitlyOpenedAgentChatId,
       uiErrors,
       setUiErrors,
@@ -920,7 +920,7 @@ const Conversation = createSimpleContext({
 
     function isAgentChatOpen(agentId: string): boolean {
       return (
-        !agentSetupOpen() &&
+        !agentSetupPage() &&
         !activeDirectMemberId() &&
         !channels.state.selectedId &&
         !windowPage.conversationCovered() &&

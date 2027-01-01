@@ -183,6 +183,7 @@ export const messages = {
   "email.compose.removeRecipient": "{address} ni oʻchirish",
   "email.compose.invalidRecipient": "{address} — yaroqli elektron pochta manzili emas",
   "email.compose.replyAll": "Barchaga javob berish",
+  "email.compose.replyOnly": "Faqat {name} ga javob berish",
   "email.compose.attach": "Fayl biriktirish",
   "email.compose.subject": "Mavzu",
   "email.compose.message": "Xabar",

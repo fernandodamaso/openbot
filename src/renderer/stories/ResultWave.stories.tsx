@@ -93,7 +93,7 @@ function SignInWave() {
     <Frame>
       <McpSignInCard
         name="example"
-        address="https://example.com/mcp"
+        address="example.com"
         state={state()}
         notNeededText="example works now without a sign-in."
         onSignIn={fn()}

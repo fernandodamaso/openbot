@@ -18,6 +18,8 @@ export const messages = {
   "error.computerUse.changed": "חלון היעד השתנה. מה לעשות עכשיו?",
   "error.computerUse.promptInTheWay": "הודעה של macOS מסתירה את המקום הזה. יש להגיב לה ואז לבקש ממני שוב.",
   "error.computerUse.backgroundDrag": "אי אפשר לגרור בחלון הזה בלי להזיז את הסמן שלך. עצרתי.",
+  "error.computerUse.protectedApp":
+    "אין לי אפשרות לשלוט ב-OpenBot, במנהלי סיסמאות, במסופים או בהגדרות ובכלים של המערכת. יש לבצע את השלב הזה באופן עצמאי.",
   "error.computerUse.limit": "השהיתי את המשימה. אפשר לבקש ממני להמשיך.",
   "error.computerUse.noDriver": "במחשב הזה אין מנהל התקן לשליטה במחשב.",
   "error.computerUse.socketPathTooLong": "נתיב הסוקט של שליטה במחשב באורך {length} תווים, והמערכת מאפשרת {limit}.",

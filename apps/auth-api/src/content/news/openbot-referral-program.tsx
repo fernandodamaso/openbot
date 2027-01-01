@@ -11,14 +11,19 @@ export function OpenBotReferralProgram() {
 
       <p>
         On desktop or in the web app, sign in and open <strong>Settings → Invite friends</strong>. Select{" "}
-        <strong>Copy link</strong> and send it to your friend. On mobile, find <strong>Invite friends</strong> under{" "}
-        <strong>Settings → Account</strong>.
+        <strong>Copy link</strong> and send it to your friend. On mobile, open Settings and select{" "}
+        <strong>Invite friends</strong>.
       </p>
 
       <p>
         Your friend can open the link to sign up or enter the link or code on the sign-in screen when creating their
         account. The offer is for someone else’s new account. When they buy a qualifying plan, they can check the
         discount at checkout.
+      </p>
+
+      <p>
+        In the desktop or mobile app, your friend pastes the code when they sign in. The browser where they opened your
+        link keeps the code for 30 days.
       </p>
 
       <p>

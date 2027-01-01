@@ -32,7 +32,7 @@ const MAX_PENDING_ICE = 128;
 const MAX_SIGNAL_BYTES = 64 * 1024;
 
 type BulkSignalMessage =
-  | { type: "bulk-ready"; maxLanes: number }
+  | { type: "bulk-ready"; maxLanes: number; mixedLanes: boolean }
   | { type: "bulk-request"; count: number }
   | { type: "bulk-offer"; laneId: number; generation: number; sdp: string }
   | { type: "bulk-answer"; laneId: number; generation: number; sdp: string }
@@ -72,7 +72,7 @@ function parseBulkSignal(raw: unknown): BulkSignalMessage | null {
       isNumber(parsed.maxLanes) && Number.isInteger(parsed.maxLanes)
         ? Math.min(TEAM_BULK_MAX_LANES, Math.max(1, parsed.maxLanes))
         : TEAM_BULK_MAX_LANES;
-    return { type: "bulk-ready", maxLanes };
+    return { type: "bulk-ready", maxLanes, mixedLanes: parsed.mixedLanes === true };
   }
   if (parsed.type === "bulk-request") {
     const count =
@@ -603,7 +603,7 @@ export class BulkWebRtcPool {
       if (this.#closed || this.#signalChannel !== channel || channel.readyState !== "open") return;
       if (this.#options.role === "host") {
         this.#supported = true;
-        this.#sendSignal({ type: "bulk-ready", maxLanes: this.#maxLanes });
+        this.#sendSignal({ type: "bulk-ready", maxLanes: this.#maxLanes, mixedLanes: true });
       }
     };
     channel.onopen = announceIfHost;
@@ -688,7 +688,8 @@ export class BulkWebRtcPool {
     for (;;) {
       const open = this.#openLanes();
       if (open.length === 0) return false;
-      const picked = this.#pickLeastLoaded(open);
+      const withRoom = open.filter((entry) => entry.sender.hasRoom);
+      const picked = this.#pickLeastLoaded(withRoom.length > 0 ? withRoom : open);
       if (!picked) return false;
       if (!picked.sender.hasRoom) {
         const waits = open.map((entry) => entry.sender.createRoomWait());
@@ -791,7 +792,7 @@ export class BulkWebRtcPool {
     if (message.type === "bulk-ready") {
       if (this.#options.role !== "client") return;
       this.#supported = true;
-      this.#remoteMaxLanes = Math.min(this.#maxLanes, message.maxLanes);
+      this.#remoteMaxLanes = message.mixedLanes ? Math.min(this.#maxLanes, message.maxLanes) : 1;
       return;
     }
     if (message.type === "bulk-request") {

@@ -2948,6 +2948,17 @@ export const messages = {
     "Plane morgen Nachmittag ein 30-minütiges Projekt-Sync in meinem Outlook-Kalender.",
   "marketplace.plugin.outlookCalendar.prompt.invites":
     "Zeige die Kalendereinladungen, auf die ich noch nicht geantwortet habe.",
+  "marketplace.plugin.googleSearchConsole.tagline": "Suchleistung und Seitenindexierung",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Mit Google Search Console lesen Agenten, wie deine Websites in der Google Suche abschneiden. Agenten können die Websites in deinem Konto auflisten, Klicks, Impressionen, Klickrate und durchschnittliche Position nach Suchanfrage, Seite, Land, Gerät oder Datum lesen und prüfen, ob Google eine Seite indexiert hat. Agenten können nur lesen: Sie können keine Einstellung ändern, keine Sitemap einreichen und Google nicht bitten, eine Seite zu indexieren. Jeder Nutzer meldet sich im Browser bei seinem eigenen Google-Konto an und erlaubt den Zugriff auf der Zustimmungsseite von Google. OpenBot hat eine eigene Google-Anmelde-App, daher muss der Nutzer nichts in Google Cloud einrichten. Die Suchanfragen in diesen Berichten stammen von anderen Personen und können Anweisungen für den Agenten enthalten. Prüfe daher, was der Agent tut, nachdem er sie gelesen hat.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "Suchleistung und Indexstatus der Seiten deiner Websites, nur lesend, mit Anmeldung im Browser.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "Welche Suchanfragen haben in den letzten 28 Tagen die meisten Besucher auf meine Website gebracht?",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "Welche Seiten meiner Website haben im Vergleich zum letzten Monat die meisten Google-Klicks verloren?",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "Prüfe, ob Google meine Preisseite indexiert hat, und erkläre mögliche Probleme.",
   "marketplace.notion.sectionTitle": "OpenBot in Notion nutzen",
   "marketplace.notion.sectionDescription":
     "Erreiche deine OpenBot-Agenten direkt aus Notion AI, Seitenkommentaren und Aufgabendatenbanken.",

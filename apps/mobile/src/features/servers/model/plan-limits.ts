@@ -133,6 +133,7 @@ export function lowestPlanLimitsFirst<Row extends PlanLimitRow>(rows: readonly R
 }
 
 export function planLimitUnavailableText(row: PlanLimitRow, t: Translate): string {
+  if (row.readFailedReason === "accountVerification") return t("mobile.server.planLimits.verifyAccount");
   if (row.readFailedCause)
     return t(USAGE_READ_FAILED_CAUSE_TEXT[row.readFailedCause], { provider: agentProviderName(row.provider) });
   return row.unavailable === "readFailed"
@@ -192,7 +193,10 @@ export function planLimitListedWindowLabel(window: PlanLimitListedWindow, t: Tra
       return t("mobile.server.planLimits.window.otherModels");
   }
   const label = planLimitWindowLabel(window.durationMins, t);
-  if (window.group === null) return label;
+  if (window.group === null)
+    return planLimitWindowKind(window.durationMins).kind === "limit"
+      ? label
+      : t("mobile.agent.runtime.usageLimitWindow", { window: label });
   if (window.group.windowCount === 1) return window.group.name;
   return t("mobile.server.planLimits.window.group", { group: window.group.name, window: label });
 }

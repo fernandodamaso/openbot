@@ -124,6 +124,7 @@ export const messages = {
   "agentSettings.groups.brain": "Beyin",
   "agentSettings.groups.knows": "Bilgi",
   "agentSettings.groups.does": "Görevler",
+  "agentSettings.groups.browser": "Tarayıcı",
   "agentSettings.groups.rules": "Kurallar",
   "agentSettings.saveFailed": "Ajan ayarları kaydedilirken hata oluştu.",
   "agentSettings.voice.title": "Ses",
@@ -167,6 +168,7 @@ export const messages = {
   "agentSettings.avatar.style": "Avatar stili",
   "agentSettings.avatar.stylePlush": "Peluş",
   "agentSettings.avatar.styleFlat": "Düz",
+  "agentSettings.avatar.styleGlow": "Işıltılı",
   "agentSettings.avatar.shapes": "Avatar şekilleri",
   "agentSettings.avatar.shapeOption": "Şekil {number}",
   "agentSettings.avatar.eyes": "Gözler",
@@ -322,6 +324,18 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "Bir http:// veya https:// sunucu adresi girin.",
   "agentSettings.memorySource.bankInvalid": "Daha kısa bir bellek bankası adı girin.",
   "agentSettings.memorySource.readFailed": "Bellek ayarı okunamadı.",
+  "agentSettings.browserComputer.label": "Bilgisayarım üzerinden gezin",
+  "agentSettings.browserComputer.memberLabel": "Bir üyenin bilgisayarı üzerinden gezin",
+  "agentSettings.browserComputer.off":
+    "Ajanlar web'de sunucudan gezinir. OpenBot açıkken bu sunucudaki tüm ajanların bu bilgisayarın internet bağlantısını kullanması için açın.",
+  "agentSettings.browserComputer.online": "{computer} çevrim içi. Bu sunucudaki tüm ajanlar onun üzerinden gezinir.",
+  "agentSettings.browserComputer.offline":
+    "{computer} çevrim dışı. Yeniden çevrim içi olana kadar ajanlar web'de sunucudan gezinir.",
+  "agentSettings.browserComputer.desktopOnly":
+    "Ajanlar web'de sunucudan gezinir. Bunun yerine bilgisayarınızı kullanmak için bu ayarı OpenBot masaüstü uygulamasında açın.",
+  "agentSettings.browserComputer.ownProxy":
+    "Bu tarayıcı profilinin kendi proxy'si var: {proxy}. Bilgisayarı kullanmaz.",
+  "agentSettings.browserComputer.failed": "Tarayıcı bağlantısı değiştirilemedi.",
   "agentSettings.browserProfile.label": "Tarayıcı profili",
   "agentSettings.browserProfile.shared": "Paylaşılan",
   "agentSettings.browserProfile.agent": "Yalnızca bu ajan",

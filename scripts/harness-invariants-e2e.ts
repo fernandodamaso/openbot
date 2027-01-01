@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
   type AgentSummary,
   type BrowserElement,
@@ -8,6 +9,7 @@ import {
   DEFAULT_AGENT_DEFAULTS,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
+import { sourceText } from "@openbot/i18n/source";
 import { Effect } from "effect";
 import { z } from "zod";
 import { advertisedJsonSchema } from "../src/backend/agent/advertised-json-schema";
@@ -58,6 +60,7 @@ import type { DynamicToolNamespace } from "../src/backend/local-mcp-bridge";
 import {
   firstToolsListIds,
   hasFirstToolsListId,
+  MAX_CLAUDE_RESULT_FILE_BYTES,
   MCP_RESULT_BYTES,
   MCP_RESULT_PAGE_TOOL,
   McpResultPages,
@@ -823,6 +826,47 @@ const CASES: readonly CheckCase[] = [
     },
   },
   {
+    name: "finishCheckPrompt and the instructions have the exact restart steps only when a person must restart",
+    run: () => {
+      const input = {
+        request: ["Change your model."],
+        context: [],
+        steps: [],
+        plan: null,
+        answer: "Done.",
+        continuations: 0,
+      };
+      const instructions = (options: { computerUseNotReady: boolean; computerUseRestartSteps: string | null }) => {
+        const parts = developerInstructionParts(
+          BASE_AGENT,
+          "/shared",
+          [],
+          "/automation",
+          DEFAULT_AGENT_DEFAULTS,
+          options,
+        );
+        return [parts.instructions, ...parts.agentContext].join("\n");
+      };
+      const without = finishCheckPrompt(input).split("\n");
+      for (const key of ["status.computerUse.restartServer", "status.computerUse.restartApp"] as const) {
+        const steps = sourceText(key);
+        assert.ok(steps.includes(". In OpenBot on this Mac, "));
+        const added = finishCheckPrompt({ ...input, computerUseRestartSteps: steps })
+          .split("\n")
+          .filter((line) => !without.includes(line));
+        assert.equal(added.length, 3);
+        assert.ok(added[0]?.includes(steps));
+        assert.ok(added[1]?.includes("When no such part is open, ignore these steps"));
+        assert.ok(added[2]?.includes('starts with "In OpenBot on this Mac"'));
+        assert.ok(instructions({ computerUseNotReady: true, computerUseRestartSteps: steps }).includes(steps));
+        assert.ok(!instructions({ computerUseNotReady: false, computerUseRestartSteps: steps }).includes(steps));
+      }
+      assert.ok(
+        instructions({ computerUseNotReady: true, computerUseRestartSteps: null }).includes("it is not ready on this"),
+      );
+    },
+  },
+  {
     name: "developerInstructionParts tells agents to discuss ideas first and clarify open-ended tasks before acting",
     run: () => {
       const claudeInstructions = developerInstructionParts(
@@ -861,6 +905,8 @@ const CASES: readonly CheckCase[] = [
       const agentsLead = openBotOpeningPersonality("natural", "AGENTS.md", "Mina", "Editor");
       assert.ok(agentsLead.includes("Profile and AGENTS.md/CLAUDE.md override these defaults:"));
       assert.equal(agentsLead.match(/AGENTS\.md/g)?.length, 1);
+      assert.ok(agentsLead.includes("Quick question, quick answer."));
+      assert.ok(agentsLead.includes("Requested content in full."));
 
       const claudeLead = openBotOpeningPersonality("natural", "CLAUDE.md", "Mina", "Editor");
       assert.ok(claudeLead.includes("Profile and CLAUDE.md/AGENTS.md override these defaults:"));
@@ -1193,6 +1239,42 @@ const CASES: readonly CheckCase[] = [
       const listedPage2 = withBoundedTools(page2Message, hasFirstToolsListId(page2Message, page2Ids));
       assert.equal(listedPage2.result.tools.length, 1);
       assert.equal("outputSchema" in (listedPage2.result.tools[0] ?? {}), false);
+    },
+  },
+  {
+    name: "Claude gets a reply whole only when Claude Code saves it to a file",
+    run: () => {
+      const pages = new McpResultPages();
+      const key = "sk-ant-api03-abcdefghijklmnop";
+      const text = (length: number) => ({ type: "text" as const, text: `${key} ${"QUJD".repeat(length / 4)}` });
+      const image = { type: "image" as const, data: "QUJD", mimeType: "image/png" };
+      const pdf = (length: number) => ({
+        type: "resource" as const,
+        resource: { uri: "file:///scan.pdf", mimeType: "application/pdf", blob: "QUJD".repeat(length / 4) },
+      });
+      const cases: readonly [string, CallToolResult, "whole" | "pages" | "refused"][] = [
+        ["text that Claude Code saves", { content: [text(100_000)] }, "whole"],
+        ["text that Claude Code keeps in the chat", { content: [text(48_000)] }, "pages"],
+        ["a picture next to the text", { content: [text(100_000), image] }, "pages"],
+        ["an error", { isError: true, content: [text(100_000)] }, "pages"],
+        ["short data that hides the text", { content: [text(100_000)], structuredContent: { id: 1 } }, "pages"],
+        ["a large PDF block", { content: [pdf(5_000_000)] }, "whole"],
+        ["a reply above the limit", { content: [text(MAX_CLAUDE_RESULT_FILE_BYTES)] }, "refused"],
+      ];
+      for (const [label, input, expected] of cases) {
+        const { result } = pages.boundMessage({ result: input }, "claude", true, true);
+        const sent = JSON.stringify(result);
+        assert.ok(!sent.includes(key), `${label}: masks the key`);
+        const got = sent.includes(MCP_RESULT_PAGE_TOOL.name)
+          ? "pages"
+          : sent.includes("too large to send")
+            ? "refused"
+            : "whole";
+        assert.equal(got, expected, label);
+        if (got === "whole")
+          assert.equal(sent, JSON.stringify(input).replaceAll(key, "[redacted]"), `${label}: nothing is lost`);
+      }
+      pages.clearAll();
     },
   },
   {
@@ -1529,6 +1611,8 @@ const CASES: readonly CheckCase[] = [
               { id: "m1", name: "Mac", platform: "darwin", home: "/tmp", shell: "zsh", access: "full" },
             ],
             lostComputers: () => [],
+            granted: () => [],
+            lostGranted: () => [],
             hadComputerUse: () => false,
             waitForComputerUse: () => Effect.void,
             call: () => Effect.succeed({ text: bigText, image: null }),

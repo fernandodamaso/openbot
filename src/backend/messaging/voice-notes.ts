@@ -24,6 +24,8 @@ export interface VoiceNoteReader {
   read(path: string): Effect.Effect<VoiceNoteText, VoiceNoteUnreadable>;
 }
 
+export type VoiceWaveformReader = (path: string) => Effect.Effect<Uint8Array | null, VoiceNoteUnreadable>;
+
 export function voiceNoteLine(name: string, note: VoiceNoteText): string {
   const cut = note.complete ? "" : " A part of the recording is missing.";
   return `(Voice message ${name} as text, from a speech model that can mishear words.${cut})\n${note.text}`;

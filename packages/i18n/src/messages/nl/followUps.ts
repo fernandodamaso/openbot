@@ -32,6 +32,9 @@ export const messages = {
   "followUps.goalDetail": "‘Wil je een checklist voor je lancering?’",
   "followUps.ideaDetail": "Bewaar suggesties voor later zonder meldingen.",
   "followUps.agentChats": "Chats met agenten",
+  "followUps.channels": "Kanalen",
+  "followUps.channelsDetail":
+    "Alleen jouw berichten in de aangevinkte kanalen zijn een bron. Kanalen zonder vinkje gebruikt OpenBot niet.",
   "followUps.checkNow": "Nu controleren",
   "followUps.sourceNotice":
     "Je modelaanbieder ziet delen van je berichten en je prioriteiten. Controles kunnen je abonnement of tegoed gebruiken. OpenBot verstuurt nooit concepten.",

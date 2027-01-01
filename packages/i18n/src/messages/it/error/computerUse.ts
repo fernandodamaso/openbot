@@ -24,6 +24,8 @@ export const messages = {
     "Un messaggio di macOS copre quel punto. Rispondi al messaggio, poi chiedimelo di nuovo.",
   "error.computerUse.backgroundDrag":
     "Non posso trascinare in questa finestra senza spostare il puntatore. Ho interrotto l’azione.",
+  "error.computerUse.protectedApp":
+    "Non posso controllare OpenBot, i gestori di password, i terminali o le impostazioni e gli strumenti di sistema. Esegui questo passaggio in autonomia.",
   "error.computerUse.limit": "Ho sospeso l’attività. Chiedimi di continuare.",
   "error.computerUse.noDriver": "Questo computer non ha un driver per il Controllo del computer.",
   "error.computerUse.socketPathTooLong":

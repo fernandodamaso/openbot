@@ -62,6 +62,11 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "Dieser Kanal konnte nicht wiederhergestellt werden. Versuche es erneut.",
   "mobile.channel.chat.fallbackName": "Kanal",
   "mobile.channel.chat.deletedNotice": "Gelöschter Kanal. Nur Vorschau.",
+  "mobile.channel.threads.draftNote":
+    "Deine erste Nachricht startet einen neuen Thread. Der Haupt-Chat von {name} ändert sich nicht.",
+  "mobile.channel.threads.archivedNotice": "Archivierter Thread. Stelle ihn wieder her, um zu schreiben.",
+  "mobile.channel.threads.empty": "Noch keine Threads. Tippe auf +, um einen Thread in diesem Kanal zu starten.",
+  "mobile.channel.threads.loadFailed": "Die Threads dieses Kanals konnten nicht geladen werden.",
   "mobile.channel.chat.waitBusy": "Wartet – {name} arbeitet in {channel}",
   "mobile.channel.chat.waitFull": "Wartet – {name} beginnt, wenn eine laufende Aufgabe endet",
   "mobile.channel.chat.waitPlace": "Wartet – {name} beginnt, wenn ein Platz frei ist. Arbeiten gerade: {working}",

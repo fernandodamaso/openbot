@@ -1233,6 +1233,43 @@ export const messages = {
   "mobile.server.connectors.telegram.disconnectDeleted":
     "Das ist der letzte Chat, daher werden der Telegram-Orchestrator und seine Unterhaltungen aus OpenBot gelöscht.",
   "mobile.server.connectors.whatsapp.title": "WhatsApp",
+  "mobile.server.connectors.whatsapp.whoCanWrite": "Wer schreiben kann",
+  "mobile.server.connectors.whatsapp.whoAnswers": "Wer antwortet",
+  "mobile.server.connectors.whatsapp.addSender": "Person oder Gruppe hinzufügen",
+  "mobile.server.connectors.whatsapp.onlyYou": "Nur du",
+  "mobile.server.connectors.whatsapp.requestsNote": "Genehmige nur, wenn die Person dir denselben Code gegeben hat.",
+  "mobile.server.connectors.whatsapp.otherPeople": "Andere Personen",
+  "mobile.server.connectors.whatsapp.otherNoReply": "Keine Antwort",
+  "mobile.server.connectors.whatsapp.otherCode": "Bekommen einen Code",
+  "mobile.server.connectors.whatsapp.replies": "Antworten",
+  "mobile.server.connectors.whatsapp.workingMessageDescription":
+    "Nur dein Chat „Nachricht an dich selbst“ bekommt sie.",
+  "mobile.server.connectors.whatsapp.statusReactions": "Mit 👀 und ✅ reagieren",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Gruppenfehler nur an mich senden",
+  "mobile.server.connectors.whatsapp.sendersEmpty": "Nur du kannst schreiben.",
+  "mobile.server.connectors.whatsapp.note": "Du schreibst in deinem Chat „Nachricht an dich selbst“.",
+  "mobile.server.connectors.whatsapp.replyDetail": "Agenten antworten dieser Person.",
+  "mobile.server.connectors.whatsapp.mentionsDetail":
+    "Antwortet, wenn jemand die Nummer erwähnt oder auf sie antwortet.",
+  "mobile.server.connectors.whatsapp.senderSearch": "Personen und Gruppen suchen",
+  "mobile.server.connectors.whatsapp.senderGone": "Diese Person oder Gruppe ist nicht mehr in der Liste.",
+  "mobile.server.connectors.whatsapp.sendersNoMatch": "Keine Person oder Gruppe hat diesen Namen.",
+  "mobile.server.connectors.whatsapp.numberGone": "Diese Nummer ist nicht mehr verknüpft.",
+  "mobile.server.connectors.whatsapp.statusMessagesOther":
+    "Wenn andere Personen einen Code bekommen, bekommen ihre Direktchats auch deinen eigenen Text für „An ein Teammitglied übergeben“ und eine kurze Meldung, wenn eine Anfrage gestoppt wird oder ohne Antwort endet.",
+  "mobile.server.connectors.whatsapp.accessReply": "Kann Aufgaben geben",
+  "mobile.server.connectors.whatsapp.accessMentions": "Nur Erwähnungen",
+  "mobile.server.connectors.whatsapp.accessEvery": "Jede Nachricht",
+  "mobile.server.connectors.whatsapp.accessRead": "Nur lesen",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "Der Agent liest jede Nachricht in dieser Gruppe und beantwortet Anfragen.",
+  "mobile.server.connectors.whatsapp.readOnlyDetail":
+    "Agenten können diesen Chat lesen, und OpenBot schreibt nie darin.",
+  "mobile.server.connectors.whatsapp.chats": { one: "{count} Chat", other: "{count} Chats" },
+  "mobile.server.connectors.whatsapp.waiting": {
+    one: "{count} Person möchte schreiben",
+    other: "{count} Personen möchten schreiben",
+  },
   "mobile.server.connectors.whatsapp.description":
     "Verknüpfe eine WhatsApp-Nummer mit diesem Server. Der WhatsApp-Orchestrator fragt den passenden Agenten und antwortet.",
   "mobile.server.connectors.whatsapp.attention": {
@@ -1241,10 +1278,6 @@ export const messages = {
   },
   "mobile.server.connectors.whatsapp.numbersTitle": "Nummern",
   "mobile.server.connectors.whatsapp.linkNumber": "Nummer verknüpfen",
-  "mobile.server.connectors.whatsapp.ownNumberNote":
-    "Dein Chat „Nachricht an dich selbst“ und die Personen, die du zulässt, erreichen OpenBot.",
-  "mobile.server.connectors.whatsapp.dedicatedNote":
-    "Dein Chat „Nachricht an dich selbst“ und die Personen, die du zulässt, erreichen OpenBot. Andere Personen bekommen einen Code, den sie dir geben.",
   "mobile.server.connectors.whatsapp.helpLoggedOut":
     "WhatsApp hat diesen Server aus den verknüpften Geräten entfernt. Verknüpfe die Nummer erneut.",
   "mobile.server.connectors.whatsapp.helpError":
@@ -1255,27 +1288,13 @@ export const messages = {
     "OpenBot kann die gespeicherten Schlüssel dieser Nummer nicht lesen. Verknüpfe die Nummer erneut.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp hat OpenBot gebeten zu warten. Neuer Versuch um {time}.",
   "mobile.server.connectors.whatsapp.linkAgain": "Neu verknüpfen",
-  "mobile.server.connectors.whatsapp.ownNumber": "Private Nummer",
-  "mobile.server.connectors.whatsapp.ownNumberDescription":
-    "Nur dein Chat „Nachricht an dich selbst“ und die Personen, die du zulässt, können schreiben. Andere bekommen keine Antwort. Wenn es aus ist, antwortet OpenBot unbekannten Personen mit einem Code.",
   "mobile.server.connectors.whatsapp.workingMessage": "Nachricht „Wird bearbeitet…“",
-  "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot sendet sie, während der Agent arbeitet, und ersetzt sie dann durch die Antwort. Eine Anfrage, die auf eine frühere wartet, bekommt auch eine Wartemeldung. Nur dein Chat „Nachricht an dich selbst“ bekommt diese Meldungen, andere Chats und Gruppen nicht. Wenn „Private Nummer“ aus ist, bekommt ein Direktchat weiterhin deinen eigenen Text für „An ein Teammitglied übergeben“ und eine kurze Meldung, wenn eine Anfrage gestoppt wird oder ohne Antwort endet. Schalte sie aus, um nur die Antwort zu senden.",
-  "mobile.server.connectors.whatsapp.statusReactions": "Status-Reaktionen",
-  "mobile.server.connectors.whatsapp.statusReactionsDescription":
-    "OpenBot reagiert mit 👀, wenn eine Nachricht ankommt, und mit ✅, wenn die Antwort fertig ist. Schalte sie aus, um keine Reaktionen zu senden.",
-  "mobile.server.connectors.whatsapp.privateGroupFailures": "Fehlermeldungen aus Gruppen privat senden",
-  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
-    "OpenBot sendet die Meldung mit Gruppenname und Uhrzeit an „Nachricht an dich selbst“. Die Gruppe erhält weder die Meldung noch eine ❌-Reaktion.",
   "mobile.server.connectors.whatsapp.failureLanguage": "Sprache der Meldung",
-  "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp-Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Dieser Agent empfängt die Nachrichten für OpenBot von all deinen verknüpften Nummern. Kurze beantwortet er selbst, andere Aufgaben gibt er an den passenden Agenten weiter und antwortet in WhatsApp.",
   "mobile.server.connectors.whatsapp.orchestratorNone":
     "Füge den WhatsApp-Orchestrator hinzu, sonst bekommt WhatsApp keine Antwort.",
   "mobile.server.connectors.whatsapp.addAgent": "WhatsApp-Orchestrator hinzufügen",
-  "mobile.server.connectors.whatsapp.note":
-    "Schreibe auf deiner privaten Nummer in deinen Chat „Nachricht an dich selbst“. Die Personen, die du zulässt, schreiben an die Nummer.",
   "mobile.server.connectors.whatsapp.linkTitle": "WhatsApp verknüpfen",
   "mobile.server.connectors.whatsapp.linkDescription":
     "Wähle die Nummer und verknüpfe dann diesen Server über WhatsApp auf deinem Telefon.",
@@ -1327,24 +1346,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Das ist die letzte Nummer, daher werden der WhatsApp-Orchestrator und seine Unterhaltungen aus OpenBot gelöscht.",
   "mobile.server.connectors.whatsapp.keep": "Verknüpft lassen",
-  "mobile.server.connectors.whatsapp.sendersTitle": "Wer an {number} schreiben kann",
-  "mobile.server.connectors.whatsapp.sendersDescription":
-    "Diese Kontakte und Gruppen können deinen Agenten Aufgaben geben.",
-  "mobile.server.connectors.whatsapp.sendersEmpty":
-    "Nur du kannst schreiben. Füge einen Kontakt oder eine Gruppe hinzu.",
   "mobile.server.connectors.whatsapp.sendersLimit": "Eine Nummer kann bis zu {count} Kontakte und Gruppen zulassen.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Diese Nummer ist pausiert. Um eine Gruppe hinzuzufügen, schalte zuerst „{setting}“ ein.",
   "mobile.server.connectors.whatsapp.senderGroup": "Gruppe",
   "mobile.server.connectors.whatsapp.removeSender": "Entfernen",
-  "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Nur lesen",
-  "mobile.server.connectors.whatsapp.makeReadOnly": "Auf Nur lesen setzen",
-  "mobile.server.connectors.whatsapp.allowWork": "Aufgaben erlauben",
-  "mobile.server.connectors.whatsapp.readOnlyDetail":
-    "Nur lesen: Agenten können diesen Chat lesen, und OpenBot schreibt nie darin.",
-  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · Jede Nachricht",
-  "mobile.server.connectors.whatsapp.answerEveryMessage": "Auf jede Nachricht antworten",
-  "mobile.server.connectors.whatsapp.answerMentionsOnly": "Nur auf Erwähnungen antworten",
-  "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Jede Nachricht: Der Agent liest jede Nachricht in dieser Gruppe und beantwortet Anfragen. Grüße, Dank und Gespräche zwischen Personen bekommen keine Antwort. Erwähne die Nummer, um immer eine Antwort zu bekommen.",
   "mobile.server.connectors.whatsapp.addContact": "Kontakt hinzufügen",
   "mobile.server.connectors.whatsapp.addGroup": "Gruppe hinzufügen",
   "mobile.server.connectors.whatsapp.contactTitle": "Kontakt hinzufügen",
@@ -1362,10 +1368,6 @@ export const messages = {
   "mobile.server.connectors.whatsapp.groupsEmpty": "Diese Nummer ist in keiner Gruppe.",
   "mobile.server.connectors.whatsapp.groupsNoMatch": "Keine Gruppe hat diesen Namen.",
   "mobile.server.connectors.whatsapp.groupAdded": "Hinzugefügt",
-  "mobile.server.connectors.whatsapp.requestsTitle": "Anfragen für {number}",
-  "mobile.server.connectors.whatsapp.requestsDescription":
-    "Diese Personen haben an die Nummer geschrieben und einen Code bekommen. Genehmige eine Person nur, wenn sie dir denselben Code gegeben hat. Wenn du eine Anfrage ablehnst, kann die Person erneut schreiben und bekommt einen neuen Code.",
-  "mobile.server.connectors.whatsapp.requestsEmpty": "Keine Anfragen.",
   "mobile.server.connectors.whatsapp.requestDetail": "Code {code} · {number}",
   "mobile.server.connectors.whatsapp.approve": "Genehmigen",
   "mobile.server.connectors.whatsapp.deny": "Ablehnen",
@@ -1787,6 +1789,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Noch kein Anbieter hat seine Limits gemeldet.",
   "mobile.server.planLimits.notReported": "Keine Nutzungsdaten",
   "mobile.server.planLimits.readFailed": "Nutzung nicht lesbar",
+  "mobile.server.planLimits.verifyAccount": "Google muss dieses Konto bestätigen. Bestätige es in einem Browser.",
   "mobile.server.planLimits.sameAccount": "Gleiches Konto wie {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Andere Personen können diesen Chat öffnen, daher werden hier einige Konten nicht angezeigt. „Tariflimits“ über der Agentenliste zeigt alle Konten, die du sehen kannst.",

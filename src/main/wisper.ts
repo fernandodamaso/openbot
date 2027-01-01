@@ -12,6 +12,7 @@ import {
   type WisperPasteResult,
   type WisperStateEvent,
 } from "@openbot/contracts/ipc";
+import { withSpaceAfterTranscript } from "@openbot/contracts/transcript-text";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import type { BrowserWindow, Display, Point, Rectangle } from "electron";
 import { DesktopShortcut, type DesktopShortcutOptions } from "./desktop-shortcut";
@@ -49,6 +50,7 @@ export interface WisperOptions extends DesktopShortcutOptions {
   watchKeyDown: (code: string) => ShortcutHold | null;
   watchModifierChordState: (talkKey: WisperConfiguration["talkKey"]) => ModifierChordState | null;
   isGlideActive: () => boolean;
+  isPasteKeyHeld: () => boolean;
   getMainWindow: () => WisperMainWindow | null;
   createWindow: (bounds: Rectangle) => BrowserWindow;
   loadWindow: (window: BrowserWindow) => Promise<void>;
@@ -218,7 +220,11 @@ export class WisperController {
       return { ok: false, reason: "empty" };
     }
     const { pressEnter, keepInClipboard } = this.#config;
-    const result = await this.#options.pasteText({ text, pressEnter, keepInClipboard });
+    const result = await this.#options.pasteText({
+      text: pressEnter ? text : withSpaceAfterTranscript(text),
+      pressEnter,
+      keepInClipboard,
+    });
     this.#emitSession(
       input.id,
       result.ok
@@ -414,6 +420,7 @@ export class WisperController {
   }
 
   #pollKey(): void {
+    if (this.#options.isPasteKeyHeld()) return;
     const config = this.#config;
     const watcher = this.#holdWatcher;
     if (!config || !watcher) {

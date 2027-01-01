@@ -1,5 +1,11 @@
-import { DEFAULT_MEET_MODEL_ID, type MeetModelSettings, parseMeetModelRequest } from "@openbot/contracts/ipc";
 import {
+  DEFAULT_MEET_MODEL_ID,
+  type MeetModelId,
+  type MeetModelSettings,
+  parseMeetModelRequest,
+} from "@openbot/contracts/ipc";
+import {
+  AGENT_MEET_COHERE_NANO_CAPABILITY,
   AGENT_MEET_MODEL_CAPABILITY,
   AGENT_MEET_TINYASR_CAPABILITY,
   MEET_MODEL_ROUTE,
@@ -11,13 +17,22 @@ import { HttpError } from "./http-error";
 import type { RouteOutcome, TeamApiRequestContext } from "./request-context";
 import { readJson, requireAdmin, validInput } from "./request-helpers";
 
-function withoutTinyAsr(settings: MeetModelSettings): MeetModelSettings {
-  const available = settings.available.filter((modelId) => modelId !== "tinyasr");
+const MODEL_CAPABILITIES: ReadonlyMap<MeetModelId, string> = new Map([
+  ["tinyasr", AGENT_MEET_TINYASR_CAPABILITY],
+  ["cohere-transcribe-2-nano", AGENT_MEET_COHERE_NANO_CAPABILITY],
+]);
+
+function forClient(settings: MeetModelSettings, capabilities: ReadonlySet<string>): MeetModelSettings {
+  const known = (modelId: MeetModelId) => {
+    const capability = MODEL_CAPABILITIES.get(modelId);
+    return capability === undefined || capabilities.has(capability);
+  };
+  const available = settings.available.filter(known);
   const fallback = available[0] ?? DEFAULT_MEET_MODEL_ID;
   return {
     ...settings,
-    modelId: settings.modelId === "tinyasr" ? fallback : settings.modelId,
-    defaultModelId: settings.defaultModelId === "tinyasr" ? fallback : settings.defaultModelId,
+    modelId: known(settings.modelId) ? settings.modelId : fallback,
+    defaultModelId: known(settings.defaultModelId) ? settings.defaultModelId : fallback,
     available,
   };
 }
@@ -42,5 +57,5 @@ export async function routeMeetModel(context: TeamApiRequestContext, agents: Tea
       throw new HttpError(409, error.message);
     throw error;
   });
-  return json(200, capabilities.has(AGENT_MEET_TINYASR_CAPABILITY) ? result : withoutTinyAsr(result));
+  return json(200, forClient(result, capabilities));
 }

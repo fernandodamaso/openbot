@@ -66,6 +66,7 @@ import {
   ROUTINES_ONCE_ROUTES,
   ROUTINES_ONCE_TIMEZONE_CAPABILITY,
 } from "@openbot/contracts/team-protocol/routines-once-v1";
+import { RUNNER_CAPABILITY } from "@openbot/contracts/team-protocol/runner-v1";
 import {
   decodeSideQuestionResponse,
   SIDE_QUESTION_ROUTES,
@@ -110,6 +111,7 @@ import { currentText } from "@openbot/ui/text";
 import { Effect } from "effect";
 import { onCleanup } from "solid-js";
 import type { SkillCatalogCalls } from "../../skills-port";
+import type { ChatRunnerCalls } from "../conversation/chat-runner";
 import type { AgentEmailSendCalls, ConversationRuntime } from "../conversation/conversation-runtime";
 import { browserMicrophoneAllowed } from "../conversation/microphone-start";
 import { webEventRoutinesApi } from "../conversation/routine-webhooks-api";
@@ -139,6 +141,7 @@ import {
 import { webMemorySourceApi } from "./web-memory-source";
 import { openWebMessageLink, webMessageLinks } from "./web-message-link-relay";
 import { webNearWalletApi } from "./web-near-wallet";
+import { webRunnerCalls } from "./web-runners";
 import type { WebWorkspaceRuntime } from "./web-runtime";
 import {
   closeWebSpreadsheetPreview,
@@ -460,7 +463,7 @@ export function createWebConversationRuntime(
         },
       };
   const browserProfiles = adminRequest
-    ? webBrowserProfileCalls(adminRequest, onHostEvent, browserProxiesEnabled)
+    ? webBrowserProfileCalls(adminRequest, onHostEvent, browserProxiesEnabled, hasCapability)
     : undefined;
   const listLevels = remote.listAgentNotificationLevels;
   const agentMemories = adminRequest ? webAgentMemoriesApi(adminRequest, onHostEvent, hasCapability) : undefined;
@@ -470,6 +473,7 @@ export function createWebConversationRuntime(
   const routineModels = adminRequest ? webRoutineModelsCalls(adminRequest) : undefined;
   const agentMemoryLimit = adminRequest ? webAgentMemoryLimit(adminRequest) : undefined;
   let nearWallet: NearWalletDesktopApi | undefined;
+  let runners: ChatRunnerCalls | undefined;
   let vaultCalls: VaultCalls | undefined;
   return {
     agent: {
@@ -687,6 +691,11 @@ export function createWebConversationRuntime(
           agentId: input.agentId,
           messageId: input.messageId,
         });
+    },
+    get runners() {
+      if (!adminRequest || !canAdminister(RUNNER_CAPABILITY)) return undefined;
+      runners ??= webRunnerCalls(adminRequest);
+      return runners;
     },
     get nearWallet() {
       if (!adminRequest || !canAdminister(NEAR_WALLET_CAPABILITY)) return undefined;

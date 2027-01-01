@@ -61,6 +61,7 @@ import {
   SettingsSelect,
   talkKeyAnalyticsKind,
   useVoiceLanguageState,
+  VoiceModelUpgradeBanner,
 } from "./voice-settings-shared";
 
 const MODE_CHOICES: string[] = [...WISPER_MODES];
@@ -220,6 +221,11 @@ function WisperModelSection(props: { store: SettingsVoiceStore; selectMount?: HT
     languageLocked,
     chooseLanguage,
     tinyAsrControls,
+    suggestedUpgrade,
+    suggestedUpgradeReady,
+    applySuggestedUpgrade,
+    dismissSuggestedUpgrade,
+    autoUpdateEnabled,
   } = useVoiceLanguageState(() => props.store);
   const activeModelName = () => {
     const model = activeListen();
@@ -277,6 +283,20 @@ function WisperModelSection(props: { store: SettingsVoiceStore; selectMount?: HT
   return (
     <>
       <SettingsSection title={t("settings.wisper.model.section")}>
+        <Show when={suggestedUpgrade()}>
+          {(upgrade) => (
+            <VoiceModelUpgradeBanner
+              upgrade={upgrade()}
+              ready={suggestedUpgradeReady()}
+              disabled={!settings()}
+              onSwitch={() => {
+                applySuggestedUpgrade(upgrade());
+                desktopAnalytics.track("wisper_settings_action", { setting: "model" });
+              }}
+              onDismiss={() => dismissSuggestedUpgrade(upgrade())}
+            />
+          )}
+        </Show>
         <ItemGroup class="settings-modal-card">
           <Item data-settings-row="settings.wisper.model.title" class="settings-modal-row">
             <ItemContent>
@@ -373,6 +393,19 @@ function WisperModelSection(props: { store: SettingsVoiceStore; selectMount?: HT
               desktopAnalytics.track("wisper_settings_action", { setting: "language" });
             }}
           />
+          <Show when={!serverDictates()}>
+            <SwitchField
+              data-settings-row="settings.voice.autoUpdate.title"
+              checked={autoUpdateEnabled()}
+              disabled={!settings()}
+              onChange={(checked) => {
+                props.store.setAutoUpdateModel(checked);
+                desktopAnalytics.track("wisper_settings_action", { setting: "model" });
+              }}
+              label={t("settings.voice.autoUpdate.title")}
+              description={t("settings.voice.autoUpdate.description")}
+            />
+          </Show>
         </ItemGroup>
       </SettingsSection>
       <Show when={panel() === "models"}>

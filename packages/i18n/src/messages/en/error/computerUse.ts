@@ -17,6 +17,8 @@ export const messages = defineMessages("error.computerUse", {
   "error.computerUse.changed": "The target window changed. Tell me what to do next.",
   "error.computerUse.promptInTheWay": "A macOS message covers that spot. Answer it, then ask me again.",
   "error.computerUse.backgroundDrag": "I cannot drag in this window without moving your pointer. I stopped.",
+  "error.computerUse.protectedApp":
+    "I cannot control OpenBot, password managers, terminals, or system settings and tools. Please do this step yourself.",
   "error.computerUse.limit": "I paused this task. Ask me to continue.",
   "error.computerUse.noDriver": "This computer has no Computer Use driver.",
   "error.computerUse.socketPathTooLong":

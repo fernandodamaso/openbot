@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.agents.all": "Alle Agenten",
+  "vault.agents.some": "{chosen} von {total}",
+  "vault.agents.choose": "Agenten für {name} auswählen: {agents}",
+  "vault.agents.list": "Agenten, die {name} nutzen können",
   "vault.unreadableTitle": "OpenBot kann den Vault nicht lesen",
   "vault.unreadableDescription":
     "Die Vault-Datei ist noch da, aber OpenBot kann sie nicht entschlüsseln. Das kann passieren, wenn der Schlüsselbund des Systems gesperrt ist oder sich geändert hat. Entsperre ihn auf dem Computer, der diesen Vault speichert, beende dann OpenBot und öffne es erneut. Setze den Vault nur zurück, wenn das nicht hilft.",
@@ -133,7 +137,7 @@ export const messages = {
   "vault.near.disconnectTitle": "Krypto-Wallet trennen?",
   "vault.near.disconnectDescription":
     "Agenten können nicht mehr aus dieser Wallet zahlen, und OpenBot vergisst sie. Das Guthaben bleibt in der Wallet auf NEAR Intents.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "{amount} {symbol} zahlen",
   "vault.near.overLimit": "Über dem Tageslimit",
   "vault.near.approve": "Genehmigen",
   "vault.near.reject": "Ablehnen",

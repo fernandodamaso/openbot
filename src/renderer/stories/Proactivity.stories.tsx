@@ -14,6 +14,7 @@ import { onSettled, untrack } from "solid-js";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { useI18n } from "../src/i18n-context";
 import { STORY_AGENTS, STORY_SERVERS, STORY_SNAPSHOTS } from "../src/preview/fixtures";
+import type { MockChannelSeed } from "../src/preview/mock-channels";
 import type { MockOpenBotControls, MockOpenBotOptions } from "../src/preview/mock-openbot";
 import { PrototypeApp } from "./prototype-support";
 
@@ -152,6 +153,10 @@ function example(scenario: Example): MockOpenBotOptions {
           ]
         : [],
     githubAvailable: false,
+    channels: [
+      { id: "launch-room", name: "Launch room", included: true },
+      { id: "support", name: "Support", included: false },
+    ],
   });
   const local = scenario === "empty" ? [] : [launch];
   if (scenario === "busy")
@@ -167,6 +172,11 @@ function example(scenario: Example): MockOpenBotOptions {
         ...task("room", "waiting", "Confirm the meeting room", "The venue will reply next week.", null),
         snoozedUntil: at(6, 10),
       },
+      {
+        ...task("press", "commitment", "Look at the press list", "I’ll look at the press list later.", null),
+        messageId: null,
+        channel: { id: "launch-room", messageId: "press", name: "Launch room" },
+      },
       { ...task("agenda", "goal", "Send the agenda", "I sent the agenda.", null), state: "done" },
     );
   const team = scenario === "empty" ? [] : [quote, budget];
@@ -174,7 +184,7 @@ function example(scenario: Example): MockOpenBotOptions {
   const sources = team.length ? [earlier, ...team, ...local] : local;
   for (const chat of Object.values(snapshots)) {
     chat.messages = sources
-      .filter((item) => item.agentId === chat.agentId)
+      .filter((item) => item.agentId === chat.agentId && !item.channel)
       .map((item) => ({
         id: item.messageId ?? item.id,
         author: "user",
@@ -199,6 +209,7 @@ function example(scenario: Example): MockOpenBotOptions {
   return {
     servers,
     snapshots,
+    channels: launchRoom(now),
     assistance:
       scenario === "busy"
         ? {
@@ -271,6 +282,50 @@ function example(scenario: Example): MockOpenBotOptions {
       team: { snapshot: teamSnapshot, previous: [earlier] },
     },
   };
+}
+
+function launchRoom(now: Date): MockChannelSeed[] {
+  const id = "launch-room";
+  const sentAt = (index: number) => new Date(now.getTime() - (60 - index) * 60_000).toISOString();
+  const rows = [
+    "I’ll look at the press list later.",
+    ...Array.from({ length: 40 }, (_, day) => `Press note ${day + 1}.`),
+  ];
+  return [
+    {
+      channel: {
+        id,
+        name: "Launch room",
+        title: "Launch planning",
+        instructions: "",
+        members: [{ agentId: "chief" }, { agentId: "research" }],
+        leadAgentId: "chief",
+        archived: false,
+        revision: 1,
+        createdAt: sentAt(0),
+      },
+      messages: rows.map((text, index) => {
+        const messageId = index ? `press-${index}` : "press";
+        return {
+          id: messageId,
+          channelId: id,
+          sequence: index + 1,
+          author: index
+            ? { kind: "agent" as const, id: "chief", name: "Chief" }
+            : { kind: "member" as const, id: "local", name: "You" },
+          taskId: null,
+          superseded: false,
+          message: {
+            id: messageId,
+            author: index ? ("assistant" as const) : ("user" as const),
+            text,
+            createdAt: sentAt(index),
+            status: "completed" as const,
+          },
+        };
+      }),
+    },
+  ];
 }
 
 function ProactivityPage(props: { scenario: Example; notice?: boolean }) {

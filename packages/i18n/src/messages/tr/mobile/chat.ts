@@ -197,6 +197,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "Geri al",
   "mobile.chat.backdrop.dismiss": "Kapat",
   "mobile.chat.attachment.sharingUnavailable": "Dosya paylaşımı bu cihazda kullanılamıyor.",
+  "mobile.chat.attachment.missing": "Artık kullanılamıyor. Yeniden ekleyin.",
   "mobile.chat.attachment.unavailable": "Ek şu an açılamıyor. Yeniden deneyin.",
   "mobile.chat.attachment.downloadStopped": "İndirme durdu. Sunucu bağlandığında yeniden başlar.",
   "mobile.chat.attachment.openFailed": "Ek açılırken bir sorun çıktı",

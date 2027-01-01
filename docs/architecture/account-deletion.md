@@ -59,6 +59,9 @@ scheduling, it cancels the deletion. Otherwise it:
    rows that it deletes are the company sign-in identities and users, the activity days, the
    sign-up source (`account_attribution`), the invite code and the invite links in both directions
    (`referral_codes`, `referrals`), the daily feedback counts and the extension sign-in snooze.
+   In the server transfer offers to the account (`remote_owner_transfers`), the placeholder replaces
+   the email, and an open offer is cancelled. The rows stay, because an accepted offer shows who paid
+   for the server. This table is in `HOST_DB`.
    The `users` row stays, so `ON DELETE CASCADE` never runs: a new table with account data needs its
    own delete here (`DELETE_CLOSED_ACCOUNT_ROWS_SQL`). `company_sign_in_users` is in `HOST_DB`.
    The payment reminders (`billing_payment_reminders`) go with the

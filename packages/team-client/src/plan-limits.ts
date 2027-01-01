@@ -4,6 +4,7 @@ import {
   type AccountUsageLimit,
   type AccountUsageMoney,
   type AccountUsageReadFailedCause,
+  type AccountUsageReadFailedReason,
   type AccountUsageWindow,
   type AgentProviderId,
   accountUsageCoversModel,
@@ -68,6 +69,7 @@ export interface PlanLimitRow {
   remainingPercent: number;
   tone: PlanLimitTone;
   unavailable: PlanLimitUnavailable | null;
+  readFailedReason: AccountUsageReadFailedReason | null;
   readFailedCause: AccountUsageReadFailedCause | null;
 }
 
@@ -185,6 +187,7 @@ export function planLimitRows(usage: AccountUsage | null | undefined): PlanLimit
       remainingPercent,
       tone: usageTone(remainingPercent),
       unavailable,
+      readFailedReason: (unavailable && limit.readFailedReason) ?? null,
       readFailedCause: (unavailable && limit.readFailedCause) ?? null,
     });
   }

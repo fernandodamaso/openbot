@@ -20,6 +20,9 @@ export const messages = {
     "Nie pytaj więcej o to narzędzie. Inne narzędzia {name} mogą nadal pytać.",
   "status.agent.mcpConsentDecline": "Nie zezwalaj",
   "status.agent.mcpConsentDeclineDetail": "Dostęp pozostaje zablokowany.",
+  "status.agent.appConsentQuestion": "Czy {name} może użyć aplikacji {app}?",
+  "status.agent.appConsentAllowOnceDetail": "Tylko tym razem.",
+  "status.agent.appConsentDeclineDetail": "To się nie wydarzy.",
   "status.agent.claudeWriteOutside":
     "Zapis {path} poza obszarem roboczym agenta, folderem współdzielonym i folderami tymczasowymi.",
   "status.agent.contextCleared": "Kontekst wyczyszczony. Tutaj zaczyna się nowy czat.",

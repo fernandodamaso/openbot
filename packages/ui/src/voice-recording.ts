@@ -16,6 +16,27 @@ export function samplesToWav(samples: Float32Array): Uint8Array {
   return encodeVoiceServerWav(encodePcm16(samples), VOICE_AUDIO_LIMITS.sampleRate);
 }
 
+const SPOKEN_FRAME_SAMPLES = VOICE_AUDIO_LIMITS.sampleRate / 50;
+const SPOKEN_FRAME_SHARE = 0.05;
+const SPOKEN_MARGIN_FRAMES = 15;
+
+export function withoutOuterSilence(samples: Float32Array): Float32Array {
+  const levels: number[] = [];
+  for (let start = 0; start < samples.length; start += SPOKEN_FRAME_SAMPLES) {
+    const frame = samples.subarray(start, start + SPOKEN_FRAME_SAMPLES);
+    let sum = 0;
+    for (const sample of frame) sum += sample * sample;
+    levels.push(Math.sqrt(sum / frame.length));
+  }
+  const spoken = levels.reduce((loudest, level) => Math.max(loudest, level), 0) * SPOKEN_FRAME_SHARE;
+  const first = levels.findIndex((level) => level >= spoken);
+  const last = levels.findLastIndex((level) => level >= spoken);
+  return samples.subarray(
+    Math.max(0, first - SPOKEN_MARGIN_FRAMES) * SPOKEN_FRAME_SAMPLES,
+    (last + 1 + SPOKEN_MARGIN_FRAMES) * SPOKEN_FRAME_SAMPLES,
+  );
+}
+
 const DECODE_CONTEXT_IDLE_MS = 30_000;
 let decodeContext: AudioContext | undefined;
 let decodeContextUsers = 0;

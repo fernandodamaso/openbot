@@ -328,11 +328,8 @@ export function ServerWhatsAppLinkScreen() {
         autoCorrect={false}
         isRequired
         value={phone}
-        hint={t(
-          invalid
-            ? "mobile.server.connectors.whatsapp.phoneInvalid"
-            : "mobile.server.connectors.whatsapp.phoneDescription",
-        )}
+        hint={t("mobile.server.connectors.whatsapp.phoneDescription")}
+        error={invalid ? t("mobile.server.connectors.whatsapp.phoneInvalid") : undefined}
         returnKeyType="done"
         onChangeText={(value) => {
           setPhone(value);

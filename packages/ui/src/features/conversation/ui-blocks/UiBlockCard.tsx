@@ -12,8 +12,8 @@ export interface UiBlockCardProps extends Pick<UiBlockState, "status"> {
   subtitle?: JSX.Element | undefined;
   outcome?: string | undefined;
   icon?: JSX.Element | undefined;
+  logo?: JSX.Element | undefined;
   report?: boolean | undefined;
-  danger?: boolean | undefined;
   busy?: boolean | undefined;
   waiting?: boolean | undefined;
   waitingLabel?: string | undefined;
@@ -45,7 +45,7 @@ export function UiBlockCard(props: UiBlockCardProps) {
   const { t } = useText();
   const heading = slot(() => props.title);
   const subtitle = slot(() => props.subtitle);
-  const icon = slot(() => props.icon);
+  const icon = slot(() => props.logo ?? (props.report ? props.icon : undefined));
   const outcomeIcon = slot(() => props.outcomeIcon);
   const body = slot(() => props.children);
   const footerStart = slot(() => props.footerStart);
@@ -80,7 +80,6 @@ export function UiBlockCard(props: UiBlockCardProps) {
       data-report={props.report ? "" : undefined}
       data-record={live() ? undefined : ""}
       data-expanded={hasDetails() && expanded() ? "" : undefined}
-      data-danger={props.danger ? "" : undefined}
       data-settled={settled() ? "" : undefined}
       ref={(element: HTMLDivElement) => props.elementRef?.(element)}
     >
@@ -91,15 +90,17 @@ export function UiBlockCard(props: UiBlockCardProps) {
         aria-busy={props.busy ? "true" : undefined}
       >
         <header class="ui-block-header">
-          <span class="ui-block-mark">
-            <Show when={recordStatus()} fallback={icon.content()} keyed>
-              {(status) => (
-                <Show when={outcomeIcon.present()} fallback={<StatusMark status={status} />}>
-                  {outcomeIcon.content()}
-                </Show>
-              )}
-            </Show>
-          </span>
+          <Show when={!live() || icon.present()}>
+            <span class="ui-block-mark" data-logo={live() && props.logo ? "" : undefined}>
+              <Show when={recordStatus()} fallback={icon.content()} keyed>
+                {(status) => (
+                  <Show when={outcomeIcon.present()} fallback={<StatusMark status={status} />}>
+                    {outcomeIcon.content()}
+                  </Show>
+                )}
+              </Show>
+            </span>
+          </Show>
           <div class="ui-block-heading">
             <Show when={heading.present()}>
               <h3 id={titleId} class="ui-block-title">
@@ -112,7 +113,7 @@ export function UiBlockCard(props: UiBlockCardProps) {
               </span>
             </Show>
             <Show when={waiting()}>
-              <span class={props.waitingLabel ? "ui-block-aside" : "sr-only"} role="status">
+              <span class="sr-only" role="status">
                 {props.waitingLabel ?? t("uiBlock.status.waiting")}
               </span>
             </Show>

@@ -62,6 +62,9 @@ export const messages = defineMessages("error.voice", {
   "error.voice.live.limited":
     "Live voice reached a limit. Try again later, or turn off live voice in Settings to talk by voice.",
   "error.voice.live.off": "Codex live voice is off. Turn it on in Settings → Voice.",
+  "error.voice.layered.off": "Fast voice is off. Turn it on in Settings → Voice.",
+  "error.voice.layered.noModel":
+    "Fast voice works only with Claude, GPT and Gemini agents. Check that the provider of this agent is connected.",
   "error.voice.geminiLive.off": "Gemini live voice is off. Turn it on in Settings → Voice.",
   "error.voice.geminiLive.serverKeyRequired":
     "This server has no Gemini API key. An owner or admin adds it in Server settings → Agent defaults.",

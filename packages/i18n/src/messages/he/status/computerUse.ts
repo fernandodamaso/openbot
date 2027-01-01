@@ -8,6 +8,10 @@ export const messages = {
   "status.computerUse.driverStopped": "מנהל ההתקן של שליטה במחשב נעצר.",
   "status.computerUse.unsupported": "שליטה במחשב זמינה ב-macOS, ב-Windows וב-Linux.",
   "status.computerUse.driverMissing": "גרסת OpenBot הזו אינה כוללת מנהל התקן של שליטה במחשב.",
+  "status.computerUse.restartServer":
+    "macOS חוסם לחיצות והקלדה אף ששתי ההרשאות מופעלות. ב-OpenBot ב-Mac הזה, יש ללחוץ לחיצה ימנית על השרת הזה ולבחור „הפעלת השרת מחדש”. אם זה קורה שוב, יש להסיר את OpenBot מ„נגישות” („עקיפת הגנות המערכת והיישומים” ב-macOS 27), להוסיף אותו שוב ולהפעיל את השרת מחדש.",
+  "status.computerUse.restartApp":
+    "macOS חוסם לחיצות והקלדה אף ששתי ההרשאות מופעלות. ב-OpenBot ב-Mac הזה, יש לפתוח הגדרות > שליטה במחשב ולבחור „הפעלה מחדש של OpenBot”. אם זה קורה שוב, יש להסיר את OpenBot מ„נגישות” („עקיפת הגנות המערכת והיישומים” ב-macOS 27), להוסיף אותו שוב ולהפעיל את OpenBot מחדש.",
   "status.computerUse.inputRefused":
     "בשולחן העבודה הזה OpenBot לא יכול להקליד או ללחוץ באפליקציות אחרות. למשימות באתרים, אפשר לבקש מהסוכן להשתמש בדפדפן של OpenBot.",
   "status.computerUse.progressActing": "משתמש באפליקציה במחשב הזה…",

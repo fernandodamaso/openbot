@@ -7,6 +7,8 @@ import {
   SCREEN_ASSISTANT_QUEUE_LIMIT,
   type ScreenAskModeChange,
   type ScreenAssistantView,
+  type SpeechModelId,
+  type SpeechModelStatus,
 } from "@openbot/contracts/ipc";
 import { connectChannelE2e, writeReport } from "./channel-e2e-support";
 import { openTestFrame, removeTestFrame } from "./glide-panel-e2e-support";
@@ -35,6 +37,9 @@ interface GlideVoice {
   forget: () => void;
   dismiss: () => void;
   work: (title: string) => void;
+  reply: (text: string) => void;
+  readReplies: (phase: "ready" | "missing", modelId: SpeechModelId) => void;
+  spoken: () => { text: string; language: string | null }[];
   ask: (text: string) => void;
   blocked: () => number;
   hold: (held: boolean) => void;
@@ -77,10 +82,15 @@ try {
             screen: false,
             model: "gpt 6",
             replyColor: "invalid",
+            speakReplies,
           });
         return readStorage.call(this, key);
       };
       let saved: string | undefined;
+      let speakReplies = false;
+      let speechModel: SpeechModelStatus = { modelId: "supertonic-3", phase: "ready", progress: null, message: null };
+      const spoken: { text: string; language: string | null }[] = [];
+      let revision = 0;
       const writeStorage = Storage.prototype.setItem;
       Storage.prototype.setItem = function (key, value) {
         if (key === "openbot:glide-welcome") welcomed = value === "seen";
@@ -206,6 +216,13 @@ try {
         endCheck: (phase) => slowCheck?.resolve(phase),
         dismiss,
         work: (title) => publish({ busy: !!title, title }),
+        reply: (text) => publish({ reply: { text, color: null, size: 24, revision: ++revision } }),
+        readReplies: (phase, modelId) => {
+          speechModel = { ...speechModel, phase, modelId };
+          speakReplies = true;
+          window.dispatchEvent(new StorageEvent("storage", { key: "openbot:glide-preferences" }));
+        },
+        spoken: () => spoken,
         ask: (text) => publish({ confirmation: { requestId: crypto.randomUUID(), text } }),
         sharing: () => sharing,
         forget: () => {
@@ -249,6 +266,12 @@ try {
           },
           onModelStatus: () => () => {},
           onSpeechModelStatus: () => () => {},
+          getSpeechModelStatus: async () => speechModel,
+          speak: async ({ text, language }) => {
+            spoken.push({ text, language });
+            if (speechModel.phase !== "ready") throw new Error("OpenBot could not read the reply aloud.");
+            return { pcm: new Uint8Array(4800), sampleRate: 24_000 };
+          },
           predictTurnEnd: async () => 1,
           detectSpeech: async (pcm) =>
             new Int16Array(pcm.slice().buffer).some((sample) => Math.abs(sample) > toneLevel),
@@ -843,6 +866,51 @@ try {
   await close();
   checks.push("The first start turns on no microphone and no screen access before the user selects Start Glide.");
   checks.push("Escape keeps the first-start screen for the next time. Start Glide removes it.");
+
+  await reopen("type");
+  await entry.waitFor({ timeout: 3000 });
+  const alert = frame.getByRole("alert");
+  const readReplies = (phase: "ready" | "missing", modelId: SpeechModelId = "supertonic-3") =>
+    frame.evaluate(({ phase, modelId }) => window.glideVoice.readReplies(phase, modelId), { phase, modelId });
+  const reply = (text: string) => frame.evaluate((text) => window.glideVoice.reply(text), text);
+  const spoken = async (count: number) => {
+    await frame.waitForFunction((count) => window.glideVoice.spoken().length === count, count, { timeout: 3000 });
+    return (await frame.evaluate(() => window.glideVoice.spoken())).at(-1);
+  };
+  const english = "I opened the settings page for you.";
+  const spanish = "He abierto la página de ajustes para ti.";
+  const chinese = "我已经为你打开了设置页面。";
+  await readReplies("ready");
+  await reply(english);
+  assert.deepEqual(await spoken(1), { text: english, language: "en" });
+  await reply(spanish);
+  assert.deepEqual(await spoken(2), { text: spanish, language: "es" });
+  assert.equal(await alert.count(), 0);
+  await reply(chinese);
+  await alert.waitFor({ timeout: 3000 });
+  assert.equal(await alert.innerText(), "Could not read the reply aloud. This language is not available yet.");
+  await work("Working");
+  await alert.waitFor({ state: "detached", timeout: 3000 });
+  await readReplies("missing");
+  await reply(english);
+  await alert.waitFor({ timeout: 3000 });
+  assert.equal(await alert.innerText(), "OpenBot could not read the reply aloud.");
+  await readReplies("ready", "pokka");
+  await reply(chinese);
+  assert.deepEqual(await spoken(4), { text: chinese, language: "zh" });
+  await alert.waitFor({ state: "detached", timeout: 3000 });
+  await readReplies("ready", "elevenlabs-flash-v2.5");
+  await reply(english);
+  assert.deepEqual(await spoken(5), { text: english, language: null });
+  await reply(english);
+  await work("Working");
+  assert.equal(await alert.count(), 0);
+  await work("");
+  await close();
+  checks.push(
+    "Speak replies sends the language of the reply to a local voice. The next work or reply removes a failure.",
+  );
+  checks.push("A voice that changes while Glide is open is used for the next reply. A cloud voice finds the language.");
   assert.equal(await frame.evaluate(() => window.glideVoice.blocked()), 0);
   assert.deepEqual(failures, []);
   passed = true;

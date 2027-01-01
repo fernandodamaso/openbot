@@ -2,7 +2,7 @@
   "name": "openbot",
   "productName": "OpenBot",
   "desktopName": "openbot.desktop",
-  "version": "0.98.1",
+  "version": "0.99.0",
   "description": "A local-first multi-agent desktop workspace for Codex, Claude, and Grok.",
   "author": {
     "name": "Norbert Bodziony",
@@ -40,7 +40,7 @@
       "@cloudflare/workers-types": "5.20261023.1",
       "@fontsource-variable/inter": "5.3.0",
       "@kobalte/core": "2.0.0-alpha.0",
-      "@norbert_bodziony/bloub": "0.9.0",
+      "@norbert_bodziony/bloub": "0.10.0",
       "@openpanel/web": "1.4.2",
       "@solidjs/signals": "2.0.3",
       "@solidjs/testing-library": "1.0.0-rc.2",
@@ -373,6 +373,7 @@
     "test:mcp-server-unreadable-row": "bun scripts/mcp-server-unreadable-row-e2e.ts",
     "test:mcp-own-sign-in": "bun scripts/mcp-own-sign-in-e2e.ts",
     "test:mcp-tool-consent": "bun scripts/mcp-tool-consent-e2e.ts",
+    "test:delegated-apps": "bun scripts/delegated-apps-e2e.ts",
     "test:agent-mcp-tools": "bun scripts/agent-mcp-tools-e2e.ts",
     "test:agent-update-agents": "bun scripts/agent-update-agents-e2e.ts",
     "test:ui-blocks": "bun scripts/ui-blocks-e2e.ts",
@@ -382,6 +383,7 @@
     "test:gmail-attachments": "bun scripts/gmail-attachments-e2e.ts",
     "test:gmail-send-draft": "bun scripts/gmail-send-draft-e2e.ts",
     "test:outlook-mcp": "bun scripts/outlook-mcp-e2e.ts",
+    "test:search-console-mcp": "bun scripts/search-console-mcp-e2e.ts",
     "test:email-agent-tools": "bun scripts/email-agent-tools-e2e.ts",
     "test:email-microsoft-sign-in": "bun scripts/email-microsoft-sign-in-e2e.ts",
     "test:antigravity-start": "bun scripts/antigravity-start-e2e.ts",
@@ -707,6 +709,8 @@
     "test:session-truth-shadow": "bun apps/auth-api/scripts/session-truth-shadow-e2e.ts --no-build",
     "test:analytics-region-default": "bun scripts/analytics-region-default-e2e.ts",
     "test:client-computer": "bun scripts/client-computer-e2e.ts",
+    "test:client-computer-unattended": "bun scripts/client-computer-unattended-e2e.ts",
+    "test:runner": "bun scripts/runner-e2e.ts && bun scripts/runner-runs-e2e.ts && bun scripts/runner-agents-e2e.ts && bun --preload ./scripts/team-api-routes-e2e-electron.mjs scripts/runner-ssh-e2e.ts",
     "test:client-computer-use": "bun scripts/client-computer-use-e2e.ts",
     "test:smtp-stall": "bun apps/auth-api/scripts/smtp-stall-e2e.ts",
     "test:vies-check": "bun apps/auth-api/scripts/vies-check-e2e.ts",
@@ -780,7 +784,7 @@
     "electron-updater": "6.8.11",
     "koffi": "3.3.5",
     "solid-js": "2.0.3",
-    "ws": "8.23.0"
+    "ws": "8.23.4"
   },
   "devDependencies": {
     "@agentclientprotocol/sdk": "1.9.0",
@@ -879,6 +883,7 @@
     "zod": "catalog:"
   },
   "patchedDependencies": {
+    "@norbert_bodziony/bloub@0.10.0": "patches/@norbert_bodziony%2Fbloub@0.10.0.patch",
     "@kobalte/core@2.0.0-alpha.0": "patches/@kobalte%2Fcore@2.0.0-alpha.0.patch",
     "dmg-builder@26.18.0": "patches/dmg-builder@26.18.0.patch",
     "solid-recharts@1.0.1": "patches/solid-recharts@1.0.1.patch",
@@ -930,28 +935,28 @@
     "proxy-addr": "2.0.8",
     "cross-spawn": "7.1.2",
     "@cloudflare/vite-plugin": {
-      "ws": "8.23.0"
+      "ws": "8.23.4"
     },
     "@react-native/dev-middleware": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     },
     "app-builder-lib": {
       "tar": "8.1.6"
     },
     "metro": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     },
     "miniflare": {
-      "ws": "8.23.0"
+      "ws": "8.23.4"
     },
     "node-gyp": {
       "tar": "8.1.6"
     },
     "react-devtools-core": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     },
     "react-native": {
-      "ws": "7.5.14"
+      "ws": "7.5.16"
     }
   }
 }

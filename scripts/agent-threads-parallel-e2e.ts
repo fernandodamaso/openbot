@@ -55,12 +55,8 @@ const tab = (title: string) =>
     .getByRole("tab", { name: new RegExp(`^${RegExp.escape(title)}`) })
     .first();
 const approvalName = new RegExp(
-  `^(${[
-    english("prompt.approval.title.command"),
-    english("prompt.approval.title.fileChange"),
-    english("prompt.approval.title.permissions"),
-  ]
-    .map(RegExp.escape)
+  `^(${(["prompt.approval.ask.command", "prompt.approval.ask.fileChange", "prompt.approval.ask.permissions"] as const)
+    .map((key) => english(key, { name: "\n" }).split("\n").map(RegExp.escape).join(".+"))
     .join("|")})$`,
 );
 const approvalCard = () => page.getByRole("article", { name: approvalName });
@@ -167,7 +163,7 @@ try {
   await sideCard.waitFor({ state: "detached", timeout: WAIT_MS });
   await waitFor(page, "the side turn ends", readTask, (latest) => latest?.state !== "running");
   const stillInNeedsYou = await agentInNeedsYou();
-  await tab(before.name).click();
+  await page.getByRole("button", { name: english("conversation.header.mainChat") }).click();
   await threadView.waitFor({ state: "detached", timeout: UI_WAIT_MS });
   const mainCard = approvalCard().first();
   const mainCardShown = await mainCard

@@ -17,6 +17,7 @@ import {
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import type { MailboxStore } from "../mailbox-store";
+import { cutWithSign } from "../model-text-limit";
 import type { OpenBotDatabase } from "../openbot-database";
 import { perfTimed } from "../perf-probe-hooks";
 import type { AttentionRegistry } from "./attention-registry";
@@ -31,7 +32,7 @@ export function compactRuntimeQuestion(
     id: question.id,
     header: question.header.slice(0, AGENT_RUNTIME_QUESTION_HEADER_LIMIT),
     question: question.question.slice(0, AGENT_RUNTIME_TEXT_LIMIT),
-    ...(question.detail ? { detail: question.detail.slice(0, AGENT_RUNTIME_TEXT_LIMIT) } : {}),
+    ...(question.detail ? { detail: cutWithSign(question.detail, AGENT_RUNTIME_TEXT_LIMIT) } : {}),
     isSecret: question.isSecret,
     options:
       question.options?.map((option) => ({

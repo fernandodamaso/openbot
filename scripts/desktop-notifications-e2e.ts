@@ -880,6 +880,47 @@ try {
     return { sent: sent.length };
   });
 
+  await step("A pause silences questions, an older mute does not, and Never keeps only the phone quiet", async () => {
+    const later = Date.now() + 60 * 60_000;
+    const muted = (mute: { until: number; silent?: boolean }): NotificationRules =>
+      putNotificationException(savedRules(NOTIFICATION_KINDS, { phoneOnlyWhenAway: false }), {
+        ...notificationException("server", "server", "default"),
+        mute,
+      });
+    const everything = (pausedUntil: number) =>
+      savedRules(NOTIFICATION_KINDS, { phoneOnlyWhenAway: false, pausedUntil });
+    const phoneNever = savedRules(NOTIFICATION_KINDS, { phoneOnlyWhenAway: false, phoneOff: true });
+    await setLevel("all");
+    const desktopCount = (rules: NotificationRules, id: number) => {
+      const from = shown.length;
+      ownRules = rules;
+      desktop(prompt(id));
+      desktop(finished);
+      ownRules = null;
+      return shownSince(from).length;
+    };
+    const onDesktop = {
+      olderMute: desktopCount(muted({ until: later }), 400),
+      pause: desktopCount(muted({ until: later, silent: true }), 401),
+      everything: desktopCount(everything(later), 402),
+      ended: desktopCount(everything(Date.now() - 1), 403),
+      phoneNever: desktopCount(phoneNever, 404),
+    };
+    await setLevel("all", true);
+    const onPhone = {
+      olderMute: await rulesPhoneCount(muted({ until: later }), [prompt(410), finished]),
+      pause: await rulesPhoneCount(muted({ until: later, silent: true }), [prompt(411), finished]),
+      everything: await rulesPhoneCount(everything(later), [prompt(412), finished]),
+      ended: await rulesPhoneCount(everything(Date.now() - 1), [prompt(413), finished]),
+      phoneNever: await rulesPhoneCount(phoneNever, [prompt(414), finished]),
+    };
+    await setLevel("all");
+    ownRules = null;
+    assert.deepEqual(onDesktop, { olderMute: 1, pause: 0, everything: 0, ended: 2, phoneNever: 2 });
+    assert.deepEqual(onPhone, { olderMute: 1, pause: 0, everything: 0, ended: 2, phoneNever: 0 });
+    return { onDesktop, onPhone };
+  });
+
   await step("Saved rules set when the phone counts the owner as away", async () => {
     await setLevel("all");
     assert.equal(

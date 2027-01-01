@@ -12,7 +12,8 @@ import { ServerUnavailableView } from "@/features/servers/components/server-unav
 import { ThreadAgentAvatar } from "@/features/servers/components/thread-agent-avatar";
 import { ThreadAgentHeading } from "@/features/servers/components/thread-agent-heading";
 import { ThreadArchiveHeader } from "@/features/servers/components/thread-archive-header";
-import { THREAD_ROW_EDGE, ThreadListRow } from "@/features/servers/components/thread-list-row";
+import { ThreadListRow } from "@/features/servers/components/thread-list-row";
+import { THREAD_ROW_EDGE } from "@/features/servers/components/thread-row-frame";
 import {
   agentThreadItems,
   extendThreadOrder,

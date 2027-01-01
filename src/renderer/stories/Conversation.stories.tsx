@@ -1894,10 +1894,10 @@ function ProgressReplyWhileReadingHistoryConversation(props: {
   };
   document.addEventListener("scroll", replyAtTop, true);
   onCleanup(() => document.removeEventListener("scroll", replyAtTop, true));
-  const openMessage = async (messageId: string) => {
+  const openMessage = async (messageId: string, options?: { quiet?: boolean }) => {
     const agentId = props.args.agent?.id;
     if (!agentId || !messages().some((message) => message.id === messageId)) return;
-    setFocusRequest({ agentId, messageId, nonce: Date.now() });
+    setFocusRequest({ ownerId: agentId, messageId, nonce: Date.now(), ...options });
   };
 
   return (

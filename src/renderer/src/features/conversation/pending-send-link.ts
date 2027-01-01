@@ -40,6 +40,7 @@ export async function deliverPendingChannelSend(
       recipientAgentId: leadingAddress(send.text).mentions[0]?.id ?? null,
       replyToMessageId: send.draft.replyToMessageId,
       attachmentDraftIds: pendingSendAttachmentIds(send),
+      ...(send.voiceRecordingDraftId ? { voiceRecordingDraftId: send.voiceRecordingDraftId } : {}),
     });
     return { delivered: true };
   } catch (error) {

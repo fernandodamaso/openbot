@@ -271,7 +271,7 @@ export const messages = {
   "vault.near.disconnectTitle": "Putuskan koneksi dompet kripto?",
   "vault.near.disconnectDescription":
     "Agen tidak dapat lagi membayar dari dompet ini dan OpenBot menghapus data koneksinya. Dana tetap berada di dompet di NEAR Intents.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "Bayar {amount} {symbol}",
   "vault.near.overLimit": "Melebihi batas harian",
   "vault.near.approve": "Setujui",
   "vault.near.reject": "Tolak",

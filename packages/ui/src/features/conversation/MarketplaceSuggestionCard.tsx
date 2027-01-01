@@ -1,4 +1,4 @@
-import { Button, Check, Lock, Spinner } from "@openbot/ui";
+import { Button, Check, Spinner } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createSignal, createStore, createUniqueId, onCleanup, onSettled, Show } from "solid-js";
 import { useText } from "../../text";
@@ -35,8 +35,12 @@ export function MarketplaceSuggestionCard(props: MarketplaceSuggestionCardProps)
   let undoButton: HTMLButtonElement | undefined;
   const [moving, setMoving] = createSignal(false);
   const nameId = createUniqueId();
-  const subtitle = () => (props.fullDescription ? undefined : props.description);
+  const subtitle = () => {
+    if (props.state === "unavailable" && props.unavailableText) return props.unavailableText;
+    return props.fullDescription ? undefined : props.description;
+  };
   const settled = () => props.state === "connected" && !moving();
+  const title = () => (settled() || props.state === "unavailable" ? props.name : suggestionTitle(t, props));
   return (
     <Show
       when={!props.dismissed}
@@ -65,7 +69,7 @@ export function MarketplaceSuggestionCard(props: MarketplaceSuggestionCardProps)
         status={settled() ? "answered" : "pending"}
         outcome={settled() ? t(doneTextKey(props)) : undefined}
         title={
-          <Show when={props.onOpenDetails} fallback={props.name}>
+          <Show when={props.onOpenDetails} fallback={title()}>
             <Button
               variant="link"
               type="button"
@@ -73,12 +77,12 @@ export function MarketplaceSuggestionCard(props: MarketplaceSuggestionCardProps)
               aria-label={t("chat.suggestion.detailsNamed", { name: props.name })}
               onClick={() => props.onOpenDetails?.()}
             >
-              {props.name}
+              {title()}
             </Button>
           </Show>
         }
         subtitle={subtitle()}
-        icon={
+        logo={
           <Show
             when={props.mark}
             fallback={
@@ -130,15 +134,22 @@ export function MarketplaceSuggestionCard(props: MarketplaceSuggestionCardProps)
         <Show when={props.fullDescription}>
           <p class="marketplace-suggestion-question">{props.description}</p>
         </Show>
-        <Show when={props.state === "unavailable" && props.unavailableText}>
-          <p class="marketplace-suggestion-unavailable">
-            <Lock aria-hidden="true" />
-            {props.unavailableText}
-          </p>
-        </Show>
       </UiBlockCard>
     </Show>
   );
+}
+
+function suggestionTitle(t: ReturnType<typeof useText>["t"], props: MarketplaceSuggestionCardProps): string {
+  const name = { name: props.name };
+  if (props.kind !== "app") {
+    if (props.skillAction === "save") return t("chat.suggestion.saveNamed", name);
+    if (props.skillAction === "update") return t("chat.suggestion.updateNamed", name);
+    return t("chat.suggestion.installNamed", name);
+  }
+  if (props.state === "agent") return t("marketplace.app.addAgentNamed", name);
+  return props.state === "attention"
+    ? t("marketplace.app.reconnectNamed", name)
+    : t("marketplace.app.connectNamed", name);
 }
 
 function SuggestionAction(props: MarketplaceSuggestionCardProps & { onStart: () => void }) {
@@ -150,15 +161,7 @@ function SuggestionAction(props: MarketplaceSuggestionCardProps & { onStart: () 
   const skillAction = () => props.skillAction ?? "install";
   const label = () => {
     if (done()) return undefined;
-    if (!app()) {
-      if (skillAction() === "save") return t("chat.suggestion.saveNamed", { name: props.name });
-      if (skillAction() === "update") return t("chat.suggestion.updateNamed", { name: props.name });
-      return t("chat.suggestion.installNamed", { name: props.name });
-    }
-    if (props.state === "agent") return t("marketplace.app.addAgentNamed", { name: props.name });
-    return props.state === "attention"
-      ? t("marketplace.app.reconnectNamed", { name: props.name })
-      : t("marketplace.app.connectNamed", { name: props.name });
+    return suggestionTitle(t, props);
   };
   const text = () => {
     if (!app()) {

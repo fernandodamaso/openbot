@@ -32,6 +32,7 @@ import {
   TEAM_PROTOCOL_V2_CHANNELS,
   TEAM_PROTOCOL_V2_MAX_FILE_BYTES,
   TEAM_PROTOCOL_V10,
+  TEAM_THREAD_VIEW_CAPABILITIES,
   TEAM_WEBRTC_CLIENT_PROTOCOL,
   type TeamProtocolSupportV1,
   type TeamProtocolV2AuthFrame,
@@ -3081,6 +3082,9 @@ export function createRemoteTeamPeer(
       ...baseCapabilities.filter(
         (capability) =>
           (options.clientKind === "web" || !TEAM_COMPUTER_ONLY_CAPABILITIES.has(capability)) &&
+          (options.clientKind === "web" ||
+            options.clientKind === "phone" ||
+            !TEAM_THREAD_VIEW_CAPABILITIES.has(capability)) &&
           (options.conditionalReads || capability !== CONDITIONAL_READ_CAPABILITY) &&
           (keepsCapabilitySession || capability !== CAPABILITY_SESSION_CAPABILITY) &&
           (compressesFrames || capability !== FRAME_DEFLATE_CAPABILITY) &&

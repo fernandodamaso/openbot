@@ -284,7 +284,7 @@ export const messages = {
   "vault.near.disconnectTitle": "לנתק את ארנק הקריפטו?",
   "vault.near.disconnectDescription":
     "הסוכנים לא יוכלו עוד לשלם מהארנק הזה, ו-OpenBot ישכח אותו. הכספים נשארים בארנק ב-NEAR Intents.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "תשלום {amount} {symbol}",
   "vault.near.overLimit": "מעל המגבלה היומית",
   "vault.near.approve": "אישור",
   "vault.near.reject": "דחייה",

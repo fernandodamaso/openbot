@@ -3,8 +3,9 @@ import { EventEmitter } from "node:events";
 import { createReadStream, existsSync } from "node:fs";
 import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { availableParallelism } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import type { LocalSpeechModelId, LocalVoiceModelId, VoiceModelStatus } from "@openbot/contracts/ipc";
+import { POKKA_MINI_MODEL_FILES, POKKA_MODEL_FILES } from "@openbot/contracts/pokka-models";
 import {
   LOMASUB_OPEN_MODEL_FILES,
   PARAKEET_MODEL_FILES,
@@ -25,6 +26,8 @@ const logger = createOpenBotLogger("voice-model-service");
 
 export const VOICE_RUNTIME_ADDON = "sherpa-onnx.node";
 export const VOICE_SPEECH_DETECTOR = "silero_vad_v5.onnx";
+export const POKKA_RUNTIME_LIBRARY =
+  process.platform === "darwin" ? "libpokka.dylib" : process.platform === "win32" ? "pokka.dll" : "libpokka.so";
 
 export const VOICE_SESSION_CONFIGS = {
   "no-arena.cfg": "EnableCpuMemArena=0\n",
@@ -43,6 +46,7 @@ export const TRANSCRIPTION_SESSION_CONFIGS: Readonly<Record<LocalVoiceModelId, V
   "sense-voice-small": "no-arena.cfg",
   "zipformer-thai": "no-arena.cfg",
   "lomasub-open": "",
+  "cohere-transcribe-2-nano": "",
 };
 export const SPEECH_SESSION_CONFIG: VoiceSessionConfig = "no-arena.cfg";
 
@@ -123,6 +127,44 @@ const COHERE_TRANSCRIBE_MODEL_FILES: readonly VoiceModelFile[] = [
   },
 ];
 
+const COHERE_NANO_MODEL_REVISION = "9bff1a1247b6d156ed361deecbebbc644faeba79";
+const COHERE_NANO_MODEL_BASE_URL = `https://huggingface.co/Sporer/sherpa-onnx-cohere-transcribe-2.0-nano-int8/resolve/${COHERE_NANO_MODEL_REVISION}`;
+
+export const COHERE_NANO_MODEL_DIRECTORY = "cohere-transcribe-2-nano-int8";
+
+const COHERE_NANO_MODEL_FILES: readonly VoiceModelFile[] = [
+  {
+    name: "encoder.int8.onnx",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/encoder.onnx`,
+    bytes: 2_434_985,
+    sha256: "c4ef6ee9a3f15c99b3ee709de848e1336fc1cc4d64480ab2edae7abecf9bf76c",
+  },
+  {
+    name: "encoder.onnx.data",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/encoder.onnx.data`,
+    bytes: 371_791_872,
+    sha256: "3598ea22525ec29c7a4f59b13833fd98c68efb9df9cb84702de1c848307ddece",
+  },
+  {
+    name: "decoder.int8.onnx",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/decoder.onnx`,
+    bytes: 452_998,
+    sha256: "0550d6079c2e8e8dcf459efc915d31592a711d627bf4e480d1ae7bb74d160a4f",
+  },
+  {
+    name: "decoder.onnx.data",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/decoder.onnx.data`,
+    bytes: 143_052_800,
+    sha256: "edcf36a57a2e885e1c1b0af3748481a068bc768226ec23b06d9307e14482a866",
+  },
+  {
+    name: "tokens.txt",
+    url: `${COHERE_NANO_MODEL_BASE_URL}/tokens.txt`,
+    bytes: 207_432,
+    sha256: "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899",
+  },
+];
+
 type DownloadedModelId = Exclude<LocalVoiceModelId, "tinyasr"> | LocalSpeechModelId;
 
 const VOICE_MODEL_FILES: Record<DownloadedModelId, readonly VoiceModelFile[]> = {
@@ -136,7 +178,10 @@ const VOICE_MODEL_FILES: Record<DownloadedModelId, readonly VoiceModelFile[]> = 
   "sense-voice-small": SENSE_VOICE_MODEL_FILES,
   "zipformer-thai": ZIPFORMER_THAI_MODEL_FILES,
   "lomasub-open": LOMASUB_OPEN_MODEL_FILES,
+  "cohere-transcribe-2-nano": COHERE_NANO_MODEL_FILES,
   "supertonic-3": SUPERTONIC_MODEL_FILES,
+  "pokka-mini": POKKA_MINI_MODEL_FILES,
+  pokka: POKKA_MODEL_FILES,
 };
 
 export function hasVoiceModelFiles(modelId: DownloadedModelId, directory: string): boolean {
@@ -176,6 +221,7 @@ interface VoiceModelServiceOptions<Id extends DownloadedModelId> {
   modelId: Id;
   directory: string;
   fetch?: ((input: string | URL | Request, init?: RequestInit) => Promise<Response>) | undefined;
+  autoUpdateEnabled?: (() => boolean) | undefined;
 }
 
 const VERIFIED_CACHE_FILE = ".verified.json";
@@ -225,6 +271,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   readonly #files: readonly VoiceModelFile[];
   readonly #totalBytes: number;
   readonly #fetch: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+  readonly #autoUpdateEnabled: () => boolean;
   readonly #verified = new Map<string, VerifiedFile>();
   readonly #persisted = new Map<string, PersistedVerifiedEntry>();
   #persistedLoaded = false;
@@ -238,6 +285,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   #triedToReplace = false;
   #stopping = false;
   #cancelled = false;
+  #backgroundOnly = false;
 
   constructor(options: VoiceModelServiceOptions<Id>) {
     super();
@@ -246,6 +294,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
     this.#files = VOICE_MODEL_FILES[this.modelId];
     this.#totalBytes = this.#files.reduce((total, file) => total + file.bytes, 0);
     this.#fetch = options.fetch ?? fetch;
+    this.#autoUpdateEnabled = options.autoUpdateEnabled ?? (() => true);
   }
 
   get directory(): string {
@@ -268,10 +317,18 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
     for (const path of retired) yield* voiceIO(() => rm(path, { force: true }));
   }).bind(this);
 
-  readonly prepare = Effect.fn("VoiceModel.prepare")(function* (this: VoiceModelService<Id>) {
+  readonly prepare = Effect.fn("VoiceModel.prepare")(function* (
+    this: VoiceModelService<Id>,
+    options?: { background?: boolean | undefined },
+  ) {
+    const background = options?.background === true;
     if (this.#removal) yield* Fiber.await(this.#removal);
-    if (this.#preparation) return yield* Fiber.join(this.#preparation);
+    if (this.#preparation) {
+      if (!background) this.#backgroundOnly = false;
+      return yield* Fiber.join(this.#preparation);
+    }
     this.#cancelled = false;
+    this.#backgroundOnly = background;
     const fiber = yield* Effect.forkIn(
       Effect.gen({ self: this }, function* () {
         if (yield* this.#isComplete()) {
@@ -280,7 +337,8 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
           return this.#copyStatus();
         }
         if (this.#stopping) {
-          this.#setStatus({ phase: "error", progress: null, message: sourceText("error.voice.downloadStopped") });
+          if (!this.#backgroundOnly)
+            this.#setStatus({ phase: "error", progress: null, message: sourceText("error.voice.downloadStopped") });
           return this.#copyStatus();
         }
         if (this.#cancelled) {
@@ -312,12 +370,22 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
           const cause = downloaded.failure.cause;
           const stopped = cause instanceof Error && cause.name === "AbortError";
           const reason = downloadFailureReason(cause);
-          if (!stopped) logger.warn(`Could not download the ${this.modelId} model.`, reason);
-          this.#setStatus({
-            phase: "error",
-            progress: null,
-            message: stopped ? sourceText("error.voice.downloadStopped") : downloadFailureMessage(reason),
-          });
+          if (!stopped)
+            logger.warn(
+              this.#backgroundOnly
+                ? `Could not download the ${this.modelId} model in the background.`
+                : `Could not download the ${this.modelId} model.`,
+              reason,
+            );
+          this.#setStatus(
+            this.#backgroundOnly
+              ? { phase: "missing", progress: null, message: null }
+              : {
+                  phase: "error",
+                  progress: null,
+                  message: stopped ? sourceText("error.voice.downloadStopped") : downloadFailureMessage(reason),
+                },
+          );
         }
         return this.#copyStatus();
       }).pipe(Effect.uninterruptible),
@@ -386,7 +454,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
   #replacePreviousFiles(): Effect.Effect<void> {
     return Effect.gen({ self: this }, function* () {
       const previous = this.#files.filter((file) => this.#verified.get(file.name)?.previous);
-      if (this.#triedToReplace || this.#stopping || previous.length === 0) return;
+      if (this.#triedToReplace || this.#stopping || previous.length === 0 || !this.#autoUpdateEnabled()) return;
       this.#triedToReplace = true;
       const controller = new AbortController();
       const fiber = yield* Effect.forkIn(
@@ -428,6 +496,7 @@ export class VoiceModelService<Id extends DownloadedModelId> extends EventEmitte
     let committed = false;
     let stall: StallDeadline | undefined;
     return Effect.gen({ self: this }, function* () {
+      yield* voiceIO(() => mkdir(dirname(path), { recursive: true }));
       yield* voiceIO(() => rm(partialPath, { force: true }));
       const deadline = startStallDeadline();
       stall = deadline;

@@ -36,7 +36,7 @@ export function ServerMemoryLimitSetting(
   return (
     <ServerChoiceSetting
       labelId="server-settings-memory-limit-label"
-      title={t("server.settings.memoryLimit")}
+      row="server.settings.memoryLimit"
       description={loadError() ?? t("server.settings.memoryLimitDescription")}
       setting={choice()}
       label={String}

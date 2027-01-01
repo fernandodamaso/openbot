@@ -9,6 +9,7 @@ import {
   type BrowserProxyComputer,
   type BrowserProxyList,
   type BrowserProxySummary,
+  type BrowserServerComputer,
   type BrowserTabProfile,
   browserProxyAddressText,
   type ClearBrowserDataInput,
@@ -52,6 +53,8 @@ export interface BrowserProfileServiceDependencies {
     | "delete"
     | "assign"
     | "ensureComputer"
+    | "everyProfileComputer"
+    | "setEveryProfileComputer"
   >;
   cipher: Pick<SecretStorageCipher, "canPersist" | "encrypt">;
   agents: Pick<AgentService, "listAgents" | "updateAgent">;
@@ -64,6 +67,7 @@ export interface BrowserProfileServiceDependencies {
     | "proxyFailure"
     | "forgetProxyFailure"
     | "releaseProfileProxy"
+    | "refreshEveryProfileComputer"
   >;
   memberName?: (memberId: string) => string | null;
   computerOnline?: (memberId: string) => boolean;
@@ -82,6 +86,9 @@ export interface BrowserProfileService {
   listProxies(memberId?: string): BrowserProxyList;
   saveOwnComputer(memberId: string): Effect.Effect<BrowserProxyComputer, BrowserProfileFailure>;
   moveComputer(memberId: string, nextMemberId: string): Effect.Effect<void, BrowserProfileFailure>;
+  serverComputer(memberId?: string): BrowserServerComputer | null;
+  useServerComputer(memberId: string): Effect.Effect<BrowserServerComputer | null, BrowserProfileFailure>;
+  stopServerComputer(): Effect.Effect<BrowserServerComputer | null, BrowserProfileFailure>;
   saveProxy(input: SaveBrowserProxyInput): Effect.Effect<BrowserProxySummary, BrowserProfileFailure>;
   deleteProxy(input: DeleteBrowserProxyInput): Effect.Effect<void, BrowserProfileFailure>;
   setProfileProxy(input: SetBrowserProfileProxyInput): Effect.Effect<void, BrowserProfileFailure>;
@@ -106,6 +113,13 @@ export function browserProxyConnection(
     username: proxy.username,
     password: password === null ? null : cipher.decrypt(Buffer.from(password)),
   };
+}
+
+export function serverComputerConnection(
+  proxies: Pick<BrowserProxyStore, "everyProfileComputer">,
+): Extract<BrowserProxyConnection, { kind: "computer" }> | null {
+  const computer = proxies.everyProfileComputer();
+  return computer && { kind: "computer", proxyId: computer.id, memberId: computer.memberId, everyProfile: true };
 }
 
 export function createBrowserProfileService({
@@ -270,15 +284,35 @@ export function createBrowserProfileService({
     return yield* check(() => proxySummary(requireAddress(saved.id)));
   });
 
+  function ownComputer(memberId: string): BrowserProxyComputerRecord {
+    const computers = proxies.list().filter((proxy) => proxy.kind === "computer");
+    if (!computers.some((proxy) => proxy.memberId === memberId) && computers.length >= BROWSER_PROXY_LIMIT)
+      throw new BrowserProfileRejectedError(
+        sourceText("error.backend.browserProxyLimit", { limit: BROWSER_PROXY_LIMIT }),
+      );
+    return proxies.ensureComputer(memberId);
+  }
+
   const saveOwnComputer = Effect.fn("BrowserProfiles.saveOwnComputer")(function* (memberId: string) {
-    return yield* check(() => {
-      const computers = proxies.list().filter((proxy) => proxy.kind === "computer");
-      if (!computers.some((proxy) => proxy.memberId === memberId) && computers.length >= BROWSER_PROXY_LIMIT)
-        throw new BrowserProfileRejectedError(
-          sourceText("error.backend.browserProxyLimit", { limit: BROWSER_PROXY_LIMIT }),
-        );
-      return computerSummary(proxies.ensureComputer(memberId), memberId);
-    });
+    return yield* check(() => computerSummary(ownComputer(memberId), memberId));
+  });
+
+  function serverComputer(memberId?: string): BrowserServerComputer | null {
+    const computer = proxies.everyProfileComputer();
+    return (
+      computer && {
+        memberId: computer.memberId,
+        name: memberName(computer.memberId),
+        online: computerOnline(computer.memberId),
+        mine: computer.memberId === memberId,
+      }
+    );
+  }
+
+  const setServerComputer = Effect.fn("BrowserProfiles.setServerComputer")(function* (memberId: string | undefined) {
+    yield* check(() => proxies.setEveryProfileComputer(memberId === undefined ? null : ownComputer(memberId).id));
+    yield* browser.refreshEveryProfileComputer().pipe(toBrowserProfileFailure);
+    return yield* check(() => serverComputer(memberId));
   });
 
   const moveComputer = Effect.fn("BrowserProfiles.moveComputer")(function* (memberId: string, nextMemberId: string) {
@@ -290,6 +324,7 @@ export function createBrowserProfileService({
       return profilesOf(proxy.id, proxies.assignments());
     });
     yield* closeProfileTabs(profileIds);
+    yield* browser.refreshEveryProfileComputer().pipe(toBrowserProfileFailure);
   });
 
   const deleteProxy = Effect.fn("BrowserProfiles.deleteProxy")(function* ({
@@ -306,6 +341,7 @@ export function createBrowserProfileService({
     });
     browser.forgetProxyFailure(proxyId);
     yield* closeProfileTabs(profileIds);
+    yield* browser.refreshEveryProfileComputer().pipe(toBrowserProfileFailure);
   });
 
   const setProfileProxy = Effect.fn("BrowserProfiles.setProfileProxy")(function* ({
@@ -420,6 +456,9 @@ export function createBrowserProfileService({
     },
     saveOwnComputer: (memberId) => serialized(saveOwnComputer(memberId)),
     moveComputer: (memberId, nextMemberId) => serialized(moveComputer(memberId, nextMemberId)),
+    serverComputer,
+    useServerComputer: (memberId) => serialized(setServerComputer(memberId)),
+    stopServerComputer: () => serialized(setServerComputer(undefined)),
     saveProxy: (input) => serialized(saveProxy(input)),
     deleteProxy: (input) => serialized(deleteProxy(input)),
     setProfileProxy: (input) => serialized(setProfileProxy(input)),

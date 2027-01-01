@@ -161,6 +161,12 @@ export const DELETE_ACCOUNT_ACTIVE_DAYS_SQL = "DELETE FROM account_active_days W
 
 const DELETE_COMPANY_USER_SQL = "DELETE FROM company_sign_in_users WHERE user_id = ?";
 
+const CLEAR_TRANSFER_OFFER_EMAIL_SQL = `UPDATE remote_owner_transfers
+  SET to_email = ?2,
+      updated_at = CASE status WHEN 'pending' THEN ?3 ELSE updated_at END,
+      status = CASE status WHEN 'pending' THEN 'cancelled' ELSE status END
+  WHERE to_email = ?1`;
+
 const DELETE_CLOSED_ACCOUNT_ROWS_SQL = [
   "DELETE FROM company_sign_in_identities WHERE user_id = ?",
   "DELETE FROM account_attribution WHERE user_id = ?",
@@ -1942,7 +1948,20 @@ export class D1AuthRepository {
       const revoked = this.#endsRemoteSessions()
         ? revokedSessionIds(yield* this.#revokeEndingRemoteSessions(revoke, "user_id = ?", [userId], now))
         : ((yield* storeCall(() => revoke.all<{ id: string }>())).results ?? []);
-      if (hosts) yield* storeCall(() => hosts.prepare(DELETE_COMPANY_USER_SQL).bind(userId).run());
+      const account = yield* storeCall(() =>
+        database.prepare("SELECT email FROM users WHERE id = ?").bind(userId).first<{ email: string }>(),
+      );
+      const hostRowStatements = (target: D1Database) => [
+        target.prepare(DELETE_COMPANY_USER_SQL).bind(userId),
+        ...(account
+          ? [
+              target
+                .prepare(CLEAR_TRANSFER_OFFER_EMAIL_SQL)
+                .bind(account.email.trim().toLowerCase(), deletedAccountEmail(userId), now),
+            ]
+          : []),
+      ];
+      if (hosts) yield* storeCall(() => hosts.batch(hostRowStatements(hosts)));
       yield* storeCall(() =>
         database.batch([
           database
@@ -1954,7 +1973,7 @@ export class D1AuthRepository {
                 database
                   .prepare("UPDATE mobile_connect_links SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL")
                   .bind(now, userId),
-                database.prepare(DELETE_COMPANY_USER_SQL).bind(userId),
+                ...hostRowStatements(database),
               ]),
           ...DELETE_CLOSED_ACCOUNT_ROWS_SQL.map((sql) => database.prepare(sql).bind(userId)),
           database.prepare(DELETE_ACCOUNT_ACTIVE_DAYS_SQL).bind(userId),

@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.99.0",
+    "date": "2027-01-01",
+    "notices": [
+      "Aggiorna alla versione 0.99.0 il server a cui ti sei unito per usare le nuove funzionalità e le correzioni del server.",
+      "Se un agente Claude è passato da Opus a un altro modello, seleziona di nuovo Opus. Opus è tornato nel menu dei modelli per i piani Claude Max e Ultra."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Lascia che un agente lavori su un altro dei tuoi computer. Questa funzione è sperimentale. Aggiungi un VPS, un PC o un portatile in Impostazioni server › Condivisione, poi selezionalo nel selettore dei modelli di un agente Claude o ChatGPT. Il lavoro continua quando questo computer va in sospensione.",
+          "Parla con gli agenti Claude, GPT e Gemini in “Voce rapida”. Un modello veloce risponde in un attimo mentre il tuo agente fa il lavoro. Attivala in Impostazioni › Voce.",
+          "Lascia che gli agenti su un server a cui ti sei unito navighino tramite il tuo computer. Attiva “Naviga tramite il mio computer” nelle impostazioni di un agente. Vale per tutti gli agenti su quel server.",
+          "Salta a una data precedente in una chat lunga con un agente. Clicca su un indicatore di data sul lato della chat.",
+          "Collega Google Search Console da Marketplace › App. Gli agenti possono leggere i tuoi clic, le impressioni e le posizioni nella Ricerca Google.",
+          "Dai ai tuoi agenti il nuovo stile avatar Luminoso. In Predefiniti degli agenti puoi impostare uno stile per tutti gli agenti.",
+          "Usa OpenBot in ceco."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Le impostazioni delle notifiche sono più semplici. Scegli una sola volta cosa ti segnala OpenBot e aggiungi un’eccezione per un server, un agente o un canale. Puoi anche mettere in pausa tutte le notifiche per 1 ora o fino a domani.",
+          "Tutte le schede in chat hanno un design pulito e uniforme. Domande, autorizzazioni e accessi sono più facili da leggere, ed è più semplice rispondere.",
+          "Una risposta a un’email ora inizia con le stesse persone in Cc. Per rispondere solo al mittente, clicca su “Rispondi solo a …” nella riga Cc.",
+          "Il nome di un nuovo agente crea il suo avatar. Puoi anche scegliere un volto dalla lista o averne uno casuale.",
+          "L’app desktop legge le risposte ad alta voce con Pokka Mini per impostazione predefinita. Inizia a parlare prima. Se hai già selezionato o scaricato un modello vocale, OpenBot lo mantiene."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Gli agenti tornano a dare risposte più brevi e naturali. Dalla 0.97.0 spesso aggiungevano tabelle, avvisi e premesse che non avevi chiesto.",
+          "Glide si blocca meno spesso con un errore. Quando un’app rifiuta un passaggio, Glide prova un altro modo o ti indica il passaggio da fare.",
+          "Gli agenti Claude possono di nuovo aprire file grandi da app collegate, come un PDF scansionato da Google Drive.",
+          "I flussi di lavoro email non perdono più le email che il server di posta restituisce in ritardo. Funzionano anche con 163.com e server di posta simili.",
+          "Wisper aggiunge uno spazio tra i testi che detti di seguito. Su Mac non scrive più un testo due volte in alcuni editor web.",
+          "La chat non salta più quando apri un altro agente o canale con il pannello laterale aperto."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.1",
     "date": "2026-12-31",
     "notices": [

@@ -202,6 +202,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "ביטול",
   "mobile.chat.backdrop.dismiss": "סגירה",
   "mobile.chat.attachment.sharingUnavailable": "שיתוף קבצים אינו זמין במכשיר הזה.",
+  "mobile.chat.attachment.missing": "כבר לא זמין. צרפו אותו שוב.",
   "mobile.chat.attachment.unavailable": "הקובץ המצורף אינו זמין. יש לנסות שוב.",
   "mobile.chat.attachment.downloadStopped": "ההורדה נעצרה. היא תתחיל שוב כשהשרת יתחבר.",
   "mobile.chat.attachment.openFailed": "לא ניתן לפתוח את הקובץ המצורף",

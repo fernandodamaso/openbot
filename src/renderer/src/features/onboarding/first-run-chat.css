@@ -446,12 +446,7 @@
   --ui-card-inset: 0px;
 }
 
-.setup-meet .question-prompt-header > .ui-block-mark {
-  display: none;
-}
-
 .setup-meet .question-prompt-header {
-  grid-template-columns: minmax(0, 1fr);
   padding-inline: 0 var(--openbot-space-8);
   padding-block-end: var(--openbot-space-3);
 }
@@ -493,7 +488,7 @@
   border-color: color-mix(in srgb, var(--openbot-border-grouped), var(--openbot-text-primary) 45%);
 }
 
-.setup-meet .question-prompt-footer:not(:has(.ui-block-other)) {
+.setup-meet .question-prompt-footer {
   padding-block-start: var(--openbot-space-3);
 }
 

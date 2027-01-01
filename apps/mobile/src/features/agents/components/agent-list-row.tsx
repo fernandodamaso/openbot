@@ -1,5 +1,5 @@
 import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
-import { type Href, Link } from "expo-router";
+import { Link } from "expo-router";
 import { Typography } from "heroui-native";
 import { memo, useCallback, useMemo, useState } from "react";
 import { View } from "react-native";
@@ -26,27 +26,15 @@ import { useAgentRowState } from "@/features/agents/components/use-agent-row-sta
 import { useChatFolderPinMark } from "@/features/agents/components/use-chat-folder-pin";
 import { useChatPinToggle } from "@/features/agents/components/use-chat-pin-toggle";
 import { agentOpenHref } from "@/features/agents/components/use-waiting-thread";
-import { useWaitingChannel, waitingChannelHref } from "@/features/channels/components/use-waiting-channel";
 import { usePrimaryAgentId } from "@/features/servers/model/use-primary-agent";
 import { useAgentRecord } from "@/features/workspace/components/use-agent-record";
 import { type MobileAgent, useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
-import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
 import { canToggleChatPin } from "@/features/workspace/model/agent-pins";
 import { isAndroid, longPressDelay } from "@/shared/lib/platform";
 import { fitTallScript } from "@/shared/lib/tall-script";
 import { useText } from "@/shared/lib/text";
 import { lineDirectionStyle } from "@/shared/lib/text-direction";
 import { typeScale } from "@/shared/lib/type-scale";
-
-function agentRowHref(
-  agent: MobileAgent,
-  waitingChannelId: string | undefined,
-  waitingThreadTaskId: string | null,
-  activity: MobileAgentActivity | undefined,
-): Href {
-  if (waitingChannelId && activity) return waitingChannelHref(waitingChannelId, agent.serverId, agent.id, activity);
-  return agentOpenHref(agent, waitingThreadTaskId);
-}
 
 interface AgentListRowProps {
   agent: MobileAgent;
@@ -112,17 +100,11 @@ const AgentRowBody = memo(function AgentRowBody({
   const folderPinned = useChatFolderPinMark(agent.serverId, "agent", agent.id);
   const primary = usePrimaryAgentId(agent.serverId) === agent.id;
   const agentChatPreview = useAgentChatPreview(agent);
-  const { activity, waitReason, mood, unreadThreads, unreadTotal, openThreadTaskId, unreadInThreads } =
-    useAgentRowState(agent);
-  const waitingChannel = useWaitingChannel(activity, agent.serverId);
+  const { waitReason, mood, unreadThreads, unreadTotal, openThreadTaskId, unreadInThreads } = useAgentRowState(agent);
   const lastMessage = useMemo(() => markdownPreviewText(agent.preview), [agent.preview]);
-  const previewLine = waitingChannel
-    ? t("mobile.chat.channelWork.waiting", { channel: waitingChannel.name })
-    : unreadInThreads
-      ? t("mobile.agent.list.unreadThreads", { count: unreadThreads })
-      : lastMessage;
-  const opensMainChat = !waitingChannel && !openThreadTaskId;
-  const openHref = agentRowHref(agent, waitingChannel?.id, openThreadTaskId, activity);
+  const previewLine = unreadInThreads ? t("mobile.agent.list.unreadThreads", { count: unreadThreads }) : lastMessage;
+  const opensMainChat = !openThreadTaskId;
+  const openHref = agentOpenHref(agent, openThreadTaskId);
   const prefetchChat = useAgentChatPrefetch(agent.id, agent.serverId, opensMainChat);
   const bloub = (
     <BloubAvatar
@@ -167,7 +149,7 @@ const AgentRowBody = memo(function AgentRowBody({
 
   const row = (
     <ChatLinkPressable
-      chatId={waitingChannel?.id ?? openThreadTaskId ?? agent.id}
+      chatId={openThreadTaskId ?? agent.id}
       accessibilityLabel={[
         agentListStateLabel(t, openLabel, waitReason, unreadTotal, unreadInThreads),
         ...(folderPinned ? [t("mobile.agent.pin.pinnedInFolder")] : []),

@@ -53,6 +53,7 @@ import {
   type BrowserProfileSummary,
   type BrowserProxyList,
   type BrowserProxySummary,
+  type BrowserServerComputerState,
   type BrowsingMemoryPreference,
   type BuyHostedSiteSlotsInput,
   type CacheExpiryCompactionSetting,
@@ -96,6 +97,7 @@ import {
   decodeBrowserProfileSummary,
   decodeBrowserProxyList,
   decodeBrowserProxySummary,
+  decodeBrowserServerComputerState,
   decodeChannelFolderChangeFromMain,
   decodeChannelFolderListFromMain,
   decodeChannelStorageUsage,
@@ -198,6 +200,7 @@ import {
   type HostMessagingWorkspaceInput,
   type HostNewAgentSkills,
   type HostPersonality,
+  type HostProviderAccountCyberAccess,
   type HostProviderAccountModels,
   type HostProviderAccountSpeeds,
   type HostProviderAccounts,
@@ -418,6 +421,10 @@ import { TEAM_API_ROUTES } from "@openbot/contracts/team-api-routes";
 import { AGENT_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-access-v1";
 import { AGENT_ADMIN_ROUTES } from "@openbot/contracts/team-protocol/agent-admin-v1";
 import { AGENT_COLORS_ROUTES } from "@openbot/contracts/team-protocol/agent-colors-v1";
+import {
+  AGENT_CYBER_ACCESS_ROUTES,
+  decodeHostProviderAccountCyberAccess,
+} from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { AGENT_FOLDERS_ROUTES } from "@openbot/contracts/team-protocol/agent-folders-v1";
 import { AGENT_HIDDEN_ROUTES } from "@openbot/contracts/team-protocol/agent-hidden-v1";
 import { AGENT_INSTALL_ROUTES } from "@openbot/contracts/team-protocol/agent-install-v1";
@@ -439,6 +446,7 @@ import {
 import { BITWARDEN_CONNECTOR_ROUTES } from "@openbot/contracts/team-protocol/bitwarden-connector-v1";
 import { BROWSER_PROFILES_ROUTES } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_ROUTES } from "@openbot/contracts/team-protocol/browser-proxies-v1";
+import { BROWSER_SERVER_COMPUTER_ROUTES } from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import { BROWSING_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/browsing-memory-v1";
 import {
   CACHE_EXPIRY_COMPACTION_ROUTES,
@@ -611,6 +619,7 @@ import { WHATSAPP_WORKING_MESSAGE_ROUTES } from "@openbot/contracts/team-protoco
 import { sourceText } from "@openbot/i18n/source";
 import { Effect, Result, Schema } from "effect";
 import { bytesToBase64 } from "./base64";
+import { notificationDefaultsForHost, notificationExceptionForHost } from "./notification-rules";
 import {
   isOnceSchedule,
   listOnceEventRoutines,
@@ -2082,6 +2091,7 @@ export interface ProviderAccountPartLoaders<E> {
   poolStrategies: Effect.Effect<ProviderAccountPoolStrategyRow[] | null, E>;
   liveVoice: Effect.Effect<{ accountId: string | null } | null, E>;
   speeds: Effect.Effect<HostProviderAccountSpeeds | null, E>;
+  cyberAccess: Effect.Effect<HostProviderAccountCyberAccess | null, E>;
 }
 
 export interface ProviderAccountPartsEntry {
@@ -2106,13 +2116,22 @@ const PROVIDER_ACCOUNT_PARTS_NEVER_LOADED: Readonly<Record<ProviderAccountsPart,
   poolStrategies: 0,
   liveVoice: 0,
   speeds: 0,
+  cyberAccess: 0,
 };
 
 let providerAccountLoadTicket = 0;
 
 function firstProviderAccountEntry(accounts: HostProviderAccounts): ProviderAccountPartsEntry {
   return {
-    parts: { accounts, models: null, pools: null, poolStrategies: null, liveVoice: null, speeds: null },
+    parts: {
+      accounts,
+      models: null,
+      pools: null,
+      poolStrategies: null,
+      liveVoice: null,
+      speeds: null,
+      cyberAccess: null,
+    },
     loadedAt: PROVIDER_ACCOUNT_PARTS_NEVER_LOADED,
     missing: [],
   };
@@ -2207,6 +2226,16 @@ function mergeProviderAccountResults<E>(
       parts.speeds = null;
     },
   );
+  apply(
+    "cyberAccess",
+    results.cyberAccess,
+    (value) => {
+      parts.cyberAccess = value;
+    },
+    () => {
+      parts.cyberAccess = null;
+    },
+  );
   return { entry: { parts, loadedAt, missing: [...missing] }, failures };
 }
 
@@ -2235,6 +2264,7 @@ export function loadProviderAccountParts<E>(
           poolStrategies: Effect.result(loaders.poolStrategies),
           liveVoice: Effect.result(loaders.liveVoice),
           speeds: Effect.result(loaders.speeds),
+          cyberAccess: Effect.result(loaders.cyberAccess),
         },
         { concurrency: "unbounded" },
       ).pipe(
@@ -2257,6 +2287,7 @@ export function loadProviderAccountParts<E>(
         poolStrategies: part("poolStrategies", loaders.poolStrategies),
         liveVoice: part("liveVoice", loaders.liveVoice),
         speeds: part("speeds", loaders.speeds),
+        cyberAccess: part("cyberAccess", loaders.cyberAccess),
       },
       { concurrency: "unbounded" },
     ).pipe(Effect.flatMap((results) => finish(results, store.current() ?? previous, false)));
@@ -2266,6 +2297,7 @@ export function loadProviderAccountParts<E>(
 export interface ProviderAccountsSupport {
   models: boolean;
   speeds: boolean;
+  cyberAccess?: boolean;
   pools: boolean;
   liveVoice: boolean;
   poolStrategy: boolean;
@@ -2282,6 +2314,11 @@ export function providerAccountPartLoaders(
       : Effect.succeed(null),
     speeds: support.speeds
       ? adminCall(() => request("POST", PROVIDER_ACCOUNT_SPEEDS_ROUTES.list, decodeHostProviderAccountSpeeds, {}))
+      : Effect.succeed(null),
+    cyberAccess: support.cyberAccess
+      ? adminCall(() =>
+          request("POST", AGENT_CYBER_ACCESS_ROUTES.accountModels, decodeHostProviderAccountCyberAccess, {}),
+        )
       : Effect.succeed(null),
     pools: support.pools
       ? adminCall(() => request("POST", PROVIDER_ACCOUNT_POOL_ROUTES.list, decodeHostProviderAccountPools, {}))
@@ -2307,11 +2344,13 @@ export function listProviderAccountsWithModels(
   withLiveVoice = false,
   withPoolStrategy = false,
   withSpeeds = false,
+  withCyberAccess = false,
 ): Effect.Effect<HostProviderAccounts, TeamAdminRequestError> {
-  if (!withModels && !withPools && !withLiveVoice) return listProviderAccounts(request);
+  if (!withModels && !withPools && !withLiveVoice && !withCyberAccess) return listProviderAccounts(request);
   const loaders = providerAccountPartLoaders(request, {
     models: withModels,
     speeds: withSpeeds,
+    cyberAccess: withCyberAccess,
     pools: withPools,
     liveVoice: withLiveVoice,
     poolStrategy: withPoolStrategy,
@@ -2917,7 +2956,7 @@ export function setNotificationDefaults(
 ): Effect.Effect<NotificationRules, TeamAdminRequestError> {
   return adminCall(() =>
     request("POST", NOTIFICATION_RULES_ROUTES.defaults, decodeNotificationRules, {
-      defaults: { ...input.defaults, kinds: [...input.defaults.kinds] },
+      defaults: { ...notificationDefaultsForHost(input.defaults) },
     }),
   );
 }
@@ -2925,14 +2964,10 @@ export function setNotificationException(
   request: TeamApiRequest,
   input: SetNotificationExceptionInput,
 ): Effect.Effect<NotificationRules, TeamAdminRequestError> {
+  const { devices, mute, ...exception } = notificationExceptionForHost(input.exception);
   return adminCall(() =>
     request("POST", NOTIFICATION_RULES_ROUTES.exception, decodeNotificationRules, {
-      exception: {
-        ...input.exception,
-        kinds: [...input.exception.kinds],
-        devices: { ...input.exception.devices },
-        mute: input.exception.mute && { ...input.exception.mute },
-      },
+      exception: { ...exception, devices: { ...devices }, mute: mute && { ...mute } },
     }),
   );
 }
@@ -3203,6 +3238,20 @@ export function setHostBrowserProfileProxy(
   input: SetBrowserProfileProxyInput,
 ): Effect.Effect<void, TeamAdminRequestError> {
   return adminCall(() => request("POST", BROWSER_PROXIES_ROUTES.profile, ignoreResponse, { ...input }));
+}
+
+export function getHostBrowserServerComputer(
+  request: TeamApiRequest,
+): Effect.Effect<BrowserServerComputerState, TeamAdminRequestError> {
+  return adminCall(() => request("POST", BROWSER_SERVER_COMPUTER_ROUTES.read, decodeBrowserServerComputerState, {}));
+}
+
+export function stopHostBrowserServerComputer(
+  request: TeamApiRequest,
+): Effect.Effect<BrowserServerComputerState, TeamAdminRequestError> {
+  return adminCall(() =>
+    request("POST", BROWSER_SERVER_COMPUTER_ROUTES.set, decodeBrowserServerComputerState, { on: false }),
+  );
 }
 
 export function messagingConnectorOverview(

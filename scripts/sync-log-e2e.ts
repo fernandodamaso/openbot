@@ -11,6 +11,7 @@ import {
   type ChannelMessage,
   type ConversationMessage,
   decodeChannelPage,
+  HISTORY_DATES_LIMIT,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord } from "@openbot/contracts/runtime-values";
@@ -621,6 +622,46 @@ try {
     );
     assert.equal(oldest.olderCursor, null);
     return { messageCount: meta.messageCount, oldestAt: meta.oldestAt };
+  });
+
+  await step("Only a page around a message lists the dates of the whole chat that the member can see.", async () => {
+    const agentId = historyAgent.id;
+    const day = 2 * 86_400;
+    const days = 45;
+    const messages = Array.from({ length: days }, (_, index) => [
+      message(`d${index}-quiet`, "assistant", (index + 1) * day, "Quiet.", undefined, ROUTINE_QUIET_ANSWER_ITEM_TYPE),
+      message(`d${index}-question`, "user", (index + 1) * day + 60, "Question.", `day-${index}`),
+      message(`d${index}-answer`, "assistant", (index + 1) * day + 120, "Answer.", `day-${index}`),
+    ]).flat();
+    writeAgentMessages(agentId, messages);
+    const route = TEAM_API_ROUTES.agent.conversationPage(agentId);
+    const aroundPath = `${route}?limit=1&around=d${days - 1}-question`;
+    const around = record((await ok("GET", aroundPath, memberToken))?.pageInfo, "around page");
+    assert.ok(Array.isArray(around.dates));
+    const dates = around.dates.map((date) => record(date, "history date"));
+    assert.ok(dates.length > 20 && dates.length <= HISTORY_DATES_LIMIT, `The host sent ${dates.length} dates.`);
+    assert.deepEqual(dates[0], { at: at(1), messageId: "s1" });
+    for (const date of dates.slice(1)) {
+      const listed = messages.find(({ id }) => id === date.messageId);
+      assert.ok(listed && !listed.id.endsWith("quiet"), `The date ${String(date.messageId)} is not a visible message.`);
+      assert.equal(date.at, listed.createdAt);
+    }
+    const middle = String(dates[Math.floor(dates.length / 2)]?.messageId);
+    const jumped = await ok("GET", `${route}?limit=5&around=${middle}`, memberToken);
+    assert.ok(Array.isArray(jumped?.messages));
+    assert.ok(jumped.messages.some((entry) => record(entry, "message").id === middle));
+    const latest = record((await ok("GET", `${route}?limit=1`, memberToken))?.pageInfo, "latest page");
+    assert.equal(latest.dates, undefined);
+    const legacy = await call("GET", aroundPath, {
+      token: memberToken,
+      capabilities: CAPABILITIES.filter((capability) => capability !== TEAM_HISTORY_EXTENT_CAPABILITY),
+    });
+    assert.equal(legacy.status, 200);
+    assert.deepEqual(Object.keys(record(record(legacy.body, "legacy page").pageInfo, "legacy page info")).sort(), [
+      "hasOlder",
+      "olderCursor",
+    ]);
+    return { dates: dates.length, middle };
   });
 
   const live = await openSync(memberToken);

@@ -12,6 +12,8 @@ export class RemoteRequestError extends Schema.TaggedError<RemoteRequestError>()
   }
 }
 
+export class RemoteAnswerInvalid extends RemoteRequestError {}
+
 export class RemoteProtocolError extends Schema.TaggedError<RemoteProtocolError>()("RemoteProtocolError", {
   code: Schema.Literals(["client_update_required", "host_update_required", "protocol_error", "server_safe_mode"]),
   message: Schema.String,

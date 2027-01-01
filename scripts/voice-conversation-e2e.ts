@@ -13,7 +13,7 @@ import { type DevInstanceRecord, readDevInstanceRecords } from "./dev-automation
 declare global {
   interface Window {
     openbot: OpenBotDesktopApi;
-    voiceConversationE2E?: { arm: (streams?: number) => void; calls: () => number; liveTracks: () => number };
+    voiceConversationE2E?: { arm: () => void; say: () => void; calls: () => number; liveTracks: () => number };
   }
 }
 
@@ -54,7 +54,13 @@ const hostSession = await connect(hostRecord);
 const clientSession = await connect(clientRecord);
 const host = hostSession.page;
 const client = clientSession.page;
-for (const page of [host, client]) page.setDefaultTimeout(30_000);
+for (const page of [host, client]) {
+  page.setDefaultTimeout(30_000);
+  const closeNotice = page
+    .getByRole("button", { name: "Close notification", exact: true })
+    .or(page.locator(".github-star-toast").getByRole("button", { name: "Close", exact: true }));
+  await page.addLocatorHandler(closeNotice.first(), (close) => close.dispatchEvent("click"));
+}
 
 mkdirSync(OUT, { recursive: true });
 const checks: Check[] = [];
@@ -91,27 +97,33 @@ async function installMicrophone(page: Page): Promise<void> {
     const buffer = context.createBuffer(1, samples.length, speech.sampleRate);
     const channel = buffer.getChannelData(0);
     for (let index = 0; index < samples.length; index += 1) channel[index] = (samples[index] ?? 0) / 32_768;
-    let armed = 0;
+    let armed = false;
     let calls = 0;
+    let microphone: MediaStreamAudioDestinationNode | undefined;
+    const say = (delay: number) => {
+      if (!microphone) return;
+      const source = context.createBufferSource();
+      source.buffer = buffer;
+      source.connect(microphone);
+      source.start(context.currentTime + delay);
+    };
     const streams: MediaStream[] = [];
     navigator.mediaDevices.getUserMedia = async () => {
       calls += 1;
       await context.resume();
-      const destination = context.createMediaStreamDestination();
-      if (armed > 0) {
-        armed -= 1;
-        const source = context.createBufferSource();
-        source.buffer = buffer;
-        source.connect(destination);
-        source.start(context.currentTime + 0.8);
+      microphone = context.createMediaStreamDestination();
+      if (armed) {
+        armed = false;
+        say(0.8);
       }
-      streams.push(destination.stream);
-      return destination.stream;
+      streams.push(microphone.stream);
+      return microphone.stream;
     };
     window.voiceConversationE2E = {
-      arm: (streams = 1) => {
-        armed = streams;
+      arm: () => {
+        armed = true;
       },
+      say: () => say(0),
       calls: () => calls,
       liveTracks: () =>
         streams.flatMap((stream) => stream.getTracks()).filter((track) => track.readyState === "live").length,
@@ -173,12 +185,13 @@ async function openAgent(page: Page): Promise<void> {
   await page.getByRole("heading", { name: AGENT, level: 1 }).waitFor();
 }
 
-async function openVoicePill(page: Page, streams = 1): Promise<void> {
+async function openVoicePill(page: Page): Promise<void> {
   await closeVoicePill(page);
-  await page.evaluate((count) => window.voiceConversationE2E?.arm(count), streams);
-  await page.getByRole("button", { name: "Add to prompt", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Voice", exact: true }).click();
-  await page.locator(".voice-pill-dock").waitFor();
+  await page.evaluate(() => window.voiceConversationE2E?.arm());
+  await page.getByRole("button", { name: "Start voice conversation", exact: true }).click();
+  const pill = page.locator(".voice-pill-dock");
+  await pill.waitFor();
+  await pill.getByRole("tab", { name: "Open microphone", exact: true }).click();
 }
 
 async function closeVoicePill(page: Page): Promise<void> {
@@ -363,35 +376,31 @@ try {
   }
 
   await installMicrophone(host);
-  await openVoicePill(host, 2);
+  await openVoicePill(host);
   const thinking = await waitForPhase(host, "Thinking");
+  await host.evaluate(() => window.voiceConversationE2E?.say());
   const byVoice = await waitForPhase(host, "Listening");
-  const voiceCalls = await host.evaluate(() => window.voiceConversationE2E?.calls() ?? -1);
   check(
     "interrupt: speech while the agent thinks or speaks interrupts it, on the open microphone",
     byVoice[0] === "Thinking" && byVoice.at(-1) === "Listening",
     { thinking, byVoice },
   );
   const next = await waitForPhase(host, "Thinking");
-  await host.waitForFunction(() => window.voiceConversationE2E?.calls() === 3);
-  await host.getByRole("button", { name: "Interrupt", exact: true }).click();
-  const byButton = await waitForPhase(host, "Listening");
-  const buttonCalls = await host.evaluate(() => window.voiceConversationE2E?.calls() ?? -1);
-  check(
-    "interrupt: the Stop button interrupts the next turn, on the open microphone",
-    next.at(-1) === "Thinking" && byButton.at(-1) === "Listening" && !byButton.includes("Speaking"),
-    { next, byButton },
-  );
-  check("interrupt: no interrupt opens the microphone again", voiceCalls === 2 && buttonCalls === 3, {
-    voiceCalls,
-    buttonCalls,
-  });
   await checkEvent(
     "analytics: the interrupt by voice is sent",
     "host",
     "voice_conversation_action",
     (event) => event.action === "interrupt" && event.trigger === "voice" && event.server_kind === "local",
   );
+  await host.getByRole("button", { name: "Interrupt", exact: true }).click();
+  const byButton = await waitForPhase(host, "Listening");
+  const calls = await host.evaluate(() => window.voiceConversationE2E?.calls() ?? -1);
+  check(
+    "interrupt: the Stop button interrupts the next turn, on the open microphone",
+    next.at(-1) === "Thinking" && byButton.at(-1) === "Listening" && !byButton.includes("Speaking"),
+    { next, byButton },
+  );
+  check("interrupt: no interrupt opens the microphone again", calls === 1, { calls });
   await checkEvent(
     "analytics: the interrupt by the Stop button is sent",
     "host",

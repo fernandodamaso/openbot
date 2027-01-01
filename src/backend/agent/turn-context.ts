@@ -19,6 +19,7 @@ import {
   sectionTeammatesUpdate,
 } from "./developer-instructions";
 import { compactionLanguageReminder, NATURAL_TURN_REMINDER } from "./openbot-personality";
+import { NO_BIG_FILES_NOTE } from "./runner-files-tool";
 
 interface SessionText<T> {
   readonly current: T;
@@ -52,6 +53,7 @@ export class TurnContext {
   readonly #agentContexts = new Map<string, SessionText<string>>();
   readonly #styleReminders = new Map<string, boolean>();
   readonly #sharedComputers = new Map<string, string>();
+  readonly #bigFiles = new Map<string, string>();
   readonly #pictureAccess = new Map<string, DeliveredPictureAccess>();
   readonly #memoryMoved = new Map<string, string>();
   readonly #stopNotes = new Map<string, string>();
@@ -153,6 +155,12 @@ export class TurnContext {
           : previousSharedComputers !== undefined
             ? SHARED_COMPUTERS_CLEARED_NOTE
             : null;
+    const bigFiles =
+      !command && isDynamicRecord(params) && isString(params.openBotBigFiles) ? params.openBotBigFiles : undefined;
+    const previousBigFiles = this.#bigFiles.get(threadId) ?? "";
+    const bigFilesBlock =
+      bigFiles === undefined || bigFiles === previousBigFiles ? null : bigFiles || NO_BIG_FILES_NOTE;
+    if (bigFiles !== undefined) this.#bigFiles.set(threadId, bigFiles);
     if (command || sharedComputers === "") this.#sharedComputers.delete(threadId);
     else if (sharedComputers !== undefined) this.#sharedComputers.set(threadId, sharedComputers);
     const deliveredAccess = this.#pictureAccess.get(threadId);
@@ -175,6 +183,7 @@ export class TurnContext {
           logins ? savedLoginsUpdate(logins.delivered, logins.current) : null,
           pictureNote,
           sharedComputersBlock,
+          bigFilesBlock,
           this.#styleReminders.get(threadId) === false ? NATURAL_TURN_REMINDER : null,
           this.#compacted.has(threadId) ? compactionLanguageReminder(this.#userLanguageSamples.get(threadId)) : null,
           isDynamicRecord(params) && isString(params.openBotApiReference) ? params.openBotApiReference : null,
@@ -207,6 +216,7 @@ export class TurnContext {
     if (context) context.delivered = context.atStart?.value;
     if (this.#styleReminders.has(threadId)) this.#styleReminders.set(threadId, false);
     this.#sharedComputers.delete(threadId);
+    this.#bigFiles.delete(threadId);
     const pictureAccess = this.#pictureAccess.get(threadId);
     if (pictureAccess && pictureAccess !== "available") this.#pictureAccess.set(threadId, "unknown");
     if (this.#reminded.delete(threadId)) this.#compacted.add(threadId);
@@ -258,6 +268,7 @@ export class TurnContext {
     this.#agentContexts.delete(threadId);
     this.#styleReminders.delete(threadId);
     this.#sharedComputers.delete(threadId);
+    this.#bigFiles.delete(threadId);
     this.#pictureAccess.delete(threadId);
     this.#memoryMoved.delete(threadId);
     this.#stopNotes.delete(threadId);

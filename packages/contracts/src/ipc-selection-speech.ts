@@ -6,8 +6,8 @@ import {
   isSpeechSpeed,
   isSpeechVoice,
   isXaiSpeechVoice,
+  type LocalSpeechLanguage,
   type SpeechKeyProvider,
-  type SpeechLanguage,
   type SpeechModelId,
   type SpeechSpeed,
   type SpeechVoice,
@@ -61,7 +61,7 @@ export interface SelectionSpeechChange extends SelectionSpeechControls {
 }
 
 export interface SelectionSpeechRequest extends SelectionSpeechPart, SelectionSpeechControls {
-  language: SpeechLanguage | null;
+  language: LocalSpeechLanguage | null;
 }
 
 export const SELECTION_SPEECH_OUTCOMES = ["finished", "failed"] as const;

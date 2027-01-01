@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { Effect } from "effect";
 import { ComputerUseDisplayAwake } from "../src/main/computer-use-display-awake";
 import { CuaDriverActionTap } from "../src/main/cua-driver-action-tap";
+import { wakeMacScreen } from "../src/main/mac-screen-wake";
 
 const ROOT = resolve(import.meta.dirname, "..");
 const OUT = join(ROOT, ".openbot-build/computer-use-display-wake-e2e");
@@ -85,6 +86,7 @@ class LineClient {
 interface CaseResult {
   name: string;
   wakes: number;
+  pointerMoves: { x: number; y: number }[];
   holds: number;
   sentAt: number;
   firstForwardMs: number;
@@ -97,11 +99,19 @@ interface CaseResult {
 async function runCase(
   work: string,
   name: string,
-  lock: "none" | "until-wake" | "password",
+  lock: "none" | "until-wake" | "screen-saver" | "password",
   laterCall: boolean,
   secondAgent = false,
+  hasAccessibility = true,
 ): Promise<CaseResult> {
   let locked = lock !== "none";
+  let pointer = { x: 2, y: 300 };
+  const pointerMoves: { x: number; y: number }[] = [];
+  const unlockSoon = () => {
+    setTimeout(() => {
+      locked = false;
+    }, UNLOCK_AFTER_MS);
+  };
   let wakes = 0;
   let holds = 0;
   const displayAwake = new ComputerUseDisplayAwake({
@@ -112,13 +122,21 @@ async function runCase(
     },
     screen: {
       locked: () => locked,
-      wake: () => {
-        wakes += 1;
-        if (lock === "until-wake")
-          setTimeout(() => {
-            locked = false;
-          }, UNLOCK_AFTER_MS);
-      },
+      wake: () =>
+        wakeMacScreen({
+          locked: () => locked,
+          turnOnDisplay: () => {
+            wakes += 1;
+            if (lock === "until-wake") unlockSoon();
+          },
+          hasAccessibility: () => hasAccessibility,
+          pointer: () => pointer,
+          postPointerMove: (point) => {
+            pointerMoves.push(point);
+            pointer = point;
+            if (lock === "screen-saver" && pointerMoves.length === 1) unlockSoon();
+          },
+        }),
     },
   });
   const tap = new CuaDriverActionTap();
@@ -156,6 +174,7 @@ async function runCase(
     return {
       name,
       wakes,
+      pointerMoves,
       holds,
       sentAt,
       firstForwardMs: (daemon.received[0]?.at ?? sentAt) - sentAt,
@@ -182,6 +201,7 @@ async function main(): Promise<void> {
     const unlocked = await runCase(work, "unlocked", "none", false);
     report.cases.push(unlocked);
     assert.equal(unlocked.wakes, 0, "An unlocked Mac gets no wake.");
+    assert.deepEqual(unlocked.pointerMoves, [], "The pointer of an unlocked Mac does not move.");
     assert.ok(unlocked.firstForwardMs < 100, `An unlocked call is not held: ${unlocked.firstForwardMs} ms`);
     assert.deepEqual(unlocked.forwarded, order);
 
@@ -207,6 +227,23 @@ async function main(): Promise<void> {
     );
     assert.deepEqual(password.forwarded.slice(0, 3), order, "The driver still gets the calls and answers them.");
     assert.ok((password.laterCallForwardMs ?? 0) < 100, "A later call does not wait again.");
+
+    const screenSaver = await runCase(work, "screen-saver", "screen-saver", true);
+    report.cases.push(screenSaver);
+    assert.equal(screenSaver.pointerMoves.length, 2, "The pointer moves one time to the side and back.");
+    assert.notDeepEqual(screenSaver.pointerMoves[0], { x: 2, y: 300 }, "The first event moves the pointer.");
+    assert.deepEqual(screenSaver.pointerMoves[1], { x: 2, y: 300 }, "The pointer is back at its place.");
+    assert.ok(
+      screenSaver.firstForwardMs >= UNLOCK_AFTER_MS - 20 && screenSaver.firstForwardMs < WAKE_LIMIT_MS - 500,
+      `The call goes on when the screen saver ends: ${screenSaver.firstForwardMs} ms`,
+    );
+    assert.deepEqual(screenSaver.forwarded.slice(0, 3), order);
+
+    const noPermission = await runCase(work, "no-permission", "screen-saver", false, false, false);
+    report.cases.push(noPermission);
+    assert.equal(noPermission.wakes, 1, "Without the Accessibility permission the display still wakes.");
+    assert.deepEqual(noPermission.pointerMoves, [], "Without the Accessibility permission no event is sent.");
+    assert.deepEqual(noPermission.forwarded, order, "The driver still gets the calls and answers them.");
     report.passed = true;
   } finally {
     writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);

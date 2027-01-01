@@ -22,8 +22,10 @@ export const messages = {
   "prompt.approval.grantFailed": "상시 승인을 저장할 수 없어요. 다시 시도해 주세요.",
   "prompt.approval.files": "파일",
   "prompt.approval.agentWorkspace": "에이전트 워크스페이스",
+  "prompt.approval.outsideWorkspace": "에이전트의 워크스페이스, 공유 폴더, 임시 폴더 밖에 있어요.",
   "prompt.approval.allow": "허용",
   "prompt.approval.alwaysAllow": "항상 허용",
+  "prompt.approval.alwaysAllowScope": "{name}이(가) 전체 접근 권한을 받고 다시 묻지 않아요.",
   "prompt.approval.allowForRequest": "이 요청에서 허용",
   "prompt.approval.deny": "거부",
   "prompt.approval.cut":
@@ -61,7 +63,9 @@ export const messages = {
   "prompt.approval.title.fileChange": "파일 변경",
   "prompt.approval.title.permissions": "권한 부여",
   "prompt.approval.title.appTool": "{app}: {tool}",
-  "prompt.approval.appTool.agentAsks": "{agent}이(가) 이 앱 도구를 사용하려고 합니다.",
+  "prompt.approval.ask.command": "{name}이(가) 명령을 실행하도록 허용할까요?",
+  "prompt.approval.ask.fileChange": "{name}이(가) 파일을 변경하도록 허용할까요?",
+  "prompt.approval.ask.permissions": "{name}에게 추가 접근 권한을 줄까요?",
   "prompt.approval.appTool.asks": "에이전트가 이 앱 도구를 사용하려고 합니다.",
   "prompt.approval.appTool.input": "도구 입력",
   "prompt.approval.permissions": "요청된 권한",
@@ -85,7 +89,6 @@ export const messages = {
   "prompt.browser.pageFallback": "브라우저 페이지",
   "prompt.browser.hostFallback": "브라우저",
   "prompt.browser.signInBlocked.title": "{host}에서 {server}의 로그인을 차단했어요",
-  "prompt.browser.signInBlocked.cancelledTitle": "{host} 로그인이 취소되었어요",
   "prompt.browser.signInBlocked.body":
     "이 컴퓨터에서 로그인해 주세요. OpenBot은 {host} 로그인 정보만 {server}에 보내고, {name}이(가) 이어서 진행해요.",
   "prompt.browser.signInBlocked.desktopBody":

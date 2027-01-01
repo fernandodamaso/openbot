@@ -12,7 +12,7 @@ import {
 } from "@openbot/contracts/dashboard-page-document";
 import { dashboardPageActionId } from "@openbot/contracts/ipc";
 import { markdownInlinePlainText } from "@openbot/contracts/markdown-preview-text";
-import { Button, Typography } from "heroui-native";
+import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import type { Token, Tokens } from "marked";
 import { type ComponentRef, createContext, type ReactNode, useContext, useMemo, useState } from "react";
@@ -20,6 +20,7 @@ import { Pressable, View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { MarkdownActionsContext } from "@/features/chat/components/chat-dashboard-links";
 import { ChatMarkdown } from "@/features/chat/components/chat-markdown";
+import { MarkdownActionButton } from "@/features/chat/components/markdown-action-button";
 import { parseInlineChatMarkdown } from "@/features/chat/model/chat-markdown-parser";
 import type { DashboardPageDraft } from "@/features/dashboard/model/dashboard-page-draft";
 import { useText } from "@/shared/lib/text";
@@ -225,22 +226,15 @@ function ItemPart({ item }: { item: DashboardPageItemPart }) {
     <PartFrame part={item} className="gap-3 rounded-grouped bg-grouped px-4 py-3">
       <PartMarkdown part={item} raw={item.text} />
       <View className="flex-row flex-wrap gap-2">
-        {actions.map(({ action, label }) => {
-          const state = draft.choiceState(item, item.actions, action);
-          return (
-            <Button
-              key={action}
-              size="sm"
-              variant={state === "chosen" ? "primary" : "secondary"}
-              accessibilityState={{ selected: state === "chosen" }}
-              isDisabled={readOnly}
-              style={state === "other" ? { opacity: 0.5 } : undefined}
-              onPress={() => draft.choose(item, item.actions, action, label)}
-            >
-              <Button.Label>{label}</Button.Label>
-            </Button>
-          );
-        })}
+        {actions.map(({ action, label }) => (
+          <MarkdownActionButton
+            key={action}
+            label={label}
+            state={draft.choiceState(item, item.actions, action)}
+            isDisabled={readOnly}
+            onPress={() => draft.choose(item, item.actions, action, label)}
+          />
+        ))}
       </View>
     </PartFrame>
   );

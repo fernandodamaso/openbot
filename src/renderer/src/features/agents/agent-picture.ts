@@ -2,6 +2,7 @@ import { AGENT_PICTURE_PIXELS, type AgentPictureFace } from "@openbot/contracts/
 import { avatarStyleForSeed, bloubAvatarProfile, createStaticAvatarSvg } from "@openbot/ui/bloub-avatar";
 import { loadSvg } from "../../avatar-canvas";
 import { loadFeltLayers } from "../agent-templates/felt-card-art";
+import { loadGlowLayers } from "./glow-layers";
 
 const FACE_PIXELS = 512;
 const FACE_MARGIN = 8;
@@ -67,12 +68,10 @@ function visibleSquare({ data, width, height }: ImageData): { x: number; y: numb
   return { x: (left + right - side) / 2, y: (top + bottom - side) / 2, side };
 }
 
-async function loadFaceLayers({
-  avatarSeed,
-  avatarHue,
-  avatarColor,
-}: AgentPictureFace): Promise<readonly CanvasImageSource[]> {
-  if (avatarStyleForSeed(avatarSeed) === "flat")
-    return [await loadSvg(createStaticAvatarSvg(avatarSeed, avatarHue, avatarColor), FACE_PIXELS)];
+async function loadFaceLayers(face: AgentPictureFace): Promise<readonly CanvasImageSource[]> {
+  const { avatarSeed, avatarHue, avatarColor } = face;
+  const style = avatarStyleForSeed(avatarSeed);
+  if (style === "glow") return loadGlowLayers(face, FACE_PIXELS);
+  if (style === "flat") return [await loadSvg(createStaticAvatarSvg(avatarSeed, avatarHue, avatarColor), FACE_PIXELS)];
   return loadFeltLayers(bloubAvatarProfile(avatarSeed, avatarHue, avatarColor));
 }

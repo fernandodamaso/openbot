@@ -152,6 +152,13 @@ export class CustomEndpoints {
     return (configRevision ?? this.#committedRevision) >= releasedAt;
   }
 
+  clientAwaitsReload(modelId: string, provider: AgentProvider, configRevision: number): boolean {
+    return (
+      !this.servesClient(modelId, provider, configRevision) &&
+      this.#hooks.endpointHarness(modelId.slice(0, modelId.indexOf("/"))) !== null
+    );
+  }
+
   #releasedAt(modelId: string, provider: AgentProvider): number | null {
     if (!isCustomProviderHarness(provider)) return null;
     const separator = modelId.indexOf("/");
@@ -641,6 +648,7 @@ export class CustomEndpoints {
               cause: MODEL_REMOVED_RETURN_CAUSE,
               ...(agent.fastMode ? { fastMode: true } : {}),
               ...(agent.fastMode && agent.ultrafast ? { ultrafast: true } : {}),
+              ...(agent.cyberAccessProgram ? { cyberAccessProgram: agent.cyberAccessProgram } : {}),
             }
           : null;
       const apply = (move: UpdateAgentInput) =>

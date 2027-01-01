@@ -22,8 +22,10 @@ export const messages = {
   "prompt.approval.grantFailed": "تعذّر حفظ الموافقة الدائمة. حاول مرة أخرى.",
   "prompt.approval.files": "الملفات",
   "prompt.approval.agentWorkspace": "مساحة عمل الوكيل",
+  "prompt.approval.outsideWorkspace": "هذا الموقع خارج مساحة عمل الوكيل والمجلد المشترك والمجلدات المؤقتة.",
   "prompt.approval.allow": "سماح",
   "prompt.approval.alwaysAllow": "السماح دائمًا",
+  "prompt.approval.alwaysAllowScope": "يحصل {name} على الوصول الكامل ولا يسأل مرة أخرى.",
   "prompt.approval.allowForRequest": "السماح لهذا الطلب",
   "prompt.approval.deny": "رفض",
   "prompt.approval.cut":
@@ -68,7 +70,9 @@ export const messages = {
   "prompt.approval.title.fileChange": "تغيير ملفات",
   "prompt.approval.title.permissions": "منح الأذونات",
   "prompt.approval.title.appTool": "{app}: {tool}",
-  "prompt.approval.appTool.agentAsks": "يريد {agent} استخدام أداة التطبيق هذه.",
+  "prompt.approval.ask.command": "هل تريد السماح لـ {name} بتشغيل أمر؟",
+  "prompt.approval.ask.fileChange": "هل تريد السماح لـ {name} بتغيير الملفات؟",
+  "prompt.approval.ask.permissions": "هل تريد منح {name} صلاحيات إضافية؟",
   "prompt.approval.appTool.asks": "يريد الوكيل استخدام أداة التطبيق هذه.",
   "prompt.approval.appTool.input": "مدخلات الأداة",
   "prompt.approval.permissions": "الأذونات المطلوبة",
@@ -91,7 +95,6 @@ export const messages = {
   "prompt.browser.pageFallback": "صفحة المتصفح",
   "prompt.browser.hostFallback": "المتصفح",
   "prompt.browser.signInBlocked.title": "حظر {host} تسجيل الدخول من {server}",
-  "prompt.browser.signInBlocked.cancelledTitle": "أُلغي تسجيل الدخول إلى {host}",
   "prompt.browser.signInBlocked.body":
     "سجّل الدخول على هذا الحاسوب. يرسل OpenBot تسجيل الدخول إلى {host} فقط إلى {server}، ويتابع {name}.",
   "prompt.browser.signInBlocked.desktopBody":

@@ -199,6 +199,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "Deshacer",
   "mobile.chat.backdrop.dismiss": "Cerrar",
   "mobile.chat.attachment.sharingUnavailable": "No se pueden compartir archivos en este dispositivo.",
+  "mobile.chat.attachment.missing": "Ya no está disponible. Adjúntalo de nuevo.",
   "mobile.chat.attachment.unavailable": "El archivo adjunto no está disponible. Vuelve a intentarlo.",
   "mobile.chat.attachment.downloadStopped":
     "La descarga se detuvo. Empezará de nuevo cuando el servidor esté conectado.",

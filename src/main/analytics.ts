@@ -57,6 +57,7 @@ import {
   GLIDE_ENTRY_POINTS,
   GLIDE_FAILURE_REASONS,
   GLIDE_MODEL_SOURCES,
+  GLIDE_REQUEST_FAILURES,
   GLIDE_REQUEST_HANDLINGS,
   GLIDE_REQUEST_OUTCOMES,
   GLIDE_REQUEST_SOURCES,
@@ -88,6 +89,7 @@ import {
   RESOURCE_ENUMS,
   RESOURCE_PROPERTY_NAMES,
   type ResourceProperties,
+  WINDOW_PAGES,
 } from "./resource-summary";
 import { UNCLEAN_EXIT_ENUMS, type UncleanExitProperties } from "./run-marker";
 import { SERVICE_STEP_PROPERTY_NAMES, SERVICE_STEPS, START_KINDS, type StartupProperties } from "./startup-timing";
@@ -570,7 +572,7 @@ const HOST_ALLOWLIST = {
   ],
   system_main_loop_profile: MAIN_LOOP_PROFILE_PROPERTY_NAMES,
   system_renderer_profile: RENDERER_PROFILE_PROPERTY_NAMES,
-  system_window_gone: ["reason", "host_kind"],
+  system_window_gone: ["reason", "page", "exit_code", "host_kind"],
   system_remote_connect: [
     "outcome",
     "connection",
@@ -625,6 +627,7 @@ const HOST_ALLOWLIST = {
     "handling",
     "outcome",
     "cause_code",
+    "failure_reason",
     "duration_ms",
     "first_model_ms",
     "step_count",
@@ -962,9 +965,9 @@ export class HostAnalytics {
     this.#track("system_renderer_profile", properties);
   }
 
-  handleWindowGone({ reason, hostKind }: WindowGone): void {
+  handleWindowGone({ reason, page, exitCode, hostKind }: WindowGone): void {
     if (this.#closed) return;
-    this.#track("system_window_gone", { reason, host_kind: hostKind });
+    this.#track("system_window_gone", { reason, page, exit_code: exitCode, host_kind: hostKind });
   }
 
   handleRemoteConnect(summary: RemoteConnectSummary): void {
@@ -1241,6 +1244,7 @@ export class HostAnalytics {
       handling: report.handling,
       outcome: report.outcome,
       ...optionalProperty("cause_code", report.outcome === "failed" ? (report.causeCode ?? "unknown") : null),
+      ...optionalProperty("failure_reason", report.outcome === "failed" ? (report.failureReason ?? null) : null),
       duration_ms: Math.max(0, Math.round(report.durationMs)),
       ...optionalProperty(
         "first_model_ms",
@@ -1842,6 +1846,8 @@ function sanitizeHostProperty(name: HostEventName, key: string, value: unknown):
     return isNumber(value) && value >= 0 && value <= 100 ? value : undefined;
   }
   if (name === "system_window_gone") {
+    if (key === "page") return isOneOf(WINDOW_PAGES, value) ? value : undefined;
+    if (key === "exit_code") return isNumber(value) && Number.isInteger(value) ? value : undefined;
     return isOneOf(key === "reason" ? GONE_REASONS : RESOURCE_ENUMS.host_kind, value) ? value : undefined;
   }
   if (name === "system_unclean_exit") {
@@ -1891,6 +1897,7 @@ function sanitizeHostProperty(name: HostEventName, key: string, value: unknown):
     if (key === "server_kind") return isOneOf(GLIDE_SERVER_KINDS, value) ? value : undefined;
     if (key === "handling") return isOneOf(GLIDE_REQUEST_HANDLINGS, value) ? value : undefined;
     if (key === "outcome") return isOneOf(GLIDE_REQUEST_OUTCOMES, value) ? value : undefined;
+    if (key === "failure_reason") return isOneOf(GLIDE_REQUEST_FAILURES, value) ? value : undefined;
     if (key === "approval") return isOneOf(GLIDE_APPROVAL_DECISIONS, value) ? value : undefined;
     if (key === "approval_via") return isOneOf(GLIDE_APPROVAL_VIAS, value) ? value : undefined;
     if (key === "provider") return isOneOf(AGENT_PROVIDERS, value) ? value : undefined;

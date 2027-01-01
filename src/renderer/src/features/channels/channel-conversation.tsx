@@ -232,6 +232,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
     replyToMessageId: string | null,
     _target?: unknown,
     clientMessageId?: string,
+    voiceRecordingDraftId?: string,
   ): Promise<SendMessageResult> {
     if (!env.connectionReady()) return { error: t("error.kind.network"), notDelivered: true };
     if (readOnly()) return { error: t("error.backend.channelArchived") };
@@ -247,6 +248,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
         recipientAgentId: mention?.id ?? null,
         replyToMessageId,
         attachmentDraftIds,
+        ...(voiceRecordingDraftId ? { voiceRecordingDraftId } : {}),
       });
       const messageId =
         sentChannelMessageId(after, sequenceBefore, body, env.isOwnSender) ??
@@ -361,6 +363,7 @@ export function createChannelConversation(env: ChannelConversationEnvironment) {
         onOpenSettings={props.onOpenSettings}
         onOpenChat={props.onOpenChat}
         selected={props.selected}
+        waitsFor={props.waitsFor}
       />
     ),
     SettingsPane: (props) => (

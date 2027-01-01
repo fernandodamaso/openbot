@@ -29,6 +29,8 @@ export const messages = {
     "لم يحمّل {provider} أدوات OpenBot، لذا لا يمكن لهذا الوكيل استخدامها أو الوصول إلى زملائه. قد تحظر سياسة فريق {provider} خوادم MCP المحلية. اطلب من مسؤول فريقك السماح بها، ثم أعد المحاولة.",
   "error.provider.acpToolsNotLoaded":
     "شغّل {provider} هذه الرسالة بدون أدوات OpenBot، لذا لم يتمكن الوكيل من الوصول إلى زملائه أو استخدام المتصفح أو إرفاق الملفات. أعد المحاولة.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "تعذّر على {provider} تحميل أدوات OpenBot، لذلك لم تبدأ هذه الرسالة ولم يُنفَّذ أي عمل. انتظر قليلًا، ثم أعد المحاولة.",
   "error.provider.acpToolsMissingInChat":
     "لم يحمّل {provider} أدوات OpenBot في هذه المحادثة، لذا لا يستطيع الوكيل هنا الوصول إلى زملائه أو استخدام المتصفح أو إرفاق الملفات. ابدأ محادثة جديدة لتحميلها مرة أخرى.",
   "error.provider.acpRefusesOpenBotTools":
@@ -178,6 +180,8 @@ export const messages = {
     "عُثر على Codex CLI لكن تعذّر تشغيله. شغّل `codex --version` في نافذة طرفية جديدة.",
   "error.provider.codexManagedNotStarted": "نُزّل ChatGPT لكن تعذّر تشغيله. نزّله مرة أخرى في OpenBot.",
   "error.provider.codexMissing": "لم يُنزَّل ChatGPT. نزّله في OpenBot للمتابعة.",
+  "error.provider.codexToolHostMissing":
+    "ينقص Codex جزء يحتاج إليه لتشغيل الأوامر. في إعدادات الخادم > المزوّدون > ChatGPT، استخدم إصدار OpenBot، أو ثبّت Codex مرة أخرى. ثم أرسل الرسالة مرة أخرى. على الخادم، يقوم بذلك مالك أو مسؤول.",
   "error.provider.claudeOutdated": "إصدار Claude Code {version} قديم جدًا. يتطلب OpenBot الإصدار 2.1.232 أو أحدث.",
   "error.provider.claudeNotStarted": "عُثر على Claude CLI لكن تعذّر تشغيله.",
   "error.provider.claudeNotStartedHint":
@@ -220,6 +224,8 @@ export const messages = {
     "لا يستطيع {provider} الاتصال بخدمته. تحقّق من اتصال الإنترنت، ثم حدّث المزوّدين.",
   "error.provider.serviceUnreachableTryAgain":
     "لا يستطيع {provider} الاتصال بخدمته. تحقّق من اتصال الإنترنت، ثم حاول مرة أخرى.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "لا يستطيع {provider} الاتصال بخدمته. تحقّق من اتصال الإنترنت في الكمبيوتر الذي يشغّل هذا الوكيل، ومن أي VPN أو خادم وكيل (proxy) أو جدار حماية عليه. ثم حاول مرة أخرى.\n{detail}",
   "error.provider.acpStartTimedOut": "لم يكتمل تشغيل {provider} خلال {seconds} ث. قد يكون الحاسوب مشغولًا.",
   "error.provider.acpModelsTimedOut": "لم يعرض {provider} نماذجه خلال {seconds} ث. قد يكون الحاسوب مشغولًا.",
   "error.provider.acpChatUnsupported":

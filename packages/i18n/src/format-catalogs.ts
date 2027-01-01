@@ -1,6 +1,7 @@
 import type { TranslatedLocale } from "./locale";
 import type { PartialTranslation } from "./message";
 import { messages as ar } from "./messages/ar/format";
+import { messages as cs } from "./messages/cs/format";
 import { messages as de } from "./messages/de/format";
 import { messages as en } from "./messages/en/format";
 import { messages as es } from "./messages/es/format";
@@ -23,6 +24,7 @@ import { messages as zhHant } from "./messages/zh-Hant/format";
 const catalogs = {
   en,
   ar,
+  cs,
   de,
   es,
   fr,

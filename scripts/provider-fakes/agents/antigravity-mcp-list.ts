@@ -6,6 +6,7 @@ import {
   logEntry,
   mcpRequest,
   serveFakeAcpAgent,
+  toolPage,
 } from "../acp-agent";
 
 const MODELS = {
@@ -19,13 +20,6 @@ const INITIALIZE = {
 };
 const servers = new Map<string, NonNullable<AcpParams["mcpServers"]>>();
 let sessions = 0;
-
-function toolPage(text: string): { count: number; nextCursor: string | undefined } {
-  const answer: { result?: { tools?: readonly object[]; nextCursor?: string } } = JSON.parse(
-    text.startsWith("{") ? text : (/^data: (.*)$/mu.exec(text)?.[1] ?? "{}"),
-  );
-  return { count: answer.result?.tools?.length ?? 0, nextCursor: answer.result?.nextCursor };
-}
 
 interface ToolCallOutcome {
   called: boolean | null;

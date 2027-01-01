@@ -71,7 +71,7 @@ export function ServerWhatsAppGroupScreen() {
           <SheetFormField
             label={t("mobile.server.connectors.whatsapp.groupSearch")}
             hideLabel
-            placeholder={t("mobile.server.connectors.whatsapp.groupSearch")}
+            placeholder={list[0]?.name}
             autoCorrect={false}
             returnKeyType="search"
             value={search}

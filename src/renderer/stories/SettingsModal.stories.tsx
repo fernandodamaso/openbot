@@ -355,6 +355,19 @@ export const VoiceCohereLanguages: Story = {
   ),
 };
 
+export const VoiceCohereNano: Story = {
+  render: () => (
+    <SettingsModalStory
+      initialOpen
+      initialTab="voice"
+      voice={{
+        voiceModelsReady: ["tinyasr", "cohere-transcribe-2-nano"],
+        voiceSettings: { modelId: "cohere-transcribe-2-nano", language: "pl", preferredLanguages: ["pl", "en"] },
+      }}
+    />
+  ),
+};
+
 export const VoiceRetiredBarkInUse: Story = {
   render: () => (
     <SettingsModalStory

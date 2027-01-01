@@ -52,6 +52,47 @@ const LEAVING_PAGE = `<!doctype html><meta charset="utf-8"><title>leaving</title
     while (performance.now() < until);
   });
 </script>`;
+const SAVE_PAGE = `<!doctype html><meta charset="utf-8"><title>save</title>
+<main><label>Note <textarea id="note"></textarea></label><button id="save" type="button">Save</button>
+<div role="toolbar"><button id="bold" type="button">Bold</button></div><button id="preview" role="tab" type="button">Preview</button>
+<button id="render" type="button">Preview</button><p id="status"></p></main><script>
+  const mode = new URLSearchParams(location.search).get("mode");
+  const requests = {
+    form: ["PUT", "/save-empty"],
+    multipart: ["PATCH", "/save-empty"],
+    failed: ["POST", "/save-failed"],
+    expired: ["POST", "/save-expired"],
+    refused: ["POST", "/save-answer"],
+    posted: ["POST", "/save-empty"],
+    validated: ["PUT", "/save-validation"],
+    render: ["POST", "/save-preview"],
+    other: ["POST", "http://localhost:" + location.port + "/save", "no-cors"],
+  };
+  const [method, path, fetchMode] = requests[mode] ?? ["POST", "/save"];
+  const save = async () => {
+    const text = mode === "event" ? "click" : note.value;
+    const fields = new FormData();
+    fields.append("text", text);
+    const bodies = { form: new URLSearchParams({ text }), multipart: fields };
+    const body = bodies[mode] ?? JSON.stringify({ text });
+    await fetch(path, { method, mode: fetchMode, body }).catch(() => undefined);
+    if (mode === "rewrite") note.value = "A rewritten text that nobody sent";
+    document.getElementById("status").textContent = "Request finished";
+  };
+  document.getElementById("save").onclick = save;
+  document.getElementById("bold").onclick = save;
+  document.getElementById("preview").onclick = save;
+  document.getElementById("render").onclick = save;
+</script>`;
+const SAVE_ANSWERS: Record<string, { status: number; headers?: Record<string, string>; body?: string }> = {
+  "/save": { status: 201, headers: { Location: "/notes/1" } },
+  "/save-empty": { status: 204 },
+  "/save-failed": { status: 500 },
+  "/save-expired": { status: 302, headers: { Location: "/login" } },
+  "/save-answer": { status: 200, body: JSON.stringify({ errors: [{ message: "Not saved" }] }) },
+  "/save-validation": { status: 204, headers: { Precognition: "true", "Precognition-Success": "true" } },
+  "/save-preview": { status: 201, body: "<p>Preview</p>" },
+};
 const PAGES: Record<string, string> = {
   "/launch": LAUNCH_PAGE,
   "/framed": FRAMED_PAGE,
@@ -70,7 +111,17 @@ const server = createServer((request, response) => {
     uploads += 1;
     return;
   }
+  const answer = request.method === "GET" ? undefined : SAVE_ANSWERS[request.url ?? ""];
+  if (answer) {
+    request.resume();
+    response.writeHead(answer.status, answer.headers).end(answer.body);
+    return;
+  }
   response.setHeader("Content-Type", "text/html; charset=utf-8");
+  if (request.url?.startsWith("/note?")) {
+    response.end(SAVE_PAGE);
+    return;
+  }
   response.end(PAGES[request.url ?? ""] ?? PAGE);
 });
 
@@ -167,6 +218,60 @@ async function main(): Promise<void> {
     running.delete(OTHER_THREAD_ID);
     await waitForClosed(host, sharedAgentTab, "A tab stayed open after the chats of its agent stopped.");
     recordCases("tab-closes-after-agent-chats-stop");
+
+    phase("saved-text-lets-tab-close");
+    running.add(THREAD_ID);
+    const note = { kind: "css", selector: "#note" };
+    const saveNote = async (mode: string, button = "#save", again = false) => {
+      const url = `${origin}/note?mode=${mode}`;
+      const tabId = await agentOpen(host, THREAD_ID, url);
+      const steps: [string, DynamicToolCallParams["arguments"]][] = [
+        ["type", { tabId, target: note, text: 'Call "Zoë" back\nMonday & pay 5€' }],
+        ["click", { tabId, target: { kind: "css", selector: button } }],
+        ["wait_for", { tabId, text: "Request finished" }],
+        ...(again
+          ? [
+              ["type", { tabId, target: note, text: "A new draft" }] satisfies [
+                string,
+                DynamicToolCallParams["arguments"],
+              ],
+            ]
+          : []),
+      ];
+      for (const [tool, args] of steps) {
+        const result = await call(host, THREAD_ID, tool, args);
+        assert(result.success, `The fixture could not run ${tool} for ${mode}: ${toolText(result)}`);
+      }
+      return tabId;
+    };
+    const savedTabs = [await saveNote("json"), await saveNote("form"), await saveNote("multipart")];
+    const unsavedTabs = {
+      "failed-save": await saveNote("failed"),
+      "request-without-the-text": await saveNote("event"),
+      "request-to-another-site": await saveNote("other"),
+      "save-that-redirects-to-sign-in": await saveNote("expired"),
+      "save-answered-200-with-an-error": await saveNote("refused"),
+      "preview-answered-201": await saveNote("render", "#render"),
+      "validation-answered-204": await saveNote("validated"),
+      "post-answered-204": await saveNote("posted"),
+      "text-that-the-page-writes-after-the-save": await saveNote("rewrite"),
+      "preview-tab": await saveNote("preview", "#preview"),
+      "toolbar-button": await saveNote("bold", "#bold"),
+      "edit-after-save": await saveNote("again", "#save", true),
+    };
+    running.delete(THREAD_ID);
+    for (const tabId of savedTabs) await waitForClosed(host, tabId, "A tab with saved text stayed open.");
+    recordCases("tab-with-text-saved-by-a-button-closes");
+    const keptUntil = Date.now() + KEPT_WINDOW_MS;
+    while (Date.now() < keptUntil) {
+      for (const [name, tabId] of Object.entries(unsavedTabs))
+        assert(isOpen(host, tabId), `A tab with an unsent draft closed: ${name}.`);
+      await tabsChanged(host, Math.min(keptUntil, Date.now() + 250));
+    }
+    for (const [name, tabId] of Object.entries(unsavedTabs)) {
+      recordCases(`${name}-keeps-draft-tab`);
+      await runCauseEffect(host.close(tabId));
+    }
 
     phase("popup-typed-text-keeps-opener");
     running.add(THREAD_ID);

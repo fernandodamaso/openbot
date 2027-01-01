@@ -142,6 +142,7 @@ export function BrowserIslandFace(props: BrowserIslandFaceProps) {
                 {(_attempt) => (
                   <ApprovalCard
                     approval={current().approval}
+                    agentName={props.agent.name}
                     onApprove={() => props.onRespondApproval(current().approval.requestId, "accept")}
                     onReject={() => props.onRespondApproval(current().approval.requestId, "decline")}
                     media={props.media}

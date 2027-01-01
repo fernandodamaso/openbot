@@ -1,5 +1,6 @@
 import type { SettingLinkId } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
+import { type SpotlightOptions, spotlight } from "../../spotlight";
 
 export type AgentSettingsPage = "permissions" | "folders" | "backup-models" | "advanced";
 
@@ -16,9 +17,11 @@ export interface AgentSettingLinkRow {
   title: AppTextKey;
   page: AgentSettingsPage | null;
   match: AppTextKey | null;
+  otherMatch?: AppTextKey;
 }
 
 export const AGENT_SETTING_LINK_ROWS: Record<AgentSettingLinkId, AgentSettingLinkRow> = {
+  "agent.profile": { title: "agentSettings.name", page: null, match: "agentSettings.name" },
   "agent.model": { title: "agentSettings.runtime.model", page: null, match: "agentSettings.groups.brain" },
   "agent.backup-models": {
     title: "agentSettings.backupModels.title",
@@ -26,6 +29,7 @@ export const AGENT_SETTING_LINK_ROWS: Record<AgentSettingLinkId, AgentSettingLin
     match: "agentSettings.backupModels.title",
   },
   "agent.chat-color": { title: "settings.chatColor.title", page: null, match: "settings.chatColor.title" },
+  "agent.voice": { title: "agentSettings.voice.title", page: null, match: "agentSettings.voice.title" },
   "agent.instructions": { title: "agentSettings.instructions", page: null, match: "agentSettings.instructions" },
   "agent.memories": { title: "agentSettings.links.memories", page: null, match: "agentSettings.links.memories" },
   "agent.skills": { title: "agentSettings.links.skills", page: null, match: "agentSettings.links.skills" },
@@ -55,10 +59,21 @@ export const AGENT_SETTING_LINK_ROWS: Record<AgentSettingLinkId, AgentSettingLin
   },
   "agent.browser-profile": {
     title: "agentSettings.browserProfile.label",
-    page: "advanced",
+    page: null,
     match: "agentSettings.browserProfile.label",
   },
+  "agent.browser-computer": {
+    title: "agentSettings.browserComputer.label",
+    page: null,
+    match: "agentSettings.browserComputer.label",
+    otherMatch: "agentSettings.browserComputer.memberLabel",
+  },
   "agent.new-chat": { title: "agentSettings.newChat.title", page: "advanced", match: "agentSettings.newChat.title" },
+  "agent.delete-history": {
+    title: "agentSettings.deleteHistory.title",
+    page: "advanced",
+    match: "agentSettings.deleteHistory.title",
+  },
   "agent.starts-new-chats": {
     title: "agentSettings.agentNewChat.title",
     page: "advanced",
@@ -74,15 +89,25 @@ export const AGENT_SETTING_LINK_ROWS: Record<AgentSettingLinkId, AgentSettingLin
     page: "advanced",
     match: "agentSettings.autoContinue.title",
   },
+  "agent.email-send": {
+    title: "agentSettings.emailSendWithoutAsking.title",
+    page: "advanced",
+    match: "agentSettings.emailSendWithoutAsking.title",
+  },
   "agent.compaction-size": {
     title: "provider.settings.compactWindow",
     page: "advanced",
     match: "provider.settings.compactWindow",
   },
   "agent.builtin-memory": {
-    title: "agentSettings.builtinMemory.title",
+    title: "agentSettings.memorySource.title",
+    page: null,
+    match: "agentSettings.memorySource.title",
+  },
+  "agent.delete": {
+    title: "agentSettings.deleteAgent.title",
     page: "advanced",
-    match: "agentSettings.builtinMemory.title",
+    match: "agentSettings.deleteAgent.title",
   },
 };
 
@@ -95,42 +120,22 @@ export interface AgentSettingReveal {
   nonce: number;
 }
 
-const LABELS = ".settings-link-text, .settings-link-section-title, .agent-settings-runtime-label, strong";
+const LABELS =
+  ".settings-link-text, .settings-link-section-title, .agent-settings-runtime-label, .settings-field > span, strong";
 const ROWS =
-  ".settings-link, .agent-settings-notifications, .agent-settings-runtime-row, .agent-settings-switch-row, .settings-link-section";
-const REVEAL_FLASH = "agent-settings-reveal-flash";
-const flashEnds = new WeakMap<HTMLElement, AbortController>();
+  ".settings-link, .agent-settings-notifications, .agent-settings-runtime-row, .agent-settings-switch-row, .settings-link-section, .settings-field";
 
-function flashRevealedRow(target: HTMLElement): void {
-  flashEnds.get(target)?.abort();
-  const flashEnd = new AbortController();
-  flashEnds.set(target, flashEnd);
-  void target.offsetWidth;
-  target.setAttribute("data-search-match", "");
-  target.addEventListener(
-    "animationend",
-    (event) => {
-      if (event.target !== target || event.animationName !== REVEAL_FLASH) return;
-      flashEnd.abort();
-      flashEnds.delete(target);
-      target.removeAttribute("data-search-match");
-    },
-    { signal: flashEnd.signal },
-  );
-}
-
-export function revealSettingRow(root: HTMLElement, label: string): boolean {
-  for (const marked of root.querySelectorAll("[data-search-match]")) marked.removeAttribute("data-search-match");
-  const found = [...root.querySelectorAll<HTMLElement>(LABELS)].find(
-    (element) => element.textContent?.trim() === label,
+export function revealSettingRow(root: HTMLElement, labels: readonly string[], mark: SpotlightOptions): boolean {
+  const found = [...root.querySelectorAll<HTMLElement>(LABELS)].find((element) =>
+    labels.includes(element.textContent?.trim() ?? ""),
   );
   const row = found?.closest<HTMLElement>(ROWS);
   if (!row) return false;
   const target = row.matches(".settings-link-section")
     ? (row.querySelector<HTMLElement>(".settings-link-group") ?? row)
     : row;
-  flashRevealedRow(target);
   target.scrollIntoView({ block: "center" });
+  spotlight(target, mark);
   const control = target.matches("button")
     ? target
     : target.querySelector<HTMLElement>("button:not(:disabled), input, select");

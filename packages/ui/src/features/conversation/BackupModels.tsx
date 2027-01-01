@@ -111,7 +111,9 @@ export function backupModelOptions(
     const modelProvider = model.provider;
     if (!isKnownAgentProvider(modelProvider)) return [];
     const provider = source.providers?.find((status) => status.id === modelProvider);
-    const accountIds = provider?.accounts?.map((account) => account.id) ?? [DEFAULT_PROVIDER_ACCOUNT_ID];
+    const accountIds = provider?.accounts
+      ?.filter((account) => !account.missingModels?.includes(model.id))
+      .map((account) => account.id) ?? [DEFAULT_PROVIDER_ACCOUNT_ID];
     return accountIds.flatMap((accountId) =>
       option({
         provider: modelProvider,
@@ -539,7 +541,6 @@ export function UsageLimitAskCard(props: UsageLimitAskCardProps) {
     <UiBlockCard
       class="usage-limit-ask-card"
       status="pending"
-      icon={<Gauge />}
       title={
         props.model
           ? t("chat.usageLimit.modelTitle", { model: props.model })

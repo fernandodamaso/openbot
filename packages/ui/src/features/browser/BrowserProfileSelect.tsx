@@ -1,6 +1,7 @@
 import { type AvatarHue, BROWSER_PROFILE_NAME_MAX, type BrowserProfileSummary } from "@openbot/contracts/ipc";
 import {
   Button,
+  Globe2,
   Input,
   Plus,
   Select,
@@ -163,7 +164,12 @@ export function BrowserProfileSelect(props: BrowserProfileSelectProps) {
         class="agent-settings-runtime-row"
         aria-label={t("agentSettings.browserProfile.label")}
       >
-        <span class="agent-settings-runtime-label">{t("agentSettings.browserProfile.label")}</span>
+        <span class="agent-settings-runtime-label settings-link-label">
+          <span class="settings-link-icon">
+            <Globe2 aria-hidden="true" />
+          </span>
+          {t("agentSettings.browserProfile.label")}
+        </span>
         <SelectValue<BrowserProfileChoice>>
           {(value) => {
             const choice = () => value.selectedOption() ?? "shared";

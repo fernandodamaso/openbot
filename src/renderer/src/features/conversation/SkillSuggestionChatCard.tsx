@@ -23,9 +23,15 @@ export function skillSuggestionOutcome(
 ): SkillSuggestionOutcome {
   const index = messages.findIndex((message) => message.id === messageId);
   if (index < 0) return "open";
+  const answersOtherSuggestion = ({ replyToMessageId }: AgentMessage) =>
+    Boolean(replyToMessageId) &&
+    messages.some(({ id, actionMarker }) => id === replyToMessageId && actionMarker?.kind === "skill-suggestion");
   let answers = 0;
   for (const message of messages.slice(index + 1)) {
-    if (message.author === "you") answers += 1;
+    if (message.author === "you") {
+      if (message.replyToMessageId === messageId) answers = 1;
+      else answers += answersOtherSuggestion(message) ? 2 : 1;
+    }
     const marker = message.actionMarker;
     if (marker?.kind !== "skill-lifecycle") continue;
     if (

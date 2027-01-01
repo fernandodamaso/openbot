@@ -1,6 +1,7 @@
 import {
   AUTOMATIC_VOICE_LANGUAGE,
   type ComputerUseState,
+  defaultPreferredLanguages,
   type LocalVoiceModelId,
   localVoiceModelBytes,
   type MacPermissionId,
@@ -8,10 +9,19 @@ import {
   VOICE_MODELS,
   type VoiceLanguage,
   type VoiceModelId,
+  voiceAutoUpdateEnabled,
 } from "@openbot/contracts/ipc";
 import { tinyAsrBytesForLanguages } from "@openbot/contracts/tinyasr-models";
 import type { AppTextKey } from "@openbot/i18n";
 import {
+  Alert,
+  AlertActions,
+  AlertContent,
+  AlertDescription,
+  AlertIcon,
+  AlertTitle,
+  Button,
+  Download,
   ItemGroup,
   Mic,
   Select,
@@ -20,11 +30,13 @@ import {
   SelectTrigger,
   SelectValue,
   SettingsSection,
+  Sparkles,
   toast,
+  X,
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import type { JSX } from "@solidjs/web";
-import { createMemo, createSignal, For, onCleanup, onSettled } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, onSettled, Show } from "solid-js";
 import type { TalkKeyAnalyticsKind } from "../../analytics";
 import { MacPermissionRow, PermissionRow } from "../computer-use/ComputerUseSetup";
 import { computerUsePort } from "../computer-use/computer-use-port";
@@ -33,12 +45,19 @@ import type { SettingsVoiceStore } from "./settings-voice-store";
 import type { ModelState } from "./VoiceModelPicker";
 import {
   type CatalogModel,
-  defaultPreferredLanguages,
   FIXED_LANGUAGE,
   listenModel,
   parakeetLanguageModel,
   shownVoiceLanguage,
 } from "./voice-model-catalog";
+import {
+  dismissVoiceModelBanner,
+  isVoiceModelBannerDismissed,
+  markVoiceModelToastShown,
+  resolveVoiceModelUpgrade,
+  type VoiceModelUpgrade,
+  voiceModelUpgradeText,
+} from "./voice-model-nudge";
 
 export function talkKeyAnalyticsKind(
   key: { code: string | null; ctrl: boolean; alt: boolean; shift: boolean; meta: boolean } | null,
@@ -268,7 +287,8 @@ export function useVoiceLanguageState(store: () => SettingsVoiceStore) {
     const model = activeModel();
     return model && !model.supportsLanguage && !serverDictates() ? FIXED_LANGUAGE[model.id] : undefined;
   };
-  const parakeetFindsLanguage = () => !serverDictates() && settings()?.modelId === "parakeet-tdt-0.6b-v3";
+  const parakeetFindsLanguage = () =>
+    !serverDictates() && (settings()?.modelId === "parakeet-tdt-0.6b-v3" || settings()?.modelId === "parakeet-ultra");
   const parakeetHearsEnglish = () => !serverDictates() && settings()?.modelId === "parakeet-unified-en-0.6b";
   const languageChoosesModel = () => parakeetFindsLanguage() || parakeetHearsEnglish();
   const modelSize = (id: LocalVoiceModelId) => format.fileSize(localVoiceModelBytes(id));
@@ -291,7 +311,7 @@ export function useVoiceLanguageState(store: () => SettingsVoiceStore) {
       });
     if (parakeetHearsEnglish())
       return t("settings.voice.language.parakeetEnglish", {
-        automaticSize: modelSize("parakeet-tdt-0.6b-v3"),
+        automaticSize: modelSize("parakeet-ultra"),
         thaiSize: thaiModelSize(),
         chineseSize: modelSize("qwen3-asr-0.6b"),
         size: modelSize("whisper-turbo"),
@@ -322,6 +342,39 @@ export function useVoiceLanguageState(store: () => SettingsVoiceStore) {
     };
   });
 
+  const suggestedUpgrade = createMemo((): VoiceModelUpgrade | null => {
+    const saved = settings();
+    if (!saved || serverDictates()) return null;
+    const upgrade = resolveVoiceModelUpgrade(saved, listen.preferredLanguages());
+    if (!upgrade || isVoiceModelBannerDismissed(upgrade.fromModelId, upgrade.toModelId)) return null;
+    if (store().state.statuses[upgrade.toModelId]?.phase === "downloading") return null;
+    return upgrade;
+  });
+  const suggestedUpgradeReady = () => {
+    const upgrade = suggestedUpgrade();
+    return upgrade ? store().state.statuses[upgrade.toModelId]?.phase === "ready" : false;
+  };
+  const applySuggestedUpgrade = (upgrade: VoiceModelUpgrade) => {
+    markVoiceModelToastShown(upgrade.fromModelId, upgrade.toModelId);
+    const currentStore = store();
+    const saved = currentStore.state.settings;
+    const preferredLanguages =
+      upgrade.toModelId === "tinyasr" && saved && saved.preferredLanguages === null && upgrade.languages.length > 0
+        ? [...upgrade.languages]
+        : undefined;
+    const phase = currentStore.state.statuses[upgrade.toModelId]?.phase;
+    void currentStore.useModel(upgrade.toModelId, preferredLanguages).then((ok) => {
+      if (ok && (phase === "missing" || phase === "error")) currentStore.download(upgrade.toModelId);
+    });
+  };
+  const dismissSuggestedUpgrade = (upgrade: VoiceModelUpgrade) => {
+    dismissVoiceModelBanner(upgrade.fromModelId, upgrade.toModelId);
+  };
+  const autoUpdateEnabled = () => {
+    const saved = settings();
+    return saved ? voiceAutoUpdateEnabled(saved) : true;
+  };
+
   return {
     ...listen,
     shownLanguage,
@@ -331,5 +384,63 @@ export function useVoiceLanguageState(store: () => SettingsVoiceStore) {
     languageLocked,
     chooseLanguage,
     tinyAsrControls,
+    suggestedUpgrade,
+    suggestedUpgradeReady,
+    applySuggestedUpgrade,
+    dismissSuggestedUpgrade,
+    autoUpdateEnabled,
   };
+}
+
+export function VoiceModelUpgradeBanner(props: {
+  upgrade: VoiceModelUpgrade;
+  ready: boolean;
+  disabled: boolean;
+  class?: string | undefined;
+  onSwitch: () => void;
+  onDismiss: () => void;
+}): JSX.Element {
+  const text = useText();
+  const { t } = text;
+  const copy = () => voiceModelUpgradeText(props.upgrade, props.ready, text);
+  const actionLabel = () => (props.ready ? t("settings.voice.model.use") : t("common.download"));
+  const actionAriaLabel = () =>
+    t(props.ready ? "settings.voice.model.useLabel" : "settings.voice.model.downloadLabel", {
+      name: props.upgrade.toName,
+    });
+  const bannerClass = () => (props.class ? `voice-upgrade-banner ${props.class}` : "voice-upgrade-banner");
+  return (
+    <Alert tone="neutral" role="status" class={bannerClass()} data-settings-row="settings.voice.model.upgrade">
+      <AlertIcon class="voice-upgrade-banner-icon">
+        <Sparkles aria-hidden="true" />
+      </AlertIcon>
+      <AlertContent>
+        <AlertTitle>{copy().title}</AlertTitle>
+        <AlertDescription>{copy().description}</AlertDescription>
+      </AlertContent>
+      <AlertActions>
+        <Button
+          size="sm"
+          type="button"
+          aria-label={actionAriaLabel()}
+          disabled={props.disabled}
+          onClick={() => props.onSwitch()}
+        >
+          <Show when={!props.ready}>
+            <Download aria-hidden="true" />
+          </Show>
+          {actionLabel()}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          type="button"
+          aria-label={t("common.close")}
+          onClick={() => props.onDismiss()}
+        >
+          <X aria-hidden="true" />
+        </Button>
+      </AlertActions>
+    </Alert>
+  );
 }

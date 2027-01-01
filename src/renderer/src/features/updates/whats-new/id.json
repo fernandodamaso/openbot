@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.99.0",
+    "date": "2027-01-01",
+    "notices": [
+      "Perbarui server yang Anda ikuti ke versi 0.99.0 untuk menggunakan fitur dan perbaikan server baru.",
+      "Jika agen Claude berpindah dari Opus ke model lain, pilih Opus lagi. Opus kembali ada di pemilih model untuk paket Claude Max dan Ultra."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Biarkan agen bekerja di komputer Anda yang lain. Fitur ini eksperimental. Tambahkan VPS, PC, atau laptop di Pengaturan server > Berbagi, lalu pilih di pemilih model agen Claude atau ChatGPT. Pekerjaan tetap berjalan saat komputer ini tidur.",
+          "Bicaralah dengan agen Claude, GPT, dan Gemini lewat Suara cepat. Model cepat menjawab dalam sekejap sementara agen Anda mengerjakan tugasnya. Aktifkan di Pengaturan > Suara.",
+          "Biarkan agen di server yang Anda ikuti menjelajah lewat komputer Anda. Aktifkan “Jelajahi lewat komputer saya” di pengaturan agen. Ini berlaku untuk semua agen di server itu.",
+          "Lompat ke tanggal sebelumnya di obrolan agen yang panjang. Klik penanda tanggal di samping obrolan.",
+          "Hubungkan Google Search Console di Marketplace > Aplikasi. Agen dapat membaca klik, tayangan, dan posisi Anda di Google Search.",
+          "Beri agen Anda gaya avatar baru, Bercahaya. Di Pengaturan bawaan agen, Anda dapat menetapkan satu gaya untuk semua agen.",
+          "Gunakan OpenBot dalam bahasa Ceko."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Pengaturan notifikasi lebih sederhana. Pilih sekali saja hal yang ingin diberitahukan OpenBot, lalu tambahkan pengecualian untuk server, agen, atau saluran. Anda juga dapat menjeda semua notifikasi selama 1 jam atau sampai besok.",
+          "Semua kartu di obrolan kini memakai desain yang bersih dan seragam. Pertanyaan, izin, dan permintaan masuk lebih mudah dibaca dan dijawab.",
+          "Balasan email sekarang dimulai dengan orang yang sama di Cc. Untuk membalas pengirim saja, klik “Balas hanya …” di baris Cc.",
+          "Avatar agen baru dibuat dari namanya. Anda juga dapat memilih wajah dari daftar atau mendapatkan wajah acak.",
+          "Aplikasi desktop membacakan balasan dengan Pokka Mini secara default. Aplikasi mulai berbicara lebih cepat. Jika Anda sudah memilih atau mengunduh model suara, OpenBot tetap menggunakannya."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agen kembali memberi balasan yang lebih singkat dan alami. Sejak 0.97.0, agen sering menambahkan tabel, peringatan, dan latar belakang yang tidak Anda minta.",
+          "Glide lebih jarang berhenti dengan error. Saat sebuah aplikasi menolak langkah, Glide mencoba cara lain atau memberi tahu Anda langkah yang harus dilakukan.",
+          "Agen Claude dapat kembali membuka berkas besar dari aplikasi yang terhubung, misalnya PDF hasil pindai dari Google Drive.",
+          "Alur kerja email tidak lagi melewatkan email yang terlambat dikembalikan oleh server email. Alur kerja itu juga berfungsi dengan 163.com dan server email serupa.",
+          "Wisper menambahkan spasi di antara teks yang Anda diktekan secara berurutan. Di Mac, Wisper tidak lagi menulis teks dua kali di beberapa editor web.",
+          "Obrolan tidak lagi melompat saat Anda membuka agen atau saluran lain selagi panel samping terbuka."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.1",
     "date": "2026-12-31",
     "notices": [

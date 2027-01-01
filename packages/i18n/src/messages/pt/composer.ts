@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Você está editando uma mensagem na fila. Salve ou cancele a edição para permitir a execução.",
   "composer.queueEdit.cancel": "Cancelar edição",
+  "composer.queueEdit.discardBody":
+    "Você está editando outra mensagem na fila. As alterações não salvas dela serão perdidas.",
   "composer.feedbackFix.body":
     "Corrigindo o relato #{number}. Envie a solicitação ou cancele para manter o relato como está.",
   "composer.feedbackFix.cancel": "Cancelar",
@@ -186,6 +188,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Falha ao preparar o modelo de voz. Tente de novo.",
   "composer.voice.noSpeechRecorded": "Não foi gravada nenhuma fala.",
   "composer.voice.noSpeechDetected": "Não foi detectada nenhuma fala.",
+  "composer.voice.notUnderstood": "Desculpe, não entendi. Fale de novo, por favor.",
   "composer.voice.otherLanguageOffer":
     "O ditado instala inglês e o idioma escolhido por padrão. Se você falou outro idioma, selecione-o para instalar o pacote ({size}).",
   "composer.voice.transcriptTooShort": "Só uma pequena parte desta gravação foi transcrita.",
@@ -206,6 +209,7 @@ export const messages = {
   "composer.error.changeModel": "Não foi possível trocar o modelo. Tente novamente.",
   "composer.error.changeEffort": "Falha ao alterar o esforço. Tente de novo.",
   "composer.error.changeFastMode": "Não foi possível alterar o modo rápido. Tente novamente.",
+  "composer.error.changeDaybreak": "Não foi possível alterar o Daybreak. Tente novamente.",
   "composer.fastMode.confirmTitle": "Ativar o modo rápido?",
   "composer.fastMode.confirmDescription":
     "O Claude responde mais rápido, mas cada token custa mais. Com uma assinatura do Claude, o modo rápido sempre usa créditos de uso, mesmo quando o seu plano ainda tem uso disponível.",
@@ -251,6 +255,15 @@ export const messages = {
   "composer.picker.section.tabs": "Abas do navegador",
   "composer.picker.section.threads": "Tópicos",
   "composer.picker.section.messages": "Nas mensagens",
+  "composer.runner.label": "Executa em",
+  "composer.runner.menu": "Computador deste chat",
+  "composer.runner.copying": "Copiando arquivos {done}/{total}",
+  "composer.runner.offline": "Offline",
+  "composer.runner.update": "Precisa de atualização",
+  "composer.runner.off": "Não é um runner",
+  "composer.runner.noProvider": "Sem provedor de IA",
+  "composer.runner.removed": "Computador removido",
+  "composer.runner.changeFailed": "Não foi possível mudar o computador.",
   "composer.token.tab": "Aba do navegador {name}",
   "composer.token.thread": "Tópico {name}",
   "composer.token.unavailableTab": "Aba do navegador fechada {name}",

@@ -124,6 +124,7 @@ export const messages = {
   "agentSettings.groups.brain": "Mente",
   "agentSettings.groups.knows": "Cosa sa",
   "agentSettings.groups.does": "Cosa fa",
+  "agentSettings.groups.browser": "Browser",
   "agentSettings.groups.rules": "Regole",
   "agentSettings.saveFailed": "Impossibile salvare le impostazioni dell’agente.",
   "agentSettings.voice.title": "Voce",
@@ -169,6 +170,7 @@ export const messages = {
   "agentSettings.avatar.style": "Stile dell'avatar",
   "agentSettings.avatar.stylePlush": "Peluche",
   "agentSettings.avatar.styleFlat": "Piatto",
+  "agentSettings.avatar.styleGlow": "Luminoso",
   "agentSettings.avatar.shapes": "Forme dell’avatar",
   "agentSettings.avatar.shapeOption": "Forma {number}",
   "agentSettings.avatar.eyes": "Occhi",
@@ -344,6 +346,19 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "Inserisci un indirizzo server http:// o https://.",
   "agentSettings.memorySource.bankInvalid": "Inserisci un nome più corto per la banca memoria.",
   "agentSettings.memorySource.readFailed": "Impossibile leggere l'impostazione della memoria.",
+  "agentSettings.browserComputer.label": "Naviga tramite il mio computer",
+  "agentSettings.browserComputer.memberLabel": "Naviga tramite il computer di un membro",
+  "agentSettings.browserComputer.off":
+    "Gli agenti navigano dal server. Attiva l’opzione per far navigare tutti gli agenti di questo server tramite la connessione Internet di questo computer mentre OpenBot è aperto.",
+  "agentSettings.browserComputer.online":
+    "{computer} è online. Tutti gli agenti di questo server navigano tramite questo computer.",
+  "agentSettings.browserComputer.offline":
+    "{computer} è offline. Gli agenti navigano dal server finché non torna online.",
+  "agentSettings.browserComputer.desktopOnly":
+    "Gli agenti navigano dal server. Per usare il tuo computer, attiva l’opzione nell’app desktop di OpenBot.",
+  "agentSettings.browserComputer.ownProxy":
+    "Questo profilo del browser ha un proprio proxy, {proxy}. Non usa il computer.",
+  "agentSettings.browserComputer.failed": "Impossibile cambiare la connessione del browser.",
   "agentSettings.browserProfile.label": "Profilo del browser",
   "agentSettings.browserProfile.shared": "Condiviso",
   "agentSettings.browserProfile.agent": "Solo questo agente",

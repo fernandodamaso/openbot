@@ -76,6 +76,7 @@ export function startTestScheduler(
     queueHold: () => null,
     scheduleDrain: ignore,
     endStarts: () => undefined,
+    releaseStarts: () => undefined,
     interrupt: () => Effect.void,
     waitThread: () => null,
     reportThreadHasRoom: () => true,

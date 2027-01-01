@@ -167,7 +167,11 @@ export function LicenseSection(props: LicenseSectionProps): JSX.Element {
     >
       {(current) => (
         <>
-          <SettingsSection title={t("billing.license.title")} description={t("billing.license.description")}>
+          <SettingsSection
+            data-settings-row="billing.license.title"
+            title={t("billing.license.title")}
+            description={t("billing.license.description")}
+          >
             <div class="billing-license">
               <Show when={dialogShowsError() ? null : props.store.state.actionError}>
                 {(message) => (
@@ -344,7 +348,11 @@ function LicenseLoadError(props: { message: string; store: LicenseStore }): JSX.
   const { t } = useText();
   return (
     <>
-      <SettingsSection title={t("billing.license.title")} description={t("billing.license.description")}>
+      <SettingsSection
+        data-settings-row="billing.license.title"
+        title={t("billing.license.title")}
+        description={t("billing.license.description")}
+      >
         <div class="billing-license">
           <LoadErrorAlert message={props.message} onRetry={() => void props.store.load()} />
         </div>

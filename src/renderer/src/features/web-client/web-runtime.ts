@@ -102,6 +102,7 @@ import type {
 import {
   canAdministerServer,
   DEFAULT_PROVIDER_ACCOUNT_ID,
+  decodeAgentCyberAccessModels,
   decodeAgentFastModels,
   decodeAgentModelInputs,
   decodeAgentModelListings,
@@ -126,12 +127,14 @@ import {
   isSidebarLayoutSnapshot,
   isTeamPresenceSnapshot,
   withAudioModels,
+  withCyberAccessPrograms,
   withFastServiceTiers,
   withFixedEffortModels,
   withKeptModels,
   withModelInputs,
   withModelListings,
   withModelSources,
+  withoutChannelVoiceRecording,
   withSteeringModels,
   withUsageCredits,
   withWorkspaceOnlyLimit,
@@ -155,6 +158,10 @@ import {
 import { AGENT_BACKGROUND_WORK_STOP_ROUTE } from "@openbot/contracts/team-protocol/agent-background-work-v1";
 import { AGENT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-colors-v1";
 import { AGENT_CREATE_OPERATION_CAPABILITY } from "@openbot/contracts/team-protocol/agent-create-operation-v1";
+import {
+  AGENT_CYBER_ACCESS_CAPABILITY,
+  AGENT_CYBER_ACCESS_ROUTES,
+} from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import {
   AGENT_FAST_MODE_CAPABILITY,
   AGENT_FAST_MODE_ROUTES,
@@ -273,6 +280,7 @@ import { FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1"
 import { FOLLOW_UPS_CAPABILITY } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import { INSTANCE_TRANSFER_FULL_COPY_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-full-copy-v1";
 import { INSTANCE_TRANSFER_LARGE_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-large-v1";
+import { LAYERED_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import type { LIVE_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/live-voice-v1";
 import {
   decodeCreditsHoldResponse,
@@ -298,7 +306,10 @@ import {
   MODEL_VISIBILITY_CAPABILITY,
   MODEL_VISIBILITY_ROUTES,
 } from "@openbot/contracts/team-protocol/model-visibility-v1";
-import { NOTIFICATION_RULES_CAPABILITY } from "@openbot/contracts/team-protocol/notification-rules-v1";
+import {
+  NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY,
+  NOTIFICATION_RULES_CAPABILITY,
+} from "@openbot/contracts/team-protocol/notification-rules-v1";
 import {
   decodePendingApprovalResponse,
   PENDING_APPROVAL_CAPABILITY,
@@ -1851,8 +1862,15 @@ export function createWebWorkspaceRuntime(
       async channelCommand(command) {
         if (command.type === "read" && lockedHostId)
           closeWebChatNotifications(lockedHostId, { channelId: command.channelId });
-        const channel = await channels.channelCommand(command);
-        if (command.type === "send") removeCompletedDrafts(command.attachmentDraftIds);
+        const channel = await channels.channelCommand(
+          capabilities.includes(LAYERED_VOICE_CAPABILITY) ? command : withoutChannelVoiceRecording(command),
+        );
+        if (command.type === "send")
+          removeCompletedDrafts(
+            command.voiceRecordingDraftId
+              ? [...command.attachmentDraftIds, command.voiceRecordingDraftId]
+              : command.attachmentDraftIds,
+          );
         return withChannelPicture(channel);
       },
       async setChannelImage({ channelId, image }) {
@@ -2398,13 +2416,19 @@ export function createWebWorkspaceRuntime(
     },
     async notificationRulesSettings(hostId) {
       if (hostId !== lockedHostId) return backgroundHosts().notificationRulesSettings(hostId);
-      if (!capabilities.includes(NOTIFICATION_RULES_CAPABILITY)) return { agents: [], channels: [], rules: null };
+      if (!capabilities.includes(NOTIFICATION_RULES_CAPABILITY))
+        return { agents: [], channels: [], rules: null, onlyMyAgents: false };
       const [rules, agents, list] = await Promise.all([
         runTeamEffect(readNotificationRules(teamApi).pipe(Effect.mapError((error) => error.cause))),
         syncedRead((state) => state.agents()) ?? readAgents(),
         readChannelList().catch((): ChannelSummary[] => []),
       ]);
-      return { agents, channels: list, rules };
+      return {
+        agents,
+        channels: list,
+        rules,
+        onlyMyAgents: capabilities.includes(NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY),
+      };
     },
     async setNotificationDefaults(hostId, input) {
       if (hostId !== lockedHostId) return backgroundHosts().setNotificationDefaults(hostId, input);
@@ -2425,7 +2449,7 @@ export function createWebWorkspaceRuntime(
       const [listed, metadata] = await Promise.all([
         request("GET", TEAM_API_ROUTES.agents.models),
         negotiatedCapabilities().then(async (negotiated) => {
-          const [fast, listings, steering, kept, inputs, hearing, fixedEfforts] = await Promise.all([
+          const [fast, listings, steering, kept, inputs, hearing, fixedEfforts, cyberAccess] = await Promise.all([
             negotiated.includes(AGENT_SPEED_CAPABILITY)
               ? request("POST", AGENT_SPEED_ROUTES.models, {}).then(decodeAgentFastModels, () => [])
               : negotiated.includes(AGENT_FAST_MODE_CAPABILITY)
@@ -2449,6 +2473,9 @@ export function createWebWorkspaceRuntime(
             negotiated.includes(AGENT_MODEL_FIXED_EFFORT_CAPABILITY)
               ? request("POST", AGENT_MODEL_FIXED_EFFORT_ROUTES.list, {}).then(decodeAgentSteeringModels, () => [])
               : [],
+            negotiated.includes(AGENT_CYBER_ACCESS_CAPABILITY)
+              ? request("POST", AGENT_CYBER_ACCESS_ROUTES.models, {}).then(decodeAgentCyberAccessModels, () => [])
+              : [],
           ]);
           return {
             fast,
@@ -2458,6 +2485,7 @@ export function createWebWorkspaceRuntime(
             inputs,
             hearing,
             fixedEfforts,
+            cyberAccess,
             workspaceOnlyLimit: negotiated.includes(WORKSPACE_ONLY_PROCESS_LIMIT_CAPABILITY),
           };
         }),
@@ -2469,7 +2497,10 @@ export function createWebWorkspaceRuntime(
             withSteeringModels(
               withKeptModels(
                 withModelListings(
-                  withFixedEffortModels(withFastServiceTiers(models, metadata.fast), metadata.fixedEfforts),
+                  withFixedEffortModels(
+                    withCyberAccessPrograms(withFastServiceTiers(models, metadata.fast), metadata.cyberAccess),
+                    metadata.fixedEfforts,
+                  ),
                   metadata.listings,
                 ),
                 metadata.kept,

@@ -7,6 +7,7 @@ import { loadSvg } from "../../avatar-canvas";
 import type { CardArt } from "./card-art";
 import { loadFeltCardArt } from "./felt-card-art";
 import { loadFlatCardArt } from "./flat-card-art";
+import { loadGlowCardArt } from "./glow-card-art";
 
 const { width: WIDTH, height: HEIGHT } = AGENT_TEMPLATE_CARD;
 const BODY = { y: 60, size: 510 };
@@ -46,7 +47,11 @@ export async function renderAgentTemplateCard(preview: AgentTemplatePreview): Pr
 function loadCardArt(preview: AgentTemplatePreview): Promise<CardArt> {
   const avatarColor = preview.avatarColor ?? null;
   const profile = bloubAvatarProfile(preview.avatarSeed, preview.avatarHue, avatarColor);
-  if (avatarStyleForSeed(preview.avatarSeed) === "flat") {
+  const style = avatarStyleForSeed(preview.avatarSeed);
+  if (style === "glow") {
+    return loadGlowCardArt(profile, { avatarSeed: preview.avatarSeed, avatarHue: preview.avatarHue, avatarColor });
+  }
+  if (style === "flat") {
     return loadFlatCardArt(profile, { seed: preview.avatarSeed, hue: preview.avatarHue, color: avatarColor });
   }
   return loadFeltCardArt(profile);

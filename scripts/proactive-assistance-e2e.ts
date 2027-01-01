@@ -2709,6 +2709,81 @@ try {
   assert.equal(starts.length, uzReviews);
   pass("Uzbek negations skip plans and active cancellations clear saved conflicts");
 
+  await reviewPlans(
+    ["Můj vlak přijede do Prahy zítra ve 14:20.", "Zítra ve 13:35 mám v Praze schůzku."],
+    "cs",
+    schedules.en,
+    corrected("cs"),
+  );
+  await reviewPlans(
+    ["Můj vlak přijíždí do Berlína zítra ve 14:20.", "Zítra ve 13:35 mám v Berlíně schůzku."],
+    "cs",
+    schedules.en,
+    corrected("cs"),
+  );
+  await reviewPlans(
+    ["Zítra ve 14:20 přiletím do Prahy.", "Zítra ve 13:35 mám v Praze schůzku."],
+    "cs",
+    schedules.en,
+    corrected("cs"),
+  );
+  await reviewPlans(
+    ["Zítra ve 14:20 přilétám do Prahy.", "Zítra ve 13:35 se sejdeme v Praze."],
+    "cs",
+    schedules.en,
+    corrected("cs"),
+  );
+  await reviewPlans(
+    ["Zítra ve 14:20 přiletím do Prahy.", "Zítra ve 13:35 se potkáme v Praze."],
+    "cs",
+    schedules.en,
+    corrected("cs"),
+  );
+  await reviewPlans(
+    ["Zítra mám schůzku ve Vídni ve 13:35 a můj vlak přijede do Vídně ve 14:20."],
+    "cs",
+    schedules.en,
+    corrected("cs"),
+  );
+  await reviewPlans(
+    ["Jutro moje spotkanie w Berlinie jest o 13:35, a mój pociąg przyjeżdża do Berlina o 14:20."],
+    "pl",
+    schedules.en,
+    corrected("pl"),
+  );
+  await reviewPlans(
+    ["V sobotu ve 13:35 mám schůzku v Brně.", "V sobotu ve 14:20 přijedu do Prahy."],
+    "cs",
+    null,
+    null,
+    false,
+  );
+  await reviewPlans(
+    ["V sobotu ve 13:35 mám schůzku v Brně.", "V sobotu ve 14:20 přijedu do Brna."],
+    "cs",
+    schedules.en,
+    corrected("cs"),
+  );
+  await reviewPlans(
+    [
+      "Yarın Ankara'da Ali ve Mehmet ile saat 13:35'te toplantım var.",
+      "Yarın İstanbul'a Ali ve Mehmet ile saat 14:20'de varıyorum.",
+    ],
+    "tr",
+    null,
+    null,
+    false,
+  );
+  await reviewPlans([schedules.cs.arrival, "Zítra ve 13:35 v Berlíně nemám schůzku."], "cs", null, null, false);
+  await reviewPlans([schedules.cs.arrival, "Zítra ve 13:35 se v Berlíně nemůžu sejít."], "cs", null, null, false);
+  await reviewPlans(schedules.cs.another, "cs", schedules.cs, schedules.cs);
+  const csReviews = starts.length;
+  say("Schůzku jsem zrušil.");
+  await fire();
+  assert.deepEqual((await snapshot()).offers, []);
+  assert.equal(starts.length, csReviews);
+  pass("Czech declensions, negations, and cancellations behave like other languages");
+
   for (const word of ["sana", "sini", "situ"]) {
     const train = `Kereta saya ke Berlin tiba di ${word} besok pukul 14.20.`;
     const meeting = `Besok saya ke Jakarta dan bertemu Kai di ${word} pukul 13.35.`;

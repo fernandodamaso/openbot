@@ -33,6 +33,8 @@ export const messages = {
     "{provider} לא טען את הכלים של OpenBot, ולכן הסוכן הזה לא יכול להשתמש בהם או להגיע לחברי הצוות שלו. מדיניות צוות של {provider} יכולה לחסום שרתי MCP מקומיים. יש לבקש ממנהל הצוות לאפשר אותם, ואז לנסות שוב.",
   "error.provider.acpToolsNotLoaded":
     "{provider} הריץ את ההודעה הזו בלי הכלים של OpenBot, ולכן הסוכן לא יכול היה להגיע לחברי הצוות שלו, להשתמש בדפדפן או לצרף קבצים. יש לנסות שוב.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} לא הצליח לטעון את הכלים של OpenBot, ולכן ההודעה הזו לא התחילה ולא בוצעה שום עבודה. יש להמתין רגע ואז לנסות שוב.",
   "error.provider.acpToolsMissingInChat":
     "{provider} לא טען את הכלים של OpenBot בצ׳אט הזה, ולכן הסוכן לא יכול כאן להגיע לחברי הצוות שלו, להשתמש בדפדפן או לצרף קבצים. יש להתחיל צ׳אט חדש כדי לטעון אותם שוב.",
   "error.provider.acpRefusesOpenBotTools":
@@ -182,6 +184,8 @@ export const messages = {
     "Codex CLI נמצא אך לא ניתן להפעיל אותו. יש להריץ `codex --version` בטרמינל חדש.",
   "error.provider.codexManagedNotStarted": "ChatGPT הורד אך לא ניתן להפעיל אותו. יש להוריד אותו שוב ב-OpenBot.",
   "error.provider.codexMissing": "ChatGPT לא הורד. יש להוריד אותו ב-OpenBot כדי להמשיך.",
+  "error.provider.codexToolHostMissing":
+    "ל-Codex חסר רכיב שנדרש להרצת פקודות. בהגדרות השרת > ספקים > ChatGPT, יש להשתמש בגרסה של OpenBot, או להתקין שוב את Codex. לאחר מכן יש לשלוח שוב את ההודעה. בשרת, בעלים או מנהל עושים זאת.",
   "error.provider.claudeOutdated": "Claude Code {version} ישן מדי. OpenBot דורש גרסה 2.1.232 ומעלה.",
   "error.provider.claudeNotStarted": "Claude CLI נמצא אך לא ניתן להפעיל אותו.",
   "error.provider.claudeNotStartedHint":
@@ -223,6 +227,8 @@ export const messages = {
     "{provider} לא מצליח להתחבר לשירות שלו. יש לבדוק את החיבור לאינטרנט ואז לרענן את הספקים.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} לא מצליח להתחבר לשירות שלו. יש לבדוק את החיבור לאינטרנט ואז לנסות שוב.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} לא מצליח להתחבר לשירות שלו. בדקו את החיבור לאינטרנט של המחשב שמריץ את הסוכן הזה, ואת ה-VPN, שרת ה-Proxy או חומת האש שבו, אם יש. ואז נסו שוב.\n{detail}",
   "error.provider.acpStartTimedOut": "{provider} לא סיים להתחיל תוך {seconds} שניות. ייתכן שהמחשב עמוס.",
   "error.provider.acpModelsTimedOut": "{provider} לא הציג את המודלים שלו תוך {seconds} שניות. ייתכן שהמחשב עמוס.",
   "error.provider.acpChatUnsupported":

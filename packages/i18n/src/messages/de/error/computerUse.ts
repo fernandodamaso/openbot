@@ -23,6 +23,8 @@ export const messages = {
     "Eine macOS-Meldung verdeckt diese Stelle. Beantworte sie und frag mich dann noch einmal.",
   "error.computerUse.backgroundDrag":
     "Ich kann in diesem Fenster nur mit deinem Mauszeiger ziehen. Ich habe angehalten.",
+  "error.computerUse.protectedApp":
+    "Ich kann OpenBot, Passwortmanager, Terminals sowie Systemeinstellungen und -werkzeuge nicht steuern. Bitte führe diesen Schritt selbst aus.",
   "error.computerUse.limit": "Ich habe die Aufgabe angehalten. Bitte mich, fortzufahren.",
   "error.computerUse.noDriver": "Dieser Computer hat keinen Treiber für die Computersteuerung.",
   "error.computerUse.socketPathTooLong":

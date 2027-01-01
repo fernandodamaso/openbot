@@ -6,6 +6,7 @@ import { AGENT_THREAD_READS_ROUTES } from "@openbot/contracts/team-protocol/agen
 import { BROWSER_APP_LINKS_ROUTES } from "@openbot/contracts/team-protocol/browser-app-links-v1";
 import { BROWSER_HTTP_SIGN_IN_ROUTES } from "@openbot/contracts/team-protocol/browser-http-sign-in-v1";
 import { BROWSER_PERMISSIONS_ROUTES } from "@openbot/contracts/team-protocol/browser-permissions-v1";
+import { CHANNEL_THREADS_ROUTES } from "@openbot/contracts/team-protocol/channel-threads-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
 import { FOCUS_USE_ROUTES } from "@openbot/contracts/team-protocol/focus-use-v1";
@@ -37,6 +38,7 @@ const READ_ONLY_POSTS: ReadonlySet<string> = new Set([
   CHANNEL_ROUTES.memories,
   CHANNEL_ROUTES.routines,
   CHANNEL_ROUTES.routineRuns,
+  CHANNEL_THREADS_ROUTES.list,
   CRM_ROUTES.overview,
   CRM_ROUTES.customers,
   CRM_ROUTES.payments,
@@ -76,6 +78,7 @@ export function syncWriteScopes(method: string, path: string): readonly SyncWrit
   if (READ_ONLY_POSTS.has(route)) return [];
   if (route.startsWith("/v1/workflows/")) return ["workflows"];
   if (route.startsWith(`${CHANNEL_ROUTES.list}/`)) return ["channels"];
+  if (route === CHANNEL_THREADS_ROUTES.command) return ["channels"];
   if (WORKSPACE_WRITE_PREFIXES.some((prefix) => route.startsWith(prefix))) return ["workspace"];
   return SYNC_WRITE_SCOPES;
 }

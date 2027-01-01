@@ -110,6 +110,7 @@ export function FollowUpSources(
     const { settings } = server.snapshot;
     if (!server.snapshot.included || !settings.enabled || !props.preferences.enabled) return t("followUps.paused");
     const sources = [t("followUps.agentChats")];
+    if (server.snapshot.channels?.some((channel) => channel.included)) sources.push(t("followUps.channels"));
     if (settings.topics.includes("waiting")) {
       if (settings.mailboxId || server.controls?.mailboxes.length) sources.push(t("email.page.title"));
       if (settings.github) sources.push(t("connector.github.title"));

@@ -130,7 +130,8 @@ function serviceStepTimes(): { step: ServiceStep; ms: number }[] {
 
 export class StartupTiming {
   readonly #options: StartupTimingOptions;
-  #startKind: StartKind = "unknown";
+  #startKind: StartKind | null = null;
+  #sendWaits = false;
   #workspaceReadyMs: number | null = null;
   #rendererLoaded = false;
   #timer: NodeJS.Timeout | null = null;
@@ -145,6 +146,7 @@ export class StartupTiming {
     const saved = yield* readPreferenceFile(path, decodeSavedStart).pipe(Effect.catch(() => Effect.succeed(null)));
     const now = Date.now();
     this.#startKind = startKind(saved, this.#options.appVersion, now - uptime() * 1_000);
+    if (this.#sendWaits) this.#send();
     yield* writePreferenceFile(path, { version: 1, appVersion: this.#options.appVersion, startedAt: now }).pipe(
       Effect.ignore,
     );
@@ -175,6 +177,10 @@ export class StartupTiming {
 
   #send(): void {
     if (this.#sent) return;
+    if (this.#startKind === null) {
+      this.#sendWaits = true;
+      return;
+    }
     this.#sent = true;
     if (this.#timer) clearTimeout(this.#timer);
     this.#timer = null;

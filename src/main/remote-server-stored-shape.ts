@@ -14,7 +14,9 @@ import {
   CLIENT_COMPUTER_ACCESS,
   CLIENT_COMPUTER_LIMITS,
   type ClientComputerAccess,
+  type ClientComputerUnattended,
   clientComputerName,
+  decodeClientComputerUnattended,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
 import {
   optionalServerAppearanceField,
@@ -60,6 +62,7 @@ export interface StoredAccountServers {
   activeServerId: string;
   servers: StoredRemoteServer[];
   computerSharing: Record<string, ClientComputerAccess>;
+  computerUnattended: Record<string, ClientComputerUnattended>;
 }
 
 export interface StoredRemoteServers {
@@ -73,6 +76,7 @@ export interface StoredRemoteServers {
   serverNotifications: Record<string, StoredServerNotifications>;
   browserEgressServerIds: string[];
   computerSharing: Record<string, ClientComputerAccess>;
+  computerUnattended: Record<string, ClientComputerUnattended>;
   computerId: string | null;
   computerName: string | null;
   unreadableServers: PreservedRemoteServer[];
@@ -87,6 +91,17 @@ function readComputerSharing(value: unknown): Record<string, ClientComputerAcces
   return sharing;
 }
 
+function readComputerUnattended(value: unknown): Record<string, ClientComputerUnattended> {
+  const unattended: Record<string, ClientComputerUnattended> = {};
+  if (!isDynamicRecord(value)) return unattended;
+  for (const [serverId, agents] of Object.entries(value)) {
+    try {
+      unattended[serverId] = decodeClientComputerUnattended(agents);
+    } catch {}
+  }
+  return unattended;
+}
+
 function readOtherAccounts(value: unknown): Record<string, StoredAccountServers> {
   if (!isDynamicRecord(value)) return {};
   return Object.fromEntries(
@@ -99,6 +114,7 @@ function readOtherAccounts(value: unknown): Record<string, StoredAccountServers>
             activeServerId: entry.activeServerId,
             servers: entry.servers.map(readStoredRemoteServer).filter((server) => server !== null),
             computerSharing: readComputerSharing(entry.computerSharing),
+            computerUnattended: readComputerUnattended(entry.computerUnattended),
           },
         ],
       ];
@@ -132,6 +148,7 @@ export function emptyStoredRemoteServers(): StoredRemoteServers {
     serverNotifications: {},
     browserEgressServerIds: [],
     computerSharing: {},
+    computerUnattended: {},
     computerId: null,
     computerName: null,
     unreadableServers: [],
@@ -173,6 +190,7 @@ export function readStoredRemoteServers(value: unknown): StoredRemoteServers | n
       ? value.browserEgressServerIds.filter(isString)
       : [],
     computerSharing: readComputerSharing(value.computerSharing),
+    computerUnattended: readComputerUnattended(value.computerUnattended),
     computerId: readComputerId(value.computerId),
     computerName: readComputerName(value.computerName),
     unreadableServers,
@@ -189,6 +207,7 @@ export function serializeStoredRemoteServers(state: StoredRemoteServers): {
   serverNotifications: Record<string, StoredServerNotifications>;
   browserEgressServerIds: string[];
   computerSharing: Record<string, ClientComputerAccess>;
+  computerUnattended: Record<string, ClientComputerUnattended>;
   computerId?: string;
   computerName?: string;
   accountId?: string;
@@ -223,6 +242,7 @@ export function serializeStoredRemoteServers(state: StoredRemoteServers): {
     serverNotifications: state.serverNotifications,
     browserEgressServerIds: state.browserEgressServerIds,
     computerSharing: state.computerSharing,
+    computerUnattended: state.computerUnattended,
     ...(state.computerId === null ? {} : { computerId: state.computerId }),
     ...(state.computerName === null ? {} : { computerName: state.computerName }),
     ...(state.accountId === null ? {} : { accountId: state.accountId }),

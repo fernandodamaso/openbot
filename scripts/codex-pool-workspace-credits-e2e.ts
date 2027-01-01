@@ -8,6 +8,7 @@ import { isDeepStrictEqual } from "node:util";
 import {
   AGENT_PROVIDERS,
   type AgentEvent,
+  accountModelAccessPrograms,
   accountModelSpeed,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   modelSwitchReason,
@@ -71,11 +72,28 @@ const CATALOG = [
 ];
 const FAST_TIER = { id: "priority", name: "Fast" };
 const ULTRAFAST_TIER = { id: "ultrafast", name: "Ultrafast" };
-const catalogWithSpeeds = (serviceTiers: { id: string; name: string }[]) =>
-  CATALOG.map((item) => (item.model === BACKED_MODEL ? { ...item, serviceTiers } : item));
+const catalogWithOptions = (
+  serviceTiers: { id: string; name: string }[],
+  daybreakCyber: string[],
+  enrollmentBlocked = false,
+) =>
+  CATALOG.map((item) => {
+    if (item.model === BACKED_MODEL)
+      return {
+        ...item,
+        serviceTiers,
+        availableAccessPrograms: { cyber: daybreakCyber, daybreakAvailability: "available" },
+      };
+    if (item.model === MEMBER_MODEL && enrollmentBlocked)
+      return {
+        ...item,
+        availableAccessPrograms: { cyber: ["standard", "daybreakBlue"], daybreakAvailability: "enrollmentRequired" },
+      };
+    return item;
+  });
 const ACCOUNT_CATALOGS = {
-  default: catalogWithSpeeds([FAST_TIER]),
-  second: catalogWithSpeeds([FAST_TIER, ULTRAFAST_TIER]),
+  default: catalogWithOptions([FAST_TIER], ["standard", "daybreakBlue"], true),
+  second: catalogWithOptions([FAST_TIER, ULTRAFAST_TIER], ["standard", "daybreakBlue", "daybreakRed"]),
 };
 
 const FAKE_CODEX = fakeCodexProgram({
@@ -113,7 +131,7 @@ const weeklyWindow = () => {
       const text = inputText(message);
       const marked = text.includes(${JSON.stringify(MARK)});
       const empty = marked && emptyAccount() === account && params.model !== ${JSON.stringify(BACKUP_MODEL)};
-      appendFileSync(${JSON.stringify(turnLog)}, JSON.stringify({ account, turnId, marked, empty, pictureNote: text.includes("<openbot_picture_access>") }) + "\\n");
+      appendFileSync(${JSON.stringify(turnLog)}, JSON.stringify({ account, model: params.model ?? null, turnId, marked, empty, pictureNote: text.includes("<openbot_picture_access>"), cyberAccessProgram: params.cyberAccessProgram ?? null, hasCyberAccessProgram: Object.prototype.hasOwnProperty.call(params, "cyberAccessProgram") }) + "\\n");
       startTurn(message, turnId);
       return setTimeout(() => {
         if (empty) {
@@ -138,10 +156,13 @@ const weeklyWindow = () => {
 
 interface TurnLog {
   account: "default" | "second";
+  model: string | null;
   turnId: string;
   marked: boolean;
   empty: boolean;
   pictureNote: boolean;
+  cyberAccessProgram: string | null;
+  hasCyberAccessProgram: boolean;
 }
 
 interface CaseResult {
@@ -278,6 +299,54 @@ try {
         { id: BACKED_MODEL, fastServiceTier: FAST_TIER.id, ultrafastServiceTier: ULTRAFAST_TIER.id },
       ]),
     { sharedModel, speeds },
+  );
+  const memberModel = agents.listModels().find((model) => model.provider === "codex" && model.id === MEMBER_MODEL);
+  const accessPrograms = [DEFAULT_PROVIDER_ACCOUNT_ID, second.id].map((id) =>
+    accountModelAccessPrograms(codexAccounts(), id, BACKED_MODEL),
+  );
+  pass(
+    "model/list decodes per-account Daybreak programs and ignores enrollment-blocked models",
+    isDeepStrictEqual(sharedModel?.cyberAccessPrograms, ["standard", "daybreakBlue"]) &&
+      memberModel?.cyberAccessPrograms === undefined &&
+      isDeepStrictEqual(accessPrograms, [
+        undefined,
+        { id: BACKED_MODEL, cyberAccessPrograms: ["standard", "daybreakBlue", "daybreakRed"] },
+      ]),
+    { sharedModel, memberModel, accessPrograms },
+  );
+
+  const daybreakAgent = await create("DaybreakAgent");
+  const sendDaybreakTurn = async (text: string) => {
+    const before = turnLogs().length;
+    await runCauseEffect(agents.sendMessage({ agentId: daybreakAgent, text }));
+    await waitFor(`daybreak turn: ${text}`, () => turnLogs().length > before && idle(daybreakAgent));
+    return turnLogs().at(-1);
+  };
+  await runCauseEffect(
+    agents.updateAgent({ agentId: daybreakAgent, provider: "codex", model: BACKED_MODEL, providerAccountId: null }),
+  );
+  const defaultTurn = await sendDaybreakTurn("Default standard turn");
+  await runCauseEffect(agents.updateAgent({ agentId: daybreakAgent, cyberAccessProgram: "daybreakBlue" }));
+  const blueTurn = await sendDaybreakTurn("Explicit blue turn");
+  await runCauseEffect(agents.updateAgent({ agentId: daybreakAgent, cyberAccessProgram: "daybreakRed" }));
+  const blockedRedTurn = await sendDaybreakTurn("Red on blue-only account");
+  await runCauseEffect(agents.updateAgent({ agentId: daybreakAgent, providerAccountId: second.id }));
+  const allowedRedTurn = await sendDaybreakTurn("Red on red-approved account");
+  await runCauseEffect(agents.updateAgent({ agentId: daybreakAgent, model: MEMBER_MODEL }));
+  const ineligibleModelTurn = await sendDaybreakTurn("Model without Daybreak");
+  await runCauseEffect(
+    agents.updateAgent({ agentId: daybreakAgent, model: BACKED_MODEL, cyberAccessProgram: "standard" }),
+  );
+  const resetStandardTurn = await sendDaybreakTurn("Reset to standard");
+  pass(
+    "turn/start sends explicit cyberAccessProgram only when the active account and model allow it, without auto-escalation",
+    defaultTurn?.cyberAccessProgram === "standard" &&
+      blueTurn?.cyberAccessProgram === "daybreakBlue" &&
+      blockedRedTurn?.cyberAccessProgram === "standard" &&
+      allowedRedTurn?.cyberAccessProgram === "daybreakRed" &&
+      ineligibleModelTurn?.hasCyberAccessProgram === false &&
+      resetStandardTurn?.cyberAccessProgram === "standard",
+    { defaultTurn, blueTurn, blockedRedTurn, allowedRedTurn, ineligibleModelTurn, resetStandardTurn },
   );
 
   const withRoom = () => agents.getRuntimeSnapshot().agentsWithPoolRoom ?? [];

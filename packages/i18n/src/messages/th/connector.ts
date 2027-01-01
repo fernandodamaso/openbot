@@ -425,6 +425,7 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "ผู้ติดต่อและกลุ่มเหล่านี้มอบงานให้เอเจนต์ของคุณได้",
   "connector.whatsapp.sendersEmpty": "มีเพียงคุณที่เขียนได้ เพิ่มผู้ติดต่อหรือกลุ่ม",
   "connector.whatsapp.sendersLimit": "หมายเลขหนึ่งอนุญาตผู้ติดต่อและกลุ่มได้สูงสุด {count} รายการ",
+  "connector.whatsapp.sendersPaused": "หมายเลขนี้หยุดชั่วคราวอยู่ หากต้องการเพิ่มกลุ่ม ให้คลิก “{action}” ก่อน",
   "connector.whatsapp.senderGroup": "กลุ่ม",
   "connector.whatsapp.removeSender": "นำออก",
   "connector.whatsapp.senderAccess": "การเข้าถึงของ {name}",

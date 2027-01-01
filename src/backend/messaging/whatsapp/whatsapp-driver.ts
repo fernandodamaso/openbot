@@ -46,6 +46,7 @@ import {
   WhatsAppRefusedError,
   WhatsAppSentIds,
 } from "../messaging-types";
+import type { VoiceWaveformReader } from "../voice-notes";
 import { WhatsAppArchive } from "./whatsapp-archive";
 import {
   userJid,
@@ -54,7 +55,7 @@ import {
   whatsAppQuoteId,
   whatsAppThreadKey,
 } from "./whatsapp-events";
-import { downloadWhatsAppMedia, playsAsVoiceMessage } from "./whatsapp-media";
+import { downloadWhatsAppMedia, playsAsVoiceMessage, recordingWaveform } from "./whatsapp-media";
 import { whatsAppApprovalMenu } from "./whatsapp-menu";
 import { WHATSAPP_TEXT_LIMIT, whatsAppChunks, whatsAppText } from "./whatsapp-render";
 import type { WhatsAppConnectionHandle, WhatsAppRuntime } from "./whatsapp-runtime";
@@ -113,6 +114,11 @@ function voiceMessage(path: string): AnyMessageContent {
   return { audio: { url: path }, ptt: true, mimetype: "audio/ogg; codecs=opus" };
 }
 
+function withWaveform(content: AnyMessageContent, waveform: Uint8Array): AnyMessageContent {
+  const voice = { ...content, waveform };
+  return voice;
+}
+
 export interface WhatsAppCredentials {
   storeId: string;
   storeKey: Uint8Array;
@@ -165,13 +171,15 @@ class WhatsAppAdapter implements MessagingAdapter {
   readonly searchesHistory = true;
   readonly #runtime: WhatsAppRuntime;
   readonly #credentials: WhatsAppCredentials;
+  readonly #waveform: VoiceWaveformReader | undefined;
   #opened: WhatsAppConnectionHandle | null = null;
   readonly #sentAt = new Map<string, number>();
   #accounts: { socket: WhatsAppSocket; numbers: Map<string, string> } | null = null;
 
-  constructor(runtime: WhatsAppRuntime, credentials: WhatsAppCredentials) {
+  constructor(runtime: WhatsAppRuntime, credentials: WhatsAppCredentials, waveform?: VoiceWaveformReader) {
     this.#runtime = runtime;
     this.#credentials = credentials;
+    this.#waveform = waveform;
   }
 
   get #handle(): WhatsAppConnectionHandle {
@@ -345,7 +353,9 @@ class WhatsAppAdapter implements MessagingAdapter {
         Effect.gen({ self: this }, function* () {
           const content = yield* this.#fileContent(file);
           if (!content) return false;
-          const messageId = yield* this.#send(target, content);
+          const waveform =
+            this.#waveform && "audio" in content ? yield* recordingWaveform(file.path, this.#waveform) : null;
+          const messageId = yield* this.#send(target, waveform ? withWaveform(content, waveform) : content);
           if (messageId) firstId ??= messageId;
           return true;
         }),
@@ -799,15 +809,16 @@ function withMentions(text: string, jidOf: (tag: string) => string | null): { te
 
 export interface WhatsAppDriverOptions {
   runtime: WhatsAppRuntime;
+  waveform?: VoiceWaveformReader;
 }
 
 export function whatsAppDriver(options: WhatsAppDriverOptions): MessagingDriver {
-  const { runtime } = options;
+  const { runtime, waveform } = options;
   return {
     platform: "whatsapp",
     requiredCredential: "whatsappStoreKey",
     createAdapter(credentials) {
-      return new WhatsAppAdapter(runtime, whatsAppCredentials(credentials));
+      return new WhatsAppAdapter(runtime, whatsAppCredentials(credentials), waveform);
     },
     createTransport(credentials, identity) {
       const values = whatsAppCredentials(credentials);

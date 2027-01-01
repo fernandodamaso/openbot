@@ -61,6 +61,9 @@ export const messages = {
   "error.voice.live.limited":
     "라이브 음성이 한도에 도달했습니다. 나중에 다시 시도하거나, 음성으로 대화하려면 설정에서 라이브 음성을 끄세요.",
   "error.voice.live.off": "Codex 라이브 음성이 꺼져 있습니다. 설정 → 음성에서 켜세요.",
+  "error.voice.layered.off": "빠른 음성이 꺼져 있어요. 설정 → 음성에서 켜세요.",
+  "error.voice.layered.noModel":
+    "빠른 음성은 Claude, GPT, Gemini 에이전트에서만 작동해요. 이 에이전트의 제공업체가 연결되어 있는지 확인하세요.",
   "error.voice.geminiLive.off": "Gemini 라이브 음성이 꺼져 있어요. 설정 → 음성에서 켜세요.",
   "error.voice.geminiLive.serverKeyRequired":
     "이 서버에는 Gemini API 키가 없어요. 소유자나 관리자가 서버 설정 → 에이전트 기본값에서 추가할 수 있어요.",

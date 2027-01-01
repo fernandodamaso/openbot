@@ -13,7 +13,7 @@ import * as Device from "expo-device";
 import * as DocumentPicker from "expo-document-picker";
 import { Directory, File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { attachmentSizeBucket } from "@/features/analytics/events";
 import { reportMobileNotification, showFailureAlert } from "@/features/analytics/failure-reports";
 import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
@@ -22,6 +22,13 @@ import { isAndroid, isIOS } from "@/shared/lib/platform";
 import { readFileBase64 } from "@/shared/lib/read-file-base64";
 import { showPermissionSheet } from "@/shared/lib/state-feedback";
 import { useText } from "@/shared/lib/text";
+import { keptFileName } from "../model/composer-draft-files";
+import {
+  type ChatDraftTarget,
+  type DraftScreen,
+  openComposerDraftFiles,
+  saveComposerDraftFiles,
+} from "../model/composer-drafts";
 import { cropPage, liveDocumentScanAvailable, type ScannedPage, scanDocument } from "../model/document-scanner";
 import { type ImageDimensions, imageDimensions } from "../model/image-dimensions";
 import { fileLimitText } from "../model/large-files";
@@ -49,6 +56,12 @@ const INLINE_ATTACHMENT_BYTES = 10 * MOBILE_ATTACHMENT_BYTES;
 export interface ScanCrop {
   source: string;
   outline: number[][] | null;
+}
+
+interface AttachmentDraft {
+  chat: ChatDraftTarget;
+  focused: boolean;
+  editing: () => boolean;
 }
 
 let sharedImagesCleared = false;
@@ -107,6 +120,7 @@ export function useChatAttachments(
   persist?: (items: ChatAttachment[]) => Promise<void>,
   support?: () => AttachmentSupport,
   limit: () => number = () => INPUT_LIMITS.attachments,
+  draft?: AttachmentDraft,
 ) {
   const text = useText();
   const { t, errorMessage } = text;
@@ -130,9 +144,54 @@ export function useChatAttachments(
   const scanCrops = useRef(new Map<string, ScanCrop>());
   const sequence = useRef(initialItems.reduce((max, item) => Math.max(max, Number(item.id.split("-").at(-1)) || 0), 0));
   function replace(next: ChatAttachment[]) {
+    for (const item of itemsRef.current) {
+      const name = next.includes(item) ? undefined : keptFileName(item);
+      if (name) removedFiles.current.add(name);
+    }
     itemsRef.current = next;
     setItems(next);
+    saveDraft();
   }
+  const removedFiles = useRef(new Set<string>());
+  const draftScreen = useRef<DraftScreen>(Symbol());
+  const draftOpen = useRef(false);
+  const draftOpening = useRef<Promise<void>>(Promise.resolve());
+  function saveDraft() {
+    if (!draft || !draftOpen.current || draft.editing()) return;
+    saveComposerDraftFiles(draft.chat, draftScreen.current, itemsRef.current, removedFiles.current);
+    removedFiles.current.clear();
+  }
+  async function openDraft() {
+    if (!draft) return;
+    const opening = openComposerDraftFiles(draft.chat, draftScreen.current, () => itemsRef.current, draft.editing());
+    if (opening) {
+      draftOpen.current = false;
+      beginPreparing();
+      const { sent, restored, missing } = await opening.finally(endPreparing);
+      replace([...restored, ...itemsRef.current.filter((item) => !sent.has(item))]);
+      for (const { fileName } of missing) removedFiles.current.add(fileName);
+      const names = missing.map(({ name }) => name).join("\n");
+      if (names) showFailureAlert(undefined, "turn", names, t("mobile.chat.attachment.missing"));
+    }
+    draftOpen.current = true;
+    saveDraft();
+  }
+  const latestDraft = useRef({ draft, openDraft });
+  latestDraft.current = { draft, openDraft };
+  const draftFocused = draft?.focused ?? false;
+  const [queueOpenDraft] = useState(() => () => {
+    if (latestDraft.current.draft?.focused)
+      draftOpening.current = draftOpening.current.then(() => latestDraft.current.openDraft());
+  });
+  useEffect(() => {
+    if (draftFocused) queueOpenDraft();
+  }, [draftFocused, queueOpenDraft]);
+  useEffect(
+    () => () => {
+      if (latestDraft.current.draft?.editing()) draftScreen.current = Symbol();
+    },
+    [],
+  );
   async function persistItems(next: ChatAttachment[]) {
     if (persist) {
       beginPreparing();
@@ -461,7 +520,10 @@ export function useChatAttachments(
       void report(() => persistItems(itemsRef.current.filter((item) => item.id !== id)));
       mobileAnalytics.track("attachment_action", { action: "remove", result: "succeeded", attachment_count: 1 });
     },
-    clear: () => replace([]),
+    clear: () => {
+      replace([]);
+      queueOpenDraft();
+    },
     restore: (files: readonly ChatAttachment[]) =>
       replace([
         ...itemsRef.current,

@@ -1,12 +1,12 @@
 import {
   chosenSpeechVoice,
   cloudSpeechModel,
+  defaultPreferredLanguages,
   isElevenLabsSpeechVoice,
   isSpeechVoice,
   isXaiSpeechVoice,
   type SelectionSpeechControls,
   type SelectionSpeechKeys,
-  SPEECH_MODEL_ID,
   type SpeechKeyProvider,
   type SpeechModelId,
   VOICE_KEY_PROVIDER_NAMES,
@@ -41,7 +41,7 @@ import type { SettingsVoiceStore } from "./settings-voice-store";
 import { VoiceLanguagesDialog } from "./VoiceLanguagesDialog";
 import { type ModelState, VoiceModelSheet } from "./VoiceModelPicker";
 import { VoiceKeyRow } from "./VoiceModelRow";
-import { defaultPreferredLanguages, modelFullName, SPEAK_MODELS, SPEECH_VOICE_OPTIONS } from "./voice-model-catalog";
+import { modelFullName, SPEAK_MODELS, SPEECH_VOICE_OPTIONS } from "./voice-model-catalog";
 
 interface SettingsReadAloudTabProps {
   store: SettingsVoiceStore;
@@ -66,10 +66,10 @@ function ReaderControls(props: SettingsReadAloudTabProps) {
   const [panel, setPanel] = createSignal<ReaderPanel | null>(null);
   const controls = (): SelectionSpeechControls | null => {
     const saved = selectionSpeechControls();
-    const chat = props.store.state.speech.settings;
-    if (saved || !chat) return saved;
+    const { settings: chat, defaults } = props.store.state.speech;
+    if (saved || !chat || !defaults) return saved;
     const { speed, voice, elevenLabsVoice, xaiVoice } = chat;
-    return { modelId: SPEECH_MODEL_ID, speed, voice, elevenLabsVoice, xaiVoice };
+    return { modelId: defaults.modelId, speed, voice, elevenLabsVoice, xaiVoice };
   };
   const change = (patch: Partial<SelectionSpeechControls>) => {
     const current = controls();
@@ -85,8 +85,11 @@ function ReaderControls(props: SettingsReadAloudTabProps) {
     const current = controls();
     return current && chosenSpeechVoice(current);
   };
-  const modelId = () => controls()?.modelId ?? SPEECH_MODEL_ID;
-  const provider = () => cloudSpeechModel(modelId())?.provider;
+  const modelId = () => controls()?.modelId;
+  const provider = () => {
+    const id = modelId();
+    return id && cloudSpeechModel(id)?.provider;
+  };
   const needsKey = (name: SpeechKeyProvider) => keys()?.[name] === false;
   const modelName = () => {
     const model = SPEAK_MODELS.find((candidate) => candidate.id === modelId());
@@ -182,6 +185,7 @@ function ReaderControls(props: SettingsReadAloudTabProps) {
           kind="read"
           models={SPEAK_MODELS}
           languages={languages()}
+          recommendedId={props.store.state.speech.defaults?.recommendedModelId}
           state={modelState}
           onUse={(id) => {
             change({ modelId: id });

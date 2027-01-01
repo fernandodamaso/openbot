@@ -1156,6 +1156,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
   reportedRunIds?: readonly string[],
   email: WorkflowEmailAccess | null = null,
   approval: WorkflowEditApproval | null = null,
+  outsideWork: () => boolean = () => false,
 ) {
   if (!WORKFLOW_TOOL_NAMES.has(tool)) return null;
   if (!workflows) return yield* new ToolOperationFailed({ cause: new Error("Workflows are unavailable.") });
@@ -1258,7 +1259,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const planned = yield* plan(detail.graph, ops, tidy);
       const result = yield* workflows.saveGraph(
-        { workflowId, baseRevision: detail.revision, graph: planned.graph },
+        { workflowId, baseRevision: detail.revision, graph: planned.graph, outsideWork: outsideWork() },
         callerId,
       );
       if (result.ok) return { ...planned, revision: result.revision };
@@ -1314,7 +1315,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
     const problem = memberChange(before.graph, planned.graph);
     if (problem) return yield* toolStep(() => refuse(problem));
     const result = yield* workflows.saveGraph(
-      { workflowId, baseRevision: before.revision, graph: planned.graph },
+      { workflowId, baseRevision: before.revision, graph: planned.graph, outsideWork: outsideWork() },
       callerId,
     );
     if (!result.ok) return yield* toolStep(() => refuse(EDIT_OUTDATED));
@@ -1403,7 +1404,10 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         const empty: WorkflowGraph = { nodes: [], edges: [], strokes: [] };
         const planned = yield* plan(empty, ops, tidy);
         if (approval) yield* askForEdit(approval, null, { title: input.title, graph: planned.graph, arranges: false });
-        const created = yield* workflows.create({ title: input.title, graph: planned.graph }, callerId);
+        const created = yield* workflows.create(
+          { title: input.title, graph: planned.graph, outsideWork: outsideWork() },
+          callerId,
+        );
         const notes = [...planned.notes, ...(yield* accessNotes(planned.repositories))];
         return openBotToolResult({
           workflowId: created.summary.id,
@@ -1418,7 +1422,8 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         : ops.length > 0 || tidy
           ? yield* save(workflowId, ops, tidy)
           : null;
-      if (input.title !== undefined) yield* workflows.rename({ workflowId, title: input.title });
+      if (input.title !== undefined)
+        yield* workflows.rename({ workflowId, title: input.title, outsideWork: outsideWork() });
       if (!saved) return openBotToolResult({ workflowId });
       const notes = [...saved.notes, ...(yield* accessNotes(saved.repositories))];
       return openBotToolResult({
@@ -1447,6 +1452,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
           workflowId: input.workflowId,
           nodeId: input.fromNodeId,
           requestId: callKey,
+          outsideWork: outsideWork(),
         });
         return openBotToolResult({ stepId: step.id, status: step.status });
       }
@@ -1461,6 +1467,7 @@ export const handleWorkflowTool = Effect.fn("WorkflowTools.handle")(function* (
         {
           workflowId: input.workflowId,
           requestId: callKey,
+          outsideWork: outsideWork(),
           ...(input.fromNodeId === undefined ? {} : { fromNodeId: input.fromNodeId }),
         },
         input.input,

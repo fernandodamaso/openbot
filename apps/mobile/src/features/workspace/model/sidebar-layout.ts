@@ -121,16 +121,14 @@ export function mobileSidebarItems(
   });
 }
 
-export function mobileWaitingItems(layout: SidebarLayoutSnapshot | null, agents: MobileAgent[]): MobileSidebarItem[] {
-  if (agents.length === 0) return [];
-  const positions = new Map(layout?.agentOrder.map((id, index) => [id, index]));
-  const sorted = [...agents].sort(
-    (a, b) => (positions.get(a.id) ?? positions.size) - (positions.get(b.id) ?? positions.size),
-  );
-  return [
-    { kind: "waiting", id: "needs-you", count: sorted.length },
-    ...sorted.map((agent) => ({ kind: "agent" as const, id: agent.id, agent })),
-  ];
+export function mobileWaitingItems(
+  layout: SidebarLayoutSnapshot | null,
+  agents: MobileAgent[],
+  channels: ChannelSummary[],
+): MobileSidebarItem[] {
+  const chats = chatItems(layout, agents, channels);
+  if (chats.length === 0) return [];
+  return [{ kind: "waiting", id: "needs-you", count: chats.length }, ...chats];
 }
 
 export function mobileUnreadItems(

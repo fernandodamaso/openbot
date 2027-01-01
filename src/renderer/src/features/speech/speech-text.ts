@@ -8,17 +8,71 @@ const SELECTION_PART_LENGTH = 200;
 const SYNTHESIS_SHARE = 0.8;
 const DOTTED_TOKEN = /\p{N}+(?:\.\p{N}+)+|[เ-ไ]?(?:\p{L}\p{M}*\.){2,}/gu;
 
+const LINE_PREFIX = /^\s*(?:>\s*)*(?:(?:#{1,6}|[-*+•◦▪‣⁃]|\d+[.)])\s+)?/u;
+const CODE_FENCE = /```|~~~/gu;
+
+export function finishedLength(markdown: string): number {
+  let finished = 0;
+  let at = 0;
+  let fence: string | undefined;
+  for (const [line] of markdown.matchAll(/[^\n]*\n/gu)) {
+    for (const [mark] of line.matchAll(CODE_FENCE)) {
+      if (fence === undefined) fence = mark;
+      else if (fence === mark) fence = undefined;
+    }
+    at += line.length;
+    if (fence === undefined) finished = at;
+  }
+  if (fence !== undefined) return finished;
+  return at + finishedSentences(markdown.slice(at));
+}
+
+function finishedSentences(line: string): number {
+  if (/^\s*\||```|~~~/u.test(line)) return 0;
+  const prefix = LINE_PREFIX.exec(line)?.[0].length ?? 0;
+  const segmenter = new Intl.Segmenter(undefined, { granularity: "sentence" });
+  let end = prefix;
+  let finished = 0;
+  for (const sentence of sentencesOf(line.slice(prefix), segmenter).slice(0, -1)) {
+    end += sentence.length;
+    if (marksClosed(line.slice(prefix, end))) finished = end;
+  }
+  return finished;
+}
+
+function marksClosed(text: string): boolean {
+  const single = text.replaceAll("**", "").replaceAll("__", "");
+  const count = (mark: string, within = text) => within.split(mark).length - 1;
+  return (
+    count("`") % 2 === 0 &&
+    count("**") % 2 === 0 &&
+    count("__") % 2 === 0 &&
+    count("*", single) % 2 === 0 &&
+    count("_", single) % 2 === 0 &&
+    count("~~") % 2 === 0 &&
+    count("[") <= count("]") &&
+    count("(") <= count(")") &&
+    text.lastIndexOf("<") <= text.lastIndexOf(">")
+  );
+}
+
 export class SpeechParts {
-  readonly #sentences: string[];
+  readonly #segmenter: Intl.Segmenter;
+  readonly #sentences: string[] = [];
   readonly #growth: number;
   #last: string | undefined;
 
   constructor(text: string, locale: string | undefined, speed = 1) {
-    const segmenter = new Intl.Segmenter(locale, { granularity: "sentence" });
-    this.#sentences = sentencesOf(text, segmenter)
-      .map((sentence) => sentence.trim())
-      .filter(Boolean);
+    this.#segmenter = new Intl.Segmenter(locale, { granularity: "sentence" });
     this.#growth = PART_GROWTH / Math.max(1, speed);
+    this.append(text);
+  }
+
+  append(text: string): void {
+    for (const sentence of sentencesOf(text, this.#segmenter)) {
+      const words = sentence.trim();
+      if (words) this.#sentences.push(words);
+    }
   }
 
   next(budget = Number.POSITIVE_INFINITY): string | undefined {

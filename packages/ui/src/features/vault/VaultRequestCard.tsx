@@ -6,8 +6,8 @@ import {
   type UiVaultSavedItem,
 } from "@openbot/contracts/ui-blocks";
 import type { AppTextKey } from "@openbot/i18n";
-import { Button, CreditCard, Field, KeyRound, UserRound } from "@openbot/ui";
-import { createEffect, createSignal, createUniqueId, Match, onCleanup, Show, Switch, untrack } from "solid-js";
+import { Button, Field } from "@openbot/ui";
+import { createEffect, createSignal, createUniqueId, onCleanup, Show, untrack } from "solid-js";
 import { useText } from "../../text";
 import { bindSecretFieldFocus } from "../conversation/ui-blocks/secret-field-focus";
 import { UiBlockCard } from "../conversation/ui-blocks/UiBlockCard";
@@ -44,22 +44,6 @@ const text = (values: Readonly<Record<string, UiBlockValue>> | undefined, key: s
   const value = values?.[key];
   return typeof value === "string" ? value.trim() : "";
 };
-
-function KindIcon(props: { kind: VaultItemKind }) {
-  return (
-    <Switch>
-      <Match when={props.kind === "card"}>
-        <CreditCard aria-hidden="true" />
-      </Match>
-      <Match when={props.kind === "contact"}>
-        <UserRound aria-hidden="true" />
-      </Match>
-      <Match when={props.kind === "login" || props.kind === "apiKey"}>
-        <KeyRound aria-hidden="true" />
-      </Match>
-    </Switch>
-  );
-}
 
 function ApiKeyRequestForm(props: {
   formId: string;
@@ -207,7 +191,6 @@ export function VaultRequestCard(props: VaultRequestCardProps) {
       status={props.status}
       title={props.saved?.name || props.title}
       subtitle={subtitle()}
-      icon={<KindIcon kind={props.kind} />}
       outcome={saved() ? t("vault.request.saved") : props.status === "closed" ? props.closedOutcome : undefined}
       busy={props.busy}
       error={props.error ?? saveFailure()}

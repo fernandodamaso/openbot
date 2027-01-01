@@ -32,6 +32,9 @@ export const messages = {
   "followUps.goalDetail": "„Möchtest du eine Checkliste für den Start?“",
   "followUps.ideaDetail": "Vorschläge für später speichern, ohne Benachrichtigung.",
   "followUps.agentChats": "Agenten-Chats",
+  "followUps.channels": "Kanäle",
+  "followUps.channelsDetail":
+    "Nur deine eigenen Nachrichten in den ausgewählten Kanälen sind eine Quelle. Kanäle ohne Häkchen nutzt OpenBot nicht.",
   "followUps.checkNow": "Jetzt prüfen",
   "followUps.sourceNotice":
     "Dein Modellanbieter sieht Ausschnitte deiner Nachrichten und deine Prioritäten. Prüfungen können dein Abo oder Guthaben nutzen. OpenBot sendet keine Entwürfe.",

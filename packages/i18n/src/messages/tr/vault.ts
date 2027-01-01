@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.agents.all": "Tüm ajanlar",
+  "vault.agents.some": "{chosen} / {total}",
+  "vault.agents.choose": "{name} için ajanları seç: {agents}",
+  "vault.agents.list": "{name} kullanabilen ajanlar",
   "vault.unreadableTitle": "OpenBot, Vault'u okuyamıyor",
   "vault.unreadableDescription":
     "Vault dosyası hâlâ duruyor, ancak OpenBot şifresini çözemiyor. Sistem anahtarlığı kilitliyken veya değiştiğinde bu olabilir. Bu Vault'u saklayan bilgisayarda anahtarlığın kilidini açın, ardından OpenBot'tan çıkıp yeniden açın. Vault'u yalnızca bu işe yaramazsa sıfırlayın.",
@@ -125,7 +129,7 @@ export const messages = {
   "vault.near.disconnectTitle": "Kripto cüzdanın bağlantısı kesilsin mi?",
   "vault.near.disconnectDescription":
     "Ajanlar artık bu cüzdandan ödeme yapamaz ve OpenBot onu unutur. Fonlar NEAR Intents'teki cüzdanda kalır.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "{amount} {symbol} öde",
   "vault.near.overLimit": "Günlük limitin üzerinde",
   "vault.near.approve": "Onayla",
   "vault.near.reject": "Reddet",

@@ -1,9 +1,11 @@
+import { GlowBadge } from "@norbert_bodziony/bloub/glow";
 import type { AvatarHue, ChannelIcon, ChannelIconName, ChannelMember } from "@openbot/contracts/ipc";
 import { UsersRound } from "@openbot/ui";
 import { avatarHueSwatch } from "@openbot/ui/bloub-avatar";
 import { createMemo, createSignal, For, Show } from "solid-js";
 import type { ComposerAgent } from "../../data";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { showsGlowAvatar } from "../agents/glow-avatar";
 import { CHANNEL_ICONS, knownChannelIcon } from "./channel-icons";
 
 const ROW_LIMIT = 3;
@@ -68,6 +70,14 @@ function agentsById(agents: readonly ComposerAgent[]): Map<string, ComposerAgent
   return indexed;
 }
 
+export function showsGlowChannel(
+  channel: { members: ChannelMember[]; icon?: ChannelIcon | null; imageUrl?: string | null },
+  agents: readonly ComposerAgent[],
+): boolean {
+  if (channel.members.length === 0 || channel.imageUrl || knownChannelIcon(channel.icon)) return false;
+  return channel.members.every((member) => showsGlowAvatar(agentsById(agents).get(member.agentId)));
+}
+
 function MemberFaces(props: ChannelAvatarProps) {
   const agentFor = (member: ChannelMember) => agentsById(props.agents).get(member.agentId);
   const members = createMemo(() => {
@@ -83,9 +93,17 @@ function MemberFaces(props: ChannelAvatarProps) {
   };
   const hidden = () => members().length - shown().length;
   const showsCount = () => cluster() && hidden() > 0;
+  const glow = createMemo(() => cluster() && showsGlowChannel({ members: props.members }, props.agents));
   return (
     <span
-      class={["channel-avatar", { "channel-avatar-cluster": cluster(), "channel-avatar-overflow": showsCount() }]}
+      class={[
+        "channel-avatar",
+        {
+          "channel-avatar-cluster": cluster(),
+          "channel-avatar-cluster-glow": glow(),
+          "channel-avatar-overflow": showsCount(),
+        },
+      ]}
       aria-hidden="true"
     >
       <Show when={members().length} fallback={<UsersRound />}>
@@ -96,7 +114,18 @@ function MemberFaces(props: ChannelAvatarProps) {
           }}
         </For>
         <Show when={showsCount()}>
-          <span class="channel-avatar-count">+{hidden()}</span>
+          <Show when={glow()} fallback={<span class="channel-avatar-count">+{hidden()}</span>}>
+            <GlowBadge
+              class="channel-avatar-glow-count"
+              kind="count"
+              size="var(--channel-avatar-count)"
+              glow={false}
+              ring="var(--agent-avatar-outline, transparent)"
+              ringWidth={2}
+            >
+              +{hidden()}
+            </GlowBadge>
+          </Show>
         </Show>
       </Show>
     </span>

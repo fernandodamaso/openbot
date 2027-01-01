@@ -1,3 +1,4 @@
+import { BUILT_IN_MCP_PLUGINS } from "@openbot/contracts/built-in-mcp-plugins";
 import {
   CHAT_VISUAL_CONTEXT_LIMIT,
   CHAT_VISUAL_HTML_LIMIT,
@@ -23,7 +24,6 @@ import {
 } from "@openbot/contracts/health";
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
 import { API_KEY_NAME_PATTERN, CONNECTOR_IDS, VAULT_API_KEY_LIMIT, VAULT_NOTES_LIMIT } from "@openbot/contracts/ipc";
-import { OUTLOOK_CALENDAR_SLUG, OUTLOOK_MAIL_SLUG } from "@openbot/contracts/outlook-mcp";
 import { isUiBlockId, UI_ACTION_STYLES, UI_BLOCK_LIMITS } from "@openbot/contracts/ui-blocks";
 import { z } from "zod";
 import pluginCatalog from "../../resources/plugin-catalog/catalog.json";
@@ -379,8 +379,7 @@ export const sendToChannelToolSchema = z.strictObject({
 
 export const MARKETPLACE_APP_IDS: readonly string[] = [
   ...pluginCatalog.plugins.map((plugin) => plugin.slug),
-  OUTLOOK_MAIL_SLUG,
-  OUTLOOK_CALENDAR_SLUG,
+  ...BUILT_IN_MCP_PLUGINS.map((plugin) => plugin.slug),
   ...CONNECTOR_IDS,
 ];
 
@@ -501,7 +500,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: USER_COMPUTER_TOOL,
     description:
-      "Act on the requester's shared computer (run commands, files, open URLs, screenshots, list/rename machines; user may approve).",
+      "Act on a computer a person shares with you (commands, files, open URLs, screenshots, list/rename machines; user may approve).",
     shape: userComputerToolShape,
   },
   {
@@ -584,7 +583,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: "list_agents",
-    description: "List local agents with id, name, title, description, status, queues, and waits. Read-only.",
+    description: "List local agents: id, name, title, description, status, queues, waits. Read-only.",
     shape: {},
   },
   {
@@ -597,7 +596,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: DELEGATE_TASK_TOOL,
     description:
-      "Run a scoped subagent job on any connected provider or model (from list_models). Pass a self-contained task with no secrets and a short task title (no provider/model prefix). Call in parallel for independent subtasks; set tools: false for pure reasoning.",
+      "Run a subagent on any model from list_models. It has your connected apps, not OpenBot tools. Pass a self-contained task with no secrets and a short title (no provider/model prefix). Run independent subtasks in parallel; tools: false for pure reasoning.",
     shape: delegateTaskToolSchema.shape,
   },
   {
@@ -619,7 +618,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "read_agent",
     description:
-      "Read one local agent's config (omit agentId for self): profile, provider/model/effort/account/backups, access, permissions, Computer Use, browser profile, skills, routines, MCP servers. Read-only.",
+      "Read an agent's config (or yours): profile, provider/model/effort/account/backups, access, permissions, Computer Use, browser profile, skills, routines, MCP servers. path: its file/folder. Read-only.",
     shape: readAgentToolSchema.shape,
   },
   {
@@ -848,7 +847,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   },
   {
     name: MESSAGE_TASK_TOOL,
-    description: "Follow up on your task; expectsReply false: FYI.",
+    description: "Follow up in a thread; expectsReply false = FYI.",
     shape: messageTaskToolSchema.shape,
   },
   {
@@ -985,7 +984,7 @@ export const OPENBOT_TOOL_DEFINITIONS: readonly OpenBotToolDefinition[] = [
   {
     name: "show_setting",
     description:
-      "Find an OpenBot/agent setting by keywords, then call again with one id to show a card that opens it (only user changes it).",
+      "Find OpenBot features, settings, or setup (desktop/web/server/phone); call again with id for a card (user only).",
     shape: {
       setting: z.string().min(1).max(200).describe("Setting id or feature keywords."),
     },

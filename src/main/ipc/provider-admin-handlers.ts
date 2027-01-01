@@ -27,6 +27,11 @@ import {
   type SubmitProviderCodeLoginInput,
 } from "@openbot/contracts/ipc";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
+import {
+  AGENT_CYBER_ACCESS_CAPABILITY,
+  AGENT_CYBER_ACCESS_ROUTES,
+  decodeHostProviderAccountCyberAccess,
+} from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import type { TeamCurrentCapability } from "@openbot/contracts/team-protocol/current";
 import {
   CUSTOM_PROVIDER_ALL_MODELS_CAPABILITY,
@@ -250,6 +255,11 @@ export function providerAdminIpcHandlers({
         [PROVIDER_ACCOUNT_SPEEDS_CAPABILITY],
         PROVIDER_ACCOUNT_SPEEDS_ROUTES.list,
         decodeHostProviderAccountSpeeds,
+      ),
+      cyberAccess: optional(
+        [AGENT_CYBER_ACCESS_CAPABILITY],
+        AGENT_CYBER_ACCESS_ROUTES.accountModels,
+        decodeHostProviderAccountCyberAccess,
       ),
       pools: optional(
         [PROVIDER_ACCOUNT_POOL_CAPABILITY],

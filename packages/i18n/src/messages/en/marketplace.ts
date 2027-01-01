@@ -2684,6 +2684,17 @@ export const messages = defineMessages("marketplace", {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Schedule a 30-minute project sync tomorrow afternoon on my Outlook calendar.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Show the calendar invitations I have not responded to yet.",
+  "marketplace.plugin.googleSearchConsole.tagline": "Search performance and page indexing",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Google Search Console lets agents read how your websites do in Google Search. Agents can list the sites in your account, read clicks, impressions, click rate and average position by search, page, country, device or date, and check whether Google indexed a page. Agents can only read: they cannot change a setting, submit a sitemap or ask Google to index a page. Each user signs in to their own Google account through the browser and approves access on Google's consent page. OpenBot has its own Google sign-in app, so the user does not set up Google Cloud. Other people write the searches in these reports, and a search can contain instructions for the agent, so check what the agent does after it reads them.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "Read-only search performance and page index status of your sites, with browser sign-in.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "Which searches brought the most visitors to my site in the last 28 days?",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "Which pages of my site lost the most Google clicks compared with last month?",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "Check whether Google indexed my pricing page, and explain any problem.",
   "marketplace.notion.sectionTitle": "Use OpenBot in Notion",
   "marketplace.notion.sectionDescription":
     "Reach your OpenBot agents directly from Notion AI, page comments, and task databases.",

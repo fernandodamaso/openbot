@@ -6,11 +6,12 @@ import { useServerSettings } from "../servers/server-settings";
 import { useServers } from "../servers/servers-context";
 import { appSettingRowOpener } from "../settings/setting-link-targets";
 import { useSettings } from "../settings/settings-context";
+import { networkRouteSettingShown } from "../settings/settings-tabs";
 
 export function useConversationAppLinks() {
   const platform = usePlatform();
   const { globalSearchOpen } = useNavigation();
-  const { activeServer, activeServerSupportsCapability, joinServerOpen } = useServers();
+  const { activeServer, activeServerSupportsCapability, joinServerOpen, servers } = useServers();
   const { serverSettingsOpen } = useServerSettings();
   const settings = useSettings();
   return {
@@ -19,6 +20,8 @@ export function useConversationAppLinks() {
         platform: platform.appInfo()?.platform,
         chatWindow: platform.secondaryWindow,
         proactivity: activeServerSupportsCapability("follow-ups-v1"),
+        meetEnabled: platform.appInfo()?.meetEnabled,
+        networkRoute: networkRouteSettingShown(servers()),
       }),
       settings.openAppSettingRow,
     ),

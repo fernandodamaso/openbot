@@ -13,6 +13,7 @@ import {
 import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import {
   CLIENT_COMPUTER_CAPABILITY,
+  CLIENT_COMPUTER_UNATTENDED_CAPABILITY,
   CLIENT_COMPUTER_USE_CAPABILITY,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { NEAR_WALLET_CAPABILITY } from "@openbot/contracts/team-protocol/near-wallet-v1";
@@ -479,6 +480,7 @@ function InstallServer() {
       servers={servers()}
       createClaim={() => appPort().hostedServers.createServerClaim()}
       retryConnection={(serverId) => serversPort().servers.retryConnection(serverId)}
+      runners={window.openbot.runners}
       onSetUpWithAgent={setUpWithAgent()}
       onOpenServer={select}
       onClose={() => setInstallServerOpen(false)}
@@ -728,6 +730,7 @@ function ServerSettings() {
     openServerSettings,
     serverSettingsTarget,
     serverSettingsSection,
+    serverSettingsFocus,
     setServerSettingsShownSection,
     serverSettingsOpenRequest,
     serverSettingsOpen,
@@ -1195,6 +1198,7 @@ function ServerSettings() {
           }}
           initialSection={serverSettingsSection()}
           initialSectionRequest={serverSettingsOpenRequest()}
+          focus={serverSettingsFocus()}
           onSectionChange={setServerSettingsShownSection}
           agentImport={
             serverSupportsCapability(server(), "agent-import-v1")
@@ -1238,9 +1242,12 @@ function ServerSettings() {
                   calls: window.openbot.agent,
                   onServersChanged: window.openbot.servers.onEvent,
                   computerUse: serverSupportsCapability(server(), CLIENT_COMPUTER_USE_CAPABILITY),
+                  unattended: serverSupportsCapability(server(), CLIENT_COMPUTER_UNATTENDED_CAPABILITY),
+                  listAgents: () => listAgentsWithoutGames(server().id),
                 }
               : undefined
           }
+          runner={server().kind === "local" ? window.openbot.runners : undefined}
           vault={vault()}
           crm={desktopCrmHost(server().id)}
           email={desktopEmailHost(server().id)}

@@ -4,6 +4,8 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "キュー内のメッセージを編集中です。実行するには編集を保存するかキャンセルしてください。",
   "composer.queueEdit.cancel": "編集をキャンセル",
+  "composer.queueEdit.discardBody":
+    "キュー内の別のメッセージを編集中です。そのメッセージへの保存されていない変更は失われます。",
   "composer.feedbackFix.body":
     "レポート #{number} を修正しています。リクエストを送信するか、キャンセルしてレポートをそのままにします。",
   "composer.feedbackFix.cancel": "キャンセル",
@@ -184,6 +186,7 @@ export const messages = {
   "composer.voice.prepareFailed": "音声モデルを準備できませんでした。もう一度お試しください。",
   "composer.voice.noSpeechRecorded": "音声が録音されませんでした。",
   "composer.voice.noSpeechDetected": "音声が検出されませんでした。",
+  "composer.voice.notUnderstood": "すみません、聞き取れませんでした。もう一度お願いします。",
   "composer.voice.otherLanguageOffer":
     "音声入力は既定で英語と選択した言語をインストールします。別の言語を話した場合は選択してパック（{size}）をインストールしてください。",
   "composer.voice.transcriptTooShort": "この録音のごく一部しか文字起こしできませんでした。",
@@ -202,6 +205,7 @@ export const messages = {
   "composer.error.changeModel": "モデルを変更できませんでした。もう一度お試しください。",
   "composer.error.changeEffort": "推論レベルを変更できませんでした。もう一度お試しください。",
   "composer.error.changeFastMode": "高速モードを変更できませんでした。もう一度お試しください。",
+  "composer.error.changeDaybreak": "Daybreak を変更できませんでした。もう一度お試しください。",
   "composer.fastMode.confirmTitle": "高速モードをオンにしますか？",
   "composer.fastMode.confirmDescription":
     "Claude の応答が速くなりますが、トークンあたりの料金が高くなります。Claude サブスクリプションでは、プランの使用量が残っていても、高速モードは常に使用クレジットを使います。",
@@ -247,6 +251,15 @@ export const messages = {
   "composer.picker.section.tabs": "ブラウザーのタブ",
   "composer.picker.section.threads": "スレッド",
   "composer.picker.section.messages": "メッセージ内",
+  "composer.runner.label": "実行先",
+  "composer.runner.menu": "このチャットのコンピュータ",
+  "composer.runner.copying": "ファイルをコピー中 {done}/{total}",
+  "composer.runner.offline": "オフライン",
+  "composer.runner.update": "更新が必要",
+  "composer.runner.off": "ランナーではありません",
+  "composer.runner.noProvider": "AI プロバイダーなし",
+  "composer.runner.removed": "削除されたコンピュータ",
+  "composer.runner.changeFailed": "コンピュータを変更できませんでした。",
   "composer.token.tab": "ブラウザーのタブ {name}",
   "composer.token.thread": "スレッド {name}",
   "composer.token.unavailableTab": "閉じたブラウザーのタブ {name}",

@@ -1,8 +1,10 @@
 import type { BrowserDiagnosticEntry, BrowserSiteMemory, BrowserSnapshot, BrowserTarget } from "@openbot/contracts/ipc";
+import { createOpenBotLogger, toLogValue } from "@openbot/logging";
 import { Context, Deferred, Effect, Fiber, Option, Result } from "effect";
 import type { WebContents } from "electron";
 import type { BrowserDialog, BrowserDialogOwner, BrowserPageStatus, SnapshotReadResult } from "./browser-cdp";
 import {
+  type BrowserConnection,
   CHALLENGE_CLICK_WAIT_MS,
   CHALLENGE_POLL_MS,
   CHALLENGE_WAIT_MS,
@@ -42,6 +44,19 @@ const paintNudgesInFlight = new WeakMap<WebContents, number>();
 const SILENT_PAGE_ADVICE =
   "The page does not answer because a script on it keeps running. Reload the tab with navigate direction=reload, which ends the stuck page first, or close the tab.";
 
+const logger = createOpenBotLogger("browser-tab-operations");
+
+const failWhenTabCloses =
+  (tab: BrowserHostTab) =>
+  <A>(operation: Effect.Effect<A, BrowserOperationError>): Effect.Effect<A, BrowserOperationError> =>
+    operation.pipe(
+      Effect.catchDefect((defect) => {
+        if (!tab.closing && !tab.contents.isDestroyed()) return Effect.die(defect);
+        logger.info("A browser tab closed during an operation.", { tabId: tab.id, error: toLogValue(defect) });
+        return Effect.fail(browserFailure(new Error("Browser tab was closed.")));
+      }),
+    );
+
 export const BrowserToolHold = Context.Reference<(tabId: string) => boolean>("openbot/BrowserToolHold", {
   defaultValue: () => () => false,
 });
@@ -57,6 +72,11 @@ export const BrowserDialogTurn = Context.Reference<BrowserDialogOwner | undefine
 export const BrowserSiteMemories = Context.Reference<
   { turnId: string; recall: (hostname: string) => BrowserSiteMemory[] } | undefined
 >("openbot/BrowserSiteMemories", { defaultValue: () => undefined });
+
+export const BrowserTabConnection = Context.Reference<(tab: BrowserHostTab) => BrowserConnection | null>(
+  "openbot/BrowserTabConnection",
+  { defaultValue: () => () => null },
+);
 
 export interface DialogTabResult {
   tabId: string;
@@ -122,6 +142,7 @@ export const enqueueTabOperation = Effect.fn("BrowserTab.enqueue")(function* <A>
           active = yield* Effect.forkIn(
             browserSync(() => operation(tab, (work) => drains.push(work))).pipe(
               Effect.flatten,
+              failWhenTabCloses(tab),
               Effect.provideService(BrowserInputHold, () =>
                 heldByUser(tab.id) ? new BrowserUserControlHeld(tab.id) : null,
               ),
@@ -209,6 +230,7 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
 ) {
   const heldByUser = yield* BrowserToolHold;
   const siteMemories = yield* BrowserSiteMemories;
+  const tabConnection = yield* BrowserTabConnection;
   const deadline = timeoutMs === undefined ? undefined : Date.now() + timeoutMs;
   const read = (readRevision: number) =>
     Effect.gen(function* () {
@@ -305,6 +327,7 @@ export const readTabSnapshot = Effect.fn("BrowserTab.readTabSnapshot")(function*
       checking,
       clickOnce,
       afterTakeover,
+      tabConnection(tab),
     );
     if (!result.challenge) tab.triedCheckOrigin = undefined;
     else if (result.challenge.answered) tab.triedCheckOrigin = origin;
@@ -616,6 +639,7 @@ export const runTabAction = Effect.fn("BrowserTab.action")(
             actionRecorded = true;
             return yield* readResult(tab, keepQueueBlocked, timeoutMessage);
           }).pipe(
+            failWhenTabCloses(tab),
             Effect.onInterrupt(() =>
               Effect.sync(() => {
                 if (action === "click") pageKeepsLoading = false;
@@ -857,6 +881,7 @@ export const runTabFillFields = Effect.fn("BrowserTab.fillFields")(function* (
       active.diagnostics.action({ action: "fill_fields", outcome: "error", detail });
     };
     return run.pipe(
+      failWhenTabCloses(active),
       Effect.onInterrupt(() => Effect.sync(() => reportError("interrupted"))),
       Effect.match({
         onFailure(error) {

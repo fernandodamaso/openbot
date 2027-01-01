@@ -23,6 +23,8 @@ export const messages = {
     "Een melding van macOS bedekt die plek. Beantwoord de melding en vraag het me opnieuw.",
   "error.computerUse.backgroundDrag":
     "Ik kan in dit venster alleen slepen als ik je aanwijzer verplaats. Ik ben gestopt.",
+  "error.computerUse.protectedApp":
+    "Ik kan OpenBot, wachtwoordmanagers, terminals en systeeminstellingen en -hulpmiddelen niet bedienen. Voer deze stap zelf uit.",
   "error.computerUse.limit": "Ik heb de taak gepauzeerd. Vraag me om door te gaan.",
   "error.computerUse.noDriver": "Deze computer heeft geen driver voor Computerbesturing.",
   "error.computerUse.socketPathTooLong":

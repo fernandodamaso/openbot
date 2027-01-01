@@ -1,3 +1,4 @@
+import type { MessagingConnection } from "@openbot/contracts/ipc";
 import { useMemo } from "react";
 import {
   type ConnectorStatus,
@@ -12,10 +13,8 @@ import { useServerConnectors } from "@/features/servers/model/use-server-connect
 export interface ConnectorRow {
   id: MobileConnectorId;
   status: ConnectorStatus;
-}
-
-export function useConnectorRows(serverId: string): ConnectorRow[] {
-  return useConnectorRowState(serverId).rows;
+  connections?: readonly MessagingConnection[];
+  requests?: number;
 }
 
 export function useConnectorRowState(
@@ -69,7 +68,8 @@ export function useConnectorRowState(
         if (!whatsappAvailable) return [];
         const connections = whatsappData?.connections;
         if (!connections) return failed(id, whatsappError);
-        return [{ id, status: whatsappStatus(connections, agents) }];
+        const requests = whatsappData.accounts.reduce((total, account) => total + account.pendingRequests.length, 0);
+        return [{ id, status: whatsappStatus(connections, agents), connections, requests }];
       }
       if (id === "github") {
         if (!connectors) return [];
@@ -103,7 +103,7 @@ export function useConnectorRowState(
             : [telegramData, telegramError];
       const connections = data?.connections;
       if (!connections) return failed(id, isError);
-      return [{ id, status: messagingStatus(id, connections, agents) }];
+      return [{ id, status: messagingStatus(id, connections, agents), connections }];
     };
     return { rows: MOBILE_CONNECTOR_IDS.flatMap(row), loading };
   }, [

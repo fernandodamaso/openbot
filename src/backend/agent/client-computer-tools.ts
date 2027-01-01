@@ -14,6 +14,7 @@ import { Effect, Schema } from "effect";
 import { capHeadTailText } from "../model-text-limit";
 import { type DynamicToolResult, isRecord } from "../protocol";
 import { LOST_BACKSLASHES_REASON, lostBackslashes } from "./lost-backslashes";
+import type { WorkOrigin } from "./work-origin";
 
 export const USER_COMPUTER_TOOL = "user_computer";
 
@@ -43,11 +44,18 @@ export interface LostClientComputer {
   lostAt: number;
 }
 
+export interface GrantedClientComputer {
+  memberId: string;
+  computer: ClientComputerInfo;
+}
+
 export type ComputerRequesters = readonly string[] | "unknown" | "script" | null;
 
 export interface ClientComputer {
   computers(memberId: string): readonly ClientComputerInfo[];
   lostComputers(memberId: string): readonly LostClientComputer[];
+  granted(agentId: string): readonly GrantedClientComputer[];
+  lostGranted(agentId: string): readonly LostClientComputer[];
   hadComputerUse(memberId: string, computerId: string): boolean;
   waitForComputerUse(memberId: string, computerId: string, longestMs: number): Effect.Effect<void>;
   call(
@@ -55,8 +63,12 @@ export interface ClientComputer {
     computerId: string,
     agent: { id: string; name: string },
     command: ClientComputerCommand,
+    unattended?: boolean,
   ): Effect.Effect<ClientComputerResult, ClientComputerFailed>;
 }
+
+const UNATTENDED_STEPS =
+  "The person who shares the computer can also let you use it without their message: in the OpenBot desktop app on that computer, open the server that runs you, then Server settings > General > Your computer > Use without my message. That choice needs a recent version of OpenBot on that computer and on this server.";
 
 const SHARING_STEPS =
   "in the OpenBot desktop app on that computer, open the server that runs you, then Server settings > General > Your computer, and make sure that Share this computer with agents is on. The desktop app and this server must be version 0.90.0 or later. The web app and the phone app do not have this switch.";
@@ -81,10 +93,12 @@ const UNKNOWN_REQUESTER =
 const SCRIPT_REQUESTER =
   "A local script sent this message, not a person in the OpenBot app, so it cannot use a person's shared computer, and sharing is not the cause. When the request is about the computer that runs you, use your own shell, files and browser for it. When it is about another computer, tell the person to send the request to you in their own message in the OpenBot app. Do not tell them to change a setting, and do not try another way to reach that computer.";
 
-const NOT_PERSON_TURN =
-  "This turn cannot use the person's computer, and sharing is not the cause. A shared computer works only in a turn whose messages all come from the one person who shares it, and this turn did not come only from that person (for example, it also holds a message from another agent, a routine or another person). Tell the person to send the request again in their own message. Do not try another way to reach their computer.";
+const NOT_PERSON_TURN = `This turn cannot use the person's computer, and sharing is not the cause. A shared computer works only in a turn whose messages all come from the one person who shares it, and this turn did not come only from that person (for example, it also holds a message from another agent, a routine or another person). Tell the person to send the request again in their own message. ${UNATTENDED_STEPS} Do not try another way to reach their computer.`;
 
-const IN_CHANNEL = `${USER_COMPUTER_TOOL} does not work in a channel, because all members read it. Ask the person to send this request to you in your direct chat, where you can use the computer that they share. Do not try another way to reach their computer.`;
+const IN_CHANNEL = `${USER_COMPUTER_TOOL} does not work here, because all members read a channel and no computer lets you work without its owner's message. Ask the person to send this request to you in your direct chat, where you can use the computer that they share. ${UNATTENDED_STEPS} Do not try another way to reach their computer.`;
+
+const OUTSIDE_WORK =
+  "You may use a shared computer without its owner's message, but not in this turn, and no setting changes that. This work started from, or includes, a message from outside the OpenBot app, such as an email, a webhook, an outside chat, a script or a connected MCP app, or OpenBot cannot tell where it started. A routine that such work created, changed or tested also counts. Ask the person to send this request to you in their own message in the OpenBot app or, for a routine, to create it again there or on the Routines page. Do not try another way to reach that computer.";
 
 const SENT_HERE = `The person sent this message from OpenBot on the computer that runs you, so you already run on that computer: use your own shell, files and browser for it, with no sharing. No other computer of theirs is shared with this server now. When they mean another computer, tell them: ${SHARING_STEPS} Do not try another way to reach that computer.`;
 
@@ -96,6 +110,10 @@ const FAILURES: Record<Exclude<ClientComputerFailureCode, "not-shared" | "timeou
 
 function noAnswer(name: string): string {
   return `The person's computer "${name}" sent no answer in time. If it asked for approval, the request opened only on the screen of "${name}", not in this chat, and it closed after 2 minutes. Tell the person this: keep OpenBot open on "${name}", unlock it, and look at its screen for the request when you try again.`;
+}
+
+function unattendedNoAnswer(name: string): string {
+  return `The computer "${name}" sent no answer in time. If it asked for approval, the request opened only on the screen of "${name}" and closed after 2 minutes, because no person was there to answer. Say this in your result: for work without a person there, its owner can set Approval to Full access in Server settings > General > Your computer on "${name}".`;
 }
 
 function lostAgo(lostAt: number, now: number): string {
@@ -130,23 +148,24 @@ function notReachable(computer: ClientComputer | null, memberId: string | undefi
   return `${NOT_REACHABLE_NOW} This person shared a computer before, and the server lost it: ${names}. ${recent ? WAIT_FIRST : CHECK_SHARING} ${SAME_COMPUTER}`;
 }
 
+function grantedNotReachable(name?: string): string {
+  const which = name ? `The computer "${name}"` : "The computer";
+  return `${which} that you may use without its owner's message is not reachable now, or its owner no longer lets you use it. Say in your result that OpenBot must be open on that computer. Do not try another way to reach it.`;
+}
+
 function failureReason(
   code: ClientComputerFailureCode,
   computer: ClientComputer,
-  memberId: string,
-  target: ClientComputerInfo,
+  { memberId, computer: target, unattended }: ComputerTarget,
 ) {
-  if (code === "not-shared") return notReachable(computer, memberId, target.id);
-  return code === "timeout" ? noAnswer(target.name) : FAILURES[code];
+  if (code === "not-shared")
+    return unattended ? grantedNotReachable(target.name) : notReachable(computer, memberId, target.id);
+  if (code !== "timeout") return FAILURES[code];
+  return unattended ? unattendedNoAnswer(target.name) : noAnswer(target.name);
 }
 
-function failureText(
-  error: ClientComputerFailed,
-  computer: ClientComputer,
-  memberId: string,
-  target: ClientComputerInfo,
-): string {
-  const reason = failureReason(error.code, computer, memberId, target);
+function failureText(error: ClientComputerFailed, computer: ClientComputer, target: ComputerTarget): string {
+  const reason = failureReason(error.code, computer, target);
   return error.message ? `${reason} ${redactText(error.message)}` : reason;
 }
 
@@ -270,7 +289,7 @@ function chosenComputer(
   if (!wanted) {
     const [only] = computers;
     if (only && computers.length === 1) return only;
-    return `The person shares ${computers.length} computers: ${computerNames(computers)}. Give machine: the name of the computer to use.`;
+    return `You can use ${computers.length} computers: ${computerNames(computers)}. Give machine: the name of the computer to use.`;
   }
   const exact = computers.filter((computer) => computer.id === wanted);
   const named = exact.length ? exact : computers.filter((computer) => sameName(computer.name, wanted));
@@ -389,14 +408,13 @@ function computerUseBack(computer: ClientComputerInfo): string {
 
 const lostComputerUse = Effect.fn("lostComputerUse")(function* (
   computer: ClientComputer,
-  memberId: string,
-  target: ClientComputerInfo,
+  { memberId, computer: target, unattended }: ComputerTarget,
   longestWaitMs: number,
 ) {
   if (!computer.hadComputerUse(memberId, target.id)) return computerUseMissing(target);
   yield* computer.waitForComputerUse(memberId, target.id, longestWaitMs);
   const current = computer.computers(memberId).find((shared) => shared.id === target.id);
-  if (!current) return notReachable(computer, memberId, target.id);
+  if (!current) return unattended ? grantedNotReachable(target.name) : notReachable(computer, memberId, target.id);
   return current.computerUse ? computerUseBack(current) : computerUseStopped(current);
 });
 
@@ -409,31 +427,64 @@ function compactComputerSummary(computer: ClientComputerInfo): string {
 export const SHARED_COMPUTERS_CLEARED_NOTE =
   "<openbot_shared_computers>\nThe current sender shares no computer with this server. Earlier shared-computer notes no longer apply.\n</openbot_shared_computers>";
 
+function grantedComputersLine(granted: readonly ClientComputerInfo[], messageScoped: boolean): string {
+  const list = granted.map(compactComputerSummary).join("; ");
+  const scope = messageScoped ? "For this message, you" : "You";
+  return `${scope} may use ${granted.length === 1 ? "this computer" : `these ${granted.length} computers`} without the owner's message, also for routines, other agents and channels: ${list}.${granted.length > 1 ? " Pass machine name." : ""} A computer marked ask needs a person at its screen.`;
+}
+
+export function computersTurnNote(
+  own: readonly ClientComputerInfo[],
+  granted: readonly ClientComputerInfo[],
+  senderName?: string,
+  messageScoped = false,
+): string {
+  const others = granted.filter(({ id }) => !own.some((computer) => computer.id === id));
+  if (others.length === 0) return own.length > 0 ? userComputerTurnNote(own, senderName, messageScoped) : "";
+  return computersNote(
+    [
+      ...(own.length > 0 ? [ownComputersLine(own, senderName, messageScoped)] : []),
+      grantedComputersLine(others, messageScoped),
+    ],
+    [...own, ...others],
+  );
+}
+
+function ownComputersLine(
+  computers: readonly ClientComputerInfo[],
+  senderName: string | undefined,
+  messageScoped: boolean,
+): string {
+  const list = computers.map(compactComputerSummary).join("; ");
+  const owner = senderName?.trim();
+  return computers.length === 1
+    ? messageScoped
+      ? owner
+        ? `Shared computer of ${owner} for this message only: ${list}.`
+        : `For this message only, shared computer: ${list}.`
+      : owner
+        ? `Shared computer (${owner}): ${list}.`
+        : `Shared computer: ${list}.`
+    : messageScoped
+      ? owner
+        ? `Shared computers of ${owner} for this message only (${computers.length}): ${list}. Pass machine name.`
+        : `For this message only, user shares ${computers.length} of their own computers: ${list}. Pass machine name.`
+      : owner
+        ? `Shared computers (${owner}, ${computers.length}): ${list}. Pass machine name.`
+        : `User shares ${computers.length} of their own computers: ${list}. Pass machine name.`;
+}
+
 export function userComputerTurnNote(
   computers: readonly ClientComputerInfo[],
   senderName?: string,
   messageScoped = false,
 ): string {
-  const list = computers.map(compactComputerSummary).join("; ");
-  const owner = senderName?.trim();
-  const shared =
-    computers.length === 1
-      ? messageScoped
-        ? owner
-          ? `Shared computer of ${owner} for this message only: ${list}.`
-          : `For this message only, shared computer: ${list}.`
-        : owner
-          ? `Shared computer (${owner}): ${list}.`
-          : `Shared computer: ${list}.`
-      : messageScoped
-        ? owner
-          ? `Shared computers of ${owner} for this message only (${computers.length}): ${list}. Pass machine name.`
-          : `For this message only, user shares ${computers.length} of their own computers: ${list}. Pass machine name.`
-        : owner
-          ? `Shared computers (${owner}, ${computers.length}): ${list}. Pass machine name.`
-          : `User shares ${computers.length} of their own computers: ${list}. Pass machine name.`;
+  return computersNote([ownComputersLine(computers, senderName, messageScoped)], computers);
+}
+
+function computersNote(lines: readonly string[], computers: readonly ClientComputerInfo[]): string {
   const body = [
-    shared,
+    ...lines,
     `Call openbot.tool_call "openbot.${USER_COMPUTER_TOOL}" (run, read_file, write_file, list_directory, open, screenshot, list_machines, rename_machine) for their machine; your shell/files/browser are on the server. Denied is final.`,
     ...(computers.some((computer) => computer.platform === "win32") ? [WINDOWS_PATHS_NOTE] : []),
     ...(computers.some((computer) => computer.computerUse) ? [COMPUTER_USE_NOTE] : []),
@@ -453,6 +504,60 @@ function canAsk(computer: ClientComputerInfo, command: ClientComputerCommand): b
   return computer.access === "ask" && command.kind !== "computer_tools";
 }
 
+interface ComputerTarget extends GrantedClientComputer {
+  unattended: boolean;
+}
+
+interface ReachableComputers {
+  targets: readonly ComputerTarget[];
+  lost: readonly LostClientComputer[];
+}
+
+function reachableComputers(
+  computer: ClientComputer,
+  personId: string | undefined,
+  agentId: string,
+  origin: () => WorkOrigin,
+): ReachableComputers & { refusal: string | null } {
+  const own = personId === undefined ? [] : computer.computers(personId);
+  const ownLost = personId === undefined ? [] : computer.lostComputers(personId);
+  const granted = computer.granted(agentId);
+  const grantedLost = computer.lostGranted(agentId);
+  const targets = own.map((shared) => ({ memberId: personId ?? "", computer: shared, unattended: false }));
+  if (granted.length === 0 && grantedLost.length === 0) return { targets, lost: ownLost, refusal: null };
+  if (origin() !== "inside") return { targets, lost: ownLost, refusal: personId === undefined ? OUTSIDE_WORK : null };
+  return {
+    targets: [
+      ...targets,
+      ...granted
+        .filter(({ computer: shared }) => !own.some(({ id }) => id === shared.id))
+        .map((entry) => ({ ...entry, unattended: true })),
+    ],
+    lost: [...ownLost, ...grantedLost.filter(({ id }) => !ownLost.some((lost) => lost.id === id))],
+    refusal: personId === undefined ? grantedNotReachable(grantedLost[0]?.name) : null,
+  };
+}
+
+function noComputerReason(
+  computer: ClientComputer | null,
+  requesters: ComputerRequesters,
+  place: "chat" | "channel",
+  sentHere: boolean,
+): string {
+  if (place === "channel") return IN_CHANNEL;
+  if (!computer) return notReachable(null, undefined);
+  if (requesters === "unknown") return UNKNOWN_REQUESTER;
+  if (requesters === "script") return SCRIPT_REQUESTER;
+  if (!personTurn(requesters)) return NOT_PERSON_TURN;
+  return sentHere ? SENT_HERE : notReachable(computer, requesters[0]);
+}
+
+function chatPerson(requesters: ComputerRequesters, place: "chat" | "channel"): string | undefined {
+  if (place === "channel" || requesters === "unknown" || requesters === "script" || !personTurn(requesters))
+    return undefined;
+  return requesters[0];
+}
+
 export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   computer: ClientComputer | null,
   requesters: ComputerRequesters,
@@ -462,42 +567,42 @@ export const runUserComputerTool = Effect.fn("runUserComputerTool")(function* (
   sentHere = false,
   waiting: (computerName: string) => void = () => undefined,
   longestWaitMs = Number.POSITIVE_INFINITY,
+  origin: () => WorkOrigin = () => "unknown",
 ) {
-  if (place === "channel") return failure(IN_CHANNEL);
-  if (!computer) return failure(notReachable(null, undefined));
-  if (requesters === "unknown") return failure(UNKNOWN_REQUESTER);
-  if (requesters === "script") return failure(SCRIPT_REQUESTER);
-  if (!personTurn(requesters)) return failure(NOT_PERSON_TURN);
-  const [memberId] = requesters;
-  const computers = memberId === undefined ? [] : computer.computers(memberId);
+  const reachable = computer
+    ? reachableComputers(computer, chatPerson(requesters, place), agent.id, origin)
+    : { targets: [], lost: [], refusal: null };
   const namesComputer = isRecord(args) && optionalText(args.machine) !== null;
-  if (sentHere && computers.length === 0 && !namesComputer) return failure(SENT_HERE);
-  if (memberId === undefined || computers.length === 0) return failure(notReachable(computer, memberId));
-  const lostComputers = computer.lostComputers(memberId);
+  if (!computer || reachable.targets.length === 0)
+    return failure(reachable.refusal ?? noComputerReason(computer, requesters, place, sentHere && !namesComputer));
+  const { targets, lost } = reachable;
+  const computers = targets.map((target) => target.computer);
   if (isRecord(args) && args.action === "list_machines")
-    return { success: true, contentItems: [{ type: "inputText", text: machinesText(computers, lostComputers) }] };
+    return { success: true, contentItems: [{ type: "inputText", text: machinesText(computers, lost) }] };
   const command = userComputerCommand(args);
-  const target = chosenComputer(computers, lostComputers, isRecord(args) ? args.machine : undefined);
-  if (losesPath(args, target)) return failure(LOST_PATH);
+  const chosen = chosenComputer(computers, lost, isRecord(args) ? args.machine : undefined);
+  if (losesPath(args, chosen)) return failure(LOST_PATH);
   if (isString(command)) return failure(command);
-  if (isString(target)) return failure(target);
-  if (clientComputerNeedsComputerUse(command) && !target.computerUse)
-    return failure(yield* lostComputerUse(computer, memberId, target, longestWaitMs));
+  if (isString(chosen)) return failure(chosen);
+  const target = targets.find((entry) => entry.computer === chosen);
+  if (!target) return failure(notReachable(null, undefined));
+  if (clientComputerNeedsComputerUse(command) && !chosen.computerUse)
+    return failure(yield* lostComputerUse(computer, target, longestWaitMs));
   if (command.kind === "rename") {
-    const renamed = renameCheck(computers, target, command.name);
+    const renamed = renameCheck(computers, chosen, command.name);
     if (renamed) return renamed;
   }
-  const waitLine = canAsk(target, command)
-    ? Effect.sync(() => waiting(target.name)).pipe(Effect.delay(WAIT_LINE_DELAY_MS), Effect.andThen(Effect.never))
+  const waitLine = canAsk(chosen, command)
+    ? Effect.sync(() => waiting(chosen.name)).pipe(Effect.delay(WAIT_LINE_DELAY_MS), Effect.andThen(Effect.never))
     : Effect.never;
-  return yield* computer.call(memberId, target.id, agent, command).pipe(
+  return yield* computer.call(target.memberId, chosen.id, agent, command, target.unattended).pipe(
     Effect.raceFirst(waitLine),
     Effect.map((result): DynamicToolResult => {
-      const items = resultItems(withProfileAccessStep(target, command, result));
+      const items = resultItems(withProfileAccessStep(chosen, command, result));
       return { success: true, contentItems: items.length ? items : [{ type: "inputText", text: "Done." }] };
     }),
     Effect.catchTag("ClientComputerFailed", (error) => {
-      const text = failureText(error, computer, memberId, target);
+      const text = failureText(error, computer, target);
       return Effect.succeed(failure(refusedHiddenCharacter(error, command) ? `${HIDDEN_CHARACTER} ${text}` : text));
     }),
   );

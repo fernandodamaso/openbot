@@ -22,8 +22,11 @@ export const messages = {
   "prompt.approval.grantFailed": "Impossible d’enregistrer l’autorisation permanente. Réessayez.",
   "prompt.approval.files": "Fichiers",
   "prompt.approval.agentWorkspace": "Espace de travail de l’agent",
+  "prompt.approval.outsideWorkspace":
+    "C’est hors de l’espace de travail de l’agent, du dossier partagé et des dossiers temporaires.",
   "prompt.approval.allow": "Autoriser",
   "prompt.approval.alwaysAllow": "Toujours autoriser",
+  "prompt.approval.alwaysAllowScope": "{name} obtient l’Accès complet et ne demande plus.",
   "prompt.approval.allowForRequest": "Autoriser pour cette demande",
   "prompt.approval.deny": "Refuser",
   "prompt.approval.cut":
@@ -64,7 +67,9 @@ export const messages = {
   "prompt.approval.title.fileChange": "Modifier des fichiers",
   "prompt.approval.title.permissions": "Accorder des autorisations",
   "prompt.approval.title.appTool": "{app} : {tool}",
-  "prompt.approval.appTool.agentAsks": "{agent} veut utiliser cet outil de l’app.",
+  "prompt.approval.ask.command": "Autoriser {name} à exécuter une commande ?",
+  "prompt.approval.ask.fileChange": "Autoriser {name} à modifier des fichiers ?",
+  "prompt.approval.ask.permissions": "Donner plus d’accès à {name} ?",
   "prompt.approval.appTool.asks": "L’agent veut utiliser cet outil de l’app.",
   "prompt.approval.appTool.input": "Données de l’outil",
   "prompt.approval.permissions": "Autorisations demandées",
@@ -88,7 +93,6 @@ export const messages = {
   "prompt.browser.pageFallback": "Page du navigateur",
   "prompt.browser.hostFallback": "le navigateur",
   "prompt.browser.signInBlocked.title": "{host} a bloqué la connexion depuis {server}",
-  "prompt.browser.signInBlocked.cancelledTitle": "Connexion à {host} annulée",
   "prompt.browser.signInBlocked.body":
     "Connectez-vous sur cet ordinateur. OpenBot envoie uniquement la connexion à {host} vers {server}, et {name} continue.",
   "prompt.browser.signInBlocked.desktopBody":

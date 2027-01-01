@@ -18,6 +18,16 @@ export type ResourceProvider = (typeof RESOURCE_PROVIDERS)[number];
 export const GONE_REASONS = ["crashed", "oom", "killed", "abnormal_exit", "launch_failed", "other"] as const;
 export type GoneReason = (typeof GONE_REASONS)[number];
 
+export const WINDOW_PAGES = ["app", "connection", "helper", "browser", "other"] as const;
+export type WindowPage = (typeof WINDOW_PAGES)[number];
+const APP_PAGES = new Map<string, WindowPage>([
+  ["/index.html", "app"],
+  ["/team-webrtc.html", "connection"],
+  ["/helper.html", "helper"],
+  ["/browser-window.html", "browser"],
+  ["/browser-pip.html", "browser"],
+]);
+
 const CHILD_TYPES = ["gpu", "database_host", "voice_host", "network", "utility_other", "other"] as const;
 export type ChildType = (typeof CHILD_TYPES)[number];
 
@@ -467,6 +477,12 @@ export function loopPhase(windowStartedAtMs: number, resumedAtMs: number | null)
   if (windowStartedAtMs < LOOP_SETTLE_MS) return "startup";
   if (resumedAtMs !== null && windowStartedAtMs - resumedAtMs < LOOP_SETTLE_MS) return "resume";
   return windowStartedAtMs < LOOP_FIRST_HOUR_MS ? "first_hour" : "later";
+}
+
+export function windowPage(address: string): WindowPage {
+  const url = URL.parse(address);
+  if (url?.protocol !== "openbot-app:" || url.host !== "app") return "other";
+  return APP_PAGES.get(url.pathname) ?? "other";
 }
 
 export function goneReason(reason: string): GoneReason | null {

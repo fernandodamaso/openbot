@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.99.0",
+    "date": "2027-01-01",
+    "notices": [
+      "Yeni sunucu özelliklerini ve düzeltmelerini kullanmak için katıldığınız sunucuyu 0.99.0 sürümüne güncelleyin.",
+      "Bir Claude ajanı Opus’tan başka bir modele geçtiyse Opus’u yeniden seçin. Opus, Claude Max ve Ultra planları için model menüsünde yeniden görünüyor."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Bir ajanın diğer bilgisayarlarınızdan birinde çalışmasına izin verin. Bu özellik deneyseldir. Sunucunun ayarları › Paylaşım bölümünden bir VPS, PC veya dizüstü bilgisayar ekleyin, ardından bir Claude veya ChatGPT ajanının model seçicisinden onu seçin. Bu bilgisayar uyku moduna geçtiğinde de iş devam eder.",
+          "Claude, GPT ve Gemini ajanlarıyla “Hızlı ses” ile konuşun. Hızlı bir model kısa sürede yanıt verirken ajanınız işi yapar. Ayarlar › Ses bölümünden açın.",
+          "Katıldığınız sunucudaki ajanların bilgisayarınız üzerinden gezinmesine izin verin. Bir ajanın ayarlarında “Bilgisayarım üzerinden gezin” seçeneğini açın. Bu ayar o sunucudaki tüm ajanlar için geçerlidir.",
+          "Uzun bir ajan sohbetinde daha eski bir tarihe geçin. Sohbetin yanındaki tarih işaretine tıklayın.",
+          "Pazar yeri › Uygulama listesi bölümünden Google Search Console’u bağlayın. Ajanlar, Google Arama’daki tıklamalarınızı, gösterimlerinizi ve sıralamalarınızı okuyabilir.",
+          "Ajanlarınıza yeni Işıltılı avatar stilini verin. Ajan varsayılanları bölümünde tüm ajanlar için tek bir stil seçebilirsiniz.",
+          "OpenBot’u Çekçe kullanın."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Bildirim ayarları daha sade. OpenBot’un neler hakkında bildirim göndereceğini bir kez seçin ve bir sunucu, ajan veya kanal için istisna ekleyin. Tüm bildirimleri 1 saat boyunca ya da yarına kadar duraklatabilirsiniz.",
+          "Sohbetteki tüm kartlar tek ve temiz bir tasarıma sahip. Soruları, izinleri ve oturum açma isteklerini okumak ve yanıtlamak daha kolay.",
+          "Bir e-postaya yanıt artık Bilgi alanındaki aynı kişilerle başlar. Yalnızca göndericiye yanıt vermek için Bilgi satırında “Yalnızca … kişisine yanıt ver” seçeneğine tıklayın.",
+          "Yeni bir ajanın adı avatarını belirler. Listeden bir yüz seçebilir ya da rastgele bir yüz alabilirsiniz.",
+          "Masaüstü uygulaması, yanıtları varsayılan olarak Pokka Mini ile sesli okur. Konuşmaya daha erken başlar. Bir ses modeli zaten seçtiyseniz veya indirdiyseniz OpenBot onu korur."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Ajanlar yeniden daha kısa ve daha doğal yanıtlar veriyor. 0.97.0’dan beri yanıtlara sık sık istemediğiniz tablolar, uyarılar ve arka plan bilgileri ekliyorlardı.",
+          "Glide artık daha az sıklıkla hatayla duruyor. Bir uygulama bir adımı reddettiğinde Glide farklı bir yol dener ya da yapmanız gereken adımı söyler.",
+          "Claude ajanları bağlı uygulamalardan büyük dosyaları yeniden açabiliyor, örneğin Google Drive’daki taranmış bir PDF dosyasını.",
+          "E-posta iş akışları, posta sunucusunun geç ilettiği e-postaları artık kaçırmıyor. 163.com ve benzeri posta sunucularıyla da çalışıyorlar.",
+          "Wisper, arka arkaya dikte ettiğiniz metinler arasına boşluk ekliyor. Mac’te bazı web düzenleyicilerinde bir metni artık iki kez yazmıyor.",
+          "Yan panel açıkken başka bir ajanı ya da kanalı açtığınızda sohbet artık zıplamaz."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.1",
     "date": "2026-12-31",
     "notices": [

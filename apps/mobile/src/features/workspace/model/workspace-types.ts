@@ -16,6 +16,7 @@ import type {
   AgentBrowserProfile,
   AgentBuiltinMemorySettings,
   AgentCompactionSizeSettings,
+  AgentCyberAccessSettings,
   AgentDefaultsOverview,
   AgentEmailSendSettings,
   AgentExclusionChange,
@@ -70,6 +71,7 @@ import type {
   BrowserProfileSummary,
   BrowserProxyList,
   BrowserProxySummary,
+  BrowserServerComputerState,
   BrowsingMemoryPreference,
   ChannelFolderChange,
   ChannelFolderInput,
@@ -226,6 +228,7 @@ import type {
   UpdateAgentBrowserProfileInput,
   UpdateAgentBuiltinMemoryInput,
   UpdateAgentCompactionSizeInput,
+  UpdateAgentCyberAccessInput,
   UpdateAgentDefaultsInput,
   UpdateAgentEmailSendInput,
   UpdateAgentHostSettingsInput,
@@ -662,6 +665,7 @@ export interface MobileWorkspaceContextValue {
   canManageVaultTwoStep: (serverId: string) => boolean;
   canManageBrowserProfiles: (serverId: string) => boolean;
   canManageBrowserProxies: (serverId: string) => boolean;
+  canReadBrowserServerComputer: (serverId: string) => boolean;
   githubConnector: (route: GitHubConnectorRoute, serverId: string) => Promise<HostGitHubConnectorStatus>;
   disconnectGitHubAccount: (login: string, serverId: string) => Promise<HostGitHubConnectorStatus>;
   loadGitHubRepositories: (serverId: string) => Promise<GitHubConnectorRepositories>;
@@ -713,6 +717,8 @@ export interface MobileWorkspaceContextValue {
   saveBrowserProxy: (input: SaveBrowserProxyInput, serverId: string) => Promise<BrowserProxySummary>;
   deleteBrowserProxy: (input: DeleteBrowserProxyInput, serverId: string) => Promise<void>;
   setBrowserProfileProxy: (input: SetBrowserProfileProxyInput, serverId: string) => Promise<void>;
+  loadBrowserServerComputer: (serverId: string) => Promise<BrowserServerComputerState>;
+  stopBrowserServerComputer: (serverId: string) => Promise<BrowserServerComputerState>;
   loadMessagingConnections: (platform: ConnectorMessagingPlatform, serverId: string) => Promise<MessagingOverview>;
   connectMessaging: (input: HostMessagingConnectInput, serverId: string) => Promise<MessagingConnectorPage>;
   completeMessagingInstall: (
@@ -783,6 +789,7 @@ export interface MobileWorkspaceContextValue {
   macAppsUnavailable: (serverId: string) => boolean;
   hostLoadsPluginCatalog: (serverId: string) => boolean;
   hostSupportsOutlookMcp: (serverId: string) => boolean;
+  hostSupportsSearchConsoleMcp: (serverId: string) => boolean;
   canEditUiBlockPreview: (serverId: string) => boolean;
   mcpSignInRelay: (serverId: string) => McpSignInRelay;
   listMcpSignIns: (serverId: string) => Promise<McpSignInState[]>;
@@ -978,6 +985,8 @@ export interface MobileWorkspaceContextValue {
   stopBackgroundProcess: (id: string, serverId: string) => Promise<void>;
   loadAgentSpeed: (agentId: string, serverId: string) => Promise<AgentSpeedSettings | null>;
   updateAgentSpeed: (input: UpdateAgentSpeedInput, serverId: string) => Promise<AgentSpeedSettings>;
+  loadAgentCyberAccess: (agentId: string, serverId: string) => Promise<AgentCyberAccessSettings | null>;
+  updateAgentCyberAccess: (input: UpdateAgentCyberAccessInput, serverId: string) => Promise<AgentCyberAccessSettings>;
   canManageAgentInstructions: (serverId: string) => boolean;
   loadAgentInstructions: (agentId: string, serverId: string) => Promise<AgentInstructionsFile>;
   saveAgentInstructions: (input: SaveAgentInstructionsInput, serverId: string) => Promise<AgentInstructionsFile>;
@@ -1351,6 +1360,7 @@ type ServerCheckKey =
   | "canManageVaultTwoStep"
   | "canManageBrowserProfiles"
   | "canManageBrowserProxies"
+  | "canReadBrowserServerComputer"
   | "serverUpdateAccess"
   | "canReadServerRelease"
   | "canSetServerEarlyAccess"
@@ -1367,6 +1377,7 @@ type ServerCheckKey =
   | "macAppsUnavailable"
   | "hostLoadsPluginCatalog"
   | "hostSupportsOutlookMcp"
+  | "hostSupportsSearchConsoleMcp"
   | "canEditUiBlockPreview"
   | "canManageMcpAccess"
   | "canAddMarketplaceAgents"

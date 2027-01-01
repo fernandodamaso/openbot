@@ -33,6 +33,9 @@ export const messages = {
   "followUps.goalDetail": "“Mau saya buatkan daftar periksa untuk peluncuran Anda?”",
   "followUps.ideaDetail": "Simpan saran untuk nanti tanpa mengirim peringatan.",
   "followUps.agentChats": "Obrolan agen",
+  "followUps.channels": "Saluran",
+  "followUps.channelsDetail":
+    "Hanya pesan Anda di saluran yang dicentang yang menjadi sumber. Jika centang saluran dihapus, OpenBot tidak menggunakannya.",
   "followUps.checkNow": "Periksa sekarang",
   "followUps.sourceNotice":
     "Penyedia model Anda melihat sebagian pesan dan prioritas Anda. Pemeriksaan dapat menggunakan kuota paket atau kredit Anda. OpenBot tidak pernah mengirim draf.",

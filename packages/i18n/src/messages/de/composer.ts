@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Du bearbeitest eine Nachricht in der Warteschlange. Speichere die Änderung oder brich sie ab, damit die Nachricht ausgeführt werden kann.",
   "composer.queueEdit.cancel": "Bearbeitung abbrechen",
+  "composer.queueEdit.discardBody":
+    "Du bearbeitest gerade eine andere Nachricht in der Warteschlange. Deine ungespeicherten Änderungen daran gehen verloren.",
   "composer.feedbackFix.body":
     "Bericht #{number} wird korrigiert. Sende die Anfrage, oder brich ab, damit der Bericht bleibt, wie er ist.",
   "composer.feedbackFix.cancel": "Abbrechen",
@@ -191,6 +193,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Das Sprachmodell konnte nicht vorbereitet werden. Versuche es erneut.",
   "composer.voice.noSpeechRecorded": "Es wurde keine Sprache aufgenommen.",
   "composer.voice.noSpeechDetected": "Es wurde keine Sprache erkannt.",
+  "composer.voice.notUnderstood": "Entschuldigung, das habe ich nicht verstanden. Bitte sag es noch einmal.",
   "composer.voice.otherLanguageOffer":
     "Die Diktierfunktion installiert standardmäßig Englisch und Ihre gewählte Sprache. Wenn Sie eine andere Sprache gesprochen haben, wählen Sie sie aus, um ihr Paket ({size}) zu installieren.",
   "composer.voice.transcriptTooShort": "Nur ein kleiner Teil dieser Aufnahme wurde transkribiert.",
@@ -213,6 +216,7 @@ export const messages = {
   "composer.error.changeModel": "Das Modell konnte nicht geändert werden. Versuche es erneut.",
   "composer.error.changeEffort": "Der Denkaufwand konnte nicht geändert werden. Versuche es erneut.",
   "composer.error.changeFastMode": "Der Schnellmodus konnte nicht geändert werden. Versuche es erneut.",
+  "composer.error.changeDaybreak": "Daybreak konnte nicht geändert werden. Versuche es erneut.",
   "composer.fastMode.confirmTitle": "Schnellmodus einschalten?",
   "composer.fastMode.confirmDescription":
     "Claude antwortet schneller, aber jeder Token kostet mehr. Mit einem Claude-Abo nutzt der Schnellmodus immer Nutzungsguthaben, auch wenn dein Plan noch Nutzung übrig hat.",
@@ -258,6 +262,15 @@ export const messages = {
   "composer.picker.section.tabs": "Browser-Tabs",
   "composer.picker.section.threads": "Threads",
   "composer.picker.section.messages": "In Nachrichten",
+  "composer.runner.label": "Läuft auf",
+  "composer.runner.menu": "Computer für diesen Chat",
+  "composer.runner.copying": "Dateien kopieren {done}/{total}",
+  "composer.runner.offline": "Offline",
+  "composer.runner.update": "Update nötig",
+  "composer.runner.off": "Kein Runner",
+  "composer.runner.noProvider": "Kein KI-Anbieter",
+  "composer.runner.removed": "Entfernter Computer",
+  "composer.runner.changeFailed": "Der Computer konnte nicht geändert werden.",
   "composer.token.tab": "Browser-Tab {name}",
   "composer.token.thread": "Thread {name}",
   "composer.token.unavailableTab": "Geschlossener Browser-Tab {name}",

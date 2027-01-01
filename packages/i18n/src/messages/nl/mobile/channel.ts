@@ -61,6 +61,11 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "Kan dit kanaal niet herstellen. Probeer opnieuw.",
   "mobile.channel.chat.fallbackName": "Kanaal",
   "mobile.channel.chat.deletedNotice": "Verwijderd kanaal. Alleen ter inzage.",
+  "mobile.channel.threads.draftNote":
+    "Je eerste bericht start een nieuwe thread. De hoofdchat van {name} verandert niet.",
+  "mobile.channel.threads.archivedNotice": "Gearchiveerde thread. Herstel deze om weer te schrijven.",
+  "mobile.channel.threads.empty": "Nog geen threads. Tik op + om een thread in dit kanaal te starten.",
+  "mobile.channel.threads.loadFailed": "Kan de threads van dit kanaal niet laden.",
   "mobile.channel.chat.waitBusy": "Wachten - {name} is bezig in {channel}",
   "mobile.channel.chat.waitFull": "Wachten - {name} begint als een lopende taak klaar is",
   "mobile.channel.chat.waitPlace": "Wachten - {name} begint als er een plek vrij is. Nu bezig: {working}",

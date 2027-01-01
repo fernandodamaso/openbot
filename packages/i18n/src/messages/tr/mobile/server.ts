@@ -1189,6 +1189,41 @@ export const messages = {
   "mobile.server.connectors.telegram.disconnectDeleted":
     "Bu son sohbet olduğundan Telegram Düzenleyicisi ve konuşmaları OpenBot'tan silinir.",
   "mobile.server.connectors.whatsapp.title": "WhatsApp",
+  "mobile.server.connectors.whatsapp.whoCanWrite": "Kimler yazabilir",
+  "mobile.server.connectors.whatsapp.whoAnswers": "Kim yanıtlar",
+  "mobile.server.connectors.whatsapp.addSender": "Kişi veya grup ekle",
+  "mobile.server.connectors.whatsapp.onlyYou": "Yalnızca siz",
+  "mobile.server.connectors.whatsapp.requestsNote": "Yalnızca kişi size aynı kodu verdiyse onaylayın.",
+  "mobile.server.connectors.whatsapp.otherPeople": "Diğer kişiler",
+  "mobile.server.connectors.whatsapp.otherNoReply": "Yanıt yok",
+  "mobile.server.connectors.whatsapp.otherCode": "Kod alır",
+  "mobile.server.connectors.whatsapp.replies": "Yanıtlar",
+  "mobile.server.connectors.whatsapp.workingMessageDescription":
+    "Bunu yalnızca “Kendine mesaj gönder” sohbetiniz alır.",
+  "mobile.server.connectors.whatsapp.statusReactions": "👀 ve ✅ ile tepki ver",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Grup hatalarını yalnızca bana gönder",
+  "mobile.server.connectors.whatsapp.sendersEmpty": "Yalnızca siz yazabilirsiniz.",
+  "mobile.server.connectors.whatsapp.note": "Siz “Kendine mesaj gönder” sohbetinize yazarsınız.",
+  "mobile.server.connectors.whatsapp.replyDetail": "Ajanlar bu kişiye yanıt verir.",
+  "mobile.server.connectors.whatsapp.mentionsDetail":
+    "Biri numarayı etiketlediğinde veya ona yanıt verdiğinde yanıtlar.",
+  "mobile.server.connectors.whatsapp.senderSearch": "Kişi ve grup ara",
+  "mobile.server.connectors.whatsapp.senderGone": "Bu kişi veya grup artık listede değil.",
+  "mobile.server.connectors.whatsapp.sendersNoMatch": "Bu ada sahip kişi veya grup yok.",
+  "mobile.server.connectors.whatsapp.numberGone": "Bu numara artık bağlı değil.",
+  "mobile.server.connectors.whatsapp.statusMessagesOther":
+    "Diğer kişiler kod aldığında, doğrudan sohbetleri kendi “Ekip arkadaşına atandı” metninizi ve bir istek durduğunda veya yanıtsız bittiğinde kısa bir mesaj da alır.",
+  "mobile.server.connectors.whatsapp.accessReply": "İş verebilir",
+  "mobile.server.connectors.whatsapp.accessMentions": "Yalnızca bahsetmeler",
+  "mobile.server.connectors.whatsapp.accessEvery": "Her mesaj",
+  "mobile.server.connectors.whatsapp.accessRead": "Salt okunur",
+  "mobile.server.connectors.whatsapp.everyMessageDetail": "Ajan bu gruptaki her mesajı okur ve istekleri yanıtlar.",
+  "mobile.server.connectors.whatsapp.readOnlyDetail": "Ajanlar bu sohbeti okuyabilir ve OpenBot buraya asla yazmaz.",
+  "mobile.server.connectors.whatsapp.chats": { one: "{count} sohbet", other: "{count} sohbet" },
+  "mobile.server.connectors.whatsapp.waiting": {
+    one: "{count} kişi yazmak istiyor",
+    other: "{count} kişi yazmak istiyor",
+  },
   "mobile.server.connectors.whatsapp.description":
     "Bir WhatsApp numarasını bu sunucuya bağlayın. WhatsApp Düzenleyicisi doğru ajana sorar ve yanıtlar.",
   "mobile.server.connectors.whatsapp.attention": {
@@ -1197,10 +1232,6 @@ export const messages = {
   },
   "mobile.server.connectors.whatsapp.numbersTitle": "Numaralar",
   "mobile.server.connectors.whatsapp.linkNumber": "Numara bağla",
-  "mobile.server.connectors.whatsapp.ownNumberNote":
-    "“Kendine mesaj gönder” sohbetiniz ve izin verdiğiniz kişiler OpenBot'a ulaşır.",
-  "mobile.server.connectors.whatsapp.dedicatedNote":
-    "“Kendine mesaj gönder” sohbetiniz ve izin verdiğiniz kişiler OpenBot'a ulaşır. Diğer kişiler size iletmeleri için bir kod alır.",
   "mobile.server.connectors.whatsapp.helpLoggedOut":
     "WhatsApp bu sunucuyu bağlı cihazlardan kaldırdı. Numarayı yeniden bağlayın.",
   "mobile.server.connectors.whatsapp.helpError":
@@ -1212,27 +1243,13 @@ export const messages = {
   "mobile.server.connectors.whatsapp.retryAt":
     "WhatsApp OpenBot'tan beklemesini istedi. {time} saatinde tekrar deneyecek.",
   "mobile.server.connectors.whatsapp.linkAgain": "Yeniden bağla",
-  "mobile.server.connectors.whatsapp.ownNumber": "Kişisel numara",
-  "mobile.server.connectors.whatsapp.ownNumberDescription":
-    "Yalnızca “Kendine mesaj gönder” sohbetiniz ve izin verdiğiniz kişiler yazabilir. Diğer kişiler yanıt almaz. Kapalıyken OpenBot tanımadığınız kişilere bir kodla yanıt verir.",
   "mobile.server.connectors.whatsapp.workingMessage": "“Üzerinde çalışılıyor…” mesajı",
-  "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot bunu ajan çalışırken gönderir, sonra yanıtla değiştirir. Önceki bir isteği bekleyen istek de bir bekleme mesajı alır. Bu mesajları yalnızca “Kendine mesaj gönder” sohbetiniz alır, diğer sohbetler ve gruplar almaz. “Kişisel numara” kapalıyken doğrudan sohbet yine de kendi “Ekip arkadaşına atandı” metninizi ve bir istek durduğunda veya yanıtsız bittiğinde kısa bir mesaj alır. Yalnızca yanıtı göndermek için kapatın.",
-  "mobile.server.connectors.whatsapp.statusReactions": "Durum tepkileri",
-  "mobile.server.connectors.whatsapp.statusReactionsDescription":
-    "OpenBot bir mesaj geldiğinde 👀, yanıt hazır olduğunda ✅ tepkisi verir. Hiç tepki göndermemek için kapatın.",
-  "mobile.server.connectors.whatsapp.privateGroupFailures": "Grup hata bildirimlerini özel olarak gönder",
-  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
-    "OpenBot bildirimi, grup adını ve saati “Kendine mesaj gönder” sohbetine gönderir. Gruba bildirim veya ❌ tepkisi gönderilmez.",
   "mobile.server.connectors.whatsapp.failureLanguage": "Bildirim dili",
-  "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Düzenleyicisi",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Bu ajan bağlı tüm numaralarınızdan OpenBot'a gelen mesajları alır. Kısa olanları kendisi yanıtlar, diğer işleri doğru ajana iletir ve WhatsApp'ta yanıt verir.",
   "mobile.server.connectors.whatsapp.orchestratorNone":
     "WhatsApp Düzenleyicisini ekleyin, aksi takdirde WhatsApp yanıt alamaz.",
   "mobile.server.connectors.whatsapp.addAgent": "WhatsApp Düzenleyicisini ekleyin",
-  "mobile.server.connectors.whatsapp.note":
-    "Kişisel numaranızda “Kendine mesaj gönder” sohbetinize yazın. İzin verdiğiniz kişiler numaraya yazar.",
   "mobile.server.connectors.whatsapp.linkTitle": "WhatsApp'ı bağlayın",
   "mobile.server.connectors.whatsapp.linkDescription":
     "Numarayı seçin, ardından telefonunuzdaki WhatsApp'tan bu sunucuyu bağlayın.",
@@ -1281,22 +1298,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Bu son numara olduğundan WhatsApp Düzenleyicisi ve konuşmaları OpenBot'tan silinir.",
   "mobile.server.connectors.whatsapp.keep": "Bağlı tut",
-  "mobile.server.connectors.whatsapp.sendersTitle": "{number} için kimler yazabilir",
-  "mobile.server.connectors.whatsapp.sendersDescription": "Bu kişiler ve gruplar ajanlarınıza iş verebilir.",
-  "mobile.server.connectors.whatsapp.sendersEmpty": "Yalnızca siz yazabilirsiniz. Bir kişi veya grup ekleyin.",
   "mobile.server.connectors.whatsapp.sendersLimit": "Bir numara en fazla {count} kişiye ve gruba izin verebilir.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Bu numara duraklatıldı. Grup eklemek için önce “{setting}” ayarını açın.",
   "mobile.server.connectors.whatsapp.senderGroup": "Grup",
   "mobile.server.connectors.whatsapp.removeSender": "Kaldır",
-  "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Salt okunur",
-  "mobile.server.connectors.whatsapp.makeReadOnly": "Salt okunur yap",
-  "mobile.server.connectors.whatsapp.allowWork": "İş vermesine izin ver",
-  "mobile.server.connectors.whatsapp.readOnlyDetail":
-    "Salt okunur: ajanlar bu sohbeti okuyabilir ve OpenBot buraya asla yazmaz.",
-  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · Her mesaj",
-  "mobile.server.connectors.whatsapp.answerEveryMessage": "Her mesaja yanıt ver",
-  "mobile.server.connectors.whatsapp.answerMentionsOnly": "Yalnızca bahsetmelere yanıt ver",
-  "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Her mesaj: ajan bu gruptaki her mesajı okur ve istekleri yanıtlar. Selamlaşmalar, teşekkürler ve kişiler arasındaki sohbetler yanıtlanmaz. Her zaman yanıt almak için numarayı etiketleyin.",
   "mobile.server.connectors.whatsapp.addContact": "Kişi ekle",
   "mobile.server.connectors.whatsapp.addGroup": "Grup ekle",
   "mobile.server.connectors.whatsapp.contactTitle": "Bir kişi ekleyin",
@@ -1314,10 +1320,6 @@ export const messages = {
   "mobile.server.connectors.whatsapp.groupsEmpty": "Bu numara hiçbir grupta değil.",
   "mobile.server.connectors.whatsapp.groupsNoMatch": "Bu adda bir grup yok.",
   "mobile.server.connectors.whatsapp.groupAdded": "Eklendi",
-  "mobile.server.connectors.whatsapp.requestsTitle": "{number} için istekler",
-  "mobile.server.connectors.whatsapp.requestsDescription":
-    "Bu kişiler numaraya yazdı ve bir kod aldı. Bir kişiyi yalnızca size aynı kodu verdiyse onaylayın. Bir isteği reddederseniz kişi yeni bir kod almak için yeniden yazabilir.",
-  "mobile.server.connectors.whatsapp.requestsEmpty": "İstek yok.",
   "mobile.server.connectors.whatsapp.requestDetail": "Kod {code} · {number}",
   "mobile.server.connectors.whatsapp.approve": "Onayla",
   "mobile.server.connectors.whatsapp.deny": "Reddet",
@@ -1730,6 +1732,8 @@ export const messages = {
   "mobile.server.planLimits.empty": "Henüz hiçbir sağlayıcı limitlerini bildirmedi.",
   "mobile.server.planLimits.notReported": "Kullanım verisi yok",
   "mobile.server.planLimits.readFailed": "Kullanım okunamadı",
+  "mobile.server.planLimits.verifyAccount":
+    "Google'ın bu hesabı doğrulaması gerekiyor. Hesabı bir tarayıcıda doğrulayın.",
   "mobile.server.planLimits.sameAccount": "{name} ile aynı hesap",
   "mobile.server.planLimits.accountsLeftOut":
     "Bu sohbeti başka kişiler de açabilir, bu yüzden bazı hesaplar burada gösterilmiyor. Ajan listesinin üstündeki “Plan limitleri” görebildiğin tüm hesapları gösterir.",

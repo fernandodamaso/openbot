@@ -20,6 +20,7 @@ import {
   TEAM_PROTOCOL_V1_WEBSOCKET,
   TEAM_PROTOCOL_VERSION_HEADER,
 } from "@openbot/contracts/team-protocol";
+import { AGENT_CYBER_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { CHAT_COLORS_CAPABILITY } from "@openbot/contracts/team-protocol/chat-colors-v1";
 import {
   decodeTeamProtocolSupportExpanded,
@@ -318,6 +319,7 @@ const PART_ROUTES: Record<ProviderAccountsPart, string> = {
   poolStrategies: PROVIDER_ACCOUNT_POOL_STRATEGY_ROUTES.list,
   liveVoice: LIVE_VOICE_ACCOUNT_ROUTES.settings,
   speeds: PROVIDER_ACCOUNT_SPEEDS_ROUTES.list,
+  cyberAccess: AGENT_CYBER_ACCESS_ROUTES.accountModels,
 };
 
 interface HeldResponse {
@@ -351,6 +353,7 @@ function accountsReader(token: string) {
   const loaders = providerAccountPartLoaders(request, {
     models: true,
     speeds: true,
+    cyberAccess: true,
     pools: true,
     liveVoice: true,
     poolStrategy: true,

@@ -32,6 +32,9 @@ export const messages = {
   "followUps.goalDetail": "«هل تريد قائمة مهام للإطلاق؟»",
   "followUps.ideaDetail": "احفظ الاقتراحات لوقت لاحق دون إرسال تنبيهات.",
   "followUps.agentChats": "محادثات الوكلاء",
+  "followUps.channels": "القنوات",
+  "followUps.channelsDetail":
+    "رسائلك أنت فقط في القنوات المحددة هي المصدر. إذا ألغيت تحديد قناة، فلن يستخدمها OpenBot.",
   "followUps.checkNow": "تحقق الآن",
   "followUps.sourceNotice":
     "يطّلع موفر النموذج على أجزاء من رسائلك وأولوياتك. قد تستهلك عمليات التحقق من باقتك أو رصيدك. لا يرسل OpenBot المسودات أبدًا.",

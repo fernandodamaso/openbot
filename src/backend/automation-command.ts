@@ -37,8 +37,8 @@ export function automationRunCommand(input: AutomationRunCommandInput): string {
   }
   return [
     `curl -sS -X POST "$(cat ${shellQuote(url)})${path}"`,
-    `-H @${shellQuote(join(input.root, AUTOMATION_HEADERS_FILE))}`,
-    `-H 'Content-Type: application/json' -d ${shellQuote(body)}`,
+    `-H @- -H 'Content-Type: application/json' -d ${shellQuote(body)}`,
+    `< ${shellQuote(join(input.root, AUTOMATION_HEADERS_FILE))}`,
   ].join(" ");
 }
 

@@ -65,6 +65,7 @@ export function visibleChannelThreads(
   channels: Pick<ChannelService, "store">,
   member: { id: string; role: TeamRole | null },
   hiddenAgentIds: ReadonlySet<string>,
+  threadIds: readonly string[] | null = null,
 ): ChannelSideThread[] {
   const hidden: ReadonlySet<string> = canAdministerServer(member.role) ? new Set() : hiddenAgentIds;
   const parentVisible = new Map<string, boolean>();
@@ -76,7 +77,7 @@ export function visibleChannelThreads(
     return visible;
   };
   return channels.store
-    .sideThreads(member.id, false, hidden)
+    .sideThreads(member.id, false, hidden, threadIds)
     .filter((thread) => isParentVisible(thread.parentChannelId))
     .map((thread) => {
       const author = thread.lastMessage?.author;

@@ -7,6 +7,7 @@ import {
   type EmailMessageRef,
   type EmailPerson,
   emailReplyAllAddresses,
+  emailReplyCopies,
   emailReplyFrom,
 } from "@openbot/contracts/ipc";
 import {
@@ -41,7 +42,7 @@ import {
   X,
 } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
-import { createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
+import { createMemo, createSignal, For, onCleanup, onSettled, Show, untrack } from "solid-js";
 import { MenuMark } from "../../components/MenuMark";
 import { Composer, composeContent, type EmailDraft, FromMenu } from "./EmailCompose";
 import { DictationGlow } from "./EmailDictation";
@@ -71,6 +72,7 @@ import {
   replyTarget,
   restoredDraftList,
   restoredDraftText,
+  restoredRecipients,
   senderName,
   sentMessages,
   snippetOf,
@@ -767,12 +769,21 @@ function ReplyBox(props: { view: EmailViewState; item: EmailListItem; messages: 
     return emailReplyFrom(current, sent());
   };
   const initial = untrack(() => view.state.replies[key] ?? existing?.text ?? "");
-  const initialCc = untrack(() => view.state.replyCc[key] ?? validAddresses(existing?.cc ?? []));
-  const initialBcc = untrack(() => view.state.replyBcc[key] ?? validAddresses(existing?.bcc ?? []));
+  const replyAll = () => {
+    const current = account();
+    return current ? emailReplyAllAddresses(current, sent(), [target().to.address, from()]) : [];
+  };
+  const inherited = createMemo(() => {
+    const current = account();
+    const copies = current ? emailReplyCopies(current, sent(), [target().to.address, from()]) : { cc: [], bcc: [] };
+    return view.model.canUseBcc ? copies : { cc: copies.cc, bcc: [] };
+  });
+  const initialCc = untrack(() => view.state.replyCc[key] ?? (existing ? validAddresses(existing.cc) : undefined));
+  const initialBcc = untrack(() => view.state.replyBcc[key] ?? (existing ? validAddresses(existing.bcc) : undefined));
   if (existing) view.model.adoptDraft(key, accountId, existing.ref);
   let lastText = initial;
-  let lastCc = initialCc;
-  let lastBcc = initialBcc;
+  let lastCc = initialCc ?? untrack(inherited).cc;
+  let lastBcc = initialBcc ?? untrack(inherited).bcc;
   const content = (text: string, cc: string[], bcc: string[], sender: string): EmailDraftContent | null => {
     if (text.trim() === "") return null;
     const reply = target();
@@ -819,10 +830,6 @@ function ReplyBox(props: { view: EmailViewState; item: EmailListItem; messages: 
   };
   const suggester = () => (props.messages.length > 0 && view.model.canSuggest ? suggest : undefined);
   const fileHost = () => (view.model.canUseFiles ? view.model : undefined);
-  const replyAll = () => {
-    const current = account();
-    return current ? emailReplyAllAddresses(current, props.messages, [target().to.address, from()]) : [];
-  };
   return (
     <Composer
       label={t("email.compose.replyTo", { name: senderName(target().to) })}
@@ -830,8 +837,11 @@ function ReplyBox(props: { view: EmailViewState; item: EmailListItem; messages: 
       initialFiles={untrack(() => view.state.replyFiles[key] ?? [])}
       initialCc={initialCc}
       initialBcc={initialBcc}
+      inheritedCc={inherited().cc}
+      inheritedBcc={inherited().bcc}
       canBcc={view.model.canUseBcc}
       replyAll={replyAll()}
+      replyName={senderName(target().to)}
       files={fileHost()}
       onFilesChange={(files) => view.setReplyFiles(key, files)}
       onTextChange={(text) => view.setReply(key, text)}
@@ -875,8 +885,9 @@ function ReplyBox(props: { view: EmailViewState; item: EmailListItem; messages: 
             const newerBcc = untrack(() => view.state.replyBcc[key] ?? []);
             restore();
             const text = restoredDraftText(draft.text, newerText);
-            const cc = restoredDraftList(draft.cc, newerCc, (address) => address.toLowerCase());
-            const bcc = restoredDraftList(draft.bcc, newerBcc, (address) => address.toLowerCase());
+            const copies = untrack(inherited);
+            const cc = restoredRecipients(draft.cc, newerCc, copies.cc);
+            const bcc = restoredRecipients(draft.bcc, newerBcc, copies.bcc);
             lastText = text;
             lastCc = cc;
             lastBcc = bcc;

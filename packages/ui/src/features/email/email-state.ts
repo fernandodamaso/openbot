@@ -339,14 +339,14 @@ export function createEmailView(
       if (files.length === 0) delete draft.replyFiles[key];
       else draft.replyFiles[key] = [...files];
     });
-  const setReplyCc = (key: string, cc: readonly string[]) =>
+  const setReplyCc = (key: string, cc: readonly string[] | null) =>
     setState((draft) => {
-      if (cc.length === 0) delete draft.replyCc[key];
+      if (cc === null) delete draft.replyCc[key];
       else draft.replyCc[key] = [...cc];
     });
-  const setReplyBcc = (key: string, bcc: readonly string[]) =>
+  const setReplyBcc = (key: string, bcc: readonly string[] | null) =>
     setState((draft) => {
-      if (bcc.length === 0) delete draft.replyBcc[key];
+      if (bcc === null) delete draft.replyBcc[key];
       else draft.replyBcc[key] = [...bcc];
     });
   onCleanup(() => {

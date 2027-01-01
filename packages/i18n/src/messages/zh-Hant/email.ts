@@ -195,6 +195,7 @@ export const messages = {
   "email.compose.removeRecipient": "移除 {address}",
   "email.compose.invalidRecipient": "{address} 不是有效的電子郵件地址",
   "email.compose.replyAll": "全部回覆",
+  "email.compose.replyOnly": "僅回覆 {name}",
   "email.compose.attach": "附加檔案",
   "email.compose.subject": "主題",
   "email.compose.message": "正文",

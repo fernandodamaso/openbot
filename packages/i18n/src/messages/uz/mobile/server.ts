@@ -1488,6 +1488,39 @@ export const messages = {
   "mobile.server.connectors.telegram.disconnectDeleted":
     "Bu oxirgi chat, shuning uchun Telegram Orchestrator va uning suhbatlari OpenBot dan oʻchiriladi.",
   "mobile.server.connectors.whatsapp.title": "WhatsApp",
+  "mobile.server.connectors.whatsapp.whoCanWrite": "Kim yozishi mumkin",
+  "mobile.server.connectors.whatsapp.whoAnswers": "Kim javob beradi",
+  "mobile.server.connectors.whatsapp.addSender": "Odam yoki guruh qoʻshish",
+  "mobile.server.connectors.whatsapp.onlyYou": "Faqat siz",
+  "mobile.server.connectors.whatsapp.requestsNote": "Faqat odam sizga xuddi shu kodni berganida tasdiqlang.",
+  "mobile.server.connectors.whatsapp.otherPeople": "Boshqa odamlar",
+  "mobile.server.connectors.whatsapp.otherNoReply": "Javobsiz",
+  "mobile.server.connectors.whatsapp.otherCode": "Kod oladi",
+  "mobile.server.connectors.whatsapp.replies": "Javoblar",
+  "mobile.server.connectors.whatsapp.workingMessageDescription": "Uni faqat “Oʻzingizga xabar” chatingiz oladi.",
+  "mobile.server.connectors.whatsapp.statusReactions": "👀 va ✅ bilan javob qaytarish",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Guruh xatolarini faqat menga yuborish",
+  "mobile.server.connectors.whatsapp.sendersEmpty": "Faqat siz yoza olasiz.",
+  "mobile.server.connectors.whatsapp.note": "Siz “Oʻzingizga xabar” chatingizga yozasiz.",
+  "mobile.server.connectors.whatsapp.replyDetail": "Agentlar bu odamga javob beradi.",
+  "mobile.server.connectors.whatsapp.mentionsDetail":
+    "Kimdir raqamni eslatganda yoki unga javob yozganda javob beradi.",
+  "mobile.server.connectors.whatsapp.senderSearch": "Odamlar va guruhlarni qidirish",
+  "mobile.server.connectors.whatsapp.senderGone": "Bu odam yoki guruh endi roʻyxatda yoʻq.",
+  "mobile.server.connectors.whatsapp.sendersNoMatch": "Bunday nomli odam yoki guruh yoʻq.",
+  "mobile.server.connectors.whatsapp.numberGone": "Bu raqam endi ulanmagan.",
+  "mobile.server.connectors.whatsapp.statusMessagesOther":
+    "Boshqa odamlar kod olsa, ularning shaxsiy chatlari sizning “Jamoa aʼzosiga topshirildi” matningizni hamda soʻrov toʻxtaganda yoki javobsiz tugaganda qisqa xabarni ham oladi.",
+  "mobile.server.connectors.whatsapp.accessReply": "Vazifa bera oladi",
+  "mobile.server.connectors.whatsapp.accessMentions": "Faqat eslatmalar",
+  "mobile.server.connectors.whatsapp.accessEvery": "Har bir xabar",
+  "mobile.server.connectors.whatsapp.accessRead": "Faqat oʻqish",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "Agent ushbu guruhdagi har bir xabarni oʻqiydi va soʻrovlarga javob beradi.",
+  "mobile.server.connectors.whatsapp.readOnlyDetail":
+    "Agentlar bu chatni oʻqiy oladi va OpenBot unga hech qachon yozmaydi.",
+  "mobile.server.connectors.whatsapp.chats": { one: "{count} ta chat", other: "{count} ta chat" },
+  "mobile.server.connectors.whatsapp.waiting": { one: "{count} kishi yozmoqchi", other: "{count} kishi yozmoqchi" },
   "mobile.server.connectors.whatsapp.description":
     "Ushbu serverga WhatsApp raqamini bogʻlang. WhatsApp Orchestrator kerakli agentdan soʻraydi va javob beradi.",
   "mobile.server.connectors.whatsapp.attention": {
@@ -1496,10 +1529,6 @@ export const messages = {
   },
   "mobile.server.connectors.whatsapp.numbersTitle": "Raqamlar",
   "mobile.server.connectors.whatsapp.linkNumber": "Raqamni bogʻlash",
-  "mobile.server.connectors.whatsapp.ownNumberNote":
-    "“Oʻzingizga xabar” chatingiz va siz ruxsat bergan odamlar OpenBot bilan bogʻlana oladi.",
-  "mobile.server.connectors.whatsapp.dedicatedNote":
-    "“Oʻzingizga xabar” chatingiz va siz ruxsat bergan odamlar OpenBot bilan bogʻlana oladi. Boshqa odamlar sizga berish uchun kod oladi.",
   "mobile.server.connectors.whatsapp.helpLoggedOut":
     "WhatsApp ushbu serverni bogʻlangan qurilmalardan olib tashladi. Raqamni qayta bogʻlang.",
   "mobile.server.connectors.whatsapp.helpError":
@@ -1511,27 +1540,13 @@ export const messages = {
   "mobile.server.connectors.whatsapp.retryAt":
     "WhatsApp OpenBot dan kutishni soʻradi. U {time} da qayta urinib koʻradi.",
   "mobile.server.connectors.whatsapp.linkAgain": "Qayta bogʻlash",
-  "mobile.server.connectors.whatsapp.ownNumber": "Shaxsiy raqam",
-  "mobile.server.connectors.whatsapp.ownNumberDescription":
-    "Faqat “Oʻzingizga xabar” chatingiz va siz ruxsat bergan odamlar yozishi mumkin. Boshqa odamlarga javob berilmaydi. Bu oʻchiq boʻlsa, OpenBot notanish odamlarga kod bilan javob beradi.",
   "mobile.server.connectors.whatsapp.workingMessage": "“Ustida ishlanmoqda…” xabari",
-  "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot agent ishlayotganda uni yuboradi, soʻngra javob bilan almashtiradi. Oldingi soʻrovni kutayotgan soʻrov ham kutish xabarini oladi. Bu xabarlarni faqat “Oʻzingizga xabar” chatingiz oladi. Boshqa chatlar va guruhlar ularni olmaydi. “Shaxsiy raqam” oʻchiq boʻlsa, shaxsiy chat baribir sizning “Jamoa aʼzosiga topshirildi” matningizni hamda soʻrov toʻxtaganda yoki javobsiz tugaganda qisqa xabarni oladi. Faqat javobni yuborish uchun oʻchiring.",
-  "mobile.server.connectors.whatsapp.statusReactions": "Holat reaksiyalari",
-  "mobile.server.connectors.whatsapp.statusReactionsDescription":
-    "Xabar kelganda OpenBot 👀 bilan, javob tayyor boʻlganda ✅ bilan reaksiya bildiradi. Reaksiya yubormaslik uchun oʻchiring.",
-  "mobile.server.connectors.whatsapp.privateGroupFailures": "Guruh xato bildirishnomalarini shaxsiy yuborish",
-  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
-    "OpenBot bildirishnoma, guruh nomi va vaqtni “Oʻzingizga xabar” ga yuboradi. Guruhga bildirishnoma yoki ❌ reaksiyasi yuborilmaydi.",
   "mobile.server.connectors.whatsapp.failureLanguage": "Bildirishnoma tili",
-  "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Bu agent barcha bogʻlangan raqamlaringizdan OpenBot uchun kelgan xabarlarni qabul qiladi. Qisqalariga oʻzi javob beradi, boshqa ishlarni kerakli agentga topshiradi va WhatsApp da javob beradi.",
   "mobile.server.connectors.whatsapp.orchestratorNone":
     "WhatsApp Orchestrator qoʻshing, aks holda WhatsApp javob olmaydi.",
   "mobile.server.connectors.whatsapp.addAgent": "WhatsApp Orchestrator qoʻshish",
-  "mobile.server.connectors.whatsapp.note":
-    "Shaxsiy raqamingizda “Oʻzingizga xabar” chatingizga yozing. Siz ruxsat bergan odamlar esa raqamga yozadi.",
   "mobile.server.connectors.whatsapp.linkTitle": "WhatsApp ni bogʻlash",
   "mobile.server.connectors.whatsapp.linkDescription":
     "Raqamni tanlang, soʻngra telefoningizdagi WhatsApp orqali ushbu serverni bogʻlang.",
@@ -1583,24 +1598,12 @@ export const messages = {
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Bu oxirgi raqam, shuning uchun WhatsApp Orchestrator va uning suhbatlari OpenBot dan oʻchiriladi.",
   "mobile.server.connectors.whatsapp.keep": "Bogʻlangan holda qoldirish",
-  "mobile.server.connectors.whatsapp.sendersTitle": "{number} ga kim yozishi mumkin",
-  "mobile.server.connectors.whatsapp.sendersDescription":
-    "Ushbu kontaktlar va guruhlar agentlaringizga ish bera oladi.",
-  "mobile.server.connectors.whatsapp.sendersEmpty": "Faqat siz yoza olasiz. Kontakt yoki guruh qoʻshing.",
   "mobile.server.connectors.whatsapp.sendersLimit":
     "Bitta raqam koʻpi bilan {count} ta kontakt va guruhga ruxsat berishi mumkin.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Bu raqam toʻxtatib turilgan. Guruh qoʻshish uchun avval “{setting}”ni yoqing.",
   "mobile.server.connectors.whatsapp.senderGroup": "Guruh",
   "mobile.server.connectors.whatsapp.removeSender": "Oʻchirish",
-  "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Faqat oʻqish",
-  "mobile.server.connectors.whatsapp.makeReadOnly": "Faqat oʻqish qilish",
-  "mobile.server.connectors.whatsapp.allowWork": "Ish berishga ruxsat berish",
-  "mobile.server.connectors.whatsapp.readOnlyDetail":
-    "Faqat oʻqish: agentlar bu chatni oʻqiy oladi va OpenBot unga hech qachon yozmaydi.",
-  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · Har bir xabar",
-  "mobile.server.connectors.whatsapp.answerEveryMessage": "Har bir xabarga javob berish",
-  "mobile.server.connectors.whatsapp.answerMentionsOnly": "Faqat eslatmalarga javob berish",
-  "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Har bir xabar: agent ushbu guruhdagi har bir xabarni oʻqiydi va soʻrovlarga javob beradi. Salomlashish, minnatdorchilik va odamlar orasidagi suhbatlarga javob berilmaydi. Har doim javob olish uchun raqamni eslatib oʻting.",
   "mobile.server.connectors.whatsapp.addContact": "Kontakt qoʻshish",
   "mobile.server.connectors.whatsapp.addGroup": "Guruh qoʻshish",
   "mobile.server.connectors.whatsapp.contactTitle": "Kontakt qoʻshish",
@@ -1618,10 +1621,6 @@ export const messages = {
   "mobile.server.connectors.whatsapp.groupsEmpty": "Bu raqam hech bir guruhda emas.",
   "mobile.server.connectors.whatsapp.groupsNoMatch": "Bunday nomli guruh yoʻq.",
   "mobile.server.connectors.whatsapp.groupAdded": "Qoʻshildi",
-  "mobile.server.connectors.whatsapp.requestsTitle": "{number} uchun soʻrovlar",
-  "mobile.server.connectors.whatsapp.requestsDescription":
-    "Bu odamlar raqamga yozgan va kod olgan. Kishini faqat u sizga xuddi shu kodni berganida tasdiqlang. Soʻrovni rad etsangiz, u kishi yangi kod olish uchun qayta yozishi mumkin.",
-  "mobile.server.connectors.whatsapp.requestsEmpty": "Soʻrovlar yoʻq.",
   "mobile.server.connectors.whatsapp.requestDetail": "Kod {code} · {number}",
   "mobile.server.connectors.whatsapp.approve": "Tasdiqlash",
   "mobile.server.connectors.whatsapp.deny": "Rad etish",
@@ -2223,6 +2222,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Hali hech bir provayder oʻz limitlarini yubormadi.",
   "mobile.server.planLimits.notReported": "Foydalanish maʼlumoti yoʻq",
   "mobile.server.planLimits.readFailed": "Foydalanishni oʻqib boʻlmadi",
+  "mobile.server.planLimits.verifyAccount": "Google ushbu hisobni tasdiqlashi kerak. Uni brauzerda tasdiqlang.",
   "mobile.server.planLimits.sameAccount": "{name} bilan bir xil hisob",
   "mobile.server.planLimits.accountsLeftOut":
     "Boshqa odamlar ham ushbu chatni ocha oladi, shuning uchun baʼzi hisoblar bu yerda koʻrsatilmaydi. Agentlar roʻyxati ustidagi Tarif limitlari siz koʻra oladigan har bir hisobni koʻrsatadi.",

@@ -10,6 +10,16 @@ const CLAUDE_ASIDE_ITEM_ID = /:narration:\d+:aside$/u;
 
 const CLAUDE_ENDED_REPLY_ITEM_ID = /:narration:reply:narration:\d+$/u;
 
+const VOICE_LINE_ITEM_ID = /:voice:[0-9a-f-]+$/u;
+
+export function voiceLineItemId(turnId: string, lineId: string): string {
+  return `${turnId}:voice:${lineId}`;
+}
+
+export function isVoiceLineItemId(id: string): boolean {
+  return VOICE_LINE_ITEM_ID.test(id);
+}
+
 export const CLAUDE_JOINED_REPLY_SEPARATOR = "\n\n";
 
 export function claudeEndedReplyItemId(turnId: string, index: number): string {
@@ -17,6 +27,8 @@ export function claudeEndedReplyItemId(turnId: string, index: number): string {
 }
 
 const NOTE_BEFORE_STEERS_ID = /:before:([^:]+):(?:narration|assistant)(?::|$)/u;
+
+const UNREAD_STEERS_IN_CLAUDE_NOTE = /:narration:before:[^:]+:narration:/u;
 
 const ACP_NOTE_PARTS = /^(.*?)(?::before:[^:]+)?(:assistant(?::\d+)?)$/u;
 
@@ -47,6 +59,14 @@ export function acpNoteIdBeforeSteers(itemId: string, unreadSteerIds: readonly s
 export function wasSteerReadBeforeNote(noteId: string, steerId: string): boolean {
   const unread = NOTE_BEFORE_STEERS_ID.exec(noteId)?.[1]?.split(".") ?? [];
   return !unread.includes(MORE_UNREAD_STEERS) && !unread.includes(shortSteerId(steerId));
+}
+
+function withoutUnreadSteers(noteId: string): string {
+  return noteId.replace(UNREAD_STEERS_IN_CLAUDE_NOTE, ":narration:");
+}
+
+export function isSameClaudeNote(firstId: string, secondId: string): boolean {
+  return withoutUnreadSteers(firstId) === withoutUnreadSteers(secondId);
 }
 
 export function isNarrationItemId(id: string | undefined, provider: AgentProviderRef | undefined): boolean {
@@ -200,13 +220,13 @@ function visualBlocks(text: string): string[] {
 }
 
 export function mayLiftVisualItem(id: string | undefined, text: string): boolean {
-  if (id !== undefined && CLAUDE_ENDED_REPLY_ITEM_ID.test(id)) return true;
+  if (id !== undefined && (CLAUDE_ENDED_REPLY_ITEM_ID.test(id) || isVoiceLineItemId(id))) return true;
   return text.includes("```");
 }
 
 export function liftsVisualBlock(item: NarrationItem, shown: ReadonlySet<string>): boolean {
   if (item.streaming) return false;
-  if (CLAUDE_ENDED_REPLY_ITEM_ID.test(item.id)) return true;
+  if (CLAUDE_ENDED_REPLY_ITEM_ID.test(item.id) || isVoiceLineItemId(item.id)) return true;
   if (!item.text.includes("```")) return false;
   if (![NARRATION_ITEM_ID, CODEX_MESSAGE_ITEM_ID, CLAUDE_ASIDE_ITEM_ID].some((pattern) => pattern.test(item.id)))
     return false;

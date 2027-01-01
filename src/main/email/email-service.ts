@@ -167,6 +167,7 @@ import {
   earlierRecipient,
   type InFolder,
   isTextTruncated,
+  type ListedIds,
   type ReadMessage,
   readArrivalMessage,
   readThread,
@@ -423,7 +424,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   });
   const reading = new Map<string, Deferred.Deferred<void>>();
   const morePages = new BoundedCache<MorePage>(MORE_PAGE_CACHE_SIZE);
-  const listedIds = new BoundedCache<string | null>(LISTED_ID_CACHE_SIZE);
+  const listedIds = new BoundedCache<ListedIds>(LISTED_ID_CACHE_SIZE);
   const moreRuns = new Map<string, Deferred.Deferred<void>>();
   const listGenerations = new Map<string, number>();
   const prefetching = new Set<string>();
@@ -635,16 +636,16 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
   }
 
   function rememberIds(accountId: string, listed: readonly ListedMessage[]): void {
-    for (const message of listed)
-      listedIds.set(listedKey({ accountId, folderPath: message.folderPath }, message.uid), message.messageId);
+    for (const { folderPath, uid, messageId, parents } of listed)
+      listedIds.set(listedKey({ accountId, folderPath }, uid), { messageId, parents });
   }
 
-  function listedIdsOf(accountId: string, refs: readonly EmailMessageRef[]): string[] | null {
-    const ids: string[] = [];
+  function listedIdsOf(accountId: string, refs: readonly EmailMessageRef[]): ListedIds[] | null {
+    const ids: ListedIds[] = [];
     for (const ref of refs) {
-      const id = listedIds.get(listedKey({ accountId, folderPath: ref.folderPath }, ref.uid));
-      if (id === undefined) return null;
-      if (id !== null) ids.push(id);
+      const known = listedIds.get(listedKey({ accountId, folderPath: ref.folderPath }, ref.uid));
+      if (!known) return null;
+      ids.push(known);
     }
     return ids;
   }
@@ -1234,7 +1235,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const inFolder: InFolder = (folderPath, use) => withSession(accountId, use, folderPath);
     const threadFolders = { sent, drafts: draftsPath, readsDrafts: input.drafts === true };
     const found = yield* readThread(inFolder, access.account, input.refs, threadFolders, messages, {
-      listedIds: listedIdsOf(accountId, input.refs),
+      listed: listedIdsOf(accountId, input.refs),
       empty: (folderPath) => emptyFolder(accountId, folderPath),
       confirmNoReply: false,
       optionalReplies: requireReplies ? null : (folderPath, use) => untrackedSession(accountId, use, folderPath),
@@ -2063,7 +2064,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
     const listed = listedIds.get(
       listedKey({ accountId: input.accountId, folderPath: input.ref.folderPath }, input.ref.uid),
     );
-    if (listed !== undefined) return { messageId: listed } satisfies EmailMessageLinkResult;
+    if (listed) return { messageId: listed.messageId } satisfies EmailMessageLinkResult;
     const messageId = yield* withSession(
       input.accountId,
       (session) => messageIdOf(session, input.ref.folderPath, input.ref.uid),
@@ -2251,7 +2252,7 @@ export function createEmailService(options: EmailServiceOptions): EmailService {
         { sent, drafts: knownDraftsFolder(folders, mailboxId), readsDrafts: false },
         messages,
         {
-          listedIds: null,
+          listed: null,
           empty: () => false,
           confirmNoReply: true,
           optionalReplies: null,

@@ -1,5 +1,5 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentEvent, AgentRuntimeSnapshot } from "@openbot/contracts/ipc";
+import type { AgentEvent, AgentRuntimeSnapshot, AgentSummary } from "@openbot/contracts/ipc";
 import type { CauseCode } from "@openbot/telemetry";
 import { Effect, Exit, Schema, Scope } from "effect";
 import type { AgentProvider } from "../agent-client";
@@ -69,6 +69,8 @@ const MAX_TIMER_MS = 2_147_483_647;
 const RETURN_READ_TIMEOUT_MS = 10_000;
 
 export interface UsageLimitHooks {
+  usesRunner?(agent: AgentSummary, limit: UsageLimitKey): boolean;
+  runnerLimit?(agent: AgentSummary): UsageLimitKey | undefined;
   emit(event: AgentEvent): void;
   emitRuntimeSnapshot(): void;
   scheduleDrain(agentId: string): void;
@@ -77,8 +79,8 @@ export interface UsageLimitHooks {
     model: string,
     accountId: string | null,
   ): Effect.Effect<ModelAccountUsage | null, UsageReadFailed>;
-  held(agentIds: readonly string[]): Effect.Effect<void>;
-  waits(agentId: string): boolean;
+  held(agentIds: readonly string[], accountId: string | null): Effect.Effect<void>;
+  waits(agentId: string, accountId: string | null): boolean;
   paused(agentId: string, deliveryIds: readonly string[]): Effect.Effect<void>;
   released(limit: UsageLimitKey): Effect.Effect<void>;
   signInCoversAccount(provider: AgentProvider): boolean;
@@ -101,8 +103,27 @@ export interface UsageLimitKey {
 
 export type RunAccount = Pick<UsageLimitKey, "provider" | "accountId">;
 
-export function runAccountOf(agent: { provider: AgentProvider; providerAccountId?: string | undefined }): RunAccount {
+const RUNNER_ACCOUNT = "runner:";
+
+export function isRunnerAccount(accountId: string | null): boolean {
+  return accountId?.startsWith(RUNNER_ACCOUNT) === true;
+}
+
+export function runAccountOf(agent: {
+  provider: AgentProvider;
+  providerAccountId?: string | undefined;
+  runnerId?: string | undefined;
+}): RunAccount {
+  if (agent.runnerId) return { provider: agent.provider, accountId: `${RUNNER_ACCOUNT}${agent.runnerId}` };
   return { provider: agent.provider, accountId: accountOf(agent) };
+}
+
+function homeLimitOf(agent: AgentSummary): UsageLimitKey {
+  return { provider: agent.provider, accountId: accountOf(agent), model: agent.model };
+}
+
+export function runnerLimitOf(agent: AgentSummary | null | undefined): UsageLimitKey | undefined {
+  return agent?.runnerId ? { ...runAccountOf(agent), model: agent.model } : undefined;
 }
 
 export function runAccountKey({ provider, accountId }: RunAccount): string {
@@ -223,11 +244,15 @@ export class UsageLimitGate {
     );
   }
 
-  retry(agentId: string): void {
-    const agent = this.#agent(agentId);
-    if (!agent) return;
-    const key = limitKey(agent.provider, accountOf(agent), agent.model);
+  retry(agentId: string, limit = this.#ownLimit(agentId)): void {
+    if (!limit) return;
+    const key = limitKey(limit.provider, limit.accountId, limit.model);
     if (this.#limits.has(key)) this.#tries.set(agentId, key);
+  }
+
+  #ownLimit(agentId: string): UsageLimitKey | undefined {
+    const agent = this.#agent(agentId);
+    return agent && homeLimitOf(agent);
   }
 
   chosen(agentId: string, limit: UsageLimitKey): void {
@@ -275,15 +300,12 @@ export class UsageLimitGate {
     return failures.length > 0 && failures.every((failure) => failure.brief);
   }
 
-  mayTry(agentId: string): boolean {
-    const agent = this.#agent(agentId);
-    return agent !== undefined && this.#tries.get(agentId) === limitKey(agent.provider, accountOf(agent), agent.model);
+  mayTry(agentId: string, limit = this.#ownLimit(agentId)): boolean {
+    return limit !== undefined && this.#tries.get(agentId) === limitKey(limit.provider, limit.accountId, limit.model);
   }
 
-  tryStarted(agentId: string): void {
-    const agent = this.#agent(agentId);
-    if (!agent || this.#tries.get(agentId) === limitKey(agent.provider, accountOf(agent), agent.model))
-      this.#tries.delete(agentId);
+  tryStarted(agentId: string, limit = this.#ownLimit(agentId)): void {
+    if (!limit || this.mayTry(agentId, limit)) this.#tries.delete(agentId);
   }
 
   mayTrial(limit: UsageLimitKey, agentId: string | null): boolean {
@@ -755,22 +777,26 @@ export class UsageLimitGate {
 
   limitedAgents(): NonNullable<AgentRuntimeSnapshot["usageLimits"]> {
     return this.#store.list().flatMap((agent) => {
-      const limit = this.#limits.get(limitKey(agent.provider, accountOf(agent), agent.model));
+      const { provider, accountId, model } = this.#hooks.runnerLimit?.(agent) ?? homeLimitOf(agent);
+      const limit = this.#limits.get(limitKey(provider, accountId, model));
       return limit ? [{ agentId: agent.id, resetsAt: limit.resetsAt }] : [];
     });
   }
 
   limitedModels(): NonNullable<AgentRuntimeSnapshot["usageLimitedModels"]> {
-    return [...this.#limits.values()].slice(0, INPUT_LIMITS.agents).map((limit) => ({
-      provider: limit.provider,
-      model: limit.model,
-      ...(limit.accountId ? { providerAccountId: limit.accountId } : {}),
-    }));
+    return [...this.#limits.values()]
+      .filter((limit) => !isRunnerAccount(limit.accountId))
+      .slice(0, INPUT_LIMITS.agents)
+      .map((limit) => ({
+        provider: limit.provider,
+        model: limit.model,
+        ...(limit.accountId ? { providerAccountId: limit.accountId } : {}),
+      }));
   }
 
   failedModels(): NonNullable<AgentRuntimeSnapshot["failedModels"]> {
     return [...new Map([...this.#removals, ...this.#failures]).values()]
-      .filter((failure) => failure.onlyAgentId === null)
+      .filter((failure) => failure.onlyAgentId === null && !isRunnerAccount(failure.accountId))
       .slice(0, INPUT_LIMITS.agents)
       .map((failure) => ({
         provider: failure.provider,
@@ -783,7 +809,7 @@ export class UsageLimitGate {
     const agentIds = new Set(this.#store.list().map((agent) => agent.id));
     return [...this.#failures.values()]
       .flatMap(({ onlyAgentId, provider, model, accountId }) =>
-        onlyAgentId === null || !agentIds.has(onlyAgentId)
+        onlyAgentId === null || !agentIds.has(onlyAgentId) || isRunnerAccount(accountId)
           ? []
           : [{ agentId: onlyAgentId, provider, model, ...(accountId ? { providerAccountId: accountId } : {}) }],
       )
@@ -848,7 +874,10 @@ export class UsageLimitGate {
     this.#limits.set(key, limit);
     this.#arm(key, limit);
     const reached = [limit, ...(limit.backupWait ? [] : this.#holdSharedModels(limit, !trialFailed))];
-    yield* this.#hooks.held(reached.flatMap((shared) => this.#heldAgents(shared)).map((held) => held.id));
+    yield* this.#hooks.held(
+      reached.flatMap((shared) => this.#heldAgents(shared)).map((held) => held.id),
+      accountId,
+    );
     this.#hooks.emitRuntimeSnapshot();
     if (limit.resetsAt !== null) {
       this.#announce(agentId, limit);
@@ -1033,8 +1062,10 @@ export class UsageLimitGate {
   announceHeld(agentId: string): void {
     const agent = this.#agent(agentId);
     if (!agent) return;
-    const limit = this.#limits.get(limitKey(agent.provider, accountOf(agent), agent.model));
-    if (limit?.unannounced) this.#announce(agentId, limit);
+    const limit = [this.#hooks.runnerLimit?.(agent), homeLimitOf(agent)]
+      .map((own) => own && this.#limits.get(limitKey(own.provider, own.accountId, own.model)))
+      .find((held) => held?.unannounced);
+    if (limit) this.#announce(agentId, limit);
   }
 
   #agent(agentId: string) {
@@ -1101,7 +1132,7 @@ export class UsageLimitGate {
     const reached = [limit, ...this.#sharedKeys(limit).flatMap(({ key }) => this.#limits.get(key) ?? [])];
     const waiting = reached
       .flatMap((shared) => this.#heldAgents(shared))
-      .filter((agent) => this.#hooks.waits(agent.id));
+      .filter((agent) => this.#hooks.waits(agent.id, limit.accountId));
     const shown = waiting.find((agent) => agent.id === agentId) ?? waiting[0];
     for (const shared of reached) shared.unannounced = !shown;
     if (!shown) return;
@@ -1325,6 +1356,8 @@ export class UsageLimitGate {
   }
 
   #heldAgents(limit: UsageLimit) {
+    if (isRunnerAccount(limit.accountId))
+      return this.#store.list().filter((agent) => this.#hooks.usesRunner?.(agent, limit) === true);
     return this.#store
       .list()
       .filter(

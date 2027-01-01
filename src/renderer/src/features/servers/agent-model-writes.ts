@@ -19,9 +19,9 @@ interface AgentModelWriteResult {
   errors: unknown[];
 }
 
-export async function sendAgentModelChanges(
-  changes: readonly AgentModelChange[],
-  send: (change: AgentModelChange) => Promise<unknown>,
+export async function sendAgentChanges<Change extends { agentId: string }>(
+  changes: readonly Change[],
+  send: (change: Change) => Promise<unknown>,
 ): Promise<AgentModelWriteResult> {
   const waiting = [...changes];
   const result: AgentModelWriteResult = { changed: [], errors: [] };
@@ -70,8 +70,12 @@ export function showAgentModelFailures(errors: readonly unknown[]): void {
 }
 
 export function showAgentModelsChanged(count: number, model: string, onUndo?: () => void): void {
+  showAgentsChanged(currentText().t("settings.agentModels.changed", { count, model }), onUndo);
+}
+
+export function showAgentsChanged(message: string, onUndo?: () => void): void {
   const { t } = currentText();
-  actionToast.success(t("settings.agentModels.changed", { count, model }), {
+  actionToast.success(message, {
     duration: TOAST_DURATION,
     ...(onUndo ? { action: { label: t("agent.hideUndo.action"), onClick: onUndo } } : {}),
   });

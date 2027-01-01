@@ -225,6 +225,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "Urungkan",
   "mobile.chat.backdrop.dismiss": "Tutup",
   "mobile.chat.attachment.sharingUnavailable": "Berbagi file tidak tersedia di perangkat ini.",
+  "mobile.chat.attachment.missing": "Tidak tersedia lagi. Lampirkan lagi.",
   "mobile.chat.attachment.unavailable": "Lampiran tidak tersedia. Coba lagi.",
   "mobile.chat.attachment.downloadStopped": "Unduhan berhenti. Unduhan dilanjutkan saat server terhubung.",
   "mobile.chat.attachment.openFailed": "Gagal membuka lampiran",

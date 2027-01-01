@@ -31,6 +31,9 @@ export const messages = defineMessages("followUps", {
   "followUps.goalDetail": "“Want a checklist for your launch?”",
   "followUps.ideaDetail": "Save suggestions for later without sending alerts.",
   "followUps.agentChats": "Agent chats",
+  "followUps.channels": "Channels",
+  "followUps.channelsDetail":
+    "Only your messages in the checked channels are a source. If you clear a channel, OpenBot does not use it.",
   "followUps.checkNow": "Check now",
   "followUps.sourceNotice":
     "Your model provider sees parts of your messages and your priorities. Checks can use your plan or credits. OpenBot never sends drafts.",

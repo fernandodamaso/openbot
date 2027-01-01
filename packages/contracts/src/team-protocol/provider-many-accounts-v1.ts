@@ -39,10 +39,13 @@ export function providerAccountListCodec(accountLimit: number): ProviderAccountL
           fields({
             provider,
             accounts: list(
-              fields({
-                accountId: providerAccountId,
-                models: list(providerAccountModelWire, PROVIDER_ACCOUNT_MODELS_LIMIT),
-              }),
+              fields(
+                {
+                  accountId: providerAccountId,
+                  models: list(providerAccountModelWire, PROVIDER_ACCOUNT_MODELS_LIMIT),
+                },
+                { missingModels: list(string(160), PROVIDER_ACCOUNT_MODELS_LIMIT) },
+              ),
               accountLimit,
             ),
           }),

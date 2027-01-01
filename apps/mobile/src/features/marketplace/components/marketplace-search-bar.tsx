@@ -1,64 +1,44 @@
-import { SKILL_CATEGORIES } from "@openbot/contracts/ipc";
-import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Keyboard, Pressable, TextInput, type TextInputInstance, View } from "react-native";
 import { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, { FadeIn, FadeOut, useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useCSSVariable, useUniwind } from "uniwind";
 import { useBottomFieldMetrics } from "@/shared/components/bottom-field-metrics";
 import { GlassCapsule } from "@/shared/components/glass-capsule";
-import { type MenuAction, MenuView } from "@/shared/components/menu-view";
 import { haptics } from "@/shared/lib/haptics";
 import { useReducedMotion } from "@/shared/lib/motion";
-import { isAndroid } from "@/shared/lib/platform";
 import { selectionColorProps } from "@/shared/lib/selection-color";
 import { useText } from "@/shared/lib/text";
 import { fieldDirectionStyle } from "@/shared/lib/text-direction";
-import { typeScale } from "@/shared/lib/type-scale";
 import { useLiquidGlass } from "@/shared/lib/use-liquid-glass";
-import { ChevronDown, CircleX, Search, SlidersHorizontal, X } from "@/shared/ui/icons";
-import {
-  CATEGORY_LABELS,
-  isMarketplaceFiltered,
-  KIND_LABELS,
-  MARKETPLACE_KINDS,
-  type MarketplaceFilter,
-  marketplaceFilterTokens,
-} from "../model/marketplace-listings";
+import { ChevronDown, CircleX, Search } from "@/shared/ui/icons";
 
 const KEYBOARD_GAP = 8;
 
 export function MarketplaceSearchBar({
   query,
   onQueryChange,
-  filter,
-  onFilterChange,
-  focused,
-  onFocusedChange,
+  label,
+  placeholder,
 }: {
   query: string;
   onQueryChange: (query: string) => void;
-  filter: MarketplaceFilter;
-  onFilterChange: (filter: MarketplaceFilter) => void;
-  focused: boolean;
-  onFocusedChange: (focused: boolean) => void;
+  label: string;
+  placeholder: string;
 }) {
   const { t } = useText();
-  const { theme } = useUniwind();
+  const [focused, setFocused] = useState(false);
   const input = useRef<TextInputInstance>(null);
   const insets = useSafeAreaInsets();
   const liquidGlass = useLiquidGlass();
   const reduced = useReducedMotion();
   const [foreground, muted, fieldBackground] = useThemeColor(["foreground", "muted", "default"]);
-  const accent = String(useCSSVariable("--openbot-accent-text"));
   const { height: fieldHeight, bottomGap } = useBottomFieldMetrics();
   const { height: keyboardHeight } = useReanimatedKeyboardAnimation();
   const barStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -Math.max(0, Math.abs(keyboardHeight.get()) - (bottomGap - KEYBOARD_GAP)) }],
   }));
-  const filtered = isMarketplaceFiltered(filter);
   const showsClose = focused || query.length > 0;
 
   function close() {
@@ -66,69 +46,7 @@ export function MarketplaceSearchBar({
     input.current?.blur();
     Keyboard.dismiss();
     onQueryChange("");
-    onFocusedChange(false);
-  }
-
-  function choose(event: string) {
-    void haptics.selection();
-    const [part, value] = event.split(":");
-    if (part === "kind") onFilterChange({ ...filter, kind: MARKETPLACE_KINDS.find((kind) => kind === value) ?? null });
-    if (part === "category")
-      onFilterChange({ ...filter, category: SKILL_CATEGORIES.find((category) => category === value) ?? null });
-    if (part === "installed") onFilterChange({ ...filter, installed: !filter.installed });
-  }
-
-  const actions: MenuAction[] = [
-    {
-      id: "kinds",
-      title: "",
-      displayInline: true,
-      subactions: [
-        { id: "kind:all", title: t("mobile.marketplace.filter.allKinds"), state: filter.kind === null ? "on" : "off" },
-        ...MARKETPLACE_KINDS.map(
-          (kind): MenuAction => ({
-            id: `kind:${kind}`,
-            title: t(KIND_LABELS[kind]),
-            state: filter.kind === kind ? "on" : "off",
-          }),
-        ),
-      ],
-    },
-    {
-      id: "category",
-      title: t("mobile.marketplace.filter.category"),
-      image: "folder",
-      displayInline: isAndroid,
-      subactions: [
-        {
-          id: "category:all",
-          title: t("mobile.marketplace.filter.allCategories"),
-          state: filter.category === null ? "on" : "off",
-        },
-        ...SKILL_CATEGORIES.map(
-          (category): MenuAction => ({
-            id: `category:${category}`,
-            title: t(CATEGORY_LABELS[category]),
-            state: filter.category === category ? "on" : "off",
-          }),
-        ),
-      ],
-    },
-    {
-      id: "installed",
-      title: t("mobile.marketplace.filter.installed"),
-      image: "checkmark.circle",
-      state: filter.installed ? "on" : "off",
-    },
-  ];
-
-  const tokens = marketplaceFilterTokens(filter, t);
-
-  function removeToken(id: string) {
-    void haptics.impact("soft");
-    if (id === "kind") onFilterChange({ ...filter, kind: null });
-    if (id === "category") onFilterChange({ ...filter, category: null });
-    if (id === "installed") onFilterChange({ ...filter, installed: false });
+    setFocused(false);
   }
 
   return (
@@ -141,33 +59,18 @@ export function MarketplaceSearchBar({
         <GlassCapsule liquidGlass={liquidGlass} fallbackBackground={fieldBackground} height={fieldHeight}>
           <View className="flex-1 flex-row items-center gap-2 pr-3 pl-4">
             <Search color={String(muted)} size={18} />
-            {tokens.map((token) => (
-              <Pressable
-                key={token.id}
-                accessibilityRole="button"
-                accessibilityLabel={t("mobile.marketplace.filter.remove", { name: token.label })}
-                className="flex-row items-center gap-0.5 rounded-full py-1 pr-1.5 pl-2.5"
-                style={({ pressed }) => ({ backgroundColor: `${accent}24`, opacity: pressed ? 0.6 : 1 })}
-                onPress={() => removeToken(token.id)}
-              >
-                <Typography.Paragraph numberOfLines={1} style={{ ...typeScale.caption, color: accent }}>
-                  {token.label}
-                </Typography.Paragraph>
-                <X color={accent} size={13} />
-              </Pressable>
-            ))}
             <TextInput
               ref={input}
               value={query}
               onChangeText={onQueryChange}
               onFocus={() => {
                 void haptics.impact("soft");
-                onFocusedChange(true);
+                setFocused(true);
               }}
-              onBlur={() => onFocusedChange(false)}
-              placeholder={filtered ? t("common.search") : t("mobile.marketplace.search.placeholder")}
+              onBlur={() => setFocused(false)}
+              placeholder={placeholder}
               placeholderTextColor={String(muted)}
-              accessibilityLabel={t("mobile.marketplace.search.placeholder")}
+              accessibilityLabel={label}
               autoCapitalize="none"
               autoCorrect={false}
               returnKeyType="search"
@@ -200,30 +103,6 @@ export function MarketplaceSearchBar({
           </View>
         </GlassCapsule>
       </View>
-      <MenuView
-        colorScheme={theme === "dark" ? "dark" : "light"}
-        title={t("mobile.marketplace.filter.title")}
-        actions={actions}
-        onPressAction={({ nativeEvent }) => choose(nativeEvent.event)}
-      >
-        <GlassCapsule
-          liquidGlass={liquidGlass}
-          fallbackBackground={fieldBackground}
-          width={fieldHeight}
-          height={fieldHeight}
-        >
-          <View
-            accessible
-            accessibilityRole="button"
-            accessibilityLabel={t("mobile.marketplace.filter.title")}
-            accessibilityState={{ selected: filtered }}
-            className="flex-1 items-center justify-center"
-            style={filtered ? { backgroundColor: `${accent}24` } : undefined}
-          >
-            <SlidersHorizontal color={filtered ? accent : String(foreground)} size={20} />
-          </View>
-        </GlassCapsule>
-      </MenuView>
       {showsClose ? (
         <Animated.View
           entering={reduced ? undefined : FadeIn.duration(200)}

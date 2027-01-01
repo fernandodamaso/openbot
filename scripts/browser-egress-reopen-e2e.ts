@@ -104,6 +104,22 @@ async function main(): Promise<void> {
     const reopenMs = Date.now() - closedAt;
     const onlineAfterReopen = host.online(MEMBER_ID);
 
+    let pathChanges = 0;
+    const countChange = () => pathChanges++;
+    host.on("changed", countChange);
+    hostEnd.emit("pathLost", HOST_PEER_ID);
+    const onlineAfterPathLost = host.online(MEMBER_ID);
+    const lostAt = Date.now();
+    const pathLostStatus = await connectThrough(relay.port, authorization, "example.com");
+    const pathLostAnswerMs = Date.now() - lostAt;
+    const pathReturned = nextEvent(host, "connected");
+    hostEnd.emit("pathRestored", HOST_PEER_ID);
+    await pathReturned;
+    const onlineAfterPathRestored = host.online(MEMBER_ID);
+    host.off("changed", countChange);
+    const restoredStatus = await connectThrough(relay.port, authorization, "openbot-e2e-missing.invalid");
+    const exitFailureAfterRestore = relay.exitFailure();
+
     sharing = false;
     client.reconcile();
     const onlineAfterStop = host.online(MEMBER_ID);
@@ -114,6 +130,15 @@ async function main(): Promise<void> {
       onlineAtStart,
       siteRefused: { status: siteStatus, siteRefusal, exitFailure: exitFailureAfterSite },
       channelClosedWithPeerConnected: { onlineAfterClose, onlineAfterReopen, reopenMs },
+      pathLost: {
+        onlineAfterPathLost,
+        status: pathLostStatus,
+        answerMs: pathLostAnswerMs,
+        onlineAfterPathRestored,
+        restoredStatus,
+        exitFailureAfterRestore,
+        pathChanges,
+      },
       stopSharing: { onlineAfterStop, status: offlineStatus, exitFailure: exitFailureOffline },
     };
     assert.equal(onlineAtStart, true);
@@ -122,6 +147,12 @@ async function main(): Promise<void> {
     assert.equal(exitFailureAfterSite, null);
     assert.equal(onlineAfterClose, false);
     assert.equal(onlineAfterReopen, true);
+    assert.equal(onlineAfterPathLost, false);
+    assert.match(pathLostStatus, /^HTTP\/1\.1 502 /u);
+    assert.ok(pathLostAnswerMs < 2_000, `A lost path answered after ${pathLostAnswerMs} ms.`);
+    assert.equal(onlineAfterPathRestored, true);
+    assert.equal(exitFailureAfterRestore, null);
+    assert.equal(pathChanges, 2);
     assert.equal(onlineAfterStop, false);
     assert.match(offlineStatus, /^HTTP\/1\.1 502 /u);
     assert.equal(exitFailureOffline, "unreachable");

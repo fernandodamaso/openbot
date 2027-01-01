@@ -465,7 +465,7 @@ Drafts stay in the IMAP Drafts folder of the account. OpenBot keeps no copy in S
 | Failed Sent copy of an agent | `email_send` waits for the first save, 8 s at most (`sendAndFile`). Its result has a note when the copy is not saved yet or not confirmed, and the note says not to send the email again. The send result of the Email page and the phone does not wait. |
 | Sent folder | The folder with the `\Sent` role: the flag of the server, else a name that `imapflow` knows. When no folder has the role, a top-level or `INBOX` child folder named `已發送` or `已傳送` gets it (`email-folders.ts`), because `imapflow` does not know these names. |
 | Archive | The folder with the `\Archive` role. Gmail: `\All`. Else an `Archive` folder that the service makes once. |
-| Replies in a thread | A thread also reads the messages in the Sent folder whose `In-Reply-To` or `References` name the thread (the 10 newest IDs), and in Drafts for the thread view. Sent and Drafts are searched in parallel, on their own pooled clients, and a folder with no messages in the folder list is not searched. When the list gave the message IDs of all thread refs, the search starts with the read of the thread; it is done again only when the read gives other IDs. |
+| Replies in a thread | A thread also reads the messages in the Sent folder whose `In-Reply-To` or `References` name the thread (the 10 newest IDs), and in Drafts for the thread view. It also reads the messages in the Sent folder that the thread names in its own `In-Reply-To` or `References` (10 IDs at most), so an email from the user that started the conversation is in the thread. The follow-up check of a workflow does not read these. Sent and Drafts are searched in parallel, on their own pooled clients, and a folder with no messages in the folder list is not searched. When the list gave the message IDs of all thread refs, the search starts with the read of the thread; it is done again only when the read gives other IDs. |
 
 ## Sender check
 
@@ -576,12 +576,27 @@ their client sees.
   composer is open. A saved draft opens in the same composer with its Cc and Bcc addresses.
 - The To of a reply stays the person that the user replies to. The thread keeps the Cc and Bcc
   values of its reply (`replyCc`, `replyBcc` in `email-state.ts`) when the user goes to another
-  thread and back. Discard and a send clear both rows.
+  thread and back, also when the user removed all addresses. Discard and a send forget the values,
+  so the next reply starts with the inherited addresses again.
+- A new reply inherits Cc and Bcc (`emailReplyCopies`), on the computer and on the phone. Cc gets
+  the addresses that "Reply all" adds. Bcc gets the Bcc addresses of the newest email that the user
+  sent in the thread, because received mail does not show Bcc. A saved draft keeps its own values.
+- "Reply all" never adds the address of the user that received the message, also when a catch-all
+  account received it at an address that is not in the alias list and the user picks another From.
+- When no address of the user is in the To or Cc of the newest incoming message, Cc starts empty.
+  The user was possibly a hidden (Bcc) recipient, and an answer to everyone would show that. The
+  "Reply all" button stays available.
+- When a send fails, the restored reply gets only the addresses that it had and the ones that the
+  user typed after the send. A person that the user removed does not come back.
+- The reply button says what its click does. It is at the end of the Cc row on the computer, and in
+  its own row below the addresses on the phone. It shows only when the message has other recipients.
+- When all "Reply all" addresses are in Cc, the button is "Reply only to" with the name of the
+  recipient. A click removes all Cc and Bcc addresses, also the ones that the user typed.
 - "Reply all" adds the To and Cc addresses of the newest incoming message of the thread,
   less the user's own addresses and the reply recipient, to the addresses
-  that the user typed in Cc. It shows as on only when all of them are in Cc. A second click removes
-  only those addresses and keeps the typed ones. Each field holds at most `EMAIL_LIMITS.recipients`
-  addresses.
+  that the user typed in Cc. The button shows it when one of them is not in Cc. When Cc and Bcc are
+  both empty, it also adds the inherited Bcc addresses, so it undoes "Reply only to". Each field
+  holds at most `EMAIL_LIMITS.recipients` addresses.
 - The composer sends to at most `EMAIL_LIMITS.sendRecipients` (50) different addresses in To, Cc and
   Bcc together; a reply counts its recipient too. With more, it marks the fields, shows
   `email.compose.tooManyRecipients` and turns off Send. Private Email and other hosted mail servers
@@ -665,6 +680,11 @@ their client sees.
 - Remote pictures and remote style URLs do not load, so a sender cannot see when the mail is read.
   "Show pictures" adds `https:` to `img-src` for the open message and changes `http` picture URLs
   to `https`. On mobile, collapsing the message resets the choice.
+- On desktop and web, `packages/ui/src/features/email/email-blocked-images.ts` hides missing
+  pictures and shows readable fallback text for blocked pictures and missing `cid:` pictures.
+  Images hidden by the sender stay hidden. Small icons (`<= 32 px` effective width) keep their
+  space as transparent placeholders unless they are the only text source of a link. Fallback text
+  for an inline `cid:` picture waits 1 second before showing and hides as soon as the picture loads.
 - `cid:` pictures load through `email:inline-picture` (desktop) or `EMAIL_ROUTES.attachment` (web
   and mobile), with the capability `email-files-v1`. The client accepts only PNG, JPEG, GIF, WebP and BMP
   bytes up to `EMAIL_LIMITS.inlinePictureBytes` (5 MB) and shows them as `data:` URLs.
@@ -867,7 +887,10 @@ The service skips mail from the account's own addresses, automatic replies, and 
 from a mailbox of the same server. A workflow with an email output also skips all other automatic
 mail (`emailTriggerAccepts`), so workflows on two servers cannot send mail to each other without
 end. The first pass of an inbox only records its last UID; after that, each new UID is an arrival, also
-the first mail in an empty inbox. The watcher keeps the last seen UID of each account across restarts in
+the first mail in an empty inbox. After the first pass, the last seen UID moves only to a UID that the
+search returned. When the fetch does not return a UID that the search returned, the watcher keeps that
+UID in `missing` and asks again at each later check, for about 10 minutes; later mail does not wait.
+The watcher keeps the last seen UID of each account across restarts in
 one process, and a failed sender-rule move reports the mail in the inbox. `application-services.ts` reads only an
 arrival that a trigger matches (`readArrival`) and gives it to `Workflows.receiveEmail`.
 `sendFromWorkflow` sends through SMTP and saves to Sent as the composer does, adds "Re: " to a reply
@@ -1112,6 +1135,10 @@ The answers go through `redactMcpForAgent`, and the subject and text of a sent m
   saved password and no mail address.
 - `packages/ui/src/features/email/email-html.dom.test.ts` tests the HTML cleanup and the frame
   policy.
+- `bun scripts/email-blocked-images-e2e.ts --storybook=<url>` checks the desktop email reader with
+  blocked remote pictures and inline `cid:` pictures: no broken icons, compact narrow icon cells,
+  readable fallback text, working image-only links, no blocked network requests, and "Show pictures".
+  It writes its report and screenshots to `.openbot-build/email-blocked-images-e2e/`.
 - `bun run test:mobile-email-reader` checks the included reader script, the layout of a
   newsletter, links, embedded pictures and permission to load remote pictures. It writes the report
   and a screenshot to `.openbot-build/mobile-email-reader/`.

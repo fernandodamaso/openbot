@@ -9091,6 +9091,44 @@ try {
     return { turns: run.turns.length, report: run.chat };
   });
 
+  await check(
+    "a provider stop after a result with no link does not tell the lead that no answer came (#45200)",
+    async () => {
+      const sends = (text: string, replyToMessageId?: string) => ({
+        tool: "send_message",
+        arguments: {
+          recipientAgentIds: ["$REQUESTER"],
+          text,
+          expectsReply: false,
+          ...(replyToMessageId ? { replyToMessageId } : {}),
+        },
+      });
+      const never = join(root, "never-released");
+      const unlinked = await delegate("Unlinked", [{ steps: [], calls: [sends(DELEGATED_RESULT)], holdUntil: never }]);
+      const linked = await delegate("Linked", [
+        { steps: [], calls: [sends(DELEGATED_RESULT, "$REQUEST")], holdUntil: never },
+      ]);
+      const silent = await delegate("Silent", [{ steps: [], holdUntil: never }]);
+      const runs = ({ worker }: typeof silent) =>
+        current.service.listQueue(worker.id).deliveries.some(({ status }) => status === "running");
+      await waitFor(
+        "both results and three open turns",
+        () => unlinked.toLead().length === 1 && linked.toLead().length === 1 && [unlinked, linked, silent].every(runs),
+      );
+      const providerPid = Number(unlinked.turnsOfWorker()[0]?.turnId.split("-")[1]);
+      assert.ok(providerPid > 0, "The turn names the provider process.");
+      process.kill(providerPid, "SIGKILL");
+      await waitFor("both notes", () => unlinked.toLead().length === 2 && silent.toLead().length === 1);
+      await Promise.all([unlinked, linked, silent].map(({ idle }) => idle()));
+      const [result, note = ""] = unlinked.toLead();
+      assert.equal(result, DELEGATED_RESULT);
+      assert.match(note, /^Status: partial\n.*sent you a message in the same turn/u);
+      assert.doesNotMatch(note, /before the teammate answered/u);
+      assert.deepEqual(linked.toLead(), [DELEGATED_RESULT], "A linked result gets no note.");
+      assert.match(silent.toLead()[0] ?? "", /^Status: blocked\n.*before the teammate answered/u);
+      return { note };
+    },
+  );
   for (const finishCheck of [true, false])
     await check(
       `an open plan waits at a question above a list when the finish check is ${finishCheck ? "not clear" : "off"}`,

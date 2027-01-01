@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Je bewerkt een bericht in de wachtrij. Sla de wijziging op of annuleer hem om het bericht te laten uitvoeren.",
   "composer.queueEdit.cancel": "Bewerking annuleren",
+  "composer.queueEdit.discardBody":
+    "Je bewerkt een ander bericht in de wachtrij. Je niet-opgeslagen wijzigingen aan dat bericht gaan verloren.",
   "composer.feedbackFix.body":
     "Melding #{number} wordt gecorrigeerd. Verstuur het verzoek, of annuleer om de melding te laten zoals hij is.",
   "composer.feedbackFix.cancel": "Annuleren",
@@ -186,6 +188,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Kan het spraakmodel niet voorbereiden. Probeer het opnieuw.",
   "composer.voice.noSpeechRecorded": "Er is geen spraak opgenomen.",
   "composer.voice.noSpeechDetected": "Er is geen spraak gedetecteerd.",
+  "composer.voice.notUnderstood": "Sorry, ik verstond dat niet. Zeg het nog eens.",
   "composer.voice.otherLanguageOffer":
     "Dicteren installeert standaard Engels en je gekozen taal. Als je een andere taal sprak, kies die dan om het pakket ({size}) te installeren.",
   "composer.voice.transcriptTooShort": "Maar een klein deel van deze opname is uitgeschreven.",
@@ -205,6 +208,7 @@ export const messages = {
   "composer.error.changeModel": "Kan het model niet wijzigen. Probeer het opnieuw.",
   "composer.error.changeEffort": "Kan het denkniveau niet wijzigen. Probeer het opnieuw.",
   "composer.error.changeFastMode": "Kan de snelle modus niet wijzigen. Probeer het opnieuw.",
+  "composer.error.changeDaybreak": "Kan Daybreak niet wijzigen. Probeer het opnieuw.",
   "composer.fastMode.confirmTitle": "Snelle modus inschakelen?",
   "composer.fastMode.confirmDescription":
     "Claude antwoordt sneller, maar elk token kost meer. Met een Claude-abonnement gebruikt de snelle modus altijd gebruikstegoed, ook als je abonnement nog gebruik over heeft.",
@@ -250,6 +254,15 @@ export const messages = {
   "composer.picker.section.tabs": "Browsertabbladen",
   "composer.picker.section.threads": "Threads",
   "composer.picker.section.messages": "In berichten",
+  "composer.runner.label": "Draait op",
+  "composer.runner.menu": "Computer voor deze chat",
+  "composer.runner.copying": "Bestanden kopiëren {done}/{total}",
+  "composer.runner.offline": "Offline",
+  "composer.runner.update": "Update nodig",
+  "composer.runner.off": "Geen runner",
+  "composer.runner.noProvider": "Geen AI-provider",
+  "composer.runner.removed": "Verwijderde computer",
+  "composer.runner.changeFailed": "Kan de computer niet wijzigen.",
   "composer.token.tab": "Browsertabblad {name}",
   "composer.token.thread": "Thread {name}",
   "composer.token.unavailableTab": "Gesloten browsertabblad {name}",

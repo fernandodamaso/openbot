@@ -2,6 +2,7 @@ import { Bubble, BubbleContent, Message, MessageContent } from "@openbot/ui";
 import {
   ChatScrollRail,
   createChatScrollRail,
+  type HistoryDates,
   type UnloadedHistory,
 } from "@openbot/ui/features/conversation/ChatScrollRail";
 import { dayMarkerLabel } from "@openbot/ui/features/conversation/chat-day-markers";
@@ -55,7 +56,7 @@ function storyRows(days: number[], start = 0): StoryRow[] {
   return rows;
 }
 
-function RailTranscript(props: { rows: StoryRow[]; unloaded?: UnloadedHistory }) {
+function RailTranscript(props: { rows: StoryRow[]; unloaded?: UnloadedHistory; dates?: HistoryDates }) {
   const { t, format } = useText();
   const [scrollElement, setScrollElement] = createSignal<HTMLDivElement>();
   const [virtualRoot, setVirtualRoot] = createSignal<HTMLDivElement>();
@@ -72,6 +73,7 @@ function RailTranscript(props: { rows: StoryRow[]; unloaded?: UnloadedHistory })
     question: (row) => (row.own ? row.text : undefined),
     reply: (row) => (row.own ? undefined : row.text),
     unloaded: () => props.unloaded,
+    dates: () => props.dates,
     virtualizer,
     onLoadOlder: () => {},
     onJump: () => {},
@@ -164,6 +166,20 @@ export const OlderHistoryNotLoaded: Story = {
   args: {
     rows: storyRows([30, 30]),
     unloaded: { count: 600, oldestAt: new Date(NOW.getTime() - 5 * 86_400_000).toISOString() },
+  },
+};
+
+export const OlderDatesNotLoaded: Story = {
+  args: {
+    rows: storyRows([30, 30]),
+    unloaded: { count: 600, oldestAt: new Date(NOW.getTime() - 400 * 86_400_000).toISOString() },
+    dates: {
+      older: Array.from({ length: 40 }, (_, index) => ({
+        at: new Date(NOW.getTime() - (400 - index * 10) * 86_400_000).toISOString(),
+        messageId: `older-${index}`,
+      })),
+      newer: [],
+    },
   },
 };
 

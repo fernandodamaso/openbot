@@ -1,0 +1,91 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/skill";
+
+export const messages = {
+  "skill.title": "Dovednosti",
+  "skill.close": "Zavřít dovednosti",
+  "skill.detailsDescription": "Podrobnosti o {name}",
+  "skill.assignedDescription": "Přiřazené dovednosti pro {name}",
+  "skill.addFromMarketplace": "Přidat z Marketplace",
+  "skill.showLocal": "Zobrazit místní dovednosti",
+  "skill.limitReached": "Tento agent dosáhl limitu {limit} dovedností. Než přidáte další, některou dovednost odeberte.",
+  "skill.managedOnHost": "Dovednosti tohoto agenta se spravují na hostiteli.",
+  "skill.loading": "Načítání dovedností…",
+  "skill.loadingDetails": "Načítání podrobností…",
+  "skill.emptyEnabled": "Tento agent nemá žádné zapnuté dovednosti.",
+  "skill.emptyAssigned": "Tento agent zatím nemá žádné přiřazené dovednosti.",
+  "skill.folderSkill": "Tuto dovednost nenainstaloval OpenBot. Upravte ji nebo odeberte v {location}.",
+  "skill.moreFor": "Další možnosti pro {name}",
+  "skill.update": "Aktualizovat",
+  "skill.updateName": "Aktualizovat {name}",
+  "skill.enableName": "Zapnout {name}",
+  "skill.repair": "Opravit",
+  "skill.uninstall": "Odinstalovat",
+  "skill.version": "v{version}",
+  "skill.versionUpdate": "v{installed} · k dispozici v{available}",
+
+  "skill.loadFailed": "Dovednosti se nepodařilo načíst.",
+  "skill.loadDetailsFailed": "Podrobnosti dovednosti se nepodařilo načíst.",
+  "skill.enableFailed": "Dovednost se nepodařilo zapnout.",
+  "skill.disableFailed": "Dovednost se nepodařilo vypnout.",
+  "skill.removeFailed": "Dovednost se nepodařilo odebrat.",
+  "skill.updateFailed": "Dovednost se nepodařilo aktualizovat.",
+
+  "skill.confirm.replaceTitle": "Nahradit místní změny?",
+  "skill.confirm.removeTitle": "Odebrat tuto dovednost?",
+  "skill.confirm.replaceBody":
+    "Aktualizace této dovednosti nahradí místní soubory nejnovějším balíčkem dovednosti. Vaše úpravy v této složce dovednosti budou ztraceny.",
+  "skill.confirm.removeModifiedBody":
+    "Tato dovednost má místní změny v pracovním prostoru agenta. Odebráním se tyto soubory smažou. Původní zprávy v chatu zůstanou.",
+  "skill.confirm.removeBody": "OpenBot tuto dovednost odebere z agenta. Historie chatu zůstane.",
+  "skill.confirm.replace": "Nahradit dovednost",
+  "skill.confirm.remove": "Odebrat dovednost",
+
+  "skill.unavailable.readOnly": "Vzdálené dovednosti jsou jen pro čtení.",
+  "skill.unavailable.add": "Chcete-li ji vyzkoušet, přidejte tuto dovednost.",
+  "skill.unavailable.repair": "Chcete-li ji vyzkoušet, opravte tuto dovednost.",
+  "skill.unavailable.updateVersion": "Chcete-li vyzkoušet tuto verzi, aktualizujte tuto dovednost.",
+  "skill.unavailable.updateRevision": "Chcete-li vyzkoušet tuto revizi, aktualizujte tuto dovednost.",
+  "skill.unavailable.saving": "Počkejte, až se tato dovednost uloží, a pak ji vyzkoušejte.",
+  "skill.unavailable.composer": "Pole pro psaní zpráv agentovi není dostupné.",
+
+  "skill.toolbar.source": "Zdroj dovedností",
+  "skill.toolbar.all": "Vše",
+  "skill.toolbar.local": "Místní",
+  "skill.toolbar.enabled": "Zapnuté",
+  "skill.toolbar.create": "Vytvořit dovednost",
+
+  "skill.local.loadFailed": "Místní dovednosti se nepodařilo načíst.",
+  "skill.local.toggleFailed": "Stav dovednosti se nepodařilo změnit.",
+  "skill.local.addFailed": "Místní dovednost se nepodařilo přidat.",
+  "skill.local.back": "Zpět na místní dovednosti",
+  "skill.local.added": "Přidáno",
+  "skill.local.add": "Přidat dovednost",
+  "skill.local.loading": "Načítání místních dovedností…",
+  "skill.local.empty": "Zatím žádné místní dovednosti.",
+  "skill.local.deleteDescription":
+    "Tím se dovednost smaže z knihovny dovedností i u každého agenta, který ji má, včetně jejích místních změn. Pokud ji má chat workflow, přijde o ni také. Tuto akci nelze vrátit zpět.",
+  "skill.local.deleteFailed": "Dovednost se nepodařilo smazat. Zkuste to znovu.",
+
+  "skill.preview.label": "Náhled dovednosti {name}",
+  "skill.preview.examplePrompt": "Pomoz mi použít tuto dovednost.",
+  "skill.preview.try": "Vyzkoušet dovednost",
+  "skill.preview.linkFailed": "Odkaz se nepodařilo otevřít.",
+
+  "skill.marketplace.changed": {
+    one: "Dovednost {name} byla změněna u {count} agenta.",
+    few: "Dovednost {name} byla změněna u {count} agentů.",
+    many: "Dovednost {name} byla změněna u {count} agenta.",
+    other: "Dovednost {name} byla změněna u {count} agentů.",
+  },
+  "skill.marketplace.updated": {
+    one: "Dovednost {name} byla aktualizována u {count} agenta.",
+    few: "Dovednost {name} byla aktualizována u {count} agentů.",
+    many: "Dovednost {name} byla aktualizována u {count} agenta.",
+    other: "Dovednost {name} byla aktualizována u {count} agentů.",
+  },
+  "skill.marketplace.undone": "Změna dovednosti {name} byla vrácena zpět.",
+  "skill.marketplace.confirmAgents": "Agenti: {agents}.",
+  "skill.marketplace.limitReason": "Agent může mít nejvýše {limit} dovedností.",
+  "skill.marketplace.cannotRemove": "OpenBot nemůže odebrat vestavěnou dovednost ani dovednost, kterou nenainstaloval.",
+} as const satisfies PartialTranslation<typeof source>;

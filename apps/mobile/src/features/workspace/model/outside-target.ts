@@ -13,7 +13,7 @@ export interface SideThreadDestination {
 
 export type OutsideDestination =
   | { type: "chat"; agentId: string }
-  | { type: "channel"; serverId: string; channelId: string }
+  | { type: "channel"; serverId: string; channelId: string; sideThreadId?: string }
   | SideThreadDestination;
 
 interface ChannelThreads {
@@ -29,13 +29,14 @@ interface SideThread {
 
 export interface OutsideTargetSources {
   channels(serverId: string): Promise<readonly ChannelThreads[]>;
+  channelSideThread?(serverId: string, threadId: string): { id: string; parentChannelId: string } | null;
   knownThreads(serverId: string, agentId: string): readonly SideThread[] | undefined;
   loadThreads(serverId: string, agentId: string): Promise<readonly SideThread[]>;
 }
 
 export async function outsideDestination(
   target: OutsideTarget,
-  sources: Pick<OutsideTargetSources, "channels" | "knownThreads">,
+  sources: Pick<OutsideTargetSources, "channels" | "channelSideThread" | "knownThreads">,
 ): Promise<OutsideDestination> {
   const { agentId, serverId, threadId } = target;
   const chat: OutsideDestination = { type: "chat", agentId };
@@ -45,7 +46,15 @@ export async function outsideDestination(
   const channel = (await sources.channels(serverId)).find(
     (item) => !item.archived && item.threads?.some((thread) => thread.threadId === threadId),
   );
-  if (channel) return { type: "channel", serverId, channelId: channel.id };
+  if (channel) {
+    const side = sources.channelSideThread?.(serverId, threadId);
+    return {
+      type: "channel",
+      serverId,
+      channelId: channel.id,
+      ...(side?.parentChannelId === channel.id ? { sideThreadId: side.id } : {}),
+    };
+  }
   return knownSideThread(target, sources) ?? chat;
 }
 

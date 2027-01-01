@@ -64,7 +64,16 @@ export function chatFailureReason(error: string | null | undefined): string | nu
     return sourceText("error.provider.signInExpired", { provider: agentProviderName("claude") });
   const poolProvider = poolSignInProvider(error);
   if (poolProvider !== null) return sourceText("error.provider.signInExpired", { provider: poolProvider });
-  return contextOverflowReason(error) ?? stallReason(error);
+  return goRefusalReason(error) ?? contextOverflowReason(error) ?? unreachableReason(error) ?? stallReason(error);
+}
+
+const GO_KEY_REFUSED =
+  /\b(?:invalid|incorrect|expired|missing|revoked|unknown)\b[^.]*\b(?:key|credential|token)s?\b|\b(?:key|credential|token)s?\b[^.]*\b(?:invalid|expired|missing|revoked|not valid|required)\b|\bunauthori[sz]ed\b|\bauthenticat/iu;
+
+function goRefusalReason(error: string): string | null {
+  const reason = sourceTextValues(error, "error.provider.opencodeGoRefusalReason")?.detail;
+  if (reason === undefined || GO_KEY_REFUSED.test(reason)) return null;
+  return sourceText("error.provider.opencodeGoRequestRefused");
 }
 
 function poolSignInProvider(error: string): string | null {
@@ -84,6 +93,12 @@ function contextOverflowReason(error: string): string | null {
   const provider = sourceTextValues(error, "error.provider.customEndpointContextOverflow")?.provider;
   if (provider === undefined) return null;
   return isSafeProviderName(provider) ? error : sourceText("error.provider.contextOverflow");
+}
+
+function unreachableReason(error: string): string | null {
+  const provider = sourceTextValues(error, "error.provider.serviceUnreachableCheckComputer")?.provider;
+  if (provider === undefined) return null;
+  return stallReason(sourceText("error.provider.serviceUnreachableTryAgain", { provider }));
 }
 
 function stallReason(error: string): string | null {

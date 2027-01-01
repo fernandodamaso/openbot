@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.99.0",
+    "date": "2027-01-01",
+    "notices": [
+      "Zaktualizuj dołączony serwer do wersji 0.99.0, aby korzystać z nowych funkcji i poprawek serwera.",
+      "Jeśli agent Claude przeszedł z Opus na inny model, wybierz ponownie Opus. Opus wrócił do menu modeli dla planów Claude Max i Ultra."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Pozwól agentowi pracować na innym ze swoich komputerów. To funkcja eksperymentalna. Dodaj VPS, PC lub laptop w Ustawienia serwera › Udostępnianie, a potem wybierz go w wyborze modelu agenta Claude lub ChatGPT. Praca trwa dalej, gdy ten komputer śpi.",
+          "Rozmawiaj z agentami Claude, GPT i Gemini w trybie Szybki głos. Szybki model odpowiada po krótkiej chwili, a agent wykonuje pracę. Włącz to w Ustawienia › Głos.",
+          "Pozwól agentom na dołączonym serwerze przeglądać internet przez twój komputer. Włącz „Przeglądaj przez mój komputer” w ustawieniach agenta. Dotyczy to wszystkich agentów na tym serwerze.",
+          "Przejdź do starszej daty w długim czacie z agentem. Kliknij znacznik daty z boku czatu.",
+          "Połącz Google Search Console w Marketplace › Aplikacje. Agenci mogą odczytywać twoje kliknięcia, wyświetlenia i pozycje w Wyszukiwarce Google.",
+          "Daj swoim agentom nowy styl awatara Blask. W sekcji Ustawienia domyślne agentów możesz ustawić jeden styl dla wszystkich agentów.",
+          "Używaj OpenBot po czesku."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Ustawienia powiadomień są prostsze. Wybierz raz, o czym OpenBot ma cię informować, i dodaj wyjątek dla serwera, agenta lub kanału. Możesz też wstrzymać wszystkie powiadomienia na 1 godzinę lub do jutra.",
+          "Wszystkie karty w czacie mają jeden czysty wygląd. Pytania, uprawnienia i logowania łatwiej przeczytać i na nie odpowiedzieć.",
+          "Odpowiedź na e-mail zaczyna się teraz od tych samych osób w DW. Aby odpowiedzieć tylko nadawcy, kliknij „Odpowiedz tylko: …” w wierszu DW.",
+          "Awatar nowego agenta powstaje z jego nazwy. Możesz też wybrać twarz z listy albo dostać losową.",
+          "Aplikacja na komputer domyślnie czyta odpowiedzi głosem Pokka Mini. Zaczyna mówić wcześniej. Jeśli masz już wybrany lub pobrany model głosu, OpenBot go zachowa."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agenci znów dają krótsze i bardziej naturalne odpowiedzi. Od 0.97.0 często dodawali tabele, ostrzeżenia i dodatkowe informacje, o które nikt nie prosił.",
+          "Glide rzadziej zatrzymuje się z błędem. Gdy aplikacja odmówi wykonania kroku, Glide próbuje innego sposobu albo mówi, jaki krok wykonać.",
+          "Agenci Claude znów mogą otwierać duże pliki z połączonych aplikacji, na przykład zeskanowany PDF z Google Drive.",
+          "Przepływy pracy z e-mailami nie pomijają już wiadomości, które serwer pocztowy zwraca z opóźnieniem. Działają też z 163.com i podobnymi serwerami pocztowymi.",
+          "Wisper dodaje spację między tekstami, które dyktujesz jeden po drugim. Na Macu w niektórych edytorach webowych nie zapisuje już tekstu dwa razy.",
+          "Czat nie przeskakuje już, gdy otworzysz innego agenta lub inny kanał, a panel boczny jest otwarty."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.1",
     "date": "2026-12-31",
     "notices": [

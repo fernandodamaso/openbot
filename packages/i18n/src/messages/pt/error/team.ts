@@ -143,6 +143,8 @@ export const messages = {
     "Este servidor não oferece suporte à voz ao vivo do Codex. Atualize o OpenBot no computador que o executa.",
   "error.team.geminiLiveVoiceUnsupported":
     "Este servidor não oferece suporte à voz ao vivo do Gemini. Atualize o OpenBot no computador que o executa.",
+  "error.team.layeredVoiceUnsupported":
+    "Este servidor não oferece suporte à voz rápida. Atualize o OpenBot no computador que o executa.",
   "error.team.clientComputerUnsupported":
     "Este servidor não oferece suporte a computadores compartilhados. Atualize o OpenBot no computador que o executa.",
   "error.team.clientComputerCommandUnknown": "O agente não espera mais esta ação no seu computador.",

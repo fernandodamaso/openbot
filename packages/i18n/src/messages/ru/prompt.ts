@@ -22,8 +22,10 @@ export const messages = {
   "prompt.approval.grantFailed": "Не удалось сохранить постоянное одобрение. Повторите попытку.",
   "prompt.approval.files": "Файлы",
   "prompt.approval.agentWorkspace": "Рабочее пространство этого агента",
+  "prompt.approval.outsideWorkspace": "Это вне рабочего пространства агента, общей папки и временных папок.",
   "prompt.approval.allow": "Разрешить",
   "prompt.approval.alwaysAllow": "Разрешать всегда",
+  "prompt.approval.alwaysAllowScope": "{name} получит «Полный доступ» и больше не будет спрашивать.",
   "prompt.approval.allowForRequest": "Разрешить для запроса",
   "prompt.approval.deny": "Запретить",
   "prompt.approval.cut":
@@ -66,7 +68,9 @@ export const messages = {
   "prompt.approval.title.fileChange": "Править файлы",
   "prompt.approval.title.permissions": "Выдать разрешения",
   "prompt.approval.title.appTool": "{app}: {tool}",
-  "prompt.approval.appTool.agentAsks": "{agent} хочет использовать этот инструмент приложения.",
+  "prompt.approval.ask.command": "Разрешить {name} выполнить команду?",
+  "prompt.approval.ask.fileChange": "Разрешить {name} изменить файлы?",
+  "prompt.approval.ask.permissions": "Дать {name} больше доступа?",
   "prompt.approval.appTool.asks": "Агент хочет использовать этот инструмент приложения.",
   "prompt.approval.appTool.input": "Данные инструмента",
   "prompt.approval.permissions": "Какие разрешения запрошены",
@@ -90,7 +94,6 @@ export const messages = {
   "prompt.browser.pageFallback": "Страница в браузере",
   "prompt.browser.hostFallback": "странице браузера",
   "prompt.browser.signInBlocked.title": "{host} заблокировал вход с {server}",
-  "prompt.browser.signInBlocked.cancelledTitle": "Вход в {host} отменён",
   "prompt.browser.signInBlocked.body":
     "Войдите на этом компьютере. OpenBot отправит на {server} только вход в {host}, и {name} продолжит работу.",
   "prompt.browser.signInBlocked.desktopBody":

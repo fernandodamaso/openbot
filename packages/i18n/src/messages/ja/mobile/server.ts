@@ -1164,6 +1164,39 @@ export const messages = {
   "mobile.server.connectors.telegram.disconnectDeleted":
     "これが最後のチャットのため、Telegram Orchestrator とその会話は OpenBot から削除されます。",
   "mobile.server.connectors.whatsapp.title": "WhatsApp",
+  "mobile.server.connectors.whatsapp.whoCanWrite": "書き込める人",
+  "mobile.server.connectors.whatsapp.whoAnswers": "応答するエージェント",
+  "mobile.server.connectors.whatsapp.addSender": "人またはグループを追加",
+  "mobile.server.connectors.whatsapp.onlyYou": "あなただけ",
+  "mobile.server.connectors.whatsapp.requestsNote": "同じコードをあなたに伝えた人だけを承認してください。",
+  "mobile.server.connectors.whatsapp.otherPeople": "ほかの人",
+  "mobile.server.connectors.whatsapp.otherNoReply": "返信しない",
+  "mobile.server.connectors.whatsapp.otherCode": "コードを送る",
+  "mobile.server.connectors.whatsapp.replies": "返信",
+  "mobile.server.connectors.whatsapp.workingMessageDescription":
+    "受け取るのは、あなたの「自分にメッセージ」チャットだけです。",
+  "mobile.server.connectors.whatsapp.statusReactions": "👀 と ✅ でリアクション",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "グループの失敗は自分だけに送る",
+  "mobile.server.connectors.whatsapp.sendersEmpty": "書き込めるのはあなただけです。",
+  "mobile.server.connectors.whatsapp.note": "あなたは「自分にメッセージ」チャットに書き込みます。",
+  "mobile.server.connectors.whatsapp.replyDetail": "エージェントがこの人に応答します。",
+  "mobile.server.connectors.whatsapp.mentionsDetail": "誰かが番号をメンションするか、番号に返信したときに応答します。",
+  "mobile.server.connectors.whatsapp.senderSearch": "人とグループを検索",
+  "mobile.server.connectors.whatsapp.senderGone": "この人またはグループはもう一覧にありません。",
+  "mobile.server.connectors.whatsapp.sendersNoMatch": "この名前の人またはグループはありません。",
+  "mobile.server.connectors.whatsapp.numberGone": "この番号はもうリンクされていません。",
+  "mobile.server.connectors.whatsapp.statusMessagesOther":
+    "ほかの人にコードを送る場合、その人とのダイレクトチャットには、あなたが設定した「チームメンバーに依頼」のメッセージと、リクエストが停止したときや回答なしで終わったときの短いメッセージも送信します。",
+  "mobile.server.connectors.whatsapp.accessReply": "仕事を頼める",
+  "mobile.server.connectors.whatsapp.accessMentions": "メンションのみ",
+  "mobile.server.connectors.whatsapp.accessEvery": "すべてのメッセージ",
+  "mobile.server.connectors.whatsapp.accessRead": "読み取り専用",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "エージェントはこのグループのすべてのメッセージを読み、依頼に応答します。",
+  "mobile.server.connectors.whatsapp.readOnlyDetail":
+    "エージェントはこのチャットを読めますが、OpenBot がここに書き込むことはありません。",
+  "mobile.server.connectors.whatsapp.chats": { other: "{count} 件のチャット" },
+  "mobile.server.connectors.whatsapp.waiting": { other: "{count} 人が書き込みを希望しています" },
   "mobile.server.connectors.whatsapp.description":
     "WhatsApp の番号をこのサーバーにリンクします。WhatsApp Orchestrator が適切なエージェントに依頼して回答します。",
   "mobile.server.connectors.whatsapp.attention": {
@@ -1171,10 +1204,6 @@ export const messages = {
   },
   "mobile.server.connectors.whatsapp.numbersTitle": "番号",
   "mobile.server.connectors.whatsapp.linkNumber": "番号をリンク",
-  "mobile.server.connectors.whatsapp.ownNumberNote":
-    "あなたの「自分にメッセージ」チャットと、許可した人が OpenBot に連絡できます。",
-  "mobile.server.connectors.whatsapp.dedicatedNote":
-    "あなたの「自分にメッセージ」チャットと、許可した人が OpenBot に連絡できます。ほかの人には、あなたに伝えるためのコードが届きます。",
   "mobile.server.connectors.whatsapp.helpLoggedOut":
     "WhatsApp がこのサーバーをリンク済みデバイスから削除しました。番号をもう一度リンクしてください。",
   "mobile.server.connectors.whatsapp.helpError":
@@ -1185,27 +1214,13 @@ export const messages = {
     "OpenBot はこの番号の保存済みキーを読み取れません。番号をもう一度リンクしてください。",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp から待機するよう求められました。{time} に再試行します。",
   "mobile.server.connectors.whatsapp.linkAgain": "再リンク",
-  "mobile.server.connectors.whatsapp.ownNumber": "個人の番号",
-  "mobile.server.connectors.whatsapp.ownNumberDescription":
-    "あなたの「自分にメッセージ」チャットと、許可した人だけが書き込めます。それ以外の人には返信しません。オフにすると、OpenBot は知らない人にコードを返信します。",
   "mobile.server.connectors.whatsapp.workingMessage": "「対応しています…」メッセージ",
-  "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "エージェントの作業中に OpenBot が送信し、その後、回答に置き換えます。前のリクエストを待っているリクエストには、待機中のメッセージも送信します。これらのメッセージを受け取るのは、あなたの「自分にメッセージ」チャットだけです。ほかのチャットやグループには送信しません。「個人の番号」がオフの場合、ダイレクトチャットには、あなたが設定した「チームメンバーに依頼」のメッセージと、リクエストが停止したときや回答なしで終わったときの短いメッセージを引き続き送信します。回答だけを送信するにはオフにしてください。",
-  "mobile.server.connectors.whatsapp.statusReactions": "ステータスのリアクション",
-  "mobile.server.connectors.whatsapp.statusReactionsDescription":
-    "メッセージが届くと OpenBot が 👀 で、回答の準備ができると ✅ でリアクションします。リアクションを送信しないにはオフにしてください。",
-  "mobile.server.connectors.whatsapp.privateGroupFailures": "グループでの失敗を自分だけに通知",
-  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
-    "OpenBot は通知、グループ名、時刻を「自分にメッセージ」に送信します。グループには通知も ❌ のリアクションも送りません。",
   "mobile.server.connectors.whatsapp.failureLanguage": "通知の言語",
-  "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "このエージェントは、リンクしたすべての番号から OpenBot 宛てのメッセージを受け取ります。短いものには自分で回答し、その他の作業は適切なエージェントに任せて、WhatsApp で回答します。",
   "mobile.server.connectors.whatsapp.orchestratorNone":
     "WhatsApp Orchestrator を追加してください。追加しないと、WhatsApp に回答が届きません。",
   "mobile.server.connectors.whatsapp.addAgent": "WhatsApp Orchestrator を追加",
-  "mobile.server.connectors.whatsapp.note":
-    "個人の番号では、「自分にメッセージ」チャットに書き込みます。許可した人はその番号に書き込みます。",
   "mobile.server.connectors.whatsapp.linkTitle": "WhatsApp をリンク",
   "mobile.server.connectors.whatsapp.linkDescription":
     "番号を選んでから、スマートフォンの WhatsApp でこのサーバーをリンクします。",
@@ -1255,24 +1270,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "これが最後の番号のため、WhatsApp Orchestrator とその会話は OpenBot から削除されます。",
   "mobile.server.connectors.whatsapp.keep": "リンクを維持",
-  "mobile.server.connectors.whatsapp.sendersTitle": "{number} に書き込める人",
-  "mobile.server.connectors.whatsapp.sendersDescription":
-    "これらの連絡先とグループは、エージェントに作業を依頼できます。",
-  "mobile.server.connectors.whatsapp.sendersEmpty":
-    "書き込めるのはあなただけです。連絡先かグループを追加してください。",
   "mobile.server.connectors.whatsapp.sendersLimit": "1 つの番号で許可できる連絡先とグループは最大 {count} 件です。",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "この番号は一時停止中です。グループを追加するには、先に「{setting}」をオンにしてください。",
   "mobile.server.connectors.whatsapp.senderGroup": "グループ",
   "mobile.server.connectors.whatsapp.removeSender": "削除",
-  "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · 読み取り専用",
-  "mobile.server.connectors.whatsapp.makeReadOnly": "読み取り専用にする",
-  "mobile.server.connectors.whatsapp.allowWork": "仕事を頼めるようにする",
-  "mobile.server.connectors.whatsapp.readOnlyDetail":
-    "読み取り専用: エージェントはこのチャットを読めますが、OpenBot がここに書き込むことはありません。",
-  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · すべてのメッセージ",
-  "mobile.server.connectors.whatsapp.answerEveryMessage": "すべてのメッセージに応答",
-  "mobile.server.connectors.whatsapp.answerMentionsOnly": "メンションのみに応答",
-  "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "すべてのメッセージ: エージェントはこのグループのすべてのメッセージを読み、依頼に応答します。あいさつ、お礼、メンバー同士の会話には応答しません。必ず応答がほしいときは、この番号をメンションしてください。",
   "mobile.server.connectors.whatsapp.addContact": "連絡先を追加",
   "mobile.server.connectors.whatsapp.addGroup": "グループを追加",
   "mobile.server.connectors.whatsapp.contactTitle": "連絡先を追加",
@@ -1290,10 +1292,6 @@ export const messages = {
   "mobile.server.connectors.whatsapp.groupsEmpty": "この番号はどのグループにも参加していません。",
   "mobile.server.connectors.whatsapp.groupsNoMatch": "この名前のグループはありません。",
   "mobile.server.connectors.whatsapp.groupAdded": "追加済み",
-  "mobile.server.connectors.whatsapp.requestsTitle": "{number} へのリクエスト",
-  "mobile.server.connectors.whatsapp.requestsDescription":
-    "これらの人はこの番号に書き込み、コードを受け取りました。同じコードをあなたに伝えた人だけを承認してください。リクエストを拒否しても、その人はもう一度書き込んで新しいコードを受け取れます。",
-  "mobile.server.connectors.whatsapp.requestsEmpty": "リクエストはありません。",
   "mobile.server.connectors.whatsapp.requestDetail": "コード {code} · {number}",
   "mobile.server.connectors.whatsapp.approve": "承認",
   "mobile.server.connectors.whatsapp.deny": "拒否",
@@ -1710,6 +1708,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "上限を報告したプロバイダーはまだありません。",
   "mobile.server.planLimits.notReported": "使用量データなし",
   "mobile.server.planLimits.readFailed": "使用量を読み取れません",
+  "mobile.server.planLimits.verifyAccount": "Google によるこのアカウントの確認が必要です。ブラウザで確認してください。",
   "mobile.server.planLimits.sameAccount": "{name} と同じアカウント",
   "mobile.server.planLimits.accountsLeftOut":
     "ほかの人もこのチャットを開けるため、一部のアカウントはここに表示されません。エージェント一覧の上の「プランの上限」には、あなたが見られるすべてのアカウントが表示されます。",

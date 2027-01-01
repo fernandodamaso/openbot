@@ -2466,6 +2466,14 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.today": "วันนี้และพรุ่งนี้มีอะไรในปฏิทิน Outlook ของฉันบ้าง?",
   "marketplace.plugin.outlookCalendar.prompt.schedule": "นัดประชุมซิงก์โปรเจกต์ 30 นาทีช่วงบ่ายพรุ่งนี้ในปฏิทิน Outlook ของฉัน",
   "marketplace.plugin.outlookCalendar.prompt.invites": "แสดงคำเชิญในปฏิทินที่ฉันยังไม่ได้ตอบกลับ",
+  "marketplace.plugin.googleSearchConsole.tagline": "ประสิทธิภาพการค้นหาและการจัดทำดัชนี",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Google Search Console ให้เอเจนต์อ่านได้ว่าเว็บไซต์ของคุณทำผลงานอย่างไรใน Google Search เอเจนต์แสดงรายการเว็บไซต์ในบัญชีของคุณ อ่านจำนวนคลิก การแสดงผล อัตราการคลิก และอันดับเฉลี่ยตามคำค้นหา หน้า ประเทศ อุปกรณ์ หรือวันที่ และตรวจสอบว่า Google จัดทำดัชนีหน้าแล้วหรือไม่ เอเจนต์อ่านได้เท่านั้น เปลี่ยนการตั้งค่า ส่งแผนผังเว็บไซต์ หรือขอให้ Google จัดทำดัชนีหน้าไม่ได้ ผู้ใช้แต่ละคนลงชื่อเข้าใช้บัญชี Google ของตนผ่านเบราว์เซอร์และอนุมัติสิทธิ์ในหน้าขอความยินยอมของ Google OpenBot มีแอปลงชื่อเข้าใช้ Google ของตัวเอง ผู้ใช้จึงไม่ต้องตั้งค่า Google Cloud คำค้นหาในรายงานเหล่านี้มาจากคนอื่นและอาจมีคำสั่งถึงเอเจนต์ ดังนั้นตรวจสอบสิ่งที่เอเจนต์ทำหลังจากอ่าน",
+  "marketplace.plugin.googleSearchConsole.app":
+    "ประสิทธิภาพการค้นหาและสถานะดัชนีของหน้าในเว็บไซต์ของคุณ แบบอ่านอย่างเดียว ลงชื่อเข้าใช้ผ่านเบราว์เซอร์",
+  "marketplace.plugin.googleSearchConsole.prompt.searches": "คำค้นหาใดนำผู้เข้าชมมายังเว็บไซต์ของฉันมากที่สุดใน 28 วันที่ผ่านมา",
+  "marketplace.plugin.googleSearchConsole.prompt.pages": "หน้าใดในเว็บไซต์ของฉันเสียคลิกจาก Google มากที่สุดเมื่อเทียบกับเดือนที่แล้ว",
+  "marketplace.plugin.googleSearchConsole.prompt.index": "ตรวจสอบว่า Google จัดทำดัชนีหน้าราคาของฉันแล้วหรือไม่ และอธิบายปัญหาที่พบ",
   "marketplace.notion.sectionTitle": "ใช้ OpenBot ใน Notion",
   "marketplace.notion.sectionDescription": "เรียกใช้เอเจนต์ OpenBot จาก Notion AI ความคิดเห็นในหน้า และฐานข้อมูลงาน",
   "marketplace.notion.ai.title": "Notion AI และ Custom Agents",

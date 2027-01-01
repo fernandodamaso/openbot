@@ -39,6 +39,8 @@ const SPEECH_ABOVE_FLOOR_DB = 10;
 const SPEECH_BELOW_PEAK_DB = 40;
 const SPEECH_MARGIN_SAMPLES = (450 * SAMPLE_RATE) / 1_000;
 const SPEECH_END_SILENCE_SAMPLES = SAMPLE_RATE;
+const COHERE_MINIMUM_END_SILENCE_SAMPLES = 3 * SAMPLE_RATE;
+const COHERE_MAXIMUM_SAMPLES = 35 * SAMPLE_RATE;
 const DIGITAL_SILENCE_DB = -90;
 const WHISPER_TOKENS_PER_SECOND = 15;
 const WHISPER_MAXIMUM_TOKENS = 224;
@@ -478,20 +480,26 @@ async function transcribe(request: VoiceTranscriptionRequest): Promise<HeardTran
     const libraryPath = request.tinyAsrLibraryPath;
     if (!libraryPath) throw new HostFailure("runtime-unavailable", "Missing TinyASR shared library path.");
     try {
-      const text = transcribeWithTinyAsr({
+      const heard = transcribeWithTinyAsr({
         libraryPath,
         modelDirectory: request.modelDirectory,
         speechDetector: request.speechDetector,
         candidates: request.tinyAsrCandidates ?? [],
+        expectedLanguage: request.tinyAsrExpectedLanguage,
         lidFile: request.tinyAsrLidFile,
         paraFile: request.tinyAsrParaFile,
         numThreads: request.numThreads,
         context: request.context,
         samples: request.pcm.byteLength < 2 ? new Float32Array(0) : recording,
+        speechToRecover: (samples) => {
+          raiseToSpeechLevel(samples);
+          return detectSpeech(request.addonPath, request.speechDetector, samples) ? samples : null;
+        },
       });
-      if (!text) return { text: "" };
-      if (isDenseRepeatLoop(text, recording.length / SAMPLE_RATE)) throw new HostFailure("not-understood");
-      return { text };
+      if (!heard.text) return { text: "" };
+      if (isDenseRepeatLoop(heard.text, request.pcm.byteLength / 2 / SAMPLE_RATE))
+        throw new HostFailure("not-understood");
+      return heard;
     } catch (error) {
       if (error instanceof HostFailure) throw error;
       if (error instanceof TinyAsrFailure) throw new HostFailure(error.category, error.detail);
@@ -514,7 +522,7 @@ async function transcribe(request: VoiceTranscriptionRequest): Promise<HeardTran
   let looped = false;
   for (const [index, part] of parts.entries()) {
     if (parts.length > 1 && isSilentWhisperPart(request, loaded, part)) continue;
-    const audio = speech ? withEndSilence(part) : part;
+    const audio = speech ? withEndSilence(part, SPEECH_END_SILENCE_SAMPLES) : part;
     const decoded = await decode(loaded, audio);
     const addedSilence = index === 0 ? request.leadingSilenceSamples : 0;
     if (isLoop(loaded.engine, decoded, audio.length - addedSilence)) looped = true;
@@ -602,7 +610,8 @@ async function decode(
     }
     if (engine === "whisper")
       addon.offlineStreamSetOption(stream, "max_tokens_per_second", String(WHISPER_TOKENS_PER_SECOND));
-    addon.acceptWaveformOffline(stream, { samples, sampleRate: SAMPLE_RATE });
+    const audio = engine === "cohere-transcribe" ? withEndSilence(samples, cohereEndSilence(samples.length)) : samples;
+    addon.acceptWaveformOffline(stream, { samples: audio, sampleRate: SAMPLE_RATE });
     await addon.decodeOfflineStreamAsync(recognizer, stream);
     return decodedResult(JSON.parse(addon.getOfflineStreamResultAsJson(stream)));
   } catch (error) {
@@ -639,8 +648,12 @@ function speechOnly(samples: Float32Array): Float32Array | undefined {
   return samples.subarray(start, end);
 }
 
-function withEndSilence(part: Float32Array): Float32Array {
-  const padded = new Float32Array(part.length + SPEECH_END_SILENCE_SAMPLES);
+function cohereEndSilence(length: number): number {
+  return Math.max(COHERE_MINIMUM_END_SILENCE_SAMPLES, Math.min(length, COHERE_MAXIMUM_SAMPLES - length));
+}
+
+function withEndSilence(part: Float32Array, silence: number): Float32Array {
+  const padded = new Float32Array(part.length + silence);
   padded.set(part);
   return padded;
 }

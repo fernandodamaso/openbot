@@ -1,7 +1,7 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { EventEmitter } from "node:events";
-import { agentProviderName, COMPUTER_USE_MCP_SERVER_NAME } from "@openbot/contracts/ipc";
+import { agentProviderName } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
@@ -141,6 +141,8 @@ const THREAD_CLOSING_LIMIT = 64;
 const CODEX_STOP_GRACE_MS = 10_000;
 const NEWEST_TURN_PAGE_SIZE = 5;
 const CODEX_STEER_GRACE_MS = 1_000;
+const HOME_SESSION_CHECK_MS = 1_000;
+const RUNNER_SESSION_CHECK_MS = 10_000;
 
 const SILENT_CODEX_ITEMS: ReadonlySet<unknown> = new Set(["userMessage", "reasoning", "contextCompaction"]);
 const CODEX_THREAD_CLOSE_WAIT_MS = 10_000;
@@ -196,7 +198,7 @@ interface CommandContinuation {
   moving?: {
     interrupted: Deferred.Deferred<DynamicRecord | null>;
     ready: Deferred.Deferred<void>;
-    polled: string[];
+    polled: readonly string[];
   };
   deliveries?: SteerInFlight[];
 }
@@ -309,6 +311,9 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   readonly imageInput = (): boolean => true;
   readonly modelAddressVariable?: string;
   readonly cliVersion?: string;
+  readonly onRunner: boolean;
+  readonly commandPlatform: NodeJS.Platform;
+  readonly runnerId: string | undefined;
   readonly #turnContext: TurnContext;
   readonly #executable: string;
   readonly #requestTimeoutMs: number;
@@ -386,6 +391,9 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
   ) {
     super();
     this.#launchProcess = launchProcess;
+    this.onRunner = launchProcess?.remote === true;
+    this.commandPlatform = launchProcess?.platform ?? process.platform;
+    this.runnerId = launchProcess?.runnerId;
     this.#windowsProxyExceptions = windowsProxyExceptions;
     if (cliVersion) this.cliVersion = cliVersion;
     this.#turnContext = turnContext;
@@ -883,7 +891,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const { item } = params;
     const threadId = getString(params, "threadId");
     const name = getString(item, "server");
-    if (item.type !== "mcpToolCall" || !threadId || !name || name === COMPUTER_USE_MCP_SERVER_NAME) return;
+    if (item.type !== "mcpToolCall" || !threadId || !name) return;
     if (item.status === "completed" || isRecord(item.result)) {
       this.#closedMcpServers.get(threadId)?.delete(name);
       this.#removeFailedMcpServer(threadId, name);
@@ -1282,38 +1290,52 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     Effect.orElseSucceed(() => []),
   );
 
-  readonly #sessionTargets = Effect.fn("CodexAppServer.sessionTargets")(
-    function* (
-      this: CodexAppServerClient,
-      threadId: string,
-      turnId: string,
-      candidates: ReadonlyMap<string, string>,
-      reason: "stop" | "stall" | "steer",
-      listed?: readonly unknown[],
-    ) {
-      const [path, terminals] = yield* Effect.all(
-        [
-          this.#sessionPath(threadId),
-          listed
-            ? Effect.succeed({ data: listed })
-            : this.#send("thread/backgroundTerminals/list", { threadId, limit: 100 }, decodeBackgroundTerminals, 1_000),
-        ],
-        { concurrency: "unbounded" },
-      );
-      if (path === null) return [];
-      return yield* sessionWaitTargets(
-        this.homeDirectory(),
-        path,
-        threadId,
-        turnId,
-        terminals.data,
-        candidates,
-        reason,
-      );
-    },
-    Effect.timeoutOrElse({ duration: "1 second", orElse: () => Effect.succeed([]) }),
-    Effect.orElseSucceed(() => []),
-  );
+  readonly #sessionTargets = (
+    threadId: string,
+    turnId: string,
+    candidates: ReadonlyMap<string, string>,
+    reason: "stop" | "stall" | "steer",
+    listed?: readonly unknown[],
+  ) =>
+    this.#waitingSessions(threadId, turnId, candidates, reason, listed).pipe(
+      Effect.timeoutOrElse({
+        duration: this.onRunner ? RUNNER_SESSION_CHECK_MS : HOME_SESSION_CHECK_MS,
+        orElse: () => Effect.succeed([]),
+      }),
+      Effect.orElseSucceed((): readonly string[] => []),
+    );
+
+  readonly #waitingSessions = Effect.fn("CodexAppServer.waitingSessions")(function* (
+    this: CodexAppServerClient,
+    threadId: string,
+    turnId: string,
+    candidates: ReadonlyMap<string, string>,
+    reason: "stop" | "stall" | "steer",
+    listed?: readonly unknown[],
+  ) {
+    const child = this.#process;
+    const timeoutMs = this.onRunner ? RUNNER_SESSION_CHECK_MS : HOME_SESSION_CHECK_MS;
+    const [read, terminals] = yield* Effect.all(
+      [
+        this.#send("thread/read", { threadId, includeTurns: false }, decodeRecordResponse, timeoutMs),
+        listed
+          ? Effect.succeed({ data: listed })
+          : this.#send(
+              "thread/backgroundTerminals/list",
+              { threadId, limit: 100 },
+              decodeBackgroundTerminals,
+              timeoutMs,
+            ),
+      ],
+      { concurrency: "unbounded" },
+    );
+    const thread = getRecord(read, "thread");
+    const path = getString(thread, "path");
+    if (!path || getString(thread, "id") !== threadId) return [];
+    if (child?.sessionWaits)
+      return yield* child.sessionWaits({ path, threadId, turnId, reason, terminals: terminals.data, candidates });
+    return yield* sessionWaitTargets(this.homeDirectory(), path, threadId, turnId, terminals.data, candidates, reason);
+  });
 
   readonly request = Effect.fn("CodexAppServer.request")(function* <T>(
     this: CodexAppServerClient,
@@ -2027,11 +2049,14 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     if (method !== "turn/start") return params;
     if (isString(params.model)) this.#turnModels.set(params.threadId, params.model);
     const blocks = this.#turnContext.take(params.threadId, params, false, this.#pictureAccess());
+    if (isString(params.clientUserMessageId) && this.#launchProcess?.continuesPrompt?.(params.clientUserMessageId))
+      this.#turnContext.resend(params.threadId);
     const input = this.#heardInput(isString(params.model) ? params.model : undefined, params.input);
     const {
       openBotApiReference: _reference,
       openBotLocalTime: _localTime,
       openBotSharedComputers: _sharedComputers,
+      openBotBigFiles: _bigFiles,
       openBotStopNote: _stopNote,
       openBotNoPersonWaits: _noPersonWaits,
       userLanguageSample: _languageSample,
@@ -2068,13 +2093,13 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
         this.#unsandboxedTurns.add(turnKey);
       this.#noteSandboxFolders(params.threadId, params, sentAt);
       if (
-        process.platform === "linux" &&
+        this.commandPlatform === "linux" &&
         isString(params.cwd) &&
         isRecord(params.sandboxPolicy) &&
         params.sandboxPolicy.type === "workspaceWrite"
       ) {
         this.#linuxSandboxTurns.add(turnKey);
-        this.#checkLinuxSandbox(params.threadId, turn.id, params.cwd);
+        if (!this.onRunner) this.#checkLinuxSandbox(params.threadId, turn.id, params.cwd);
       }
     } else if (method === "turn/steer") {
       if (Array.isArray(params.input)) this.#turnContext.noteSteer(params.threadId, params.input);
@@ -2601,6 +2626,7 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     const probes: Fiber.Fiber<void>[] = [];
     const asleep = now - check.at - CODEX_STALL_CHECK_MS;
     check.at = now;
+    if (this.#outputDelayed()) for (const clock of this.#turnClocks.values()) clock.lastActivityAt = now;
     for (const [key, clock] of this.#turnClocks) {
       if (asleep > CODEX_STALL_CHECK_MS) clock.lastActivityAt = Math.min(now, clock.lastActivityAt + asleep);
       const silentFor = now - clock.lastActivityAt;
@@ -2809,14 +2835,20 @@ export class CodexAppServerClient extends EventEmitter<ClientEvents> {
     }
   }
 
+  #outputDelayed(): boolean {
+    return this.#launchProcess?.outputDelayed?.() === true;
+  }
+
   #checkAnswering(child: StreamedProcess | null, timeoutMs: number): void {
     if (this.#probing || !child || this.#process !== child || timeoutMs < this.#requestTimeoutMs) return;
+    if (this.#outputDelayed()) return;
     this.#probing = true;
     Effect.runFork(
       this.request("config/read", { includeLayers: false }, decodeRecordResponse).pipe(
         Effect.catch((failure) =>
           Effect.sync(() => {
             if (this.#process !== child || !(failure.cause instanceof RequestTimeoutError)) return;
+            if (this.#outputDelayed()) return;
             this.#fail(new Error(sourceText("error.provider.codexUnresponsive")), child);
           }),
         ),
@@ -2905,7 +2937,7 @@ function endCodexProcess(child: StreamedProcess): Effect.Effect<void> {
   return Effect.suspend(() => (stopUnspawned(child) ? Effect.void : endProcessTree(child).pipe(Effect.orDie)));
 }
 
-function codexEnvironment(extraEnv: Readonly<Record<string, string>> | undefined): NodeJS.ProcessEnv {
+export function codexEnvironment(extraEnv: Readonly<Record<string, string>> | undefined): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...process.env, ...extraEnv };
   for (const key of Object.keys(env)) if (key.toUpperCase() === CODEX_APP_SANDBOX_ENV) delete env[key];
   return env;

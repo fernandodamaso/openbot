@@ -72,9 +72,9 @@ const line: AdminDecoder = fields({
   text: string(GEMINI_LIVE_VOICE_LIMITS.heardLine),
 });
 const status = fields({ available: boolean });
-const languageCodes = list(string(TRADITIONAL_CHINESE.length), LIVE_VOICE_LANGUAGES_LIMIT);
+export const spokenLanguageCodes = list(string(TRADITIONAL_CHINESE.length), LIVE_VOICE_LANGUAGES_LIMIT);
 
-function isGeminiLiveLanguages(value: unknown): value is string[] {
+export function isSpokenLanguages(value: unknown): value is string[] {
   return (
     Array.isArray(value) &&
     isLiveVoiceLanguages(value.map((language) => (language === TRADITIONAL_CHINESE ? "zh" : language)))
@@ -86,7 +86,7 @@ export const GEMINI_LIVE_VOICE_CODECS: ReadonlyMap<string, OptionalRouteCodec> =
   [
     GEMINI_LIVE_VOICE_ROUTES.start,
     adminRoute(
-      fields({ agentId: identifier }, { taskId: identifier, languages: languageCodes }),
+      fields({ agentId: identifier }, { taskId: identifier, languages: spokenLanguageCodes }),
       fields({
         sessionId: identifier,
         token: string(GEMINI_LIVE_VOICE_LIMITS.token),
@@ -120,7 +120,7 @@ export function decodeGeminiLiveVoiceStart(value: unknown): GeminiLiveVoiceStart
     !isDynamicRecord(value) ||
     !isIdentifier(value.agentId) ||
     (value.taskId !== undefined && !isIdentifier(value.taskId)) ||
-    (value.languages !== undefined && !isGeminiLiveLanguages(value.languages))
+    (value.languages !== undefined && !isSpokenLanguages(value.languages))
   )
     throw new Error("Invalid Gemini live voice start.");
   return {

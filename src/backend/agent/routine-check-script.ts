@@ -1,5 +1,5 @@
 import { type ExecFileException, execFile } from "node:child_process";
-import { realpath } from "node:fs/promises";
+import { chmod, realpath, stat } from "node:fs/promises";
 import { extname, join, win32 } from "node:path";
 import { type AgentSummary, isRoutineCheckScriptName, workspaceAccessEnforced } from "@openbot/contracts/ipc";
 import { isBoolean, isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
@@ -23,6 +23,7 @@ const ROUTINE_CHECK_SCRIPT_TIMEOUT_MS = 60_000;
 const OUTPUT_LIMIT_BYTES = 64 * 1024;
 const TRUNCATION_SNAP_WINDOW = 200;
 const FAILURE_REASON_LIMIT = 200;
+const OWNER_RUN_PERMISSION = 0o100;
 const PASSED_ENVIRONMENT = [
   "PATH",
   "HOME",
@@ -218,6 +219,20 @@ const resolveScript = Effect.fn("routineCheckScript.resolve")(function* (workspa
   return realScript;
 });
 
+const restoreRunPermission = Effect.fn("routineCheckScript.restoreRunPermission")(function* (
+  run: RoutineCheckScriptRun,
+  script: string,
+) {
+  if (process.platform === "win32") return;
+  const entry = yield* Effect.tryPromise(() => stat(script));
+  if (!entry.isFile() || (entry.mode & OWNER_RUN_PERMISSION) !== 0) return;
+  yield* Effect.tryPromise(() => chmod(script, entry.mode | OWNER_RUN_PERMISSION));
+  logger.info("The routine check script had no run permission. OpenBot added it.", {
+    agentId: run.agent.id,
+    routineId: run.routineId,
+  });
+});
+
 export function routineCheckScriptLaunch(
   script: string,
   environment: NodeJS.ProcessEnv = process.env,
@@ -332,6 +347,7 @@ export const runRoutineCheckScript = Effect.fn("routineCheckScript.run")(functio
     };
     return failed;
   }
+  yield* restoreRunPermission(run, script).pipe(Effect.ignore);
   return yield* runTarget(target, run.agent.workspacePath, scriptEnvironment(run)).pipe(
     Effect.map((stdout) => parseCheckScriptStdout(run.checkScript, stdout, redact)),
     Effect.catch((failure) =>

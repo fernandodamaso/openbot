@@ -1197,9 +1197,9 @@ function accessibilityClick(messages: number): Scenario {
 }
 
 const IDLE_SAMPLE_MS = 10 * SECOND;
-const NEW_AGENT_PANEL = ".first-agent-setup-panel";
-const NEW_AGENT_COLOR = ".first-agent-color-choice";
-const COLOR_PRESS_TIMEOUT_MS = 2 * SECOND;
+const NEW_AGENT_PANEL = ".first-agent-card";
+const NEW_AGENT_FACE = ".agent-look-choice";
+const FACE_PRESS_TIMEOUT_MS = 2 * SECOND;
 const NEW_AGENT_IDLE_WAIT_MS = 7 * SECOND;
 
 async function idleTaskMs(context: ScenarioContext): Promise<{ taskMs: number; frames: number }> {
@@ -1229,8 +1229,8 @@ async function idleTaskMs(context: ScenarioContext): Promise<{ taskMs: number; f
   }
 }
 
-async function pressColors(context: ScenarioContext): Promise<{ median: number; max: number; stuck: number }> {
-  const choices = context.page.locator(NEW_AGENT_COLOR);
+async function pressFaces(context: ScenarioContext): Promise<{ median: number; max: number; stuck: number }> {
+  const choices = context.page.locator(NEW_AGENT_FACE);
   const count = await choices.count();
   const times: number[] = [];
   let stuck = 0;
@@ -1242,8 +1242,8 @@ async function pressColors(context: ScenarioContext): Promise<{ median: number; 
       .waitForFunction(
         ([selector, position]) =>
           document.querySelectorAll(selector)[position]?.getAttribute("aria-pressed") === "true",
-        [NEW_AGENT_COLOR, index] as const,
-        { polling: "raf", timeout: COLOR_PRESS_TIMEOUT_MS },
+        [NEW_AGENT_FACE, index] as const,
+        { polling: "raf", timeout: FACE_PRESS_TIMEOUT_MS },
       )
       .then(() => true)
       .catch(() => false);
@@ -1262,7 +1262,7 @@ function newAgentPage(): Scenario {
   return {
     id: "s20-new-agent",
     description:
-      "Idle 10 s on a chat, then 10 s on the New agent page after 7 s with no input, then pick each agent colour",
+      "Idle 10 s on a chat, then 10 s on the New agent dialog after 7 s with no input, then pick each agent face",
     seed: scaled("agents:3,messages:5"),
     act: async (context) => {
       await openAgent(context, scaleAgent(1));
@@ -1271,20 +1271,20 @@ function newAgentPage(): Scenario {
       await context.page.keyboard.press("ControlOrMeta+Shift+E");
       await context.page.locator(NEW_AGENT_PANEL).first().waitFor();
       await context.wait(NEW_AGENT_IDLE_WAIT_MS);
-      const page = await idleTaskMs(context);
+      const dialog = await idleTaskMs(context);
       const avatars = await context.evaluate<number>(
         `document.querySelectorAll("${NEW_AGENT_PANEL} .agent-avatar").length`,
       );
-      const colors = await pressColors(context);
+      const faces = await pressFaces(context);
       context.record({
         "idle.chat.taskMs": chat.taskMs,
         "idle.chat.frames": chat.frames,
-        "idle.newAgent.taskMs": page.taskMs,
-        "idle.newAgent.frames": page.frames,
+        "idle.newAgent.taskMs": dialog.taskMs,
+        "idle.newAgent.frames": dialog.frames,
         "newAgent.avatars": avatars,
-        "color.medianMs": colors.median,
-        "color.maxMs": colors.max,
-        "color.stuck": colors.stuck,
+        "face.medianMs": faces.median,
+        "face.maxMs": faces.max,
+        "face.stuck": faces.stuck,
       });
     },
   };

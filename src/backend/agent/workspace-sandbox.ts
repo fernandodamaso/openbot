@@ -26,7 +26,9 @@ const unwritableFolders = new Set<string>();
 const refusedFolders = new Set<string>();
 const addedWriteAreas = new Set<string>();
 
-type FolderAgent = Pick<AgentSummary, "id" | "additionalFolders"> & { channelFolders?: readonly string[] };
+type FolderAgent = Pick<AgentSummary, "id" | "additionalFolders" | "runnerId"> & {
+  channelFolders?: readonly string[];
+};
 
 type ChannelFolderSource = (agentId: string, channelId?: string) => readonly string[];
 
@@ -41,6 +43,7 @@ export function withFoldersOfChannel<Agent extends FolderAgent>(agent: Agent, ch
 }
 
 export function effectiveAgentFolders(agent: FolderAgent): string[] {
+  if (agent.runnerId) return [];
   const own = agent.additionalFolders ?? [];
   const shared = agent.channelFolders ?? channelFoldersOf(agent.id);
   return [...own, ...shared.filter((folder) => !own.includes(folder))];

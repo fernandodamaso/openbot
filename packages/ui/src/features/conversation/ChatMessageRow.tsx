@@ -32,8 +32,14 @@ export interface ChatMessageAuthor {
   agent?: AgentProfile | undefined;
   opensChat?: boolean | undefined;
   avatarSeed?: string | undefined;
+  picture?: { seed: string; url: string | null } | undefined;
+  inChannel?: boolean | undefined;
   chatColor?: AvatarColor | undefined;
   solidBubble?: boolean | undefined;
+}
+
+export function messageSide(author: ChatMessageAuthor): "agent" | "user" {
+  return author.kind === "agent" || (author.kind === "member" && author.inChannel === true) ? "agent" : "user";
 }
 
 export interface ChatMessageRowProps {
@@ -118,6 +124,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   const own = () => props.author.kind === "you";
   const member = () => props.author.kind === "member";
   const person = () => own() || member();
+  const atEnd = () => messageSide(props.author) === "user";
   const variant = createMemo(() => conversationBubbleVariant(props.message));
   const chatAgent = () => (props.author.opensChat === false ? undefined : props.author.agent);
   const seed = () => props.author.agent?.avatarSeed ?? props.author.avatarSeed;
@@ -151,9 +158,9 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
     "message-entry",
     {
       "message-entry-animated": props.animate === true,
-      "message-entry-user": person(),
-      "message-entry-agent": !person(),
-      "message-entry-with-author": props.showAuthor === true && !person(),
+      "message-entry-user": atEnd(),
+      "message-entry-agent": !atEnd(),
+      "message-entry-with-author": props.showAuthor === true && !atEnd(),
       "message-entry-actions-beside": beside(),
     },
   ];
@@ -240,7 +247,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   const bubble = (content: JSX.Element): JSX.Element => (
     <Bubble
       class={bubbleClass()}
-      align={person() ? "end" : "start"}
+      align={atEnd() ? "end" : "start"}
       variant={variant()}
       data-author={person() ? "user" : "assistant"}
       data-streaming={props.message.streaming === true ? "" : undefined}
@@ -253,7 +260,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
         <BubbleReactions
           ref={reactionGroup}
           class="message-reaction-anchor"
-          align={person() ? "start" : "end"}
+          align={atEnd() ? "start" : "end"}
           role="group"
           aria-label={t("chat.row.reactions", {
             emoji: (props.reactions ?? []).map((reaction) => reaction.emoji).join(", "),
@@ -324,9 +331,18 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
   );
   const body = (): JSX.Element => (
     <>
-      <Show when={props.showAuthor && !person()}>
+      <Show when={props.showAuthor && !atEnd()}>
         <MessageAvatar class="message-author-avatar">
-          <Show when={chatAgent()} fallback={<AgentAvatar agent={props.author.agent} seed={seed()} />}>
+          <Show
+            when={chatAgent()}
+            fallback={
+              <AgentAvatar
+                agent={props.author.agent}
+                seed={props.author.picture?.seed ?? seed()}
+                url={props.author.picture?.url}
+              />
+            }
+          >
             {(agent) => (
               <Button
                 variant="ghost"
@@ -340,7 +356,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
           </Show>
         </MessageAvatar>
       </Show>
-      <Show when={props.showAuthor === false && !person()}>
+      <Show when={props.showAuthor === false && !atEnd()}>
         <div class="message-author-gutter" aria-hidden="true" />
       </Show>
       <MessageContent>
@@ -411,7 +427,7 @@ export function ChatMessageRow(props: ChatMessageRowProps): JSX.Element {
         }}
         role="article"
         data-slot="message"
-        data-align={person() ? "end" : "start"}
+        data-align={atEnd() ? "end" : "start"}
         aria-label={t("chat.row.label", { name: props.author.name })}
         data-author={person() ? "user" : "assistant"}
         data-chat-search-message={props["data-chat-search-message"]}

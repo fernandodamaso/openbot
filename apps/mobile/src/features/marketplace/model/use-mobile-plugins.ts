@@ -1,5 +1,6 @@
-import { OUTLOOK_MCP_PLUGINS } from "@openbot/contracts/outlook-mcp";
+import { BUILT_IN_MCP_PLUGINS, builtInMcpCapability } from "@openbot/contracts/built-in-mcp-plugins";
 import { type CatalogPlugin, pluginsForHost, withBundledPlugins } from "@openbot/contracts/plugin-catalog";
+import { OUTLOOK_MCP_CAPABILITY } from "@openbot/contracts/team-protocol/outlook-mcp-v1";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useMobileSession } from "@/features/auth/context/mobile-session-context";
@@ -11,13 +12,16 @@ import { MOBILE_PLUGINS, type MobilePlugin, type MobilePluginApp } from "./plugi
 const PLUGIN_CATALOG_FRESH_MS = 30 * 60_000;
 
 const BUNDLED_SLUGS: ReadonlySet<string> = new Set(MOBILE_PLUGINS.map((plugin) => plugin.slug));
-const OUTLOOK_MOBILE_PLUGINS: readonly MobilePlugin[] = OUTLOOK_MCP_PLUGINS.map(mobilePlugin);
+const BUILT_IN_PLUGINS: readonly MobilePlugin[] = BUILT_IN_MCP_PLUGINS.map(mobilePlugin);
 
 export function useMobilePlugins(serverId: string): readonly MobilePlugin[] {
   const { session } = useMobileSession();
   const apiUrl = session?.apiUrl ?? null;
   const hostLoadsCatalog = useMobileWorkspaceSelector((workspace) => workspace.hostLoadsPluginCatalog(serverId));
   const hostSupportsOutlook = useMobileWorkspaceSelector((workspace) => workspace.hostSupportsOutlookMcp(serverId));
+  const hostSupportsSearchConsole = useMobileWorkspaceSelector((workspace) =>
+    workspace.hostSupportsSearchConsoleMcp(serverId),
+  );
   const catalog = useQuery({
     queryKey: queryKeys.marketplace(apiUrl, "plugins"),
     enabled: apiUrl !== null,
@@ -30,10 +34,11 @@ export function useMobilePlugins(serverId: string): readonly MobilePlugin[] {
     const base = !plugins?.length
       ? MOBILE_PLUGINS
       : pluginsForHost(withBundledPlugins(plugins.map(mobilePlugin), MOBILE_PLUGINS), BUNDLED_SLUGS, hostLoadsCatalog);
-    if (!hostSupportsOutlook) return base;
     const listed = new Set(base.map((plugin) => plugin.slug));
-    return [...base, ...OUTLOOK_MOBILE_PLUGINS.filter((plugin) => !listed.has(plugin.slug))];
-  }, [catalog.data, hostLoadsCatalog, hostSupportsOutlook]);
+    const supported = (slug: string) =>
+      builtInMcpCapability(slug) === OUTLOOK_MCP_CAPABILITY ? hostSupportsOutlook : hostSupportsSearchConsole;
+    return [...base, ...BUILT_IN_PLUGINS.filter(({ slug }) => !listed.has(slug) && supported(slug))];
+  }, [catalog.data, hostLoadsCatalog, hostSupportsOutlook, hostSupportsSearchConsole]);
 }
 
 function mobilePlugin(plugin: CatalogPlugin): MobilePlugin {

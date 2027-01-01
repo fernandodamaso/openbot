@@ -1,13 +1,19 @@
 import { foreignProvider, isKnownAgentProvider } from "@openbot/contracts/agent-providers";
-import { workspaceAccessEnforced } from "@openbot/contracts/ipc";
+import { LOCAL_SERVER_ID, workspaceAccessEnforced } from "@openbot/contracts/ipc";
 import { ProviderModelPicker } from "@openbot/ui/components/ProviderModelPicker";
 import type { AgentProfile } from "@openbot/ui/data";
 import { useText } from "@openbot/ui/text";
+import { createChatRunner, mayChooseRunner } from "./chat-runner";
+import { conversationRuntime } from "./conversation-runtime";
 import { useConversationViewScope } from "./conversation-scope";
 import type { ConversationThreadModel } from "./conversation-types";
 import { createThreadModelPicker } from "./thread-model-picker";
 
-export function SideThreadModelPicker(props: { agent: AgentProfile; threadModel: ConversationThreadModel }) {
+export function SideThreadModelPicker(props: {
+  agent: AgentProfile;
+  threadModel: ConversationThreadModel;
+  runnerTaskId: string | undefined;
+}) {
   const { t } = useText();
   const { props: view, settingsProvider } = useConversationViewScope();
   const picker = createThreadModelPicker({
@@ -25,6 +31,17 @@ export function SideThreadModelPicker(props: { agent: AgentProfile; threadModel:
     modelOptions: () => view.modelOptions,
     agentStatus: () => view.agentStatus,
   });
+  const chatRunner = createChatRunner(() => {
+    const { runners } = conversationRuntime(view);
+    const taskId = props.runnerTaskId;
+    if (!runners || taskId === undefined || !mayChooseRunner(view.server)) return undefined;
+    return {
+      calls: runners,
+      serverId: view.server?.id ?? LOCAL_SERVER_ID,
+      agentId: props.agent.id,
+      taskId,
+    };
+  });
   return (
     <div class="agent-thread-model">
       <ProviderModelPicker
@@ -35,6 +52,7 @@ export function SideThreadModelPicker(props: { agent: AgentProfile; threadModel:
         ariaLabel={t("provider.picker.threadModel")}
         portalClass=""
         scope={picker.scope()}
+        runner={chatRunner()}
         disabled={picker.readOnly()}
         modelOptions={view.modelOptions}
         agentStatus={view.agentStatus}

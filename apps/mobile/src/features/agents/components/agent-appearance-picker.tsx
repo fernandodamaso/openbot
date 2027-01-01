@@ -1,8 +1,8 @@
 import type { ExpressionId } from "@norbert_bodziony/bloub";
+import type { GlowCharacterId } from "@norbert_bodziony/bloub/glow/appearance";
 import {
   AVATAR_COLOR_CHOICES,
   AVATAR_EXPRESSIONS,
-  AVATAR_STYLES,
   type AvatarColorChoice,
   type AvatarColorPresetId,
   type AvatarStyle,
@@ -11,6 +11,7 @@ import {
   avatarHueForColor,
   avatarStyleForSeed,
   bloubAvatarProfile,
+  glowCharacterForSeed,
   isAvatarColorChoice,
   randomAvatarFace,
   SUPPORTED_AVATAR_SILHOUETTES,
@@ -122,6 +123,7 @@ export function AgentAppearancePicker({
   const faceKey = agentId ?? firstSeed;
   const targetColor = avatarHeadColor(seed, hue, color);
   const style = avatarStyleForSeed(seed);
+  const character = style === "glow" ? glowCharacterForSeed(seed) : null;
   const { shape, expression } = bloubAvatarProfile(seed, null);
   const resetSeed = useMemo(() => avatarDefaultSeed(faceKey, style), [faceKey, style]);
 
@@ -143,9 +145,9 @@ export function AgentAppearancePicker({
   const selectFace = useCallback(
     (change: Partial<AvatarFace> & { style?: AvatarStyle }) => {
       const face = { shape: change.shape ?? shape, expression: change.expression ?? expression };
-      selectSeed(avatarSeedForStyledFace(faceKey, face, change.style ?? style));
+      selectSeed(avatarSeedForStyledFace(faceKey, face, change.style ?? style, character));
     },
-    [expression, faceKey, selectSeed, shape, style],
+    [character, expression, faceKey, selectSeed, shape, style],
   );
   const selectStyle = useCallback((next: AvatarStyle) => selectFace({ style: next }), [selectFace]);
   const resetFace = useCallback(() => selectSeed(resetSeed), [resetSeed, selectSeed]);
@@ -162,21 +164,24 @@ export function AgentAppearancePicker({
     hue === null && color === null
       ? "mobile.agent.appearance.automatic"
       : colorChoice && avatarColorChoiceLabel(colorChoice);
+  const phoneStyleLabel = style === "glow" ? undefined : STYLE_LABELS[style];
+  const styleLabel = photo?.selected ? "mobile.agent.appearance.photo" : phoneStyleLabel;
   const optionPictures = useCallback(() => {
     const picture = (face: AvatarFace, faceStyle: AvatarStyle, size: number) => ({
-      seed: avatarSeedForStyledFace(faceKey, face, faceStyle),
+      seed: avatarSeedForStyledFace(faceKey, face, faceStyle, character),
       size,
     });
     return [
-      ...AVATAR_STYLES.map((option) => picture({ shape, expression }, option, STYLE_SIZE)),
+      ...PHONE_STYLES.map((option) => picture({ shape, expression }, option, STYLE_SIZE)),
       ...SUPPORTED_AVATAR_SILHOUETTES.map((option) => picture({ shape: option, expression }, style, SHAPE_SIZE)),
       ...AVATAR_EXPRESSIONS.map((option) => picture({ shape, expression: option }, style, EYES_SIZE)),
     ];
-  }, [expression, faceKey, shape, style]);
+  }, [character, expression, faceKey, shape, style]);
   usePreparedThumbnails(optionPictures, valueHue, color);
   const faceOptions = {
     faceKey,
     style,
+    character,
     shape,
     expression,
     hue,
@@ -240,7 +245,7 @@ export function AgentAppearancePicker({
       >
         <LookRow
           title={t("mobile.agent.appearance.styleHeading")}
-          valueLabel={t(photo?.selected ? "mobile.agent.appearance.photo" : STYLE_LABELS[style])}
+          valueLabel={styleLabel ? t(styleLabel) : undefined}
           value={
             <AgentPhoto
               agentId={agentId}
@@ -306,10 +311,12 @@ export function AgentAppearancePicker({
 
 type LookPart = "style" | "shape" | "eyes" | "color";
 
+const PHONE_STYLES = ["plush", "flat"] as const satisfies readonly AvatarStyle[];
+
 const STYLE_LABELS = {
   plush: "mobile.agent.appearance.stylePlush",
   flat: "mobile.agent.appearance.styleFlat",
-} as const satisfies Record<AvatarStyle, MobileTextKey>;
+} as const satisfies Record<(typeof PHONE_STYLES)[number], MobileTextKey>;
 
 function AutomaticColorMark() {
   const { t } = useText();
@@ -464,6 +471,7 @@ export function ChoiceCell({
 interface FaceOptionsProps {
   faceKey: string;
   style: AvatarStyle;
+  character: GlowCharacterId | null;
   shape: SupportedAvatarSilhouetteId;
   expression: ExpressionId;
   hue: AvatarHue | null;
@@ -490,7 +498,7 @@ const AvatarStyleOptions = memo(function AvatarStyleOptions({
   serverId,
   photo,
   onStyleChange,
-}: Omit<FaceOptionsProps, "onSelect"> &
+}: Omit<FaceOptionsProps, "character" | "onSelect"> &
   Pick<AgentPhotoProps, "agentId" | "serverId"> & {
     photo: AppearancePhoto | undefined;
     onStyleChange: (style: AvatarStyle) => void;
@@ -504,7 +512,7 @@ const AvatarStyleOptions = memo(function AvatarStyleOptions({
       accessibilityRole="radiogroup"
       accessibilityLabel={t("mobile.agent.appearance.style")}
     >
-      {AVATAR_STYLES.map((option) => (
+      {PHONE_STYLES.map((option) => (
         <ChoiceCell
           key={option}
           columns={STYLE_COLUMNS}
@@ -515,7 +523,7 @@ const AvatarStyleOptions = memo(function AvatarStyleOptions({
         >
           <View className="items-center gap-1">
             <AvatarThumbnail
-              seed={avatarSeedForStyledFace(faceKey, { shape, expression }, option)}
+              seed={avatarSeedForStyledFace(faceKey, { shape, expression }, option, null)}
               hue={thumbnailHue}
               color={color}
               size={STYLE_SIZE}
@@ -555,6 +563,7 @@ const AvatarStyleOptions = memo(function AvatarStyleOptions({
 const AvatarShapeOptions = memo(function AvatarShapeOptions({
   faceKey,
   style,
+  character,
   shape,
   expression,
   hue,
@@ -567,9 +576,9 @@ const AvatarShapeOptions = memo(function AvatarShapeOptions({
   const seeds = useMemo(
     () =>
       SUPPORTED_AVATAR_SILHOUETTES.map((option) =>
-        avatarSeedForStyledFace(faceKey, { shape: option, expression }, style),
+        avatarSeedForStyledFace(faceKey, { shape: option, expression }, style, character),
       ),
-    [expression, faceKey, style],
+    [character, expression, faceKey, style],
   );
   const thumbnailHue = choiceHue(hue, color, shownColor);
   return (
@@ -604,6 +613,7 @@ const AvatarShapeOptions = memo(function AvatarShapeOptions({
 const AvatarEyesOptions = memo(function AvatarEyesOptions({
   faceKey,
   style,
+  character,
   shape,
   expression,
   hue,
@@ -614,8 +624,11 @@ const AvatarEyesOptions = memo(function AvatarEyesOptions({
 }: FaceOptionsProps) {
   const { t } = useText();
   const seeds = useMemo(
-    () => AVATAR_EXPRESSIONS.map((option) => avatarSeedForStyledFace(faceKey, { shape, expression: option }, style)),
-    [faceKey, shape, style],
+    () =>
+      AVATAR_EXPRESSIONS.map((option) =>
+        avatarSeedForStyledFace(faceKey, { shape, expression: option }, style, character),
+      ),
+    [character, faceKey, shape, style],
   );
   const thumbnailHue = choiceHue(hue, color, shownColor);
   return (

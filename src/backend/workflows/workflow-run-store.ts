@@ -21,6 +21,7 @@ import {
   type WorkflowStepStatus,
 } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isOneOf } from "@openbot/contracts/runtime-values";
+import { OutsideWorkMarks } from "../agent/outside-work-marks";
 import {
   checkedColumn,
   databaseRow,
@@ -150,11 +151,13 @@ export class WorkflowRunStore {
   readonly #database: OpenBotDatabase;
   readonly queue: WorkflowQueueStore;
   readonly failureNotices: WorkflowFailureNotices;
+  readonly outsideWork: OutsideWorkMarks;
 
   constructor(options: { database: OpenBotDatabase }) {
     this.#database = options.database;
     this.queue = new WorkflowQueueStore(options);
     this.failureNotices = new WorkflowFailureNotices(options.database);
+    this.outsideWork = new OutsideWorkMarks(options.database);
   }
 
   startRun(
@@ -265,6 +268,21 @@ export class WorkflowRunStore {
     if (run) return isOneOf(WORKFLOW_RUN_SOURCES, run.source) ? run.source : null;
     const alone = connection.prepare("SELECT 1 FROM workflow_steps WHERE step_id = ? AND run_id IS NULL").get(runId);
     return alone === undefined ? null : "manual";
+  }
+
+  startedOutside(runId: string): boolean {
+    if (this.outsideWork.has("workflow-run", runId)) return true;
+    const row = databaseRow(
+      this.#database.connection
+        .prepare(
+          `SELECT workflow_id FROM workflow_runs WHERE run_id = ?
+           UNION ALL SELECT workflow_id FROM workflow_steps WHERE step_id = ? AND run_id IS NULL`,
+        )
+        .get(runId, runId),
+    );
+    return (
+      row !== null && row !== undefined && this.outsideWork.has("workflow", requiredStringColumn(row, "workflow_id"))
+    );
   }
 
   starterOf(runId: string): WorkflowRunStarter | null {

@@ -19,6 +19,7 @@ export interface MemoryHoldOptions {
 }
 
 const SLOT_RETRY_INTERVAL = Duration.seconds(5);
+const COMPUTER_STARTS_PER_READING = 4;
 
 export class MemoryHold {
   readonly #memory: HostMemory | null;
@@ -30,6 +31,7 @@ export class MemoryHold {
   #releaseFailed = false;
   #releasing = false;
   #criticalReleased = false;
+  #startsSinceReading = 0;
   #unsubscribe: (() => void) | null = null;
 
   constructor(options: MemoryHoldOptions) {
@@ -74,6 +76,14 @@ export class MemoryHold {
     this.#hooks.emitError("host_memory_low", new Error(lowMemoryWaitText(this.#memory)), agentId);
   }
 
+  turnStarting(): void {
+    this.#startsSinceReading += 1;
+  }
+
+  startsWaitForReading(): boolean {
+    return this.#memory?.host === "computer" && this.#startsSinceReading >= COMPUTER_STARTS_PER_READING;
+  }
+
   turnStarted(agentId: string): void {
     this.#warned.delete(agentId);
   }
@@ -86,6 +96,10 @@ export class MemoryHold {
     return typeof this.#chosenTurnLimit() === "number";
   }
 
+  limitsOwnTurnsOnly(): boolean {
+    return this.#memory?.host === "computer" && this.#chosenTurnLimit() === null;
+  }
+
   turnLimit(): number | null {
     const chosen = this.#chosenTurnLimit();
     if (chosen === "unlimited") return null;
@@ -93,6 +107,7 @@ export class MemoryHold {
   }
 
   readonly #sampled = Effect.fn("MemoryHold.sampled")(function* (this: MemoryHold) {
+    this.#startsSinceReading = 0;
     this.#hooks.retryWaiting();
     const level = this.#memory?.level() ?? "ok";
     if (level !== "critical") this.#criticalReleased = false;

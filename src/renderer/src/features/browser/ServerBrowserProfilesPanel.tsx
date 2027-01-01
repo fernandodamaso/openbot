@@ -4,6 +4,7 @@ import type { BrowserProfileProxies } from "@openbot/ui/features/browser/Browser
 import { useText } from "@openbot/ui/text";
 import { createEffect, createSignal } from "solid-js";
 import { actionToast } from "../../action-toast";
+import { serverComputerOptions } from "./server-computer-options";
 import type { BrowserProfilesStore } from "./stores/browser-profiles-store";
 
 export interface ServerBrowserProfilesOptions {
@@ -12,7 +13,7 @@ export interface ServerBrowserProfilesOptions {
 }
 
 export function ServerBrowserProfilesPanel(
-  props: ServerBrowserProfilesOptions & { menuMount: HTMLElement | undefined },
+  props: ServerBrowserProfilesOptions & { ownDesktop: boolean; menuMount: HTMLElement | undefined },
 ) {
   const { t, errorMessage } = useText();
   const [agentNames, setAgentNames] = createSignal<ReadonlyMap<string, string>>(new Map());
@@ -40,6 +41,7 @@ export function ServerBrowserProfilesPanel(
     return {
       list,
       computers: props.store.state.computers ?? [],
+      serverComputerMemberId: props.store.state.serverComputer?.computer?.memberId,
       sharing: props.store.state.sharing,
       onSave: props.store.saveProxy,
       onDelete: props.store.removeProxy,
@@ -61,6 +63,9 @@ export function ServerBrowserProfilesPanel(
       onDelete={props.store.remove}
       menuMount={props.menuMount}
       proxies={proxies()}
+      serverComputer={serverComputerOptions(props.store, props.ownDesktop, (error) =>
+        actionToast.error(errorMessage(error, t("agentSettings.browserComputer.failed"))),
+      )}
     />
   );
 }

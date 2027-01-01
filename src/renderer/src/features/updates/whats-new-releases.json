@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.99.0",
+    "date": "2027-01-01",
+    "notices": [
+      "Update your joined server to 0.99.0 to use the new server features and fixes.",
+      "If a Claude agent moved from Opus to another model, select Opus again. Opus is back in the model menu for Claude Max and Ultra plans."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Let an agent work on another of your computers. This is experimental. Add a VPS, a PC or a laptop in Server settings > Sharing, then select it in the model picker of a Claude or ChatGPT agent. The work continues when this computer sleeps.",
+          "Talk with Claude, GPT and Gemini agents in Fast voice. A quick model answers in a moment while your agent does the work. Turn it on in Settings > Voice.",
+          "Let agents on a joined server browse through your computer. Turn on \"Browse through my computer\" in the settings of an agent. It applies to all agents on that server.",
+          "Jump to an older date in a long agent chat. Click a date marker at the side of the chat.",
+          "Connect Google Search Console in Marketplace > Apps. Agents can read your clicks, impressions and positions in Google Search.",
+          "Give your agents the new Glow avatar style. In Agent defaults, you can set one style for all agents.",
+          "Use OpenBot in Czech."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Notification settings are simpler. Choose one time what OpenBot tells you about, and add an exception for a server, an agent or a channel. You can also pause all notifications for 1 hour or until tomorrow.",
+          "All cards in the chat have one clean design. Questions, permissions and sign-ins are easier to read and answer.",
+          "A reply to an email now starts with the same people in Cc. To answer only the sender, click \"Reply only to\" in the Cc row.",
+          "The name of a new agent makes its avatar. You can also choose a face from the list or get a random one.",
+          "The desktop app reads replies aloud with Pokka Mini by default. It starts to speak sooner. If you already selected or downloaded a voice model, OpenBot keeps it."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agents give shorter, more natural replies again. Since 0.97.0, they often added tables, warnings and background that you did not ask for.",
+          "Glide stops less often with an error. When an app refuses a step, Glide tries a different way or tells you the step to do.",
+          "Claude agents can open large files from connected apps again, such as a scanned PDF from Google Drive.",
+          "Email workflows no longer miss emails that the mail server returns late. They also work with 163.com and similar mail servers.",
+          "Wisper adds a space between texts that you dictate in a row. On a Mac, it no longer writes a text two times in some web editors.",
+          "The chat no longer jumps when you open another agent or channel while the side panel is open."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.1",
     "date": "2026-12-31",
     "notices": [

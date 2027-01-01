@@ -403,6 +403,7 @@ export function KeyboardShortcutsSettings(props: KeyboardShortcutsSettingsProps)
   return (
     <>
       <SettingsSection
+        data-settings-row="settings.shortcuts.section"
         title={t("settings.shortcuts.section")}
         actions={
           <Show when={changed()}>

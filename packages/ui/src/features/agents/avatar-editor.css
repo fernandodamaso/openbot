@@ -73,15 +73,15 @@
   white-space: nowrap;
 }
 
-.avatar-editor-heading-end {
+.avatar-editor .avatar-style-tabs {
   display: flex;
-  align-items: center;
-  gap: var(--openbot-space-2);
+  width: auto;
+  margin: 0 10px 8px;
 }
 
-.avatar-style-tabs {
-  text-transform: none;
-  letter-spacing: normal;
+.avatar-style-tabs .ui-sliding-tabs-trigger {
+  flex: 1 1 auto;
+  padding-inline: 6px;
 }
 
 .avatar-editor-actions {
@@ -289,6 +289,10 @@
   grid-template-columns: repeat(5, minmax(0, 1fr));
 }
 
+.avatar-shape-grid-glow {
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+
 .avatar-face-choice,
 .avatar-color-choice {
   display: grid;
@@ -377,4 +381,24 @@
   font-size: var(--openbot-text-sm);
   font-weight: 600;
   line-height: 1;
+}
+
+.runner-look-editor {
+  --runner-icon-size: 20px;
+}
+
+.runner-look-name {
+  padding: 4px 10px 12px;
+}
+
+.runner-icon-grid {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+
+.runner-icon-grid .avatar-face-choice {
+  height: 40px;
+}
+
+.runner-look-editor .avatar-image-upload-preview {
+  --runner-icon-size: 100%;
 }

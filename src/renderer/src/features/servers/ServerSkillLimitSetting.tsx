@@ -36,7 +36,7 @@ export function ServerSkillLimitSetting(
   return (
     <ServerChoiceSetting
       labelId="server-settings-skill-limit-label"
-      title={t("server.settings.skillLimit")}
+      row="server.settings.skillLimit"
       description={loadError() ?? t("server.settings.skillLimitDescription")}
       setting={choice()}
       label={String}

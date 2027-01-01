@@ -6,19 +6,19 @@ import {
   type UiBlockSpec,
   type UiChoiceOption,
 } from "@openbot/contracts/ui-blocks";
-import { Button, Input, MessageCircleQuestionMark, Pencil } from "@openbot/ui";
+import { Button, Input } from "@openbot/ui";
 import { createMemo, createStore, createUniqueId, For, Show, untrack } from "solid-js";
 import { useText } from "../../../text";
 import { cx } from "../../../utils";
 import { type OptionAnswer, OptionAnswers } from "./OptionAnswers";
 import { OptionMark } from "./OptionMark";
+import { createOptionHints } from "./option-hints";
 import { UiBlockCard } from "./UiBlockCard";
 import { createBlockInteraction, lastOptionShortcut, optionIndexForKey, type UiBlockProps } from "./ui-block-support";
 
 type Selection = Extract<UiBlockSpec, { type: "choice" | "quick_replies" }>;
 
-const answerRow = (item: UiChoiceOption, index: number): OptionAnswer => ({
-  number: index + 1,
+const answerRow = (item: UiChoiceOption): OptionAnswer => ({
   text: item.label,
   meta: item.meta,
 });
@@ -106,12 +106,13 @@ export function UiChoiceBlock(props: UiBlockProps<Selection>) {
   const { t, format } = useText();
   const choice = createSelection(props);
   const hint = createUniqueId();
+  const hintsRef = createOptionHints(choice.options);
   const question = () => props.spec.title ?? t("uiBlock.quick.label");
   const buttonText = () => (props.spec.type === "choice" && props.spec.submit) || t("uiBlock.choice.submit");
   const instruction = () => (!choice.frozen() && choice.multi() ? t("prompt.question.chooseAll") : undefined);
   const answered = () => choice.given().length > 0;
   const type = () => (choice.multi() ? "checkbox" : "radio");
-  const last = () => String(lastOptionShortcut(choice.options().length + Number(choice.custom())));
+  const last = () => lastOptionShortcut(choice.options().length + Number(choice.custom()));
   const outcome = () => (answered() ? format.list(choice.given()) : choice.card.outcome);
   let input: HTMLInputElement | undefined;
   let navigating = false;
@@ -159,7 +160,7 @@ export function UiChoiceBlock(props: UiBlockProps<Selection>) {
           }}
           onChange={() => choice.choose(item.id)}
         />
-        <OptionMark number={index() + 1} checked={checked()} multiple={choice.multi()} />
+        <OptionMark index={index()} checked={checked()} multiple={choice.multi()} />
         <span class="ui-block-option-text">
           <span class="ui-block-option-label">{item.label}</span>
           <Show when={item.meta}>
@@ -173,10 +174,8 @@ export function UiChoiceBlock(props: UiBlockProps<Selection>) {
   function customLine() {
     return (
       <Show when={choice.custom() && !choice.frozen()}>
-        <label class="ui-block-other" data-disabled={choice.locked() ? "" : undefined}>
-          <span class="ui-block-mark" aria-hidden="true">
-            <Pencil />
-          </span>
+        <label class="ui-block-option ui-block-other" data-disabled={choice.locked() ? "" : undefined}>
+          <OptionMark index={choice.options().length} checked={typed()} />
           <Input
             class="ui-block-other-input"
             size="sm"
@@ -219,7 +218,6 @@ export function UiChoiceBlock(props: UiBlockProps<Selection>) {
       {...choice.card}
       waiting={false}
       class={cx("ui-block-choice", props.class)}
-      icon={<MessageCircleQuestionMark />}
       subtitle={instruction()}
       outcome={outcome()}
       footerStart={customLine()}
@@ -234,11 +232,11 @@ export function UiChoiceBlock(props: UiBlockProps<Selection>) {
           </Show>
         }
       >
-        <fieldset class="ui-block-options" aria-describedby={hint} aria-label={question()}>
+        <fieldset ref={hintsRef} class="ui-block-options" aria-describedby={hint} aria-label={question()}>
           <For each={choice.options()}>{optionRow}</For>
         </fieldset>
         <p class="sr-only" id={hint}>
-          {t("uiBlock.choice.shortcutHint", { first: "1", last: last() })}
+          {t("uiBlock.choice.shortcutHint", { first: lastOptionShortcut(1), last: last() })}
         </p>
       </Show>
     </UiBlockCard>

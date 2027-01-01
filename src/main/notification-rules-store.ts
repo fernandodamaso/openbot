@@ -64,19 +64,17 @@ export class NotificationRulesStore {
   savedRules(key: string): NotificationRules | null {
     const saved = this.#members[key];
     return saved
-      ? this.#withOtherMembersAgents(key, { saved: true, defaults: saved.defaults, exceptions: saved.exceptions })
+      ? this.#withHostFields(key, { saved: true, defaults: saved.defaults, exceptions: saved.exceptions })
       : null;
   }
 
   rules(key: string): NotificationRules {
-    return (
-      this.savedRules(key) ?? this.#withOtherMembersAgents(key, notificationRulesFromLegacy(this.#levels.snapshot(key)))
-    );
+    return this.savedRules(key) ?? this.#withHostFields(key, notificationRulesFromLegacy(this.#levels.snapshot(key)));
   }
 
-  #withOtherMembersAgents(key: string, rules: NotificationRules): NotificationRules {
+  #withHostFields(key: string, rules: NotificationRules): NotificationRules {
     const others = this.#otherMembersAgentIds(key);
-    return others.length > 0 ? { ...rules, otherMembersAgentIds: [...others] } : rules;
+    return { ...rules, pauses: true, ...(others.length > 0 ? { otherMembersAgentIds: [...others] } : {}) };
   }
 
   readonly setDefaults = Effect.fn("NotificationRules.setDefaults")(function* (
@@ -147,7 +145,7 @@ export class NotificationRulesStore {
         ),
       );
       if (!written) return this.rules(key);
-      const rules = this.#withOtherMembersAgents(key, { saved: true, ...written });
+      const rules = this.#withHostFields(key, { saved: true, ...written });
       yield* this.#levels.replace(key, legacyLevelsFromNotificationRules(this.rules(key)));
       for (const listener of this.#listeners) listener(key);
       return rules;

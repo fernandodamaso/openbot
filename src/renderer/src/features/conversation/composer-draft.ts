@@ -72,7 +72,7 @@ export interface StoredQueueEdit {
   deliveryId: string;
   editId: string;
   originalAttachmentIds: string[];
-  originalText?: string;
+  originalText?: string | undefined;
   draft: ComposerDraft;
   backup: QueueEditBackup;
   pendingSave?: StoredQueueSave;

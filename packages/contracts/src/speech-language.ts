@@ -1,4 +1,10 @@
-import type { SpeechLanguage } from "./ipc-voice";
+import {
+  isSpeechLanguage,
+  type LocalSpeechLanguage,
+  type LocalSpeechModelId,
+  localSpeechModelReads,
+  type SpeechLanguage,
+} from "./ipc-voice";
 
 const PORTUGUESE_OWN_WORDS: ReadonlySet<string> = new Set([
   "ao",
@@ -566,6 +572,49 @@ export function speechLanguageOf(text: string, fallback: SpeechLanguage): Speech
   const latin = latinLanguage(text, fallback);
   if ((latin === "da" || latin === "sv") && writtenInNorwegian(text)) return "da";
   return latin ?? fallback;
+}
+
+function writtenInCantonese(text: string): boolean {
+  return count(text, /[嘅咗喺唔佢哋咁啲嘢冇嚟嗰]/gu) >= 1;
+}
+
+function writtenInUrdu(text: string, letters: number): boolean {
+  const urduOnly = count(text, /[ٹڈڑںےھ]/gu);
+  return urduOnly > 0 && urduOnly / letters > 0.02;
+}
+
+function detectExtendedLanguage(
+  text: string,
+  fallback: LocalSpeechLanguage,
+  modelId: LocalSpeechModelId,
+): LocalSpeechLanguage | null {
+  const letters = count(text, /\p{L}/gu);
+  const safeFallback: LocalSpeechLanguage = localSpeechModelReads(modelId, fallback) ? fallback : "en";
+  if (letters === 0) return safeFallback;
+  const share = (pattern: RegExp) => count(text, pattern) / letters;
+  if (share(/[぀-ヿ]/gu) > 0.05) return "ja";
+  if (share(/[가-힯ᄀ-ᇿ㄰-㆏]/gu) > 0.2) return "ko";
+  if (share(/\p{Script=Han}/gu) > 0.2) return fallback === "yue" || writtenInCantonese(text) ? "yue" : "zh";
+  if (share(/\p{Script=Thai}/gu) > 0.2) return "th";
+  if (share(/\p{Script=Bengali}/gu) > 0.2) return "bn";
+  if (share(/\p{Script=Arabic}/gu) > 0.2) {
+    if (writtenInUrdu(text, letters)) return "ur";
+    return writtenInPersian(text, letters) ? "fa" : "ar";
+  }
+  const baseFallback: SpeechLanguage = isSpeechLanguage(safeFallback) ? safeFallback : "en";
+  return speechLanguageOf(text, baseFallback);
+}
+
+export function localSpeechLanguageOf(
+  text: string,
+  fallback: LocalSpeechLanguage,
+  modelId: LocalSpeechModelId,
+): LocalSpeechLanguage | null {
+  const detected = detectExtendedLanguage(text, fallback, modelId);
+  if (!detected) return null;
+  if (localSpeechModelReads(modelId, detected)) return detected;
+  if (detected === "yue" && localSpeechModelReads(modelId, "zh")) return "zh";
+  return null;
 }
 
 export function writtenInNorwegian(text: string): boolean {

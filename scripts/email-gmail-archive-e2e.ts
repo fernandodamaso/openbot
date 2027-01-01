@@ -14,11 +14,12 @@ const OUT = resolve(import.meta.dirname, "../.openbot-build/email-gmail-archive-
 const ADDRESS = "me@northwind.test";
 const ALL_MAIL = "[Gmail]/All Mail";
 const TRASH = "[Gmail]/Trash";
+const SENT = "[Gmail]/Sent Mail";
 const FOLDERS = [
   { path: "INBOX", flags: "\\HasNoChildren" },
   { path: "Receipts", flags: "\\HasNoChildren" },
   { path: ALL_MAIL, flags: "\\HasNoChildren \\All" },
-  { path: "[Gmail]/Sent Mail", flags: "\\HasNoChildren \\Sent" },
+  { path: SENT, flags: "\\HasNoChildren \\Sent" },
   { path: TRASH, flags: "\\HasNoChildren \\Trash" },
 ];
 
@@ -59,6 +60,12 @@ class GmailServer {
     };
     this.messages.push(message);
     return message;
+  }
+
+  send(name: string, subject: string, thread: number): void {
+    const message = this.deliver(name, ADDRESS, subject, thread);
+    this.removeFrom(message, "INBOX");
+    this.label(message, SENT);
   }
 
   label(message: GmailMessage, folder: string): void {
@@ -122,6 +129,10 @@ class GmailServer {
         `BODY[HEADER.FIELDS (${fields})] ${literal(references ? `References: ${references}\r\n\r\n` : "\r\n")}`,
       );
     }
+    const source = `Content-Type: text/plain; charset=utf-8\r\n\r\n${body}`;
+    if (upper.includes("RFC822.SIZE")) parts.push(`RFC822.SIZE ${Buffer.byteLength(source)}`);
+    if (upper.includes("BODY.PEEK[]"))
+      parts.push(`BODY[]${upper.includes("BODY.PEEK[]<") ? "<0>" : ""} ${literal(source)}`);
     const part = /BODY\.PEEK\[(1|TEXT)\]<(\d+)\.\d+>/i.exec(items);
     if (part) parts.push(`BODY[${part[1]}]<${part[2]}> ${literal(body)}`);
     return parts.join(" ");
@@ -130,6 +141,15 @@ class GmailServer {
   #found(folder: string, criteria: string): GmailMessage[] {
     const thread = /X-GM-THRID (\d+)/i.exec(criteria)?.[1];
     if (thread) return this.#sorted(folder).filter((message) => message.thread === Number(thread));
+    const headers = [...criteria.matchAll(/HEADER "?([\w-]+)"? "?(<[^>]+>)"?/gi)];
+    if (headers.length > 0)
+      return this.#sorted(folder).filter((message) =>
+        headers.some(([, header = "", id = ""]) =>
+          header.toLowerCase() === "message-id"
+            ? messageId(message.name) === id
+            : message.parents.some((parent) => messageId(parent) === id),
+        ),
+      );
     const word = /SUBJECT "?([^")]+?)"? (?:OR|FROM)/i.exec(criteria)?.[1]?.toLowerCase();
     return this.#sorted(folder).filter((message) => !word || message.subject.toLowerCase().includes(word));
   }
@@ -166,6 +186,11 @@ class GmailServer {
       if (command === "LIST")
         for (const entry of args.endsWith('""') ? [] : FOLDERS)
           reply(`* LIST (${entry.flags}) "/" ${quoted(entry.path)}`);
+      if (command === "STATUS") {
+        const path = /^"?([^"]+?)"? \(/.exec(args)?.[1] ?? "";
+        const total = this.#sorted(path).length;
+        reply(`* STATUS ${quoted(path)} (MESSAGES ${total} UNSEEN 0 UIDNEXT ${this.#nextUid} UIDVALIDITY 7)`);
+      }
       if (command === "SELECT" || command === "EXAMINE") {
         folder = /^"?([^"]+)"?/.exec(args)?.[1] ?? "INBOX";
         reply("* FLAGS (\\Seen \\Flagged)");
@@ -293,6 +318,7 @@ type MailboxCase = (
   gmail: GmailServer,
   find: (args?: FindArgs) => Promise<FoundThreads>,
   update: (args: UpdateArgs) => Promise<UpdateAnswer>,
+  read: (id: string) => Promise<string>,
 ) => Promise<void>;
 
 interface CaseReport {
@@ -321,7 +347,7 @@ async function runCase(run: MailboxCase): Promise<CaseReport> {
     drafts: { read: () => Effect.succeed(null), discard: () => Effect.void },
   });
   const tools = new AgentEmailTools(() => service);
-  const call = async (tool: string, args: FindArgs | UpdateArgs): Promise<string> => {
+  const call = async (tool: string, args: FindArgs | UpdateArgs | { ids: string[] }): Promise<string> => {
     const answer = await Effect.runPromise(
       tools.handle(tool, args, {
         workspacePath: () => state,
@@ -356,6 +382,7 @@ async function runCase(run: MailboxCase): Promise<CaseReport> {
         answers.push(updated);
         return updated;
       },
+      (id) => call("email_read", { ids: [id] }),
     );
     return {
       answers,
@@ -381,6 +408,15 @@ const idOf = (threads: FoundThreads, text: string): string => {
 };
 
 const CASES: Record<string, MailboxCase> = {
+  "a conversation shows the email from the user that started it": async (gmail, find, _update, read) => {
+    gmail.send("my-offer", "Offer", 1);
+    gmail.send("my-lunch", "Lunch", 2);
+    gmail.deliver("bob", "bob@client.test", "Re: Offer", 1, ["my-offer"]);
+    const text = await read(idOf(await find(), "bob@"));
+    assert.ok(text.includes("Text of my-offer."), text);
+    assert.ok(text.includes("Text of bob."), text);
+    assert.ok(!text.includes("Text of my-lunch."), text);
+  },
   "archive moves the messages of the conversation that the search did not match": async (gmail, find, update) => {
     gmail.deliver("first", "ann@client.test", "Topic", 1);
     gmail.deliver("second", "ann@client.test", "Re: Topic", 1, ["first"]);

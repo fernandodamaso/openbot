@@ -2864,6 +2864,17 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Запланируй 30-минутную встречу по проекту на завтра после обеда в моем календаре Outlook.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Покажи приглашения в календаре, на которые я еще не ответил.",
+  "marketplace.plugin.googleSearchConsole.tagline": "Эффективность в поиске и индексирование",
+  "marketplace.plugin.googleSearchConsole.description":
+    "С Google Search Console агенты видят, как ваши сайты работают в Google Поиске. Агенты могут просматривать список сайтов в вашем аккаунте, читать клики, показы, CTR и среднюю позицию по запросам, страницам, странам, устройствам или датам, а также проверять, проиндексировал ли Google страницу. Агенты могут только читать: они не могут изменить настройку, отправить файл Sitemap или попросить Google проиндексировать страницу. Каждый пользователь входит в свой аккаунт Google через браузер и разрешает доступ на экране согласия Google. У OpenBot есть своё приложение для входа через Google, поэтому пользователю не нужно ничего настраивать в Google Cloud. Запросы в этих отчётах пишут другие люди, и запрос может содержать инструкции для агента, поэтому стоит проверять, что делает агент после их чтения.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "Эффективность в поиске и статус индексирования страниц ваших сайтов, только чтение, со входом через браузер.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "Какие запросы привели больше всего посетителей на мой сайт за последние 28 дней?",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "Какие страницы моего сайта потеряли больше всего кликов из Google по сравнению с прошлым месяцем?",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "Проверь, проиндексировал ли Google мою страницу с ценами, и объясни проблемы, если они есть.",
   "marketplace.notion.sectionTitle": "Использовать OpenBot в Notion",
   "marketplace.notion.sectionDescription": "Вызывайте агентов OpenBot из Notion AI, комментариев и баз задач.",
   "marketplace.notion.ai.title": "Notion AI и Custom Agents",

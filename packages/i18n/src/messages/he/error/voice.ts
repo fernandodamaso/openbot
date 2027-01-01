@@ -59,6 +59,9 @@ export const messages = {
   "error.voice.live.limited":
     "הקול החי הגיע למגבלה. יש לנסות שוב מאוחר יותר, או לכבות את הקול החי בהגדרות כדי לדבר בקול.",
   "error.voice.live.off": "הקול החי של Codex כבוי. אפשר להפעיל אותו בהגדרות ← קול.",
+  "error.voice.layered.off": "הקול המהיר כבוי. אפשר להפעיל אותו בהגדרות ← קול.",
+  "error.voice.layered.noModel":
+    "הקול המהיר פועל רק עם סוכני Claude, GPT ו-Gemini. כדאי לבדוק שהספק של הסוכן הזה מחובר.",
   "error.voice.geminiLive.off": "הקול החי של Gemini כבוי. אפשר להפעיל אותו בהגדרות ← קול.",
   "error.voice.geminiLive.serverKeyRequired":
     "בשרת הזה אין מפתח Gemini API. הבעלים או מנהל יכולים להוסיף אותו בהגדרות השרת ← ברירות מחדל של סוכנים.",

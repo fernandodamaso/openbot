@@ -144,7 +144,7 @@ export function CreditsSection(props: CreditsSectionProps): JSX.Element {
         const single = () => hasSingleCreditBalance(state());
         const primary = () => primaryCreditServer(state()) ?? state();
         return (
-          <SettingsSection title={t("billing.credits.title")}>
+          <SettingsSection data-settings-row="billing.credits.title" title={t("billing.credits.title")}>
             <ItemGroup class="settings-modal-card">
               <Item class="credits-section-row">
                 <ItemMedia>

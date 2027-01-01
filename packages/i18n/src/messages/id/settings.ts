@@ -193,6 +193,9 @@ export const messages = {
   "settings.busyMessage.title": "Arahkan agen saat bekerja",
   "settings.busyMessage.description":
     "Pesan baru langsung disertakan dalam tugas yang sedang dikerjakan agen. Agen yang tidak mendukung fitur ini tetap memasukkan pesan baru ke antrean. Saat agen mengerjakan permintaan agen lain, pesan Anda menunggu dalam antrean.",
+  "settings.agentAvatarStyle.description":
+    "Jika semua agen memiliki gaya yang sama, agen baru dimulai dengan gaya itu. Agen dengan gambar sendiri tetap memakai gambarnya.",
+  "settings.agentAvatarStyle.changed": "Gaya avatar diubah ke {style}",
   "settings.agentDefaults.title": "Pengaturan bawaan",
   "settings.agentDefaults.description":
     "Agen mengikuti pengaturan bawaan ini kecuali jika Anda mengubahnya untuk agen tertentu.",
@@ -277,8 +280,6 @@ export const messages = {
   "settings.permissions.title": "Izin",
   "settings.notifications.whatYouHear": "Jenis notifikasi",
   "settings.notifications.allDevices": "Semua perangkat saya",
-  "settings.notifications.thisComputer": "Komputer ini",
-  "settings.notifications.thisBrowser": "Browser ini",
   "settings.notificationMatrix.muteOptions": "Opsi senyap untuk {name}",
   "settings.notificationMatrix.levelsOf": "Notifikasi dari {name}",
   "settings.notificationMatrix.levelAll": "Semua",
@@ -293,94 +294,67 @@ export const messages = {
   "settings.notificationMatrix.updateServer": "Perbarui OpenBot di server ini untuk memilih agen",
   "settings.notificationMatrix.loading": "Memuat agen…",
   "settings.notificationMatrix.loadFailed": "Gagal memuat agen di server ini.",
-  "settings.notificationRules.defaultsDescription":
-    "Aktifkan jenis notifikasi yang Anda inginkan. Ini menjadi pengaturan bawaan untuk semua server, agen, dan saluran.",
+  "settings.notifications.soundAndPreview": "Suara dan pratinjau",
+  "settings.notificationRules.notifyAbout": "Beri tahu saya tentang",
+  "settings.notificationRules.notifyAboutDetail": "Berlaku untuk semuanya, di semua perangkat Anda.",
+  "settings.notificationRules.pausedDetail": "{state}. Tidak ada yang masuk sampai saat itu.",
+  "settings.notificationRules.levelAllDetail": "Balasan, hasil, pesan, dan saat agen membutuhkan saya",
+  "settings.notificationRules.levelNothingDetail": "Senyap, kecuali pengecualian di bawah",
+  "settings.notificationRules.chooseKinds": "Pilih jenis",
+  "settings.notificationRules.chooseKindsDetail": "Aktifkan atau nonaktifkan setiap jenis notifikasi",
+  "settings.notificationRules.kindCount": "{on} dari {total} jenis",
+  "settings.notificationRules.exceptionsDescription": "Hanya untuk server, agen, atau saluran yang harus berbeda.",
+  "settings.notificationRules.removeFor": "Hapus pengecualian untuk {name}",
+  "settings.notificationRules.searchTargets": "Cari server, agen, dan saluran",
+  "settings.notificationRules.updateForPause":
+    "Perbarui OpenBot di {servers}. Sampai saat itu, pilihan ini belum berfungsi penuh di sana.",
+  "settings.notificationRules.phoneTitle": "Ponsel dan jam tangan",
+  "settings.notificationRules.phoneDetail": "Atur suara, pratinjau, dan Aktivitas Langsung di aplikasi ponsel.",
+  "settings.notificationRules.phoneSend": "Kirim ke ponsel dan jam tangan saya",
+  "settings.notificationRules.phoneAlways": "Selalu",
+  "settings.notificationRules.phoneNever": "Tidak pernah",
+  "settings.notificationRules.phoneAfterSeconds": { other: "Setelah {count} detik pergi" },
+  "settings.notificationRules.phoneAfterMinutes": { other: "Setelah {count} menit pergi" },
+  "settings.notificationRules.phoneAwayDetail":
+    "Senyap saat Anda memakai komputer. Notifikasi masuk saat Anda meninggalkannya.",
+  "settings.notificationRules.phoneAlwaysDetail": "Bersamaan dengan komputer Anda.",
+  "settings.notificationRules.phoneNeverDetail": "Ponsel dan jam tangan Anda tetap senyap.",
+  "settings.desktopNotifications.off": "Nonaktif di komputer ini.",
+  "settings.desktopNotifications.turnOn": "Aktifkan",
+  "settings.notificationRules.showMore": { other: "Tampilkan {count} lagi" },
   "settings.notificationRules.groupNeedsMe": "Saat agen memerlukan saya",
   "settings.notificationRules.groupUpdates": "Pembaruan",
-  "settings.notificationRules.groupAgents": "Agen",
   "settings.notificationRules.onlyMyAgents": "Hanya agen saya",
   "settings.notificationRules.onlyMyAgentsDetail":
     "Bisukan agen yang hanya tersedia bagi anggota lain berdasarkan peran. Ini juga membisukan pertanyaan dan permintaan persetujuan mereka.",
   "settings.notificationRules.kindInput": "Pertanyaan",
-  "settings.notificationRules.kindInputDetail": "Agen mengajukan pertanyaan dan menunggu jawaban Anda.",
   "settings.notificationRules.kindApproval": "Persetujuan",
-  "settings.notificationRules.kindApprovalDetail": "Agen menunggu izin Anda untuk menjalankan perintah.",
   "settings.notificationRules.kindSignIn": "Permintaan masuk",
-  "settings.notificationRules.kindSignInDetail": "Penyedia atau situs meminta Anda masuk.",
   "settings.notificationRules.kindBrowser": "Penyerahan kendali browser",
-  "settings.notificationRules.kindBrowserDetail": "Agen menyerahkan kendali browser kepada Anda untuk satu langkah.",
   "settings.notificationRules.kindReply": "Balasan tugas",
-  "settings.notificationRules.kindReplyDetail": "Agen menyelesaikan tugas dan membalas.",
   "settings.notificationRules.kindFailed": "Kegagalan",
-  "settings.notificationRules.kindFailedDetail": "Tugas terhenti karena kesalahan.",
   "settings.notificationRules.kindWorkflow": "Hasil rutinitas",
-  "settings.notificationRules.kindWorkflowDetail": "Rutinitas atau alur kerja selesai.",
   "settings.notificationRules.kindChannel": "Pesan saluran",
-  "settings.notificationRules.kindChannelDetail": "Ada pesan baru di saluran yang Anda ikuti.",
   "settings.notificationRules.kindThread": "Balasan utas",
-  "settings.notificationRules.kindThreadDetail": "Ada balasan di utas samping yang Anda ikuti.",
   "settings.notificationRules.exceptions": "Pengecualian",
-  "settings.notificationRules.exceptionsDescription":
-    "Server, agen, dan saluran dengan pengaturan notifikasi, perangkat, atau mode senyap sendiri.",
-  "settings.notificationRules.editFor": "Edit notifikasi untuk {name}",
   "settings.notificationRules.addException": "Tambahkan pengecualian",
-  "settings.notificationRules.wholeServer": "Seluruh server",
   "settings.notificationRules.offline": "Offline. Anda dapat mengubahnya saat server kembali online.",
   "settings.notificationRules.loadFailed": "Gagal memuat notifikasi server ini.",
   "settings.notificationRules.unknownAgent": "Agen yang dihapus",
   "settings.notificationRules.unknownChannel": "Saluran yang dihapus",
-  "settings.notificationRules.usesServer": "Mengikuti {server}: {summary}",
   "settings.notificationRules.deviceOnly": "Hanya {device}",
   "settings.notificationRules.noDevices": "Tidak ada perangkat",
-  "settings.notificationRules.betweenDevices": "Antarperangkat",
-  "settings.notificationRules.phoneWhenAway": "Kirim ke ponsel hanya saat saya pergi",
-  "settings.notificationRules.phoneWhenAwayDetail":
-    "Selama Anda menggunakan OpenBot di komputer, ponsel dan jam tangan tetap senyap. Keduanya menerima notifikasi saat Anda pergi.",
-  "settings.notificationRules.awayAfter": "Anggap pergi setelah",
-  "settings.notificationRules.awayAfterDetail": "Waktu tanpa masukan papan ketik atau mouse di komputer.",
-  "settings.notificationRules.awaySeconds": "{seconds} dtk",
-  "settings.notificationRules.awayMinutes": "{minutes} mnt",
   "settings.notificationRules.kindServer": "Server",
-  "settings.notificationRules.kindAgentOn": "Agen di {server}",
-  "settings.notificationRules.kindChannelOn": "Saluran di {server}",
   "settings.notificationRules.notifications": "Notifikasi",
   "settings.notificationRules.levelsOf": "Notifikasi dari {name}",
-  "settings.notificationRules.defaultFollows": "Opsi Bawaan mengikuti Jenis notifikasi.",
-  "settings.notificationRules.defaultUses": "Bawaan: mengikuti {server}: {summary}.",
   "settings.notificationRules.useDefault": "Gunakan bawaan",
-  "settings.notificationRules.levelDefault": "Bawaan",
-  "settings.notificationRules.levelAll": "Semua",
-  "settings.notificationRules.levelNeedsMe": "Perlu saya",
   "settings.notificationRules.levelNeedsMeDetail":
     "Pertanyaan, persetujuan, permintaan masuk, dan penyerahan kendali browser",
-  "settings.notificationRules.levelNothing": "Tidak ada",
   "settings.notificationRules.levelCustom": "Khusus",
-  "settings.notificationRules.levelCustomDetail": "Pilih tiap jenis",
-  "settings.notificationRules.sendTo": "Kirim ke",
-  "settings.notificationRules.sendToServer": "Perangkat yang menerima notifikasi dari server ini.",
-  "settings.notificationRules.sendToAgent": "Perangkat yang menerima notifikasi dari agen ini.",
-  "settings.notificationRules.sendToChannel": "Perangkat yang menerima notifikasi dari saluran ini.",
   "settings.notificationRules.deviceComputer": "Komputer",
-  "settings.notificationRules.deviceComputerDetail": "Aplikasi desktop dan browser",
   "settings.notificationRules.devicePhone": "Ponsel",
-  "settings.notificationRules.devicePhoneDetail": "Aplikasi ponsel dan jam tangan",
-  "settings.notificationRules.mute": "Bisukan",
-  "settings.notificationRules.muteFor": "Bisukan {name}",
-  "settings.notificationRules.muteServer":
-    "Mode senyap menghentikan sementara notifikasi lain dari server ini di semua perangkat Anda. Pertanyaan dan permintaan persetujuan tetap masuk.",
-  "settings.notificationRules.muteAgent":
-    "Mode senyap menghentikan sementara notifikasi lain dari agen ini di semua perangkat Anda. Pertanyaan dan permintaan persetujuan tetap masuk.",
-  "settings.notificationRules.muteChannel":
-    "Mode senyap menghentikan sementara notifikasi lain dari saluran ini di semua perangkat Anda. Pertanyaan dan permintaan persetujuan tetap masuk.",
-  "settings.notificationRules.muteOff": "Nonaktif",
-  "settings.notificationRules.muteUntilTomorrow": "Hingga besok",
-  "settings.notificationRules.noteServer":
-    "Agen di server ini menggunakan pilihan ini kecuali jika memiliki pengaturan sendiri.",
-  "settings.notificationRules.noteAgent": "Juga tersedia di pengaturan agen.",
-  "settings.notificationRules.removeException": "Hapus pengecualian",
   "settings.notificationRules.olderServers": "Perbarui OpenBot di server berikut untuk menggunakan pilihan di atas.",
   "settings.desktopNotifications.title": "Notifikasi desktop",
-  "settings.desktopNotifications.description": "Tampilkan notifikasi saat agen perlu perhatian.",
   "settings.notificationPreview.title": "Tampilkan pratinjau pesan",
   "settings.notificationPreview.description": "Tampilkan bagian awal balasan atau pertanyaan agen dalam notifikasi.",
   "settings.testNotification.title": "Uji notifikasi",
@@ -548,8 +522,9 @@ export const messages = {
   "settings.glide.model.title": "Model",
   "settings.glide.model.description": "Glide menggunakan model di server aktif. Anda tidak memerlukan agen chat.",
   "settings.glide.model.automatic": "Otomatis",
-  "settings.glide.fastMode.title": "Mode cepat",
-  "settings.glide.fastMode.description": "Model membalas lebih cepat dan memakai lebih banyak kuota paket Anda.",
+  "settings.glide.speed.title": "Kecepatan",
+  "settings.glide.speed.description":
+    "Kecepatan yang lebih tinggi membalas lebih cepat dan memakai lebih banyak kuota paket Anda.",
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Dikte teks ke aplikasi mana pun di komputer ini dengan pintasan.",
   "settings.wisper.enable.title": "Aktifkan Wisper",
@@ -991,6 +966,8 @@ export const messages = {
   "settings.voice.model.whisper.description": "Lebih lambat. Sekitar 100 bahasa. Anda dapat menetapkan bahasa lisan.",
   "settings.voice.model.cohere.description":
     "Lebih lambat. 14 bahasa. Anda menetapkan bahasa lisan. Menggunakan memori sekitar 4 GB.",
+  "settings.voice.model.cohereNano.description":
+    "Cepat. 14 bahasa. Anda menetapkan bahasa lisan. Ukuran unduhan lebih kecil daripada Cohere Transcribe.",
   "settings.voice.model.size": "Ukuran unduhan: {size}",
   "settings.voice.model.failed": "Unduhan terhenti. Periksa koneksi dan coba lagi.",
   "settings.voice.model.progressLabel": "Mengunduh {name}",
@@ -1009,7 +986,7 @@ export const messages = {
   "settings.voice.language.englishOnly":
     "Bark hanya mengenali bahasa Inggris. Untuk menetapkan bahasa, gunakan Whisper, Cohere, atau ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified hanya mengenali bahasa Inggris. Pilihan otomatis menggunakan Parakeet TDT ({automaticSize}). Bahasa Thai menggunakan TinyASR ({thaiSize}). Bahasa Mandarin dan Kanton menggunakan Qwen3-ASR ({chineseSize}), yang mendeteksi bahasa secara otomatis. Bahasa lain menggunakan Whisper large-v3 turbo ({size}). Keduanya baru menampilkan teks setelah Anda berhenti.",
+    "Parakeet Unified hanya mengenali bahasa Inggris. Pilihan otomatis menggunakan Parakeet Ultra ({automaticSize}). Bahasa Thai menggunakan TinyASR ({thaiSize}). Bahasa Mandarin dan Kanton menggunakan Qwen3-ASR ({chineseSize}), yang mendeteksi bahasa secara otomatis. Bahasa lain menggunakan Whisper large-v3 turbo ({size}). Keduanya baru menampilkan teks setelah Anda berhenti.",
   "settings.voice.language.automatic": "Otomatis",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
@@ -1060,6 +1037,10 @@ export const messages = {
   "settings.voice.speech.serverVoice": "Server suara Anda membuat balasan lisan.",
   "settings.voice.speech.section": "Balasan lisan",
   "settings.voice.speech.model.description": "Membacakan balasan di komputer ini dalam 31 bahasa.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Suara lokal cepat dalam 14 bahasa, termasuk Mandarin, Persia, dan Arab.",
+  "settings.voice.speech.model.pokka.description":
+    "Suara lokal berkualitas lebih tinggi dalam 24 bahasa, termasuk Mandarin, Kanton, Persia, dan Thai.",
   "settings.voice.speech.readReplies.title": "Bacakan balasan",
   "settings.voice.speech.readReplies.description":
     "Saat Anda mendiktekan pesan, balasannya akan dibacakan. Mulai dikte lagi untuk menghentikannya.",
@@ -1073,6 +1054,9 @@ export const messages = {
     "Percakapan suara dengan agen mana pun menggunakan Gemini 4 Live dengan kunci API Gemini Anda. Suara, permintaan Anda, dan balasan agen dikirim ke Google.",
   "settings.voice.geminiLive.serverDescription":
     "Percakapan suara dengan agen mana pun menggunakan Gemini 4 Live dengan kunci API Gemini server. Suara, permintaan Anda, dan balasan agen dikirim ke Google.",
+  "settings.voice.layered.title": "Suara cepat",
+  "settings.voice.layered.description":
+    "Model Claude, GPT, atau Gemini yang cepat berbicara dengan Anda saat agen bekerja. Kata-kata Anda dan hasil agen dikirim ke penyedia model itu. Berfungsi dengan agen Claude, GPT, dan Gemini.",
   "settings.voice.speech.speed.title": "Kecepatan",
   "settings.voice.speech.voice.title": "Suara",
   "settings.voice.speech.voice.description":
@@ -1110,12 +1094,12 @@ export const messages = {
   "settings.shortcuts.fixed.section": "Pintasan tetap",
   "settings.shortcuts.command.readSelection": "Bacakan teks yang dipilih",
   "settings.shortcuts.readSelection.description":
-    "Pilih teks di aplikasi dan klik ikon pengeras suara. Anda juga dapat menggunakan pintasan untuk memulai atau menghentikan pembacaan. OpenBot mengunduh Supertonic 3 (145 MB) jika perlu.",
+    "Pilih teks di aplikasi dan klik ikon pengeras suara. Anda juga dapat menggunakan pintasan untuk memulai atau menghentikan pembacaan. OpenBot mengunduh model suara jika perlu.",
   "settings.shortcuts.readSelection.permission":
     "Izinkan OpenBot di Pengaturan Sistem > Privasi & Keamanan > Aksesibilitas.",
   "settings.shortcuts.readSelection.empty": "Pilih teks di aplikasi yang membagikan teks yang dipilih, lalu coba lagi.",
   "settings.shortcuts.readSelection.tooLong": "Pilih hingga 100.000 karakter sekaligus.",
-  "settings.shortcuts.readSelection.unsupported": "Supertonic tidak dapat membaca bahasa ini.",
+  "settings.shortcuts.readSelection.unsupported": "Model suara tidak dapat membaca bahasa ini.",
   "settings.shortcuts.readSelection.failed": "Gagal membacakan teks yang dipilih.",
   "settings.shortcuts.command.newThread": "Utas baru",
   "settings.shortcuts.command.previousThread": "Utas sebelumnya",
@@ -1218,6 +1202,29 @@ export const messages = {
     "Tercepat. Unduhan kecil per bahasa, mencakup 65 bahasa. Mendeteksi bahasa yang diucapkan secara otomatis, atau Anda dapat memilihnya.",
   "settings.voice.model.parakeetUltra.description":
     "Lebih sedikit kesalahan daripada Parakeet TDT untuk 25 bahasa Eropa yang sama. Mendeteksi bahasa lisan secara otomatis.",
+  "settings.voice.model.upgrade.newerTitle": "Perbarui ke {name}",
+  "settings.voice.model.upgrade.newerDescription": "Lebih sedikit kesalahan untuk 25 bahasa Eropa yang sama ({size}).",
+  "settings.voice.model.upgrade.newerReadyDescription":
+    "Sudah ada di komputer ini. Lebih sedikit kesalahan untuk 25 bahasa Eropa yang sama.",
+  "settings.voice.model.upgrade.betterTitle": "Akurasi lebih baik dengan {name}",
+  "settings.voice.model.upgrade.betterDescription": "Jauh lebih sedikit kesalahan dikte untuk bahasa Anda ({size}).",
+  "settings.voice.model.upgrade.betterReadyDescription":
+    "Sudah ada di komputer ini. Jauh lebih sedikit kesalahan dikte untuk bahasa Anda.",
+  "settings.voice.model.upgrade.unsupportedTitle": "Beralih ke {name} untuk bahasa Anda",
+  "settings.voice.model.upgrade.unsupportedDescription":
+    "Model Anda saat ini tidak mendukung semua bahasa Anda ({size}).",
+  "settings.voice.model.upgrade.unsupportedReadyDescription": "Sudah ada di komputer ini. Mendukung semua bahasa Anda.",
+  "settings.voice.model.upgrade.retiredTitle": "Beralih dari model lama ke {name}",
+  "settings.voice.model.upgrade.retiredDescription":
+    "Model Anda saat ini sudah dihentikan. {name} memiliki lebih sedikit kesalahan ({size}).",
+  "settings.voice.model.upgrade.retiredReadyDescription":
+    "Sudah ada di komputer ini. Model Anda saat ini sudah dihentikan.",
+  "settings.voice.autoUpdate.title": "Pembaruan model otomatis",
+  "settings.voice.autoUpdate.description":
+    "Unduh dan perbarui model pengenalan suara serta paket bahasa yang direkomendasikan secara otomatis saat Anda menggunakan pengaturan bawaan.",
+  "settings.voice.speech.autoUpdate.title": "Pembaruan model otomatis",
+  "settings.voice.speech.autoUpdate.description":
+    "Unduh dan perbarui model suara balasan yang direkomendasikan secara otomatis saat Anda menggunakan pengaturan bawaan.",
   "settings.voice.model.qwen.description":
     "Lebih lambat. 30 bahasa, termasuk campuran bahasa Mandarin dan Inggris. Mendeteksi bahasa lisan secara otomatis.",
   "settings.voice.model.senseVoice.description": "Cepat. Bahasa Mandarin, Kanton, Jepang, Korea, dan Inggris.",

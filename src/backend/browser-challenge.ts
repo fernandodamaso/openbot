@@ -317,6 +317,18 @@ export function insecureHttpSignInChallenge(): BrowserChallenge {
   return { vendor: "http-sign-in", status: "blocked", waitedMs: 0, next: INSECURE_HTTP_SIGN_IN_NEXT };
 }
 
+export type BrowserConnection = "server" | "member-offline" | "member-online" | "own-proxy" | "this-computer";
+
+const SHOW_COMPUTER_SWITCH_NEXT =
+  "This browser uses the internet connection of a server, and sites often refuse those. Call openbot.show_setting with setting agent.browser-computer: it shows the user the switch that lets you browse through their own computer, and its result says what to tell them. In a routine run, or when this chat already has that card, only report the block in one plain sentence.";
+const COMPUTER_IN_USE_NEXT =
+  "Browse through my computer is on and that computer is online now, also when it was offline earlier in this chat: this browser already uses its internet connection, and the site refuses it too. In one plain sentence, tell the user that the site refuses it, and do not ask them to turn on or open anything.";
+
+function blockedNext(connection: BrowserConnection | null, report: string): string {
+  if (connection === "member-online") return COMPUTER_IN_USE_NEXT;
+  return connection === "server" || connection === "member-offline" ? SHOW_COMPUTER_SWITCH_NEXT : report;
+}
+
 export function describeChallenge(
   detected: DetectedChallenge | null,
   clearedVendor: string | null,
@@ -324,13 +336,14 @@ export function describeChallenge(
   checking: boolean,
   clickOnce: DetectedChallenge["checkbox"],
   afterTakeover: boolean,
+  connection: BrowserConnection | null,
 ): BrowserChallenge | undefined {
   if (detected?.kind === "block")
     return {
       vendor: detected.vendor,
       status: "blocked",
       waitedMs,
-      next: "The site's bot protection refuses this browser. Do not reload or retry; report it to the user.",
+      next: `The site's bot protection refuses this browser. Do not reload or retry. ${blockedNext(connection, "Report it to the user.")}`,
     };
   if (detected?.kind === "non-interactive" && checking)
     return {
@@ -351,7 +364,7 @@ export function describeChallenge(
       vendor: detected.vendor,
       status: "blocked",
       waitedMs,
-      next: "The user took over this tab, and the security check is still here: the site refuses this browser, often because of its network address. Do not reload, retry, or call request_takeover for it again unless the user asks. In one plain sentence, tell the user that the site blocks this browser.",
+      next: `The user took over this tab, and the security check is still here: the site refuses this browser, often because of its network address. Do not reload, retry, or call request_takeover for it again unless the user asks. ${blockedNext(connection, "In one plain sentence, tell the user that the site blocks this browser.")}`,
     };
   if (detected && clickOnce)
     return {

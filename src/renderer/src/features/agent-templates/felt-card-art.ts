@@ -1,5 +1,5 @@
 import { tintRamp } from "@norbert_bodziony/bloub/plush";
-import type { BloubAvatarProfile } from "@openbot/ui/bloub-avatar";
+import type { BloubAvatarProfile, SupportedAvatarSilhouetteId } from "@openbot/ui/bloub-avatar";
 import openBotMark from "../../assets/felt-card/openbot-mark.svg?url";
 import { loadImageUrl } from "../../avatar-canvas";
 import { CARD_PLACEMENTS, type CardArt, cardShadowColor } from "./card-art";
@@ -20,13 +20,7 @@ const EYES = import.meta.glob<string>("../../assets/felt-card/eyes/*.webp", {
 });
 
 export async function loadFeltCardArt(profile: BloubAvatarProfile): Promise<CardArt> {
-  const worldUrl = WORLDS[`../../assets/felt-card/world/${profile.shape}.webp`];
-  if (!worldUrl) throw new Error(`The share card has no felt for ${profile.shape}.`);
-  const [world, layers, mark] = await Promise.all([
-    loadImageUrl(worldUrl),
-    loadFeltLayers(profile),
-    loadImageUrl(openBotMark),
-  ]);
+  const [{ world, mark }, layers] = await Promise.all([loadFeltCardWorld(profile.shape), loadFeltLayers(profile)]);
   return {
     world,
     layers,
@@ -34,6 +28,13 @@ export async function loadFeltCardArt(profile: BloubAvatarProfile): Promise<Card
     placement: CARD_PLACEMENTS[profile.shape],
     shadowColor: cardShadowColor(profile.color),
   };
+}
+
+export async function loadFeltCardWorld(shape: SupportedAvatarSilhouetteId): Promise<Pick<CardArt, "world" | "mark">> {
+  const worldUrl = WORLDS[`../../assets/felt-card/world/${shape}.webp`];
+  if (!worldUrl) throw new Error(`The share card has no felt for ${shape}.`);
+  const [world, mark] = await Promise.all([loadImageUrl(worldUrl), loadImageUrl(openBotMark)]);
+  return { world, mark };
 }
 
 export async function loadFeltLayers(profile: BloubAvatarProfile): Promise<CanvasImageSource[]> {

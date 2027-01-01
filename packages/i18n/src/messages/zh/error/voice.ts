@@ -53,6 +53,8 @@ export const messages = {
     "实时语音未接受 Codex 登录。请重新登录 Codex，并确认 ChatGPT 套餐包含语音，或在 设置 中关闭实时语音以用语音对话。",
   "error.voice.live.limited": "实时语音已达到限制。请稍后重试，或在 设置 中关闭实时语音以用语音对话。",
   "error.voice.live.off": "Codex 实时语音已关闭。请在 设置 → 语音 中打开。",
+  "error.voice.layered.off": "快速语音已关闭。请在 设置 → 语音 中打开。",
+  "error.voice.layered.noModel": "快速语音仅适用于 Claude、GPT 和 Gemini 智能体。请检查此智能体的提供商是否已连接。",
   "error.voice.geminiLive.off": "Gemini 实时语音已关闭。请在 设置 → 语音 中打开。",
   "error.voice.geminiLive.serverKeyRequired":
     "该服务器没有 Gemini API 密钥。服务器所有者或管理员可以在 服务器设置 → 助手默认值 中添加。",

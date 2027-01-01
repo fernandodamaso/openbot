@@ -197,6 +197,7 @@ export const messages = {
   "email.compose.removeRecipient": "{address} adresini kaldır",
   "email.compose.invalidRecipient": "{address} geçerli bir e-posta adresi değil",
   "email.compose.replyAll": "Tümünü yanıtla",
+  "email.compose.replyOnly": "Yalnızca {name} kişisine yanıt ver",
   "email.compose.attach": "Dosya ekle",
   "email.compose.subject": "Konu",
   "email.compose.message": "İleti",

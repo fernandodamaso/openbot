@@ -61,11 +61,19 @@ export type ConversationPageAnchor =
   | { type: "before"; cursor: string }
   | { type: "around"; messageId: string };
 
+export interface ConversationHistoryDate {
+  at: string;
+  messageId: string;
+}
+
+export const HISTORY_DATES_LIMIT = 40;
+
 export interface ConversationPageInfo {
   hasOlder: boolean;
   olderCursor: string | null;
   olderCount?: number;
   oldestAt?: string;
+  dates?: ConversationHistoryDate[];
 }
 
 export function keepsEarlierMessages(

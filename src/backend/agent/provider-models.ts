@@ -1,6 +1,11 @@
 import { INPUT_LIMITS } from "@openbot/contracts/input-limits";
-import type { AgentModelOption } from "@openbot/contracts/ipc";
-import { isFreeOpencodeModel, OPENCODE_RECOMMENDED_FREE_MODELS } from "@openbot/contracts/ipc";
+import {
+  type AgentModelOption,
+  type CyberAccessProgram,
+  hasDaybreakAccessProgram,
+  isFreeOpencodeModel,
+  OPENCODE_RECOMMENDED_FREE_MODELS,
+} from "@openbot/contracts/ipc";
 import type { AgentProvider } from "./../agent-client";
 import type { ModelListResponse } from "./../protocol";
 
@@ -293,4 +298,40 @@ export function serviceTierFields(server: ModelListResponse["data"][number]): {
   const ultrafast = named("ultrafast");
   if (!usable(fast)) return {};
   return { fastServiceTier: fast, ...(usable(ultrafast) ? { ultrafastServiceTier: ultrafast } : {}) };
+}
+
+function cyberAccessProgramFields(server: ModelListResponse["data"][number]): {
+  cyberAccessPrograms?: CyberAccessProgram[];
+} {
+  const available = server.availableAccessPrograms;
+  if (!available) return {};
+  if (
+    available.daybreakAvailability === "enrollmentRequired" ||
+    available.daybreakAvailability === "unavailableForModel"
+  )
+    return {};
+  const daybreak = available.cyber.filter(
+    (program): program is "daybreakBlue" | "daybreakRed" => program === "daybreakBlue" || program === "daybreakRed",
+  );
+  if (daybreak.length === 0) return {};
+  return { cyberAccessPrograms: ["standard", ...new Set(daybreak)] };
+}
+
+export function codexModelFields(server: ModelListResponse["data"][number]): {
+  fastServiceTier?: string;
+  ultrafastServiceTier?: string;
+  cyberAccessPrograms?: CyberAccessProgram[];
+} {
+  return { ...serviceTierFields(server), ...cyberAccessProgramFields(server) };
+}
+
+export function cyberAccessProgramForTurn(
+  chosen: CyberAccessProgram | undefined,
+  model: Pick<AgentModelOption, "cyberAccessPrograms"> | undefined,
+): { cyberAccessProgram?: CyberAccessProgram } {
+  const allowed = model?.cyberAccessPrograms;
+  if (!hasDaybreakAccessProgram(allowed)) return {};
+  if (chosen && (chosen === "daybreakBlue" || chosen === "daybreakRed") && allowed?.includes(chosen))
+    return { cyberAccessProgram: chosen };
+  return { cyberAccessProgram: "standard" };
 }

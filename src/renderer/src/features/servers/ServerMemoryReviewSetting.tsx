@@ -39,7 +39,7 @@ export function ServerMemoryReviewSetting(
   return (
     <ServerChoiceSetting
       labelId="server-settings-memory-review-label"
-      title={t("server.settings.memoryReview")}
+      row="server.settings.memoryReview"
       description={loadError() ?? t("server.settings.memoryReviewDescription")}
       setting={choice()}
       label={label}

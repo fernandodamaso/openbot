@@ -97,6 +97,7 @@ const REMOVED_ACCOUNT_ROWS = [
   ["company_sign_in_identities", "user_id"],
   ["feedback_daily_counts", "user_id"],
   ["extension_sign_in_snoozes", "user_id"],
+  ["organizations", "owner_user_id"],
 ] as const;
 
 function addAccountRows(
@@ -138,6 +139,44 @@ function addAccountRows(
     .run("https://company.example.com", userId, userId, now);
   database.prepare("INSERT INTO feedback_daily_counts(user_id, day, count) VALUES (?, '2026-12-01', 2)").run(userId);
   database.prepare("INSERT INTO extension_sign_in_snoozes(user_id, snoozed_until) VALUES (?, ?)").run(userId, now);
+  database.prepare("INSERT INTO organizations(owner_user_id, name, updated_at) VALUES (?, 'Acme', ?)").run(userId, now);
+}
+
+function addLicenseSeats(database: DatabaseSync, ownerId: string, emails: readonly string[]) {
+  const insert = database.prepare(
+    "INSERT INTO license_seats(owner_user_id, seat, email, created_at) VALUES (?, ?, ?, ?)",
+  );
+  for (const [index, email] of emails.entries()) insert.run(ownerId, index + 1, email, Date.now());
+}
+
+function addTransferOffer(
+  database: DatabaseSync,
+  offer: { readonly fromUserId: string; readonly toEmail: string; readonly toUserId?: string; readonly status: string },
+) {
+  database
+    .prepare(
+      `INSERT INTO remote_owner_transfers(transfer_id, host_id, from_user_id, to_email, to_user_id, status, created_at,
+         expires_at, updated_at)
+       VALUES (?1, ?1, ?2, ?3, ?4, ?5, 1, ?6, 1)`,
+    )
+    .run(
+      `${offer.status}-${offer.toEmail}`,
+      offer.fromUserId,
+      offer.toEmail,
+      offer.toUserId ?? null,
+      offer.status,
+      Date.now() + DELAY_MS,
+    );
+}
+
+function transferOffers(database: DatabaseSync, toEmail: string) {
+  return database
+    .prepare("SELECT status, from_user_id, to_user_id FROM remote_owner_transfers WHERE to_email = ? ORDER BY status")
+    .all(toEmail);
+}
+
+function licenseSeats(database: DatabaseSync) {
+  return database.prepare("SELECT owner_user_id, seat, email FROM license_seats ORDER BY owner_user_id, seat").all();
 }
 
 function addCompanySignIn(database: DatabaseSync, hostId: string, ownerId: string) {
@@ -482,15 +521,54 @@ try {
       invitedId: other.userId,
       hostId: "company-host",
     });
+    const emails = { leaver: "leaver@rows.example.com", stayer: "stayer@rows.example.com" };
+    addLicenseSeats(database, leaver.userId, [emails.leaver, emails.stayer]);
+    addLicenseSeats(database, stayer.userId, [emails.stayer, emails.leaver, "other@rows.example.com"]);
+    const seatsBefore = licenseSeats(database);
+    for (const toEmail of [emails.leaver, emails.stayer]) {
+      const toUserId = toEmail === emails.leaver ? leaver.userId : stayer.userId;
+      addTransferOffer(database, { fromUserId: inviter.userId, toEmail, status: "pending" });
+      addTransferOffer(database, { fromUserId: inviter.userId, toEmail, status: "declined" });
+      addTransferOffer(database, { fromUserId: inviter.userId, toEmail, toUserId, status: "accepted" });
+    }
+    const stayerOffers = transferOffers(database, emails.stayer);
     const before = accountRowCounts(database, leaver.userId);
     const creditsBefore = referralCredits(database, leaver.userId);
     const run = await tick(await dueDeletion(leaver.token));
     const after = accountRowCounts(database, leaver.userId);
+    const seatsAfter = licenseSeats(database);
     const stayerRows = accountRowCounts(database, stayer.userId);
     check(
-      "a deletion removes the attribution, invite, company sign-in, feedback count and snooze rows of the account",
+      "a deletion removes the attribution, invite, company sign-in, feedback count, snooze and organization rows of the account",
       run?.deleted === 1 && before.every((rows) => rows === 1) && after.every((rows) => rows === 0),
       { tick: run, before, after },
+    );
+    check(
+      "a deletion removes the license list of the account and its email from the license list of another account",
+      seatsBefore.length === 5 &&
+        JSON.stringify(seatsAfter) ===
+          JSON.stringify(
+            seatsBefore.filter((seat) => seat.owner_user_id === stayer.userId && seat.email !== emails.leaver),
+          ),
+      { seatsBefore, seatsAfter },
+    );
+    const clearedOffers = transferOffers(database, `deleted-${leaver.userId}@deleted.openbot.invalid`);
+    check(
+      "a deletion replaces the email in the server transfer offers to the account, cancels the open one and keeps the accepted one",
+      transferOffers(database, emails.leaver).length === 0 &&
+        JSON.stringify(clearedOffers) ===
+          JSON.stringify([
+            { status: "accepted", from_user_id: inviter.userId, to_user_id: leaver.userId },
+            { status: "cancelled", from_user_id: inviter.userId, to_user_id: null },
+            { status: "declined", from_user_id: inviter.userId, to_user_id: null },
+          ]),
+      clearedOffers,
+    );
+    check(
+      "a deletion keeps the server transfer offers to another account",
+      stayerOffers.length === 3 &&
+        JSON.stringify(transferOffers(database, emails.stayer)) === JSON.stringify(stayerOffers),
+      stayerOffers,
     );
     check(
       "a deletion keeps the same rows of another account",

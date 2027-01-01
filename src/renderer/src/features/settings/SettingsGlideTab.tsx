@@ -1,4 +1,5 @@
 import {
+  type AgentSpeed,
   type AppInfo,
   GLIDE_INPUTS,
   GLIDE_REPLY_COLORS,
@@ -6,6 +7,7 @@ import {
   type GlideInput,
   isGlideModel,
 } from "@openbot/contracts/ipc";
+import { GLIDE_SPEED_CAPABILITY } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import type { AppTextKey } from "@openbot/i18n";
 import {
   Button,
@@ -18,6 +20,7 @@ import {
   SettingsSection,
   SwitchField,
 } from "@openbot/ui";
+import { SpeedSelect } from "@openbot/ui/components/SpeedSelect";
 import { ShortcutRow } from "@openbot/ui/features/settings/KeyboardShortcutsSettings";
 import { TalkKeyRecorder } from "@openbot/ui/features/settings/TalkKeyRecorder";
 import { useText } from "@openbot/ui/text";
@@ -29,6 +32,7 @@ import { shortcutEnvironment, useShortcutOverrides } from "../../keyboard-shortc
 import { useAgents } from "../agents/agents-context";
 import { setVoiceTalkKey, useVoiceTalkKey, watchDesktopFnKey } from "../conversation/voice-talk-key";
 import { changeGlidePreferences, glidePreferences } from "../screen-ask/glide-preference";
+import { useServers } from "../servers/servers-context";
 import { MacVoicePermissions, SettingsSelect, talkKeyAnalyticsKind } from "./voice-settings-shared";
 
 const AUTOMATIC_COLOR = "automatic";
@@ -78,6 +82,7 @@ function colorLabel(value: string): AppTextKey {
 function GlideModelSettings(props: { selectMount?: HTMLElement | undefined }): JSX.Element {
   const { t } = useText();
   const { modelOptions } = useAgents();
+  const { activeServerSupportsCapability } = useServers();
   const preferences = glidePreferences;
   const models = createMemo(() => modelOptions().filter(isGlideModel));
   const modelChoices = createMemo(() => {
@@ -86,13 +91,27 @@ function GlideModelSettings(props: { selectMount?: HTMLElement | undefined }): J
     if (saved && !ids.includes(saved)) ids.unshift(saved);
     return [AUTOMATIC_MODEL, ...ids];
   });
-  const fastModeAvailable = () =>
+  const speedAvailable = () =>
     models().some(
       (option) =>
         option.provider === "codex" &&
         option.fastServiceTier &&
         (!preferences().model || option.id === preferences().model),
     );
+  const ultrafastAvailable = () =>
+    activeServerSupportsCapability(GLIDE_SPEED_CAPABILITY) &&
+    models().some(
+      (option) =>
+        option.provider === "codex" && option.ultrafastServiceTier !== undefined && option.id === preferences().model,
+    );
+  const savedSpeed = (): AgentSpeed => {
+    if (!preferences().fastMode) return "standard";
+    return preferences().ultrafast ? "ultrafast" : "fast";
+  };
+  const speed = (): AgentSpeed => {
+    const saved = savedSpeed();
+    return saved === "ultrafast" && !ultrafastAvailable() ? "fast" : saved;
+  };
   const modelText = (value: string) =>
     value === AUTOMATIC_MODEL
       ? t("settings.glide.model.automatic")
@@ -123,17 +142,28 @@ function GlideModelSettings(props: { selectMount?: HTMLElement | undefined }): J
             />
           </ItemActions>
         </Item>
-        <Show when={fastModeAvailable()}>
-          <SwitchField
-            data-settings-row="settings.glide.fastMode.title"
-            checked={preferences().fastMode}
-            onChange={(fastMode) => {
-              changeGlidePreferences({ fastMode });
-              desktopAnalytics.track("glide_settings_action", { setting: "fast_mode", on: fastMode });
-            }}
-            label={t("settings.glide.fastMode.title")}
-            description={t("settings.glide.fastMode.description")}
-          />
+        <Show when={speedAvailable()}>
+          <Item data-settings-row="settings.glide.speed.title" class="settings-modal-row">
+            <ItemContent>
+              <ItemTitle>{t("settings.glide.speed.title")}</ItemTitle>
+              <ItemDescription>{t("settings.glide.speed.description")}</ItemDescription>
+            </ItemContent>
+            <ItemActions>
+              <SpeedSelect
+                class="settings-modal-select"
+                speed={speed()}
+                savedSpeed={savedSpeed()}
+                ultrafast={ultrafastAvailable()}
+                mount={props.selectMount}
+                onChange={(next) => {
+                  const fastMode = next !== "standard";
+                  if (fastMode !== preferences().fastMode)
+                    desktopAnalytics.track("glide_settings_action", { setting: "fast_mode", on: fastMode });
+                  changeGlidePreferences({ fastMode, ultrafast: next === "ultrafast" });
+                }}
+              />
+            </ItemActions>
+          </Item>
         </Show>
       </ItemGroup>
     </SettingsSection>

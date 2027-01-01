@@ -13,6 +13,7 @@ import {
 const PAGE_ROUTES = [
   "/_home/",
   "/_home/ar",
+  "/_home/cs",
   "/_home/de",
   "/_home/es",
   "/_home/fr",

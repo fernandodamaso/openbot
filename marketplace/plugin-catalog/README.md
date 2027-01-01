@@ -27,6 +27,8 @@ clients do not show that entry. A new `stdio` app shows only on hosts that annou
 
 Rules for a new entry:
 
+- The phone puts an app in the folder of its category. When another folder fits better, add the slug to
+  `GROUP_SLUGS` in `apps/mobile/src/features/marketplace/model/app-groups.ts`.
 - One app per plugin. Skills stay `[]` until pinned skill versions exist.
 - Translate the text that a user reads. The tagline, the description, the app
   description and each example request need a key in

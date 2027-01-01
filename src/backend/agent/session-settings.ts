@@ -42,6 +42,7 @@ export interface SessionSettingsOptions {
   providers: ProviderRuntime;
   threads: ThreadLifecycle;
   drain: DrainScheduler;
+  placed(agent: AgentSummary): AgentSummary;
   busy(agentId: string): boolean;
   changed(agentId: string): void;
   exclusive<A>(run: () => Effect.Effect<A, SessionSettingsFailed>): Effect.Effect<A, SessionSettingsFailed>;
@@ -66,7 +67,7 @@ export class SessionSettings {
   #agent(agentId: string): AgentSummary {
     const agent = this.options.store.list().find((candidate) => candidate.id === agentId);
     if (!agent) throw new Error(sourceText("error.agent.selectedGone"));
-    return agent;
+    return this.options.placed(agent);
   }
 
   readonly read = Effect.fn("SessionSettings.read")(function* (this: SessionSettings, agentId: string) {

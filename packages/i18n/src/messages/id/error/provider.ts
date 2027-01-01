@@ -34,6 +34,8 @@ export const messages = {
     "{provider} tidak memuat alat OpenBot sehingga agen ini tidak dapat menggunakannya atau menghubungi rekan timnya. Kebijakan tim {provider} dapat memblokir server MCP lokal. Minta admin tim mengizinkannya, lalu coba lagi.",
   "error.provider.acpToolsNotLoaded":
     "{provider} memproses pesan ini tanpa alat OpenBot sehingga agen tidak dapat menghubungi rekan tim, menggunakan browser, atau melampirkan file. Coba lagi.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} tidak dapat memuat alat OpenBot, jadi pesan ini tidak dimulai dan tidak ada pekerjaan yang dilakukan. Tunggu sebentar, lalu coba lagi.",
   "error.provider.acpToolsMissingInChat":
     "{provider} tidak memuat alat OpenBot di obrolan ini sehingga agen tidak dapat menghubungi rekan tim, menggunakan browser, atau melampirkan file di sini. Mulai obrolan baru untuk memuatnya lagi.",
   "error.provider.acpRefusesOpenBotTools":
@@ -194,6 +196,8 @@ export const messages = {
     "CLI Codex ditemukan tetapi gagal dimulai. Jalankan `codex --version` di terminal baru.",
   "error.provider.codexManagedNotStarted": "ChatGPT sudah diunduh tetapi gagal dimulai. Unduh lagi di OpenBot.",
   "error.provider.codexMissing": "ChatGPT belum diunduh. Unduh di OpenBot untuk melanjutkan.",
+  "error.provider.codexToolHostMissing":
+    "Codex kekurangan satu komponen untuk menjalankan perintah. Di Pengaturan server > Penyedia > ChatGPT, gunakan versi dari OpenBot, atau instal ulang Codex. Lalu kirim lagi pesannya. Di server, pemilik atau admin yang melakukannya.",
   "error.provider.claudeOutdated":
     "Versi Claude Code {version} terlalu lama. OpenBot memerlukan versi 2.1.232 atau yang lebih baru.",
   "error.provider.claudeNotStarted": "CLI Claude ditemukan tetapi gagal dimulai.",
@@ -240,6 +244,8 @@ export const messages = {
     "{provider} tidak dapat terhubung ke layanannya. Periksa koneksi internet Anda, lalu segarkan daftar penyedia.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} tidak dapat terhubung ke layanannya. Periksa koneksi internet Anda, lalu coba lagi.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} tidak dapat terhubung ke layanannya. Periksa koneksi internet komputer yang menjalankan agen ini, serta VPN, proksi, atau firewall di komputer itu jika ada. Lalu coba lagi.\n{detail}",
   "error.provider.acpStartTimedOut": "{provider} belum selesai dimulai dalam {seconds} detik. Komputer mungkin sibuk.",
   "error.provider.acpModelsTimedOut":
     "{provider} tidak menampilkan daftar model dalam {seconds} detik. Komputer mungkin sibuk.",

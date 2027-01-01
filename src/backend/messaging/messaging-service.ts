@@ -60,7 +60,7 @@ import { discordOrchestratorMemories, discordOrchestratorProfile } from "./disco
 import { matchesHistoryFilter } from "./messaging-history-store";
 import { messagingIdempotencyKey } from "./messaging-idempotency";
 import { mentionNames, withMentionNames } from "./messaging-mentions";
-import { isQuietLine } from "./messaging-prompt";
+import { isQuietAnswer } from "./messaging-prompt";
 import { MessagingStatusPosts, type PendingFinal, type StatusPost, type StopButton } from "./messaging-status-posts";
 import type { MessagingConnectionRecord, MessagingLink, MessagingPing, MessagingQuestion } from "./messaging-store";
 import {
@@ -259,7 +259,6 @@ const STOP_WAIT_FOR_VOICE_NOTE = "3 seconds";
 const MENTION_MARKERS = /[\uE000-\uE001]/g;
 const FENCE_BACKTICKS = /`(?=``)/g;
 const RESULT_REPORT = /^\s*[*_]*Status:?[*_]*:?\s*(?:done|partial|blocked)\b/i;
-const PROVIDER_WARNING_LINE = /^\s*⚠/;
 const SILENCE_NOTE_LIMIT = 160;
 const DASHES_OR_DOTS = /^[-–—.…\s]+$/;
 const BRACKETED_NOTE = /^\(([^()]+)\)$|^\[([^[\]]+)\]$/;
@@ -3777,16 +3776,6 @@ function answersQuestion(message: InboundMessage, question: MessagingQuestion): 
   if (message.quotedMessageId === undefined) return !question.quoteOnly;
   if (question.messageIds) return question.messageIds.includes(message.quotedMessageId);
   return !message.replyTo || message.replyTo.ownPost === true;
-}
-
-function isQuietAnswer(answer: string): boolean {
-  const lines = answer.split("\n").filter((line) => line.trim() !== "");
-  return isQuietLine(answer) || isQuietLine(lines.at(-1) ?? "") || isProviderWarningAfterQuietLine(lines);
-}
-
-function isProviderWarningAfterQuietLine(lines: readonly string[]): boolean {
-  const [first, second] = lines;
-  return lines.length === 2 && isQuietLine(first ?? "") && PROVIDER_WARNING_LINE.test(second ?? "");
 }
 
 function isSilenceNote(answer: string): boolean {

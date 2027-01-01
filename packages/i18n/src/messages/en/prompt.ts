@@ -21,8 +21,11 @@ export const messages = defineMessages("prompt", {
   "prompt.approval.grantFailed": "Could not save the standing approval. Try again.",
   "prompt.approval.files": "Files",
   "prompt.approval.agentWorkspace": "Agent workspace",
+  "prompt.approval.outsideWorkspace":
+    "This is outside the agent's workspace, the shared folder and the temporary folders.",
   "prompt.approval.allow": "Allow",
   "prompt.approval.alwaysAllow": "Always allow",
+  "prompt.approval.alwaysAllowScope": "{name} gets Full access and does not ask again.",
   "prompt.approval.allowForRequest": "Allow for this request",
   "prompt.approval.deny": "Deny",
   "prompt.approval.cut":
@@ -60,7 +63,9 @@ export const messages = defineMessages("prompt", {
   "prompt.approval.title.fileChange": "Change files",
   "prompt.approval.title.permissions": "Grant permissions",
   "prompt.approval.title.appTool": "{app}: {tool}",
-  "prompt.approval.appTool.agentAsks": "{agent} wants to use this app tool.",
+  "prompt.approval.ask.command": "Allow {name} to run a command?",
+  "prompt.approval.ask.fileChange": "Allow {name} to change files?",
+  "prompt.approval.ask.permissions": "Give {name} more access?",
   "prompt.approval.appTool.asks": "The agent wants to use this app tool.",
   "prompt.approval.appTool.input": "Tool input",
   "prompt.approval.permissions": "Requested permissions",
@@ -84,7 +89,6 @@ export const messages = defineMessages("prompt", {
   "prompt.browser.pageFallback": "Browser page",
   "prompt.browser.hostFallback": "the browser",
   "prompt.browser.signInBlocked.title": "{host} blocked the sign-in from {server}",
-  "prompt.browser.signInBlocked.cancelledTitle": "Sign-in to {host} cancelled",
   "prompt.browser.signInBlocked.body":
     "Sign in on this computer. OpenBot sends only the {host} sign-in to {server}, and {name} continues.",
   "prompt.browser.signInBlocked.desktopBody":

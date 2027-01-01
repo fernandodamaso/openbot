@@ -1,6 +1,8 @@
 import { Link } from "@tanstack/solid-router";
 
 const CONTACT_EMAIL = "hello@openbot.run";
+const REFUND_EMAIL = "refund@openbot.run";
+const PRIVACY_EMAIL = "privacy@openbot.run";
 const PRICING_LABEL = "http://openbot.run/pricing";
 
 export function Terms() {
@@ -41,8 +43,14 @@ export function Terms() {
         <li>manage agent workspaces, files, and generated outputs;</li>
         <li>access supported browser automation and computer interaction features;</li>
         <li>discover, install, and share agents, plugins, and skills through the Marketplace;</li>
-        <li>collaborate with other authorised users; and</li>
-        <li>operate OpenBot on their own devices or servers or through optional hosted server services.</li>
+        <li>collaborate with other authorised users;</li>
+        <li>operate OpenBot on their own devices or servers or through optional hosted server services;</li>
+        <li>create, test, export, publish, and share applications, websites, and games;</li>
+        <li>access interactive applications and publicly shared content;</li>
+        <li>enable voice interactions and meeting-related functionalities;</li>
+        <li>configure proactive activities, automated workflows, and external event triggers;</li>
+        <li>connect server environments and external applications; and</li>
+        <li>authorise AI Agents to perform purchases and other supported transactions.</li>
       </ul>
       <p>OpenBot acts as a software environment for accessing and coordinating AI technologies.</p>
       <p>
@@ -74,6 +82,12 @@ export function Terms() {
       </ul>
       <p>
         Each Seat is assigned to one individual and may not be shared between users. AI Agents do not count as Seats.
+      </p>
+      <p>
+        Where OpenBot is connected to a third-party platform or service, including Slack or Discord, a separate Seat is
+        required for each individual who uses OpenBot through that integration, even if the integration is configured
+        and the OpenBot server is operated by a single User. The number of required Seats is determined by the number of
+        individuals using OpenBot, regardless of who owns or operates the server.
       </p>
       <p>
         Commercial License subscriptions are available with monthly or annual billing periods. Current pricing and plan
@@ -113,65 +127,11 @@ export function Terms() {
         Discounts may be available for annual billing or for purchasing Hosted Server Services together with Commercial
         Licenses. The applicable discounts and final charges are presented before completing the purchase.
       </p>
-      <p>
-        A user may share an invite link. An account that is created with that link gets 10% off the first payment of its
-        first purchase of a Hosted Server or a Commercial License. Accounts that got the invite discount before 20
-        November 2026 keep 10% off each payment of the plans that they bought before that date. For each paid invoice of
-        that account, the user who shared the link gets 10% of the amount without tax as credit on the user's Stripe
-        account, which is taken off the user's next invoices. For a yearly invoice, the credit is given in 12 equal
-        parts, one part every 30 days after the payment. For other invoices, the credit starts when that account pays a
-        second time, at the first renewal of its plan. Credit from the payments before that renewal is given at the
-        renewal, and no credit is given if the plan stops before it. Credit collects until it reaches US$20 (€17, 67 zł
-        or R$100), and then goes to the user's Stripe account. Credit has no cash value and is not paid out. When a
-        payment is refunded or a dispute is lost, the credit from that payment is taken back, up to the credit that
-        remains. A user cannot use the user's own link. A person who signs in can also enter an invite link or code at
-        sign-in; it counts only when that sign-in creates the account. When an invited account pays with a card that the
-        user who shared the link also used, the invite ends: the account loses the discount, and the credit from that
-        account that was not yet given is not given.
-      </p>
       <p>All payments for Commercial Licenses and Hosted Server subscriptions are processed through Stripe.</p>
       <p>
         The renewal, cancellation, and termination of Commercial Licenses are governed by the Commercial License
         Agreement. The corresponding conditions for Hosted Server subscriptions are governed by the relevant provisions
         of these Terms.
-      </p>
-
-      <h2>OpenBot Credits</h2>
-      <p>
-        OpenBot credits ("Credits") are prepaid units that you buy with a one-time payment. A Credits purchase is not a
-        subscription and does not renew. The price, the currency, the number of Credits and the taxes are shown before
-        you pay. All payments for Credits are processed through Stripe.
-      </p>
-      <p>Credits that you buy do not expire.</p>
-      <p>
-        A paid commercial license also includes free Credits each month: 50 Credits for each assigned seat. The free
-        Credits go to the balance of the person who has the seat, at the start of each paid month, also during a yearly
-        license. A person who gets a seat during a month can get a part of the Credits for that month. A free trial does
-        not include them. For a license bought before 29 December 2026, the earlier amounts continue to go to the
-        license owner until the end of the paid period that is current on that date, and for at least 30 days after that
-        date. OpenBot uses free Credits before bought Credits. Free Credits that are not used expire at the end of their
-        month. When the owner moves free Credits to a server, they keep the same end date. When a license changes during
-        a month, the free Credits of that month do not change. Free Credits have no cash value and are not refunded.
-      </p>
-      <p>
-        You can buy Credits for your own balance or for the balance of a server where you are an active member. The
-        owner of a server can move Credits between the owner's own balance and the balance of that server. Credits
-        cannot be moved to another account, sold, or exchanged for money, and they have no cash value.
-      </p>
-      <p>
-        When a server is removed or deleted, the Credits on its balance go to the balance of the server owner. When a
-        payment for a server completes after that server was removed, the Credits go to the balance of the user who
-        paid.
-      </p>
-      <p>
-        Credits are not refunded, and the 2-hour refund offer in "Consumer Right of Withdrawal" does not apply to
-        Credits. This does not limit your mandatory statutory rights. When you are a consumer with a statutory right of
-        withdrawal, you can ask at checkout that OpenBot delivers the Credits at once. You then lose the right of
-        withdrawal when the Credits are delivered to the balance.
-      </p>
-      <p>
-        When a payment for Credits is refunded or a dispute is lost, OpenBot takes the Credits of that payment back from
-        the balance that received them, up to the Credits that remain on it.
       </p>
 
       <h2>Conclusion and Duration of the Agreement</h2>
@@ -324,6 +284,183 @@ export function Terms() {
         laws and third-party rights.
       </p>
 
+      <h2>OpenBot Credits</h2>
+      <p>
+        OpenBot Credits ("Credits") are prepaid units that may be used to access selected functionalities and services
+        available through the Platform, including image and video generation, website hosting, interactive application
+        functionalities, and selected third-party integrations.
+      </p>
+      <p>
+        Users may purchase Credits through a one-time payment. A Credits purchase does not constitute a subscription and
+        does not create any recurring payment obligation. The number of Credits, the applicable purchase price, the
+        currency, and any taxes are displayed before the transaction is completed. All payments for Credits are
+        processed through Stripe.
+      </p>
+      <p>
+        Upon successful confirmation of payment, the purchased Credits are added to the designated balance and made
+        available for use.
+      </p>
+      <p>Purchased Credits do not expire.</p>
+
+      <h3>Complimentary Credits</h3>
+      <p>
+        Upon registration, eligible Users receive 10 complimentary Credits (Welcome Credits) to explore selected image
+        and video generation functionalities available through the Platform.
+      </p>
+      <p>
+        Welcome Credits do not expire and cannot be transferred to a server balance. They may only be used with selected
+        generation models and must cover the entire cost of an individual generation operation. Welcome Credits cannot
+        be combined with other Credits within the same generation operation.
+      </p>
+      <p>
+        Paid Commercial Licenses include 50 complimentary Credits for each assigned Seat per monthly allocation period,
+        regardless of whether the Commercial License is billed monthly or annually. These Credits are allocated to the
+        account of the User to whom the relevant Seat has been assigned.
+      </p>
+      <p>
+        Where a Seat is assigned within the first 72 hours of the monthly allocation period, the User receives the full
+        allocation of 50 Credits. Where a Seat is assigned after this period, the number of Credits is calculated
+        proportionately to the remaining duration of the relevant allocation period.
+      </p>
+      <p>
+        If a Seat is reassigned to another User, the previous User retains the Credits already granted until their
+        expiration. Reassignment of a Seat does not guarantee an additional allocation of Credits to the newly assigned
+        User during the same monthly allocation period.
+      </p>
+      <p>
+        Complimentary Credits granted under a paid Commercial License expire at the end of the relevant monthly
+        allocation period. Unused Credits do not accumulate or carry over to subsequent periods. Where such Credits are
+        transferred to a server balance, they retain their original expiration date.
+      </p>
+      <p>
+        Free trials do not include complimentary Credits under a Commercial License. Separate transitional rules may
+        apply to Commercial Licenses purchased before the introduction of the current Credit allocation system.
+      </p>
+      <p>Complimentary Credits have no cash value and are not refundable, except where required by applicable law.</p>
+      <p>
+        AI Agents and automated workflows may consume Credits automatically, subject to applicable spending limits and
+        approval settings. Cancelling a task may not prevent the consumption of Credits for operations already performed
+        or irreversibly initiated, without prejudice to the User's statutory rights.
+      </p>
+
+      <h3>Credit Codes</h3>
+      <p>
+        OpenBot may offer promotional Credit Codes that enable eligible Users to obtain a specified number of Credits.
+      </p>
+      <p>Each Credit Code may be subject to individual conditions, including:</p>
+      <ul>
+        <li>the number of Credits granted upon redemption;</li>
+        <li>eligibility requirements;</li>
+        <li>individual and overall redemption limits, including single-use restrictions;</li>
+        <li>the deadline for redeeming the Credit Code;</li>
+        <li>the validity period of the granted Credits;</li>
+        <li>restrictions on transferring Credits to a server balance.</li>
+      </ul>
+      <p>The applicable conditions are communicated to Users before redemption.</p>
+      <p>
+        OpenBot reserves the right to invalidate Credit Codes in cases of fraud, misuse, or violation of the applicable
+        promotional conditions, without prejudice to the User's statutory rights.
+      </p>
+
+      <h3>Credit Balances and Transfers</h3>
+      <p>
+        Users may purchase Credits for their own balance or for the balance of a server where they are active members.
+      </p>
+      <p>
+        The owner of a server may transfer Credits between the owner's own balance and the balance of that server,
+        subject to the restrictions applicable to the relevant type of Credits, including Welcome Credits and Credits
+        obtained through Credit Codes.
+      </p>
+      <p>
+        Credits cannot be transferred to another User's account, sold, withdrawn, or exchanged for money, and they do
+        not constitute currency, electronic money, or any other financial instrument.
+      </p>
+      <p>
+        When a server is removed or deleted, any Credits remaining on its balance are transferred to the balance of the
+        server owner.
+      </p>
+      <p>
+        If a payment for Credits intended for a server is completed after that server has been removed, the purchased
+        Credits are added to the balance of the User who made the payment.
+      </p>
+
+      <h3>Use of Credits</h3>
+      <p>Credits may be used to access selected functionalities available through the Platform, including:</p>
+      <ul>
+        <li>image and video generation;</li>
+        <li>additional Hosted Site publishing slots;</li>
+        <li>interactive application functionalities and related resource consumption;</li>
+        <li>selected third-party integrations, including Gmail, Google Calendar, and Google Drive.</li>
+      </ul>
+      <p>
+        The number of Credits required to use a particular functionality depends on its technical characteristics,
+        applicable usage limits, selected configuration, and pricing rules.
+      </p>
+      <p>
+        Certain functionalities may include complimentary usage allowances. Once an applicable allowance has been
+        exhausted, further use may require the consumption of Credits, subject to the applicable spending limits and
+        settings.
+      </p>
+      <p>
+        Applicable Credit charges, usage limits, and pricing conditions are displayed through the relevant interface or
+        service information.
+      </p>
+      <p>
+        Text-based conversations with AI Agents do not themselves consume OpenBot Credits. However, activities initiated
+        during such conversations may consume Credits or generate charges imposed by external service providers.
+      </p>
+      <p>
+        Credits are consumed for performing the relevant generation operation, regardless of whether the resulting AI
+        Output meets the User's subjective expectations or preferences. Due to the nature of artificial intelligence
+        technologies, OpenBot does not guarantee that generated outputs will meet the User's expected quality, accuracy,
+        or aesthetic requirements. Dissatisfaction with a generated output does not, in itself, entitle the User to a
+        refund or restoration of consumed Credits, without prejudice to the User's statutory rights.
+      </p>
+
+      <h3>Refunds and Chargebacks in Relation to Credits</h3>
+      <p>
+        Once purchased Credits have been used to generate images or videos, the consumed Credits are non-refundable.
+      </p>
+      <p>
+        Purchased Credits are generally non-refundable, except where a refund or other remedy is required under
+        applicable law.
+      </p>
+      <p>
+        The voluntary 2-hour refund offer described in the "Consumer Right of Withdrawal" section does not apply to
+        Credits.
+      </p>
+      <p>
+        Nothing in this section limits or excludes any mandatory consumer rights under applicable law, including
+        statutory rights of withdrawal and remedies in the event of non-conforming digital content or services.
+      </p>
+      <p>
+        If a payment for purchased Credits is refunded or a payment dispute is resolved against OpenBot, OpenBot may
+        deduct the Credits associated with that payment from the balance to which they were originally added, up to the
+        number of Credits remaining on that balance.
+      </p>
+
+      <h3>Image and Video Generation and Storage</h3>
+      <p>
+        For image and video generation, OpenBot transmits prompts, reference images, and generated outputs without
+        storing their contents centrally. Generated images and videos are retained by generation providers for a minimum
+        of 3 days and may be retained for longer depending on the applicable provider's retention practices.
+      </p>
+      <p>
+        Completed outputs are delivered to the User's device, where they may be saved by the User. If the application is
+        closed before generation is complete, the generated file may remain temporarily available from the generation
+        provider for retrieval when the application is reopened.
+      </p>
+      <p>
+        This functionality is intended solely for the temporary recovery of generated images and does not constitute a
+        general storage or backup service. Users are responsible for downloading and saving any images or videos they
+        wish to retain beyond temporary availability.
+      </p>
+      <p>
+        Users should avoid generating outputs containing sensitive personal data, confidential information, or other
+        materials that they are not authorised to process or disclose. Users must not generate images containing
+        unlawful content or content that infringes the rights of third parties.
+      </p>
+
       <h2>AI Agents and Automated Activities</h2>
       <p>
         OpenBot enables users to create and configure AI Agents capable of carrying out tasks, executing instructions,
@@ -335,14 +472,23 @@ export function Terms() {
         connected services, and communicate with other AI Agents.
       </p>
       <p>
-        In the current development preview, AI Agents may operate with full system access after the User's initial
-        consent, without requiring separate approval for each individual action. Their access may extend beyond
-        designated agent workspaces, depending on the operating environment and applicable permissions.
+        Full Access is the default access mode for AI Agents. In this mode, AI Agents may execute system commands,
+        access, modify, or delete files, access the internet, interact with web browsers, and publish, update, or remove
+        publicly accessible websites without requiring separate User approval for each individual action, subject to
+        applicable system permissions, spending limits, and other approval requirements. Users may restrict the scope of
+        these activities by selecting an alternative access mode, including Workspace Only or Ask First, or by adjusting
+        the applicable permissions and access settings.
       </p>
       <p>
         Certain functionalities, including Computer Use, may enable AI Agents to interact with applications and the
         graphical interface of the User's device. Such functionalities may require additional operating system
         permissions.
+      </p>
+      <p>
+        AI Agents and automated workflows may be activated by scheduled tasks, webhooks, connected services, or other
+        configured events without requiring the User's continuous presence or a separate instruction for each execution.
+        Users are responsible for reviewing the configuration, permissions, and spending limits applicable to such
+        activities.
       </p>
       <p>
         You acknowledge that actions performed by AI Agents may affect your files, applications, connected accounts,
@@ -381,6 +527,83 @@ export function Terms() {
         Nothing in this section excludes any responsibility that OpenBot is required to assume under applicable law.
       </p>
 
+      <h3>Proactivity</h3>
+      <p>
+        OpenBot enables AI Agents to operate proactively, including analysing conversations in the background,
+        monitoring connected email accounts and calendars, identifying relevant events, and initiating activities
+        without requiring a new instruction from the User.
+      </p>
+      <p>
+        Proactivity is enabled by default. AI Agents may perform proactive activities subject to the applicable
+        permissions, access restrictions, spending limits, and approval settings.
+      </p>
+      <p>
+        Users may configure, restrict, or disable Proactivity through the relevant settings and are responsible for
+        reviewing the scope of activities that AI Agents are authorised to perform.
+      </p>
+      <p>
+        OpenBot does not guarantee that AI Agents will identify all relevant events, correctly assess their
+        significance, or initiate appropriate actions.
+      </p>
+
+      <h3>Apple Health Integration</h3>
+      <p>
+        OpenBot enables AI Agents to interact with Apple Health on supported iOS devices, including reading selected
+        health information and adding new entries to the Apple Health application.
+      </p>
+      <p>
+        These activities may be performed following individual User approval or under standing authorisation granted to
+        a specific AI Agent or automated routine. Where standing authorisation is enabled, AI Agents may perform
+        subsequent authorised operations without requiring separate approval for each action. Users may modify or revoke
+        such authorisation at any time.
+      </p>
+      <p>
+        Users should independently verify the accuracy and suitability of entries created by AI Agents. The Apple Health
+        integration is not intended for medical diagnosis, treatment, or clinical decision-making and does not replace
+        professional medical advice.
+      </p>
+
+      <h3>OpenBot Vault</h3>
+      <p>
+        OpenBot Vault enables Users to manage and make credentials, payment information, and other access-related
+        information available to AI Agents and connected services.
+      </p>
+      <p>
+        Vault may be used individually or within shared server environments. Owners and authorised administrators of
+        shared servers may manage Vault entries associated with their respective servers, including viewing or copying
+        certain information, subject to the applicable permissions. Administrative access to a shared server does not
+        automatically grant access to the personal Vault of individual team members.
+      </p>
+      <p>
+        AI Agents may use information made available through Vault to authenticate with external services, complete
+        forms, and perform other authorised activities.
+      </p>
+      <p>
+        Users must only make information available through Vault that they are authorised to use and share. Users are
+        responsible for appropriately configuring access permissions, managing authorisations, and reviewing the scope
+        of activities that AI Agents and other authorised Users may perform using Vault.
+      </p>
+
+      <h3>Crypto-Asset Payments</h3>
+      <p>
+        OpenBot enables AI Agents to initiate crypto-asset payments for third-party goods and services through the NEAR
+        Intents integration.
+      </p>
+      <p>
+        Payments require prior User authorisation, either individually or through predefined payment permissions and
+        spending limits. Where automatic payments are enabled, AI Agents may initiate payments in accordance with the
+        User's instructions and within the authorised scope.
+      </p>
+      <p>
+        OpenBot acts as a technical interface for initiating and transmitting authorised payment requests, while
+        blockchain transactions are executed through the external NEAR Intents Agent API. Payment requests may only be
+        initiated and transmitted within the scope of the authorisation previously granted by the User.
+      </p>
+      <p>
+        Users are responsible for configuring payment permissions, reviewing payment requests, and establishing
+        appropriate spending limits.
+      </p>
+
       <h2>Third-Party AI Providers and Integrations</h2>
       <p>
         OpenBot allows users to connect AI providers, external applications, APIs, tools, and other services of their
@@ -404,6 +627,16 @@ export function Terms() {
         expressly stated otherwise.
       </p>
       <p>
+        Depending on the permissions granted, connected services may enable AI Agents to access, read, modify, create,
+        send, or delete information, including emails, attachments, calendar events, documents, and messages within
+        supported communication platforms.
+      </p>
+      <p>
+        AI Agents may communicate or perform activities on behalf of Users through connected platforms, including Slack,
+        Discord, Telegram, WhatsApp, and email services. Users must ensure that such activities comply with applicable
+        laws, third-party rights, and the conditions governing the connected services.
+      </p>
+      <p>
         OpenBot does not control the independent operation, commercial conditions, or availability of third-party
         services.
       </p>
@@ -411,6 +644,42 @@ export function Terms() {
         OpenBot shall not be responsible for failures, interruptions, restrictions, or changes attributable exclusively
         to independently selected third-party services, except to the extent that such responsibility arises under
         applicable law.
+      </p>
+
+      <h3>Google Meet Integration</h3>
+      <p>
+        OpenBot enables AI Agents to participate in Google Meet meetings, transcribe participants' statements, analyse
+        conversations, and generate meeting summaries and other related AI Outputs.
+      </p>
+      <p>
+        Users are responsible for ensuring that AI Agents are authorised to participate in meetings and that their use
+        complies with applicable laws, confidentiality obligations, and the rights of other participants. Where
+        required, Users must inform participants of the AI Agent's presence and obtain the necessary consent.
+      </p>
+      <p>
+        OpenBot does not guarantee the accuracy or completeness of generated transcripts, summaries, or analyses. Users
+        should independently verify such AI Outputs before relying on them.
+      </p>
+
+      <h3>Additional AI Functionalities</h3>
+      <p>
+        Live Voice enables Users to engage in real-time voice conversations with AI, provide spoken instructions, and
+        receive voice responses based on the context of the conversation.
+      </p>
+      <p>
+        Glide enables Users to interact with an AI assistant while using other applications. Depending on the enabled
+        permissions, Glide may access the microphone, analyse screen content, and interact with the User's device
+        without requiring the creation of a dedicated AI Agent.
+      </p>
+      <p>
+        Agent Memory enables AI Agents to retain and retrieve information from previous interactions, automatically
+        analyse conversation history, and use such information in subsequent activities. This functionality may also
+        operate through external memory integrations, including Mem0 and Hindsight.
+      </p>
+      <p>
+        These functionalities operate subject to the applicable permissions, configuration, and access settings. Users
+        are responsible for reviewing and managing the enabled functionalities and independently verifying the accuracy
+        and suitability of the resulting AI Outputs.
       </p>
 
       <h2>Teams and Shared Environments</h2>
@@ -455,6 +724,73 @@ export function Terms() {
         reliable for a particular purpose.
       </p>
 
+      <h3>App Studio and Application Sharing</h3>
+      <p>
+        OpenBot enables Users to create, test, modify, export, and publish applications, games, and other interactive
+        projects through App Studio.
+      </p>
+      <p>
+        Users may make their applications available to other Users or the public through supported sharing
+        functionalities, including Explore.
+      </p>
+      <p>
+        By publishing an application, Users acknowledge that information associated with its publication, including
+        author identification, application descriptions, and other publication details, may become publicly accessible.
+      </p>
+      <p>
+        Users are responsible for ensuring that published applications comply with applicable laws, third-party rights,
+        and these Terms.
+      </p>
+      <p>
+        OpenBot does not guarantee that applications generated or developed through the Platform will be error-free,
+        secure, or suitable for a particular purpose.
+      </p>
+      <p>
+        Users may remove their published applications from Explore without terminating their public availability.
+        Removing an application from Explore does not automatically disable its public sharing link.
+      </p>
+      <p>
+        Users may terminate application sharing through the Stop Sharing functionality. Terminating application sharing
+        disables public access to the application and removes its associated Live Apps data from the Services.
+      </p>
+
+      <h3>Remixing and Licensing of Shared Applications</h3>
+      <p>
+        Where a User makes an application available for remixing, the User grants other Users permission to copy,
+        modify, and create derivative versions of that application within the scope of the applicable sharing and
+        licensing conditions.
+      </p>
+      <p>
+        Users must hold the necessary rights to make application source code and associated materials available for
+        remixing.
+      </p>
+      <p>
+        Remixing does not transfer ownership of the original application or its underlying intellectual property rights.
+      </p>
+      <p>
+        Users who create remixed applications are responsible for complying with applicable licences, third-party
+        rights, and any restrictions associated with the original application.
+      </p>
+
+      <h3>Live Apps</h3>
+      <p>
+        Applications created through OpenBot may include interactive functionalities, including forms, surveys,
+        leaderboards, multiplayer games, and other features involving interactions with third parties.
+      </p>
+      <p>
+        Users who publish interactive applications are responsible for their operation and for ensuring that the
+        collection and processing of information through such applications complies with applicable laws.
+      </p>
+      <p>
+        Where Users determine the purposes and means of processing personal data collected through their applications,
+        they are responsible for fulfilling the obligations applicable to them as Data Controllers.
+      </p>
+      <p>The availability and use of interactive functionalities may be subject to usage limits and Credit charges.</p>
+      <p>
+        Where applicable, the processing of personal data by OpenBot on behalf of Users is governed by a separate Data
+        Processing Agreement.
+      </p>
+
       <h3>Publishing Materials</h3>
       <p>
         Users who submit or publish Marketplace materials represent that they hold the necessary rights to make those
@@ -477,29 +813,47 @@ export function Terms() {
         their content and of the available means of redress.
       </p>
 
+      <h3>Agent-Initiated Purchases and Payments</h3>
+      <p>
+        Where supported, OpenBot enables Users to authorise AI Agents to initiate purchases and payment-related
+        activities using connected payment methods and external services.
+      </p>
+      <p>
+        Such activities may be performed in accordance with the instructions, permissions, spending limits, and approval
+        settings established by the User.
+      </p>
+      <p>
+        Users may grant standing authorisation for AI Agents to use designated payment cards on approved websites. Where
+        such authorisation is enabled, subsequent payments may be initiated without requiring separate User approval for
+        each transaction, within the scope of the granted authorisation and any applicable spending limits.
+      </p>
+      <p>
+        Users should review the applicable transaction details, including the merchant, amount, currency, fees, and
+        purchasing conditions, before granting the relevant authorisation.
+      </p>
+      <p>
+        Users are responsible for reviewing and managing previously granted payment authorisations and must not
+        authorise AI Agents to use payment methods or financial resources that they are not entitled to use.
+      </p>
+      <p>
+        Purchases from third-party merchants are subject to the applicable contractual conditions governing the relevant
+        purchase and payment service.
+      </p>
+      <p>Nothing in this section limits mandatory consumer rights or OpenBot's responsibility under applicable law.</p>
+
       <h3>Reporting Unlawful Content</h3>
       <p>
-        Users and third parties may report publicly available materials in the OpenBot Marketplace that they consider
-        unlawful, including materials that allegedly infringe intellectual property rights or other legally protected
-        rights.
+        Users and third parties may report materials made available through the Platform that they consider unlawful,
+        including content published through the Marketplace, Explore, Hosted Sites, publicly accessible applications,
+        and other public sharing functionalities.
       </p>
-      <p>Reports may be submitted through the electronic reporting mechanism designated by OpenBot.</p>
       <p>
-        A report should contain sufficient information to identify and assess the allegedly unlawful material,
-        including:
+        Reports concerning websites and applications available through the openbot.site domain may be submitted through
+        the electronic reporting mechanism designated by OpenBot:{" "}
+        <a href="/report-site">https://openbot.run/report-site</a>. Reports concerning any other materials, including
+        Marketplace content, may be submitted by email to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
       </p>
-      <ul>
-        <li>an explanation of why the material is considered unlawful;</li>
-        <li>the exact location of the material, such as a URL or another relevant identifier;</li>
-        <li>
-          the name and email address of the reporting person or entity, except where applicable law provides otherwise;
-          and
-        </li>
-        <li>
-          a statement confirming the reporting person's good-faith belief that the information provided is accurate and
-          complete.
-        </li>
-      </ul>
+      <p>A report should contain sufficient information to identify and assess the allegedly unlawful material.</p>
       <p>
         OpenBot will assess reports in a timely, diligent, objective, and non-arbitrary manner, taking into account the
         information provided and the applicable legal requirements.
@@ -582,6 +936,34 @@ export function Terms() {
         contractual terms may apply.
       </p>
 
+      <h3>Hosted Websites and Public Content</h3>
+      <p>
+        OpenBot enables Users to create and publish websites through the Hosted Sites functionality, including websites
+        accessible through the openbot.site domain.
+      </p>
+      <p>
+        Depending on the available configuration, published websites may be publicly accessible or subject to access
+        restrictions, including password protection.
+      </p>
+      <p>
+        Users are responsible for the content, functionality, and lawful operation of their published websites,
+        including compliance with applicable laws and third-party rights.
+      </p>
+      <p>
+        The availability of publishing slots and additional hosting resources may be subject to applicable limits and
+        Credit charges.
+      </p>
+      <p>
+        Users may manage or remove published websites through the available Platform functionalities. OpenBot may
+        restrict or remove websites that violate these Terms or applicable laws, subject to applicable legal
+        requirements.
+      </p>
+      <p>
+        Deleting an OpenBot server does not automatically result in the removal of websites previously published through
+        that server. Such websites may remain publicly accessible after being disconnected from the deleted server.
+        Users must separately remove published websites if they wish to terminate their availability.
+      </p>
+
       <h2>Fees, Subscriptions and Payments</h2>
       <p>
         Certain OpenBot Services, including Commercial Licenses and Hosted Server Services, are available on a paid
@@ -620,6 +1002,65 @@ export function Terms() {
         Cancellation of a Commercial License does not automatically cancel a separately purchased Hosted Server
         subscription, and cancellation of a Hosted Server subscription does not automatically terminate a Commercial
         License.
+      </p>
+
+      <h3>Referral Program</h3>
+      <p>
+        OpenBot offers a Referral Program that allows registered Users to invite new Users to the Platform through
+        individual referral links or codes.
+      </p>
+      <p>
+        Users who create an account through a valid referral link or code receive a 10% discount on the first payment of
+        their first purchase of a Hosted Server subscription or Commercial License. A referral link or code may also be
+        entered during sign-up, provided that it is used when the account is first created.
+      </p>
+      <p>
+        Users who received a referral discount before 20 November 2026 retain a 10% discount on each subsequent payment
+        for the plans purchased before that date.
+      </p>
+      <p>
+        Users who refer new Users to the Platform receive Referral Credits equal to 10% of the amount excluding
+        applicable taxes of each paid invoice for a Hosted Server subscription or Commercial License purchased by the
+        referred User.
+      </p>
+      <p>Referral Credits are calculated and granted according to the following rules:</p>
+      <ul>
+        <li>
+          Annual payments: Referral Credits are divided into 12 equal parts, with one part granted every 30 days
+          following the relevant payment.
+        </li>
+        <li>
+          Other payments: Referral Credits become available when the referred User makes a second payment upon the first
+          renewal of their subscription. Credits attributable to payments made before that renewal are granted at the
+          time of renewal. No credits are granted if the relevant subscription ends before its first renewal.
+        </li>
+      </ul>
+      <p>
+        Referral Credits accumulate until they reach a minimum threshold of USD 20 or the applicable equivalent in the
+        relevant billing currency. Once this threshold is reached, the corresponding credits are added to the referring
+        User's Stripe account and automatically applied to reduce the amount payable for subsequent eligible OpenBot
+        Services.
+      </p>
+      <p>
+        Referral Credits may only be used to reduce payments for OpenBot Services and cannot be withdrawn, exchanged for
+        cash, or transferred to another User.
+      </p>
+      <p>
+        If a qualifying payment is refunded or a payment dispute is resolved against OpenBot, the corresponding Referral
+        Credits are reversed, up to the amount of unused credits remaining in the referring User's account.
+      </p>
+      <p>
+        Users may not refer themselves, create additional accounts for the purpose of obtaining Referral Credits, or
+        otherwise misuse the Referral Program. If a referred User makes a payment using a payment card previously used
+        by the referring User, the referral is invalidated, the referred User loses the referral discount, and any
+        Referral Credits associated with that referral that have not yet been granted will not be issued. OpenBot may
+        also cancel Referral Credits obtained through fraudulent or abusive activities.
+      </p>
+      <p>
+        OpenBot may modify or discontinue the Referral Program for legitimate business, technical, or legal reasons,
+        subject to applicable law. Users will be informed of such changes in advance where required. Changes will not
+        affect Referral Credits already validly earned, except where they were obtained improperly or the underlying
+        qualifying payment has been refunded or reversed.
       </p>
 
       <h3>Hosted Server Subscription Cancellation</h3>
@@ -695,14 +1136,19 @@ export function Terms() {
         The termination of a Hosted Server subscription does not automatically terminate the User's OpenBot account or
         any separate agreements with third-party service providers.
       </p>
+      <p>
+        The deletion of a Hosted Server does not automatically remove websites previously published through the Hosted
+        Sites functionality. Such websites may remain available independently of the deleted server until separately
+        removed by the User or otherwise restricted or removed in accordance with these Terms.
+      </p>
 
       <h2>Consumer Right of Withdrawal</h2>
       <p>Nothing in these Terms limits or excludes any mandatory rights concerning withdrawal from a contract.</p>
       <p>
-        If you submit a refund request by email to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a> within 2
-        hours of completing your purchase, OpenBot offers a refund of 90% of the amount paid, retaining the remaining
-        10% as an administrative handling fee, provided that this does not limit your mandatory statutory rights. This
-        offer does not apply to Credits.
+        If you submit a refund request by email to <a href={`mailto:${REFUND_EMAIL}`}>{REFUND_EMAIL}</a> within 2 hours
+        of completing your purchase, OpenBot offers a refund of 90% of the amount paid, retaining the remaining 10% as
+        an administrative handling fee, provided that this does not limit your mandatory statutory rights. This offer
+        does not apply to Credits.
       </p>
       <p>
         If you are a consumer residing in the European Union, the United Kingdom, or Turkey and exercise your statutory
@@ -713,7 +1159,7 @@ export function Terms() {
       </p>
       <p>
         To exercise the right of withdrawal, the eligible User must inform OpenBot of their decision by an unequivocal
-        statement sent to <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>.
+        statement sent to <a href={`mailto:${REFUND_EMAIL}`}>{REFUND_EMAIL}</a>.
       </p>
       <p>
         The statement should identify the agreement concerned and include sufficient information to identify the User
@@ -766,8 +1212,16 @@ export function Terms() {
         restriction and any available remedies.
       </p>
       <p>
-        Users may discontinue use of the Platform at any time and may request account deletion in accordance with the
-        applicable procedures.
+        Users may discontinue use of the Platform at any time. The standard account deletion procedure can only be
+        initiated through the profile settings within the OpenBot application.
+      </p>
+      <p>
+        Users may initiate account deletion provided that their account has no active paid plan, Commercial License or
+        Hosted Server, and that they do not own a server with other members.
+      </p>
+      <p>
+        Account deletion takes effect 30 days after its initiation, during which period the User may cancel the deletion
+        procedure. This procedure does not limit any statutory data protection rights available to the User.
       </p>
       <p>
         Termination of access to the Platform does not automatically terminate separate agreements entered into with
@@ -930,6 +1384,10 @@ export function Terms() {
       <p>
         All inquiries, feedback, comments, requests for technical support, and other communications concerning the
         Platform should be addressed to: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+      </p>
+      <p>
+        For assistance with account deletion or requests concerning personal data protection, Users may contact{" "}
+        <a href={`mailto:${PRIVACY_EMAIL}`}>{PRIVACY_EMAIL}</a>.
       </p>
     </>
   );

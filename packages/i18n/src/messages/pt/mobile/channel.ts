@@ -61,6 +61,11 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "Não foi possível restaurar este canal. Tente novamente.",
   "mobile.channel.chat.fallbackName": "Canal",
   "mobile.channel.chat.deletedNotice": "Canal excluído. Apenas visualização.",
+  "mobile.channel.threads.draftNote":
+    "Sua primeira mensagem inicia um novo tópico. O chat principal de {name} não muda.",
+  "mobile.channel.threads.archivedNotice": "Tópico arquivado. Restaure-o para escrever de novo.",
+  "mobile.channel.threads.empty": "Ainda não há tópicos. Toque em + para iniciar um tópico neste canal.",
+  "mobile.channel.threads.loadFailed": "Não foi possível carregar os tópicos deste canal.",
   "mobile.channel.chat.waitBusy": "Aguardando - {name} está trabalhando em {channel}",
   "mobile.channel.chat.waitFull": "Aguardando - {name} começa quando uma tarefa em andamento terminar",
   "mobile.channel.chat.waitPlace":

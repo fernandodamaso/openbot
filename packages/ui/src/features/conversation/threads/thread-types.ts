@@ -54,6 +54,7 @@ export interface ThreadHeaderProps {
   besideIds?: readonly string[] | undefined;
   archived: readonly ThreadItem[];
   activeId: string;
+  mainWaitsFor?: SidebarWaitReason | undefined;
   canStartNew: boolean;
   onOpen: (id: string) => void;
   onNew: () => void;

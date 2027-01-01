@@ -52,7 +52,7 @@ function PaymentRecord(props: NearPaymentRecordCardProps & { state: NearPaymentS
     if (state === "rejected") return t("vault.near.rejected");
     if (state === "failed") return t("vault.near.paymentFailed");
     if (state === "uncertain") return t("vault.near.notConfirmed");
-    return undefined;
+    return t("vault.near.sending");
   };
   const link = () => {
     const hash = props.payment.transactionHash;
@@ -66,14 +66,12 @@ function PaymentRecord(props: NearPaymentRecordCardProps & { state: NearPaymentS
     <UiBlockCard
       status={CARD_STATUS[props.state]}
       outcome={outcome()}
-      waiting={props.state === "sending"}
-      waitingLabel={t("vault.near.sending")}
       outcomeIcon={
         <Show when={props.state === "uncertain"}>
           <CircleAlert class="near-payment-alert" data-icon="inline-start" aria-hidden="true" />
         </Show>
       }
-      icon={<SiteIcon domain={props.payment.domain} class="ui-block-logo" />}
+      logo={<SiteIcon domain={props.payment.domain} class="ui-block-logo" />}
       title={t(TITLE[props.state], { amount: `${props.payment.amount} ${props.payment.symbol}` })}
       subtitle={`${props.payment.domain} · ${props.payment.reason}`}
     >

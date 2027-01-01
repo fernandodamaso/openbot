@@ -14,6 +14,7 @@ import type { McpInstallRequest, McpInstallServer } from "@openbot/contracts/mcp
 import type { AppTextKey } from "@openbot/i18n";
 import { DEFAULT_GENERAL_SETTINGS, type GeneralSettingsValue } from "@openbot/ui/features/settings/app-settings";
 import type { MobileInstallRequest } from "@openbot/ui/features/settings/MobileConnectDialogs";
+import type { SpotlightOptions } from "@openbot/ui/spotlight";
 import { currentText } from "@openbot/ui/text";
 import { createEffect, createSignal, flush, onSettled } from "solid-js";
 import { isActionSoundEnabled, readActionSoundTheme, setActionSoundChoice } from "../../action-sounds";
@@ -41,6 +42,7 @@ import type { SettingsTab } from "./settings-tabs";
 interface AppSettingRowRequest {
   tab: SettingsTab;
   anchor: AppTextKey;
+  suggestedBy: SpotlightOptions | undefined;
   nonce: number;
 }
 
@@ -460,8 +462,8 @@ const Settings = createSimpleContext({
       setSkillsMarketplaceOpen(true);
     }
 
-    function openAppSettingRow(tab: SettingsTab, anchor: AppTextKey): void {
-      setAppSettingRowRequest({ tab, anchor, nonce: ++appSettingRowNonce });
+    function openAppSettingRow(tab: SettingsTab, anchor: AppTextKey, suggestedBy?: SpotlightOptions): void {
+      setAppSettingRowRequest({ tab, anchor, suggestedBy, nonce: ++appSettingRowNonce });
       setAppSettingsTab(undefined);
       flush();
       openAppSettings(undefined, tab);

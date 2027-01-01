@@ -17,7 +17,7 @@ import type { LeftProgramAtQuit } from "../src/backend/agent/restart-stops";
 import type { BackgroundMoveCause, QuietBackgroundRelease } from "../src/backend/agent-client";
 import { lowMemoryStopText } from "../src/backend/host-memory";
 import type { AppServerNotification } from "../src/backend/protocol";
-import { DesktopMemory, windowsPressure } from "../src/main/desktop-memory";
+import { DesktopMemory, freeMemoryPressure } from "../src/main/desktop-memory";
 import { readJsonLines } from "./complete-lines";
 import { ClaudeStandIn } from "./provider-fakes/agent-stand-in";
 import { claudeProgram } from "./provider-fakes/claude-program";
@@ -336,9 +336,8 @@ try {
   });
 
   await sample("normal");
-  step("normal memory asks for no quiet release and sets no turn limit", () => {
+  step("normal memory asks for no quiet release", () => {
     assert.equal(quietReleases, 0);
-    assert.equal(memory.turnLimit(), null);
     assert.deepEqual(live(), [first.pid]);
   });
 
@@ -567,6 +566,8 @@ try {
   );
   await waitFor("the reporter's first turn", () => idle(reporter.id));
   await runCauseEffect(agents.updateAgent({ agentId: reporter.id, allowAutomation: true }));
+  const readings = setInterval(() => void Effect.runPromise(memory.tick()), 500);
+  readings.unref();
   const linkedRun = async (name: string) => {
     const routine = agents.createRoutine({
       agentId: reporter.id,
@@ -838,6 +839,7 @@ try {
     assert.ok(!laterPrompt.line.includes(LOST_WORK), "The note comes only once.");
   });
 
+  clearInterval(readings);
   await sample("critical");
   await sample("normal");
   step("normal memory ends the hold at once", () => {
@@ -855,7 +857,7 @@ try {
 
   const MIB = 1024 * 1024;
   const sampleWindows = async (freeMib: number, secondsLater = 5) => {
-    pressure = windowsPressure(freeMib * MIB);
+    pressure = freeMemoryPressure(freeMib * MIB);
     clock += secondsLater * 1_000;
     await Effect.runPromise(memory.tick());
   };

@@ -4,6 +4,7 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "Estás editando un mensaje en cola. Guarda o cancela la edición para que se ejecute.",
   "composer.queueEdit.cancel": "Cancelar edición",
+  "composer.queueEdit.discardBody": "Estás editando otro mensaje en cola. Se perderán sus cambios no guardados.",
   "composer.feedbackFix.body":
     "Corrigiendo el informe #{number}. Envía la solicitud o cancela para dejar el informe como está.",
   "composer.feedbackFix.cancel": "Cancelar",
@@ -184,6 +185,7 @@ export const messages = {
   "composer.voice.prepareFailed": "No se pudo preparar el modelo de voz. Vuelve a intentarlo.",
   "composer.voice.noSpeechRecorded": "No se grabó ninguna voz.",
   "composer.voice.noSpeechDetected": "No se detectó ninguna voz.",
+  "composer.voice.notUnderstood": "Perdona, no te he entendido. Repítelo, por favor.",
   "composer.voice.otherLanguageOffer":
     "El dictado instala inglés y tu idioma elegido de forma predeterminada. Si hablaste en otro idioma, selecciónalo para instalar su paquete ({size}).",
   "composer.voice.transcriptTooShort": "Solo se transcribió una pequeña parte de esta grabación.",
@@ -204,6 +206,7 @@ export const messages = {
   "composer.error.changeModel": "No se pudo cambiar el modelo. Vuelve a intentarlo.",
   "composer.error.changeEffort": "No se pudo cambiar el esfuerzo. Vuelve a intentarlo.",
   "composer.error.changeFastMode": "No se pudo cambiar el modo rápido. Vuelve a intentarlo.",
+  "composer.error.changeDaybreak": "No se pudo cambiar Daybreak. Vuelve a intentarlo.",
   "composer.fastMode.confirmTitle": "¿Activar el modo rápido?",
   "composer.fastMode.confirmDescription":
     "Claude responde más rápido, pero cada token cuesta más. Con una suscripción de Claude, el modo rápido siempre usa créditos de uso, aunque a tu plan le quede uso.",
@@ -249,6 +252,15 @@ export const messages = {
   "composer.picker.section.tabs": "Pestañas del navegador",
   "composer.picker.section.threads": "Hilos",
   "composer.picker.section.messages": "En mensajes",
+  "composer.runner.label": "Se ejecuta en",
+  "composer.runner.menu": "Ordenador de este chat",
+  "composer.runner.copying": "Copiando archivos {done}/{total}",
+  "composer.runner.offline": "Sin conexión",
+  "composer.runner.update": "Necesita actualizarse",
+  "composer.runner.off": "No es un runner",
+  "composer.runner.noProvider": "Sin proveedor de IA",
+  "composer.runner.removed": "Ordenador eliminado",
+  "composer.runner.changeFailed": "No se pudo cambiar el ordenador.",
   "composer.token.tab": "Pestaña del navegador {name}",
   "composer.token.thread": "Hilo {name}",
   "composer.token.unavailableTab": "Pestaña del navegador cerrada {name}",

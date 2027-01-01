@@ -1,40 +1,18 @@
 import type { Href } from "expo-router";
-import { useCallback, useMemo, useSyncExternalStore } from "react";
 import type { MobileAgentActivity } from "@/features/workspace/model/agent-activity";
-import { useChannelSubscription } from "./use-channels";
-
-export function useWaitingChannel(
-  activity: MobileAgentActivity | undefined,
-  serverId: string,
-): { id: string; name: string } | null {
-  const { channelStore, subscribe } = useChannelSubscription(serverId);
-  const threadId = activity?.phase === "waiting" ? (activity.threadId ?? null) : null;
-  const select = useCallback(() => {
-    if (!threadId) return "";
-    const channel = channelStore
-      .get(serverId)
-      .channels.find((item) => !item.archived && item.threads?.some((thread) => thread.threadId === threadId));
-    return channel ? `${channel.id}\n${channel.name}` : "";
-  }, [channelStore, serverId, threadId]);
-  const key = useSyncExternalStore(subscribe, select);
-  return useMemo(() => {
-    if (!key) return null;
-    const [id = "", ...name] = key.split("\n");
-    return { id, name: name.join("\n") };
-  }, [key]);
-}
 
 export function waitingChannelHref(
-  channelId: string,
+  channel: { id: string; sideThreadId: string | null },
   serverId: string,
   agentId: string,
-  activity: MobileAgentActivity,
+  activity: Pick<MobileAgentActivity, "phase" | "reason">,
 ): Href {
-  return {
-    pathname: "/channel/[channelId]",
-    params:
-      activity.phase === "waiting" && activity.reason === "question"
-        ? { channelId, serverId, questionAgentId: agentId }
-        : { channelId, serverId },
-  };
+  const question =
+    activity.phase === "waiting" && activity.reason === "question" ? { questionAgentId: agentId } : undefined;
+  if (channel.sideThreadId)
+    return {
+      pathname: "/channel-thread/[threadId]",
+      params: { threadId: channel.sideThreadId, channelId: channel.id, serverId, ...question },
+    };
+  return { pathname: "/channel/[channelId]", params: { channelId: channel.id, serverId, ...question } };
 }

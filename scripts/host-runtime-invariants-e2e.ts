@@ -36,6 +36,7 @@ import { OpenBotDatabase } from "../src/backend/openbot-database";
 import type { ResponseDecoder } from "../src/backend/protocol";
 import { providerSync } from "../src/backend/provider-client-effects";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
+import { DesktopMemory, freeMemoryPressure } from "../src/main/desktop-memory";
 import { type E2eStep, makeStep } from "./e2e-report";
 import type { AgentClientEvents } from "./provider-fakes/agent-stand-in";
 import { idleAgentBrowser } from "./provider-fakes/host";
@@ -993,6 +994,153 @@ async function testSlotWaiterRegistersMemoryHold(): Promise<void> {
   });
 }
 
+async function testDesktopPacesAgentStarts(): Promise<void> {
+  await withFakeEnv(async ({ dir }) => {
+    const GIB = 1024 ** 3;
+    const MIB = 1024 ** 2;
+    const NORMAL = 1;
+    const MAC_WARNING = 2;
+    const userData = join(dir, "u-pace");
+    const database = new OpenBotDatabase(userData);
+    const store = new AgentStore(userData, join(dir, "home"), database);
+    const mailbox = new MailboxStore(userData, store.sharedRoot, database);
+    const accounts = new ProviderAccountStore(join(userData, "accounts.json"), join(userData, "accounts"));
+    await runCauseEffect(store.initialize());
+    await runCauseEffect(mailbox.initialize());
+    await runCauseEffect(accounts.load());
+    const hub = new FakeProviderHub();
+    let pressure: number | null = NORMAL;
+    let clock = 0;
+    let chosen: number | "unlimited" | null = null;
+    const memoryErrors: string[] = [];
+    const memoryOf = (totalBytes: number) =>
+      new DesktopMemory({
+        onError: (message) => memoryErrors.push(message),
+        readPressure: Effect.suspend(() =>
+          pressure === null ? Effect.fail(new Error("No reading.")) : Effect.succeed(pressure),
+        ),
+        totalBytes,
+        now: () => clock,
+      });
+    assert.deepEqual(
+      [4, 8, 16, 48, 512].map((gib) => memoryOf(gib * GIB).turnLimit()),
+      [4, 8, 16, 48, 128],
+      "more memory lets more turns run",
+    );
+    const memory = memoryOf(8 * GIB);
+    const read = async (next: number | null, secondsLater = 5) => {
+      pressure = next;
+      clock += secondsLater * 1_000;
+      await Effect.runPromise(memory.tick());
+    };
+    const service = new AgentService({
+      store,
+      mailbox,
+      browser: idleAgentBrowser,
+      providerAccounts: accounts,
+      preferredProvider: "codex",
+      offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+      credentials: { ...NO_PROVIDER_CREDENTIALS },
+      hostMemory: memory,
+      hostTurnLimits: { turnLimit: () => chosen, agentTaskLimit: () => 3 },
+      clientFactory: (provider) => new FakeProviderClient(provider, "0.160.1", hub),
+    });
+    const agentIds: string[] = [];
+    const ask = async (number: number) => {
+      const asker = agentIds[0];
+      const recipient = agentIds[number];
+      assert.ok(asker && recipient);
+      await runCauseEffect(
+        mailbox.enqueue({
+          sender: { kind: "agent", agentId: asker },
+          recipientAgentIds: [recipient],
+          text: `ASK-${number}.`,
+          replyToMessageId: null,
+          expectsReply: false,
+        }),
+      );
+    };
+    const started = () =>
+      hub.startedByPrompt.map((turn) => /(?:ASK|PERSON)-\d+/u.exec(turn.prompt)?.[0] ?? turn.prompt);
+    const settledAt = async (label: string, count: number) => {
+      await waitFor(label, () => hub.startedByPrompt.length >= count, 10_000);
+      await new Promise((done) => setTimeout(done, 150));
+      assert.equal(hub.startedByPrompt.length, count, `${label}: ${started().join(", ")}`);
+    };
+    const waitingHolds = () => {
+      const queues = agentIds.map((agentId) => service.listQueue(agentId));
+      return queues
+        .filter((queue) => queue.deliveries.some((delivery) => delivery.status === "queued"))
+        .map((queue) => queue.hold?.reason ?? null);
+    };
+    try {
+      await runCauseEffect(service.initialize());
+      for (let index = 0; index < 14; index += 1) {
+        const agent = await runCauseEffect(
+          store.createAgent({ name: `Pace ${index}`, description: "Works", avatarSeed: `p${index}`, avatarHue: null }),
+        );
+        await runCauseEffect(store.updateAgent({ agentId: agent.id, provider: "codex", model: "gpt-6.3-astra" }));
+        agentIds.push(agent.id);
+      }
+      for (let number = 1; number <= 6; number += 1) {
+        await ask(number);
+        await new Promise((done) => setTimeout(done, 5));
+      }
+      service.turnLimitsChanged();
+      await settledAt("four agents start before the next memory reading", 4);
+      assert.deepEqual(waitingHolds(), [null, null], "a wait for the next memory reading shows no limit");
+
+      const announced: string[] = [];
+      service.on("event", (event) => {
+        if (event.type === "queue-changed" && event.snapshot.hold) announced.push(event.snapshot.hold.reason);
+      });
+      chosen = 5;
+      await runCauseEffect(service.sendMessage({ agentId: agentIds[7] ?? "", text: "PERSON-7" }));
+      await settledAt("the message of a person does not wait for a memory reading", 5);
+      await read(NORMAL);
+      await settledAt("a chosen limit stays full after a memory reading", 5);
+      assert.deepEqual(announced, ["turn-limit", "turn-limit"], "each waiting chat gets the reason one time");
+      chosen = null;
+
+      await read(freeMemoryPressure(300 * MIB));
+      await settledAt("no agent starts after a reading of critical memory", 5);
+      assert.deepEqual(waitingHolds(), ["server-busy", "server-busy"]);
+      await read(null);
+      await settledAt("one failed reading does not end critical memory", 5);
+
+      await read(null, 40);
+      await settledAt("the next agents start when readings fail for 30 seconds after critical memory", 7);
+      await read(NORMAL);
+
+      await ask(8);
+      await ask(9);
+      service.turnLimitsChanged();
+      await settledAt("the eighth turn fills a computer with 8 GB", 8);
+      await read(MAC_WARNING);
+      await settledAt("a memory reading does not go above the automatic limit", 8);
+      assert.deepEqual(waitingHolds(), ["server-busy"]);
+
+      chosen = "unlimited";
+      service.turnLimitsChanged();
+      await settledAt("a chosen limit replaces the automatic limit, also on a macOS memory warning", 9);
+
+      await ask(10);
+      await ask(11);
+      await ask(12);
+      await ask(13);
+      service.turnLimitsChanged();
+      await settledAt("no chosen limit still starts four agents for each reading", 12);
+      await read(null);
+      await settledAt("a failed reading holds no work", 13);
+      assert.deepEqual(memoryErrors, ["This computer could not read its memory pressure."]);
+      assert.equal(new Set(started()).size, 13, "each message starts one turn");
+    } finally {
+      await runCauseEffect(service.stop()).catch(() => undefined);
+      database.close();
+    }
+  });
+}
+
 async function testLateItemCompletedCopyOnWriteDigest(): Promise<void> {
   await withFakeEnv(async ({ dir }) => {
     const userData = join(dir, "u-late");
@@ -1109,6 +1257,7 @@ try {
   await step("drain-slot-waiter-provider-hold", testProviderHoldWaiterStarvation);
   await step("drain-slot-waiter-one-turn-multilane", testOneTurnMultiLaneWaiterStarvation);
   await step("drain-slot-waiter-memory-hold", testSlotWaiterRegistersMemoryHold);
+  await step("desktop-paces-agent-starts", testDesktopPacesAgentStarts);
   await step("late-item-completed-cow-digest", testLateItemCompletedCopyOnWriteDigest);
   await step("cached-snapshot-completed-to-active", testCachedSnapshotCompletedToActiveTransition);
   report.passed = true;

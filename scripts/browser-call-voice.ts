@@ -12,6 +12,7 @@ import {
   meetModelChoices,
   parseMeetModelRequest,
 } from "@openbot/contracts/ipc";
+import { PARAKEET_ULTRA_MODEL_DIRECTORY } from "@openbot/contracts/speech-models";
 import { TINYASR_MODEL_DIRECTORY } from "@openbot/contracts/tinyasr-models";
 import { decodeVoiceServerWav } from "@openbot/contracts/voice-server";
 import { Effect, Fiber } from "effect";
@@ -80,16 +81,17 @@ export async function checkMeetSpeech(root: string) {
     resourcesRoot: resolve(".openbot-build/voice"),
     modelDirectories: {
       tinyasr: resolve(".openbot-build/voice", TINYASR_MODEL_DIRECTORY),
-      "parakeet-tdt-0.6b-v3": resolve(".openbot-build/voice/model"),
+      "parakeet-tdt-0.6b-v3": join(root, "parakeet"),
       "parakeet-unified-en-0.6b": join(root, "unified"),
       "bark-3.0-plus": join(root, "bark"),
       "whisper-turbo": join(root, "whisper"),
       "cohere-transcribe-03-2026": join(root, "cohere"),
-      "parakeet-ultra": join(root, "ultra"),
+      "parakeet-ultra": resolve(".openbot-build/voice", PARAKEET_ULTRA_MODEL_DIRECTORY),
       "qwen3-asr-0.6b": join(root, "qwen"),
       "sense-voice-small": join(root, "sense"),
       "zipformer-thai": join(root, "zipformer"),
       "lomasub-open": join(root, "lomasub"),
+      "cohere-transcribe-2-nano": join(root, "cohere-nano"),
     },
     apiKeys,
     fetch: fetcher,

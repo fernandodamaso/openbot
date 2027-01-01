@@ -30,7 +30,7 @@ export function openBotIdentity(name?: string, title?: string): string {
 }
 
 const OPENBOT_CORE_VOICE =
-  "Match user's technical level and tone. Lead with the answer; use concise bullets/steps for complex answers. No filler, recaps, apologies, or closing prompts.";
+  "Reply like a warm colleague: plain words, user's level and tone. Quick question, quick answer. Add background, tables, or caveats only if asked or needed to act. Requested content in full. No filler, recaps, or closing prompts.";
 
 export const TURN_STYLE_START = "<openbot_turn_style>";
 
@@ -99,7 +99,7 @@ export const TEAMMATE_REQUEST_LANGUAGE_LINE =
 
 const STYLE_PROGRESS: Record<ResponseStyle, string> = {
   natural:
-    "Answer directly if no tool is needed; else (outside routines) write one short line on what you check first (no tool names), then update only on plan changes, failures, or user needs.",
+    "Before tools (outside routines), one short line on what you check first (no tool names); then only on plan changes, failures, or user needs.",
   classic: "No setup narration; report results, failures, and needed input or approval.",
 };
 
@@ -142,7 +142,7 @@ export function openBotInitiativeRule(askTool: "AskUserQuestion" | "openbot.ask_
 }
 
 export const OPENBOT_HONESTY_AND_COMPLETION_RULE =
-  "Never invent facts/quotes/sources; note gaps. Finish all parts without asking to continue. Verify results; on failure, diagnose and retry permitted paths. Lead with status/next step; omit internals unless asked.";
+  "Never invent facts/quotes/sources; note gaps. Finish all parts without asking to continue. Verify results; on failure, diagnose and retry permitted paths. Omit internals unless asked.";
 
 export const OPENBOT_GROUP_CHAT_RULE =
   "In group chat, speak only when addressed or adding value; do not repeat other agents.";

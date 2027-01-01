@@ -1,12 +1,16 @@
 import type { FollowUpChange } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import {
+  earlierFollowUpMessage,
   type FollowUpGroup,
   type FollowUpListRow,
+  type FollowUpMessage,
   type FollowUpMove,
   type FollowUpView,
   followUpCheckBack,
   followUpDateFormat,
+  followUpMessage,
   followUpMove,
+  followUpOrigin,
   followUpSnoozeText,
   followUpTopicTime,
   movedFollowUp,
@@ -119,7 +123,7 @@ function FollowUpEntry({ expanded, onToggle, ...props }: EntryProps & { expanded
     followUpCheckBack(item) ? t("followUps.checkBack") : null,
     open ? followUpTopicTime(props.row, t, format) : t(item.state === "done" ? "common.done" : "followUps.dismissed"),
     open ? snoozed : null,
-    snapshot.agents.find((entry) => entry.id === item.agentId)?.name,
+    followUpOrigin(item, snapshot.agents),
     serverName,
   ]
     .filter(Boolean)
@@ -147,18 +151,20 @@ function FollowUpEntry({ expanded, onToggle, ...props }: EntryProps & { expanded
 function EntryDetails({ row, pending, change }: EntryProps) {
   const { t, format, sourceText } = useText();
   const { item, snapshot, serverId } = row;
-  const { id, agentId, previous } = item;
+  const { id, agentId } = item;
+  const previous = earlierFollowUpMessage(item);
   const open = item.state === "open";
   const reason = item.source === "github" ? sourceText(item.reason) : item.reason;
   const showReason = (open || !previous) && reason !== item.evidence && reason !== item.title;
   const date = (at: string) => format.date(new Date(at), followUpDateFormat(at, snapshot.settings.timezone));
-  const openSource = (messageId: string | null) =>
-    messageId
-      ? () =>
-          router.dismissTo({
-            pathname: "/chat/[agentId]",
-            params: { agentId, serverId, messageId, focusAt: String(Date.now()) },
-          })
+  const openSource = (message: FollowUpMessage | null) =>
+    message
+      ? () => {
+          const { channelId, messageId } = message;
+          const params = { serverId, messageId, focusAt: String(Date.now()) };
+          if (channelId) router.dismissTo({ pathname: "/channel/[channelId]", params: { ...params, channelId } });
+          else router.dismissTo({ pathname: "/chat/[agentId]", params: { ...params, agentId } });
+        }
       : undefined;
   function more(action: string) {
     if (action === "edit") router.push({ pathname: "/settings/proactivity-edit", params: { serverId, id } });
@@ -173,13 +179,13 @@ function EntryDetails({ row, pending, change }: EntryProps) {
         <FollowUpEvidence
           text={previous.evidence}
           caption={`${t("followUps.earlier")} · ${date(previous.sourceAt)}`}
-          onOpen={openSource(previous.messageId)}
+          onOpen={openSource(previous.message)}
         />
       ) : null}
       <FollowUpEvidence
         text={item.evidence}
         caption={previous ? `${t("followUps.latest")} · ${date(item.sourceAt)}` : date(item.sourceAt)}
-        onOpen={openSource(item.messageId)}
+        onOpen={openSource(followUpMessage(item))}
       />
       {item.draft ? <FollowUpDraft text={item.draft} /> : null}
       <View className="flex-row flex-wrap items-center gap-2">

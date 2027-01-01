@@ -115,6 +115,7 @@ export const messages = {
   "agentSettings.groups.brain": "두뇌",
   "agentSettings.groups.knows": "아는 것",
   "agentSettings.groups.does": "하는 일",
+  "agentSettings.groups.browser": "브라우저",
   "agentSettings.groups.rules": "규칙",
   "agentSettings.saveFailed": "에이전트 설정을 저장할 수 없어요.",
   "agentSettings.voice.title": "음성",
@@ -158,6 +159,7 @@ export const messages = {
   "agentSettings.avatar.style": "아바타 스타일",
   "agentSettings.avatar.stylePlush": "봉제 인형",
   "agentSettings.avatar.styleFlat": "플랫",
+  "agentSettings.avatar.styleGlow": "글로우",
   "agentSettings.avatar.shapes": "아바타 모양",
   "agentSettings.avatar.shapeOption": "모양 {number}",
   "agentSettings.avatar.eyes": "눈",
@@ -308,6 +310,19 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "http:// 또는 https:// 서버 주소를 입력하세요.",
   "agentSettings.memorySource.bankInvalid": "메모리 뱅크 이름을 더 짧게 입력하세요.",
   "agentSettings.memorySource.readFailed": "메모리 설정을 읽지 못했어요.",
+  "agentSettings.browserComputer.label": "내 컴퓨터로 탐색",
+  "agentSettings.browserComputer.memberLabel": "멤버의 컴퓨터로 탐색",
+  "agentSettings.browserComputer.off":
+    "에이전트가 서버에서 탐색해요. 켜면 OpenBot이 열려 있는 동안 이 서버의 모든 에이전트가 이 컴퓨터의 인터넷 연결로 탐색해요.",
+  "agentSettings.browserComputer.online":
+    "{computer}: 온라인이에요. 이 서버의 모든 에이전트가 이 컴퓨터를 통해 탐색해요.",
+  "agentSettings.browserComputer.offline":
+    "{computer}: 오프라인이에요. 다시 온라인이 될 때까지 에이전트가 서버에서 탐색해요.",
+  "agentSettings.browserComputer.desktopOnly":
+    "에이전트가 서버에서 탐색해요. 내 컴퓨터를 사용하려면 OpenBot 데스크톱 앱에서 켜세요.",
+  "agentSettings.browserComputer.ownProxy":
+    "이 브라우저 프로필에는 자체 프록시 {proxy}이(가) 있어요. 컴퓨터를 사용하지 않아요.",
+  "agentSettings.browserComputer.failed": "브라우저 연결을 변경할 수 없어요.",
   "agentSettings.browserProfile.label": "브라우저 프로필",
   "agentSettings.browserProfile.shared": "공유",
   "agentSettings.browserProfile.agent": "이 에이전트만",

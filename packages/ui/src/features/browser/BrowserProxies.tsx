@@ -50,6 +50,7 @@ export interface BrowserProxyDraft {
 export interface BrowserProfileProxies {
   list: readonly BrowserProxySummary[];
   computers: readonly BrowserProxyComputer[];
+  serverComputerMemberId?: string | undefined;
   sharing?: boolean | undefined;
   onSave: (draft: BrowserProxyDraft) => Promise<void>;
   onDelete: (proxyId: string, profileIds: readonly string[]) => Promise<void>;
@@ -378,6 +379,7 @@ export function BrowserProxyList(props: {
             {(computer) => (
               <BrowserComputerRow
                 computer={computer}
+                allAgents={computer.memberId === props.proxies.serverComputerMemberId}
                 sharing={computer.mine ? props.proxies.sharing : undefined}
                 disabled={props.disabled}
                 mount={props.mount}
@@ -395,6 +397,7 @@ export function BrowserProxyList(props: {
 
 function BrowserComputerRow(props: {
   computer: BrowserProxyComputer;
+  allAgents: boolean;
   sharing: boolean | undefined;
   disabled: boolean;
   mount: HTMLElement | undefined;
@@ -415,7 +418,9 @@ function BrowserComputerRow(props: {
         <ItemDescription>
           {t("browser.proxies.computerSummary", {
             state: props.computer.online ? t("browser.proxies.online") : t("browser.proxies.offline"),
-            profiles: t("browser.proxies.profiles", { count: props.computer.profileIds.length }),
+            profiles: props.allAgents
+              ? t("browser.proxies.allAgents")
+              : t("browser.proxies.profiles", { count: props.computer.profileIds.length }),
           })}
         </ItemDescription>
       </ItemContent>

@@ -30,7 +30,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { type DynamicToolResult, getString, TEXT_ONLY_MODEL_IMAGE_NOTE } from "../src/backend/protocol";
 import { hiddenCodeFieldPage, runHiddenCodeFieldScenario } from "./browser-hidden-code-field";
 import { answerLateDraw, runLateDrawScenario } from "./browser-late-draw";
-import { runPagePartProxyScenario } from "./browser-page-part-proxy";
+import { runEveryProfileComputerScenario, runPagePartProxyScenario } from "./browser-page-part-proxy";
 import { runPickerFieldScenario } from "./browser-picker-fields";
 import { runSecretHandoffScenario } from "./browser-secret-smoke";
 import { answerSiteData, runSiteDataRestartScenario, runSiteDataScenario } from "./browser-site-data";
@@ -979,6 +979,7 @@ async function main(): Promise<void> {
           await runScreenshotFormatScenario(browser, origin, temporaryRoot);
         } else if (scenario === "page-part-proxy") {
           await runPagePartProxyScenario(temporaryRoot);
+          await runEveryProfileComputerScenario(temporaryRoot);
         } else if (scenario === "large-page") {
           await runLargePageScenario(browser, origin);
         } else {

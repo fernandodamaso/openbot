@@ -1,6 +1,7 @@
 import { Effect } from "effect";
 import {
   sendPendingHostCounts,
+  sinkCountWeight,
   TRUTH_COUNTER_SEND_MS,
   type TruthCounterBindings,
   truthCounterSink,
@@ -20,7 +21,9 @@ export function countObjectCall(
   const sink = truthCounterSink(bindings);
   if (!sink) return null;
   const kind = `object.${object}.${method}`;
-  pending.counts.set(kind, (pending.counts.get(kind) ?? 0) + 1);
+  const weight = sinkCountWeight(kind);
+  if (weight === 0) return null;
+  pending.counts.set(kind, (pending.counts.get(kind) ?? 0) + weight);
   if (pending.since === null) pending.since = now;
   if (now - pending.since < TRUTH_COUNTER_SEND_MS) return null;
   pending.since = now;

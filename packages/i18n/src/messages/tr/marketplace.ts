@@ -2790,6 +2790,17 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Yarın öğleden sonra Outlook takvimime 30 dakikalık bir proje toplantısı planla.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Henüz yanıt vermediğim takvim davetlerini göster.",
+  "marketplace.plugin.googleSearchConsole.tagline": "Arama performansı ve dizine ekleme",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Google Search Console ile ajanlar web sitelerinizin Google Arama'daki performansını okur. Ajanlar hesabınızdaki siteleri listeleyebilir, tıklamaları, gösterimleri, tıklama oranını ve ortalama konumu aramaya, sayfaya, ülkeye, cihaza veya tarihe göre okuyabilir ve Google'ın bir sayfayı dizine ekleyip eklemediğini kontrol edebilir. Ajanlar yalnızca okuyabilir: bir ayarı değiştiremez, site haritası gönderemez veya Google'dan bir sayfayı dizine eklemesini isteyemez. Her kullanıcı tarayıcıda kendi Google hesabına giriş yapar ve Google'ın onay ekranında erişime izin verir. OpenBot'un kendi Google giriş uygulaması olduğu için kullanıcının Google Cloud'da bir şey ayarlaması gerekmez. Bu raporlardaki aramaları başka kişiler yazar ve bir arama ajana yönelik talimatlar içerebilir, bu yüzden ajanın bunları okuduktan sonra ne yaptığını kontrol edin.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "Sitelerinizin arama performansı ve sayfa dizin durumu, salt okunur, tarayıcıyla giriş.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "Son 28 günde siteme en çok ziyaretçi getiren aramalar hangileri?",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "Sitemin hangi sayfaları geçen aya göre en çok Google tıklaması kaybetti?",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "Google'ın fiyatlandırma sayfamı dizine ekleyip eklemediğini kontrol et ve sorun varsa açıkla.",
   "marketplace.notion.sectionTitle": "OpenBot'u Notion'da kullan",
   "marketplace.notion.sectionDescription":
     "OpenBot ajanlarına Notion AI, sayfa yorumları ve görev veritabanlarından ulaş.",

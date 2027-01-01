@@ -49,6 +49,7 @@ const AgentActions = createSimpleContext({
       agentListSettled,
       setAgentList,
       agentSetupOpen,
+      setAgentSetupOpen,
       agentSetupDraft,
       setAgentSetupError,
       creatingAgent,
@@ -103,6 +104,7 @@ const AgentActions = createSimpleContext({
       try {
         const newAgent = addNewAgent(await requestNewAgent(submitted));
         openCreatedAgent(newAgent.id);
+        setAgentSetupOpen(false);
         if (firstOnJoinedServer && account)
           startFirstMorning({ accountId: account.id, serverId: server.id, agentId: newAgent.id });
         const properties = analyticsAgentProperties(newAgent.id);

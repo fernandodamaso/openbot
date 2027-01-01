@@ -8,6 +8,7 @@ import {
   emailReplyRecipient,
   hasEmailFormatting,
 } from "@openbot/contracts/ipc";
+import { senderName } from "../../model/email-model";
 
 const REPLY_PREFIX = /^re:\s/iu;
 
@@ -34,6 +35,7 @@ export function plainRef(ref: EmailMessageRef): EmailMessageRef {
 
 export interface ReplyTarget {
   to: string;
+  name: string;
   subject: string;
   replyTo: EmailMessageRef | null;
 }
@@ -44,6 +46,7 @@ export function replyTarget(messages: readonly EmailMessage[]): ReplyTarget {
   const person: EmailPerson | undefined = incoming ? emailReplyRecipient(incoming) : (last?.to[0] ?? last?.from);
   return {
     to: person?.address ?? "",
+    name: person ? senderName(person) : "",
     subject: replySubject(last?.subject ?? ""),
     replyTo: last ? plainRef(last.ref) : null,
   };

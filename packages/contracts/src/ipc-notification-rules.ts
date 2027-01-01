@@ -36,6 +36,7 @@ const AGENT_ID_LIMIT = 1000;
 
 export interface NotificationMute {
   until: number | null;
+  silent?: boolean;
 }
 
 export interface NotificationException {
@@ -53,6 +54,8 @@ export interface NotificationDefaults {
   awayAfterSeconds: number;
   updatedAt: number;
   onlyMyAgents?: boolean;
+  pausedUntil?: number;
+  phoneOff?: boolean;
 }
 
 export interface NotificationRules {
@@ -60,6 +63,7 @@ export interface NotificationRules {
   defaults: NotificationDefaults;
   exceptions: NotificationException[];
   otherMembersAgentIds?: string[];
+  pauses?: boolean;
 }
 
 export interface SetNotificationDefaultsInput {
@@ -102,8 +106,15 @@ function decodeMute(value: unknown): NotificationMute | null | undefined {
   if (value === null) return null;
   if (!isDynamicRecord(value)) return undefined;
   const until = value.until;
-  if (until === null) return { until: null };
-  return typeof until === "number" && Number.isSafeInteger(until) && until > 0 ? { until } : undefined;
+  const silent = value.silent;
+  if (silent !== undefined && typeof silent !== "boolean") return undefined;
+  const quiet = silent === undefined ? {} : { silent };
+  if (until === null) return { until: null, ...quiet };
+  return isTimestamp(until) ? { until, ...quiet } : undefined;
+}
+
+function isTimestamp(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value > 0;
 }
 
 function isAwaySeconds(value: unknown): value is number {
@@ -131,6 +142,8 @@ export function decodeNotificationDefaults(value: unknown): NotificationDefaults
   const awayAfterSeconds = value.awayAfterSeconds;
   const updatedAt = value.updatedAt;
   const onlyMyAgents = value.onlyMyAgents;
+  const pausedUntil = value.pausedUntil;
+  const phoneOff = value.phoneOff;
   if (
     !kinds ||
     typeof phoneOnlyWhenAway !== "boolean" ||
@@ -138,10 +151,20 @@ export function decodeNotificationDefaults(value: unknown): NotificationDefaults
     typeof updatedAt !== "number" ||
     !Number.isSafeInteger(updatedAt) ||
     updatedAt < 0 ||
-    (onlyMyAgents !== undefined && typeof onlyMyAgents !== "boolean")
+    (onlyMyAgents !== undefined && typeof onlyMyAgents !== "boolean") ||
+    (pausedUntil !== undefined && !isTimestamp(pausedUntil)) ||
+    (phoneOff !== undefined && typeof phoneOff !== "boolean")
   )
     return null;
-  return { kinds, phoneOnlyWhenAway, awayAfterSeconds, updatedAt, ...(onlyMyAgents ? { onlyMyAgents } : {}) };
+  return {
+    kinds,
+    phoneOnlyWhenAway,
+    awayAfterSeconds,
+    updatedAt,
+    ...(onlyMyAgents ? { onlyMyAgents } : {}),
+    ...(pausedUntil === undefined ? {} : { pausedUntil }),
+    ...(phoneOff === undefined ? {} : { phoneOff }),
+  };
 }
 
 export function isNotificationRules(value: unknown): value is NotificationRules {
@@ -149,6 +172,7 @@ export function isNotificationRules(value: unknown): value is NotificationRules 
     return false;
   const exceptions = value.exceptions;
   if (!Array.isArray(exceptions) || exceptions.length > NOTIFICATION_EXCEPTION_LIMIT) return false;
+  if (value.pauses !== undefined && typeof value.pauses !== "boolean") return false;
   const others = value.otherMembersAgentIds;
   if (others !== undefined && !(Array.isArray(others) && others.length <= AGENT_ID_LIMIT && others.every(isIdentifier)))
     return false;

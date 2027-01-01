@@ -38,7 +38,7 @@ export type BrowserProxyConnection =
       username: string | null;
       password: string | null;
     }
-  | { kind: "computer"; proxyId: string; memberId: string };
+  | { kind: "computer"; proxyId: string; memberId: string; everyProfile?: true };
 
 export interface BrowserProxyRow {
   scheme: BrowserProxyScheme;
@@ -88,6 +88,23 @@ export class BrowserProxyStore {
     const id = row?.proxy_id;
     if (typeof id !== "string") throw new Error("The computer proxy was not saved.");
     return { kind: "computer", id, memberId };
+  }
+
+  everyProfileComputer(): BrowserProxyComputerRecord | null {
+    const row = this.#database.connection
+      .prepare("SELECT proxy_id, member_id FROM browser_proxies WHERE every_profile = 1")
+      .get();
+    return typeof row?.proxy_id === "string" && typeof row.member_id === "string"
+      ? { kind: "computer", id: row.proxy_id, memberId: row.member_id }
+      : null;
+  }
+
+  setEveryProfileComputer(proxyId: string | null): void {
+    this.#database.connection.exec("UPDATE browser_proxies SET every_profile = 0 WHERE every_profile = 1");
+    if (proxyId === null) return;
+    this.#database.connection
+      .prepare("UPDATE browser_proxies SET every_profile = 1, updated_at = ? WHERE proxy_id = ? AND kind = 'computer'")
+      .run(new Date().toISOString(), proxyId);
   }
 
   moveComputer(memberId: string, nextMemberId: string): void {

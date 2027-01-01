@@ -23,6 +23,8 @@ export const messages = {
     "macOS のメッセージがその場所を隠しています。応答してから、もう一度指示してください。",
   "error.computerUse.backgroundDrag":
     "このウィンドウでドラッグするにはポインターを動かす必要があるため、操作を停止しました。",
+  "error.computerUse.protectedApp":
+    "OpenBot、パスワードマネージャー、ターミナル、システムの設定やツールは操作できません。この手順はご自身で行ってください。",
   "error.computerUse.limit": "タスクを一時停止しました。続行するには指示してください。",
   "error.computerUse.noDriver": "このコンピューターには Computer Use ドライバーがありません。",
   "error.computerUse.socketPathTooLong":

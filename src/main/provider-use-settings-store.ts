@@ -13,6 +13,7 @@ const ProviderUseFile = Schema.Struct({
   version: Schema.Literal(1),
   off: Schema.Array(Schema.Literals(AGENT_PROVIDERS.filter((provider) => provider !== "acp"))),
   installed: Schema.optional(Schema.Array(Schema.String)),
+  codexWithoutToolHost: Schema.optional(Schema.Array(Schema.String)),
 });
 const decodeProviderUseFile = Schema.decodeUnknownResult(ProviderUseFile);
 
@@ -25,6 +26,7 @@ export class ProviderUseSettingsStore {
   readonly #writes = Semaphore.makeUnsafe(1);
   #off: AgentProviderId[] = [];
   #installed: ManagedProviderId[] = [];
+  #codexWithoutToolHost: readonly string[] = [];
   #readOnly = false;
 
   constructor(path: string) {
@@ -39,6 +41,7 @@ export class ProviderUseSettingsStore {
           ? {
               off: [...decoded.success.off],
               installed: (decoded.success.installed ?? []).filter(isManagedProviderId),
+              codexWithoutToolHost: decoded.success.codexWithoutToolHost ?? [],
             }
           : null;
       }),
@@ -49,6 +52,7 @@ export class ProviderUseSettingsStore {
     } else if (result.success) {
       this.#off = result.success.off;
       this.#installed = result.success.installed;
+      this.#codexWithoutToolHost = result.success.codexWithoutToolHost;
       return;
     }
     this.#readOnly = true;
@@ -61,6 +65,22 @@ export class ProviderUseSettingsStore {
   installed(): readonly ManagedProviderId[] {
     return [...this.#installed];
   }
+
+  codexWithoutToolHost(): readonly string[] {
+    return this.#codexWithoutToolHost;
+  }
+
+  readonly setCodexWithoutToolHost = Effect.fn("ProviderUseSettings.setCodexWithoutToolHost")(function* (
+    this: ProviderUseSettingsStore,
+    identities: readonly string[],
+  ) {
+    return yield* this.#writes.withPermit(
+      Effect.gen({ self: this }, function* () {
+        yield* this.#write(this.#off, this.#installed, identities);
+        this.#codexWithoutToolHost = identities;
+      }).pipe(Effect.uninterruptible),
+    );
+  }).bind(this);
 
   readonly set = Effect.fn("ProviderUseSettings.set")(function* (
     this: ProviderUseSettingsStore,
@@ -92,12 +112,21 @@ export class ProviderUseSettingsStore {
     );
   }).bind(this);
 
-  #write(off: readonly AgentProviderId[], installed: readonly ManagedProviderId[]) {
+  #write(
+    off: readonly AgentProviderId[],
+    installed: readonly ManagedProviderId[],
+    codexWithoutToolHost = this.#codexWithoutToolHost,
+  ) {
     if (this.#readOnly)
       return Effect.fail(
         new PreferenceFileFailure({ cause: new Error(sourceText("error.provider.useSettingsReadOnly")) }),
       );
-    const file = installed.length > 0 ? { version: 1, off, installed } : { version: 1, off };
+    const file = {
+      version: 1,
+      off,
+      ...(installed.length > 0 ? { installed } : {}),
+      ...(codexWithoutToolHost.length > 0 ? { codexWithoutToolHost } : {}),
+    };
     return writePreferenceFile(this.#path, file, { createDirectory: true });
   }
 }

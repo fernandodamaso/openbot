@@ -28,6 +28,7 @@ export interface VoiceCallRequest {
   target: VoiceCallTarget;
   mode: VoiceCallMode;
   audio?: "watch";
+  fromShortcut?: boolean;
   startedAt: number;
 }
 
@@ -71,7 +72,7 @@ let sequence = 0;
 export function beginVoiceCall(
   target: VoiceCallTarget,
   mode: VoiceCallMode,
-  { owner, audio }: Pick<VoiceCallRequest, "owner" | "audio"> = {},
+  { owner, audio, fromShortcut }: Pick<VoiceCallRequest, "owner" | "audio" | "fromShortcut"> = {},
 ): void {
   const running = useVoiceCall.getState().live;
   if (running?.open && !running.exit) running.end();
@@ -86,6 +87,7 @@ export function beginVoiceCall(
       startedAt,
       ...(owner ? { owner } : {}),
       ...(audio ? { audio } : {}),
+      ...(fromShortcut ? { fromShortcut } : {}),
     },
     live: null,
     display: null,

@@ -192,6 +192,9 @@ export const messages = {
   "settings.busyMessage.title": "Agentlar ishlayotganda yoʻnaltirish",
   "settings.busyMessage.description":
     "Yangi xabarlar navbatga emas, agentning joriy ishiga qoʻshiladi. Buni bajara olmaydigan agentlar yangi xabarlarni navbatda saqlaydi. Agent boshqa agent soʻrovi ustida ishlayotganida xabaringiz navbatda kutadi.",
+  "settings.agentAvatarStyle.description":
+    "Barcha agentlar bir xil uslubda boʻlsa, yangi agentlar shu uslub bilan boshlanadi. Oʻz rasmi bor agentlar rasmini saqlab qoladi.",
+  "settings.agentAvatarStyle.changed": "Avatar uslubi oʻzgartirildi: {style}",
   "settings.agentDefaults.title": "Standart sozlamalar",
   "settings.agentDefaults.description":
     "Agent uchun alohida oʻzgartirmasangiz, agentlar ushbu standart sozlamalarga amal qiladi.",
@@ -288,8 +291,6 @@ export const messages = {
   "settings.permissions.title": "Ruxsatlar",
   "settings.notifications.whatYouHear": "Nimalar haqida xabardor boʻlasiz",
   "settings.notifications.allDevices": "Barcha qurilmalarim",
-  "settings.notifications.thisComputer": "Ushbu kompyuter",
-  "settings.notifications.thisBrowser": "Ushbu brauzer",
   "settings.notificationMatrix.muteOptions": "{name} uchun ovozni oʻchirish parametrlari",
   "settings.notificationMatrix.levelsOf": "{name} bildirishnomalari",
   "settings.notificationMatrix.levelAll": "Barchasi",
@@ -304,93 +305,74 @@ export const messages = {
   "settings.notificationMatrix.updateServer": "Agentlarni tanlash uchun ushbu serverda OpenBot dasturini yangilang",
   "settings.notificationMatrix.loading": "Agentlar yuklanmoqda…",
   "settings.notificationMatrix.loadFailed": "Ushbu server agentlarini yuklab boʻlmadi.",
-  "settings.notificationRules.defaultsDescription":
-    "Oʻzingiz xohlagan har bir bildirishnoma turini yoqing. Bu barcha serverlar, agentlar va kanallar uchun standart sozlamadir.",
+  "settings.notifications.soundAndPreview": "Ovoz va oldindan koʻrish",
+  "settings.notificationRules.notifyAbout": "Menga xabar berilsin",
+  "settings.notificationRules.notifyAboutDetail": "Bu hamma narsaga, barcha qurilmalaringizda amal qiladi.",
+  "settings.notificationRules.pausedDetail": "{state}. Ungacha hech narsa kelmaydi.",
+  "settings.notificationRules.levelAllDetail": "Javoblar, natijalar, xabarlar va agentga men kerak boʻlganda",
+  "settings.notificationRules.levelNothingDetail": "Quyidagi istisnolardan tashqari jim",
+  "settings.notificationRules.chooseKinds": "Turlarni tanlash",
+  "settings.notificationRules.chooseKindsDetail": "Har bir bildirishnoma turini yoqish yoki oʻchirish",
+  "settings.notificationRules.kindCount": "{total} turdan {on} tasi",
+  "settings.notificationRules.exceptionsDescription":
+    "Faqat boshqacha boʻlishi kerak boʻlgan server, agent yoki kanal uchun.",
+  "settings.notificationRules.removeFor": "{name} uchun istisnoni olib tashlash",
+  "settings.notificationRules.searchTargets": "Server, agent va kanallarni qidirish",
+  "settings.notificationRules.updateForPause":
+    "{servers} da OpenBot’ni yangilang. Ungacha bu tanlov u yerda toʻliq ishlamaydi.",
+  "settings.notificationRules.phoneTitle": "Telefon va soat",
+  "settings.notificationRules.phoneDetail":
+    "Telefon ovozi, oldindan koʻrish va jonli faoliyatlarni telefon ilovasida sozlang.",
+  "settings.notificationRules.phoneSend": "Telefonim va soatimga yuborish",
+  "settings.notificationRules.phoneAlways": "Har doim",
+  "settings.notificationRules.phoneNever": "Hech qachon",
+  "settings.notificationRules.phoneAfterSeconds": {
+    one: "{count} soniya yoʻqlikdan keyin",
+    other: "{count} soniya yoʻqlikdan keyin",
+  },
+  "settings.notificationRules.phoneAfterMinutes": {
+    one: "{count} daqiqa yoʻqlikdan keyin",
+    other: "{count} daqiqa yoʻqlikdan keyin",
+  },
+  "settings.notificationRules.phoneAwayDetail":
+    "Kompyuterdan foydalanayotganingizda jim. Undan uzoqlashganingizda bildirishnoma keladi.",
+  "settings.notificationRules.phoneAlwaysDetail": "Kompyuteringiz bilan bir vaqtda.",
+  "settings.notificationRules.phoneNeverDetail": "Telefon va soatingiz jim turadi.",
+  "settings.desktopNotifications.off": "Bu kompyuterda oʻchirilgan.",
+  "settings.desktopNotifications.turnOn": "Yoqish",
+  "settings.notificationRules.showMore": { one: "Yana {count} ta koʻrsatish", other: "Yana {count} ta koʻrsatish" },
   "settings.notificationRules.groupNeedsMe": "Agentga men kerak boʻlganimda",
   "settings.notificationRules.groupUpdates": "Yangilanishlar",
-  "settings.notificationRules.groupAgents": "Agentlar",
   "settings.notificationRules.onlyMyAgents": "Faqat mening agentlarim",
   "settings.notificationRules.onlyMyAgentsDetail":
     "Rol faqat boshqa aʼzolarga beradigan agentlar ovozini oʻchirish. Bu ularning savollari va tasdiqlashlarini ham oʻchiradi.",
   "settings.notificationRules.kindInput": "Savollar",
-  "settings.notificationRules.kindInputDetail": "Agent sizdan biror narsa soʻraydi va kutadi.",
   "settings.notificationRules.kindApproval": "Tasdiqlashlar",
-  "settings.notificationRules.kindApprovalDetail": "Agent buyruqqa ruxsat berishingizni kutadi.",
   "settings.notificationRules.kindSignIn": "Kirish soʻrovlari",
-  "settings.notificationRules.kindSignInDetail": "Provayder yoki sayt kirishingizni talab qiladi.",
   "settings.notificationRules.kindBrowser": "Brauzerni topshirish",
-  "settings.notificationRules.kindBrowserDetail": "Agent biror qadam uchun brauzerni sizga topshiradi.",
   "settings.notificationRules.kindReply": "Vazifa javoblari",
-  "settings.notificationRules.kindReplyDetail": "Agent vazifani tugatadi va javob beradi.",
   "settings.notificationRules.kindFailed": "Xatoliklar",
-  "settings.notificationRules.kindFailedDetail": "Vazifa xato sababli toʻxtaydi.",
   "settings.notificationRules.kindWorkflow": "Muntazam vazifa natijalari",
-  "settings.notificationRules.kindWorkflowDetail": "Muntazam vazifa yoki ish jarayoni yakunlanadi.",
   "settings.notificationRules.kindChannel": "Kanal xabarlari",
-  "settings.notificationRules.kindChannelDetail": "Siz qoʻshilgan kanalda yangi xabar.",
   "settings.notificationRules.kindThread": "Tarmoq javoblari",
-  "settings.notificationRules.kindThreadDetail": "Siz kuzatayotgan yon tarmoqda javob.",
   "settings.notificationRules.exceptions": "Istisnolar",
-  "settings.notificationRules.exceptionsDescription":
-    "Oʻz bildirishnomalari, qurilmalari yoki ovoz oʻchirish sozlamalariga ega serverlar, agentlar va kanallar.",
-  "settings.notificationRules.editFor": "{name} uchun bildirishnomalarni tahrirlash",
   "settings.notificationRules.addException": "Istisno qoʻshish",
-  "settings.notificationRules.wholeServer": "Butun server",
   "settings.notificationRules.offline": "Oflayn. Server qayta ulanganda oʻzgartirishingiz mumkin.",
   "settings.notificationRules.loadFailed": "Ushbu server bildirishnomalarini yuklab boʻlmadi.",
   "settings.notificationRules.unknownAgent": "Oʻchirilgan agent",
   "settings.notificationRules.unknownChannel": "Oʻchirilgan kanal",
-  "settings.notificationRules.usesServer": "{server} sozlamasidan foydalanadi: {summary}",
   "settings.notificationRules.deviceOnly": "Faqat {device}",
   "settings.notificationRules.noDevices": "Qurilmalar yoʻq",
-  "settings.notificationRules.betweenDevices": "Qurilmalar orasida",
-  "settings.notificationRules.phoneWhenAway": "Telefonimga faqat kompyuterdan uzoqda boʻlganimda yuborish",
-  "settings.notificationRules.phoneWhenAwayDetail":
-    "Kompyuterda OpenBot dasturidan foydalanayotganingizda telefoningiz va soatingiz jim turadi. Uzoqlashganingizda ular bildirishnoma oladi.",
-  "settings.notificationRules.awayAfter": "Uzoqlashish vaqti",
-  "settings.notificationRules.awayAfterDetail": "Kompyuterda klaviatura yoki sichqoncha ishlatilmagan vaqt.",
-  "settings.notificationRules.awaySeconds": "{seconds} son",
-  "settings.notificationRules.awayMinutes": "{minutes} daq",
   "settings.notificationRules.kindServer": "Server",
-  "settings.notificationRules.kindAgentOn": "{server} serveridagi agent",
-  "settings.notificationRules.kindChannelOn": "{server} serveridagi kanal",
   "settings.notificationRules.notifications": "Bildirishnomalar",
   "settings.notificationRules.levelsOf": "{name} bildirishnomalari",
-  "settings.notificationRules.defaultFollows": "Standart “Nimalar haqida xabardor boʻlasiz” boʻlimiga amal qiladi.",
-  "settings.notificationRules.defaultUses": "Standart: {server} sozlamasidan foydalanadi: {summary}.",
   "settings.notificationRules.useDefault": "Standartdan foydalanish",
-  "settings.notificationRules.levelDefault": "Standart",
-  "settings.notificationRules.levelAll": "Barchasi",
-  "settings.notificationRules.levelNeedsMe": "Eʼtiborim kerak",
   "settings.notificationRules.levelNeedsMeDetail": "Savollar, tasdiqlashlar, kirishlar va brauzerni topshirishlar",
-  "settings.notificationRules.levelNothing": "Hech narsa",
   "settings.notificationRules.levelCustom": "Maxsus",
-  "settings.notificationRules.levelCustomDetail": "Har bir turni tanlash",
-  "settings.notificationRules.sendTo": "Yuborish",
-  "settings.notificationRules.sendToServer": "Ushbu serverdan bildirishnoma oladigan qurilmalar.",
-  "settings.notificationRules.sendToAgent": "Ushbu agentdan bildirishnoma oladigan qurilmalar.",
-  "settings.notificationRules.sendToChannel": "Ushbu kanaldan bildirishnoma oladigan qurilmalar.",
   "settings.notificationRules.deviceComputer": "Kompyuter",
-  "settings.notificationRules.deviceComputerDetail": "Ish stoli ilovasi va brauzer",
   "settings.notificationRules.devicePhone": "Telefon",
-  "settings.notificationRules.devicePhoneDetail": "Telefon ilovasi va soat",
-  "settings.notificationRules.mute": "Ovozni oʻchirish",
-  "settings.notificationRules.muteFor": "{name} ovozini oʻchirish",
-  "settings.notificationRules.muteServer":
-    "Ovozni oʻchirish barcha qurilmalaringizda ushbu serverning boshqa bildirishnomalarini maʼlum muddatga toʻxtatadi. Savollar va tasdiqlashlar baribir yetib keladi.",
-  "settings.notificationRules.muteAgent":
-    "Ovozni oʻchirish barcha qurilmalaringizda ushbu agentning boshqa bildirishnomalarini maʼlum muddatga toʻxtatadi. Savollar va tasdiqlashlar baribir yetib keladi.",
-  "settings.notificationRules.muteChannel":
-    "Ovozni oʻchirish barcha qurilmalaringizda ushbu kanalning boshqa bildirishnomalarini maʼlum muddatga toʻxtatadi. Savollar va tasdiqlashlar baribir yetib keladi.",
-  "settings.notificationRules.muteOff": "Oʻchiq",
-  "settings.notificationRules.muteUntilTomorrow": "Ertagacha",
-  "settings.notificationRules.noteServer":
-    "Ushbu serverdagi agentlar oʻz sozlamasi boʻlmasa, shu tanlovdan foydalanadi.",
-  "settings.notificationRules.noteAgent": "Agent sozlamalarida ham mavjud.",
-  "settings.notificationRules.removeException": "Istisnoni oʻchirish",
   "settings.notificationRules.olderServers": "Yuqoridagi tanlovlar uchun ushbu serverlarda OpenBot yangilanishi kerak.",
   "settings.desktopNotifications.title": "Ish stoli bildirishnomalari",
-  "settings.desktopNotifications.description": "Agent eʼtibor talab qilganda bildirishnoma koʻrsatish.",
   "settings.notificationPreview.title": "Xabar matnini oldindan koʻrsatish",
   "settings.notificationPreview.description":
     "Bildirishnomalarda agent javobi yoki savolining boshlanishini koʻrsatish.",
@@ -560,8 +542,8 @@ export const messages = {
   "settings.glide.model.title": "Model",
   "settings.glide.model.description": "Glide faol serverdagi modeldan foydalanadi. Chat agenti shart emas.",
   "settings.glide.model.automatic": "Avtomatik",
-  "settings.glide.fastMode.title": "Tezkor rejim",
-  "settings.glide.fastMode.description": "Model tezroq javob beradi va tarifingiz limitidan koʻproq sarflaydi.",
+  "settings.glide.speed.title": "Tezlik",
+  "settings.glide.speed.description": "Yuqoriroq tezlik tezroq javob beradi va tarifingiz limitidan koʻproq sarflaydi.",
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Ushbu kompyuterdagi istalgan ilovaga tezkor tugma bilan matn diktovka qiling.",
   "settings.wisper.enable.title": "Wisperʼni yoqish",
@@ -1022,6 +1004,8 @@ export const messages = {
     "Sekinroq. Taxminan 100 ta til, soʻzlangan tilni oʻzingiz belgilashingiz mumkin.",
   "settings.voice.model.cohere.description":
     "Sekinroq. 14 ta til. Soʻzlangan tilni oʻzingiz belgilaysiz. Taxminan 4 GB xotira ishlatadi.",
+  "settings.voice.model.cohereNano.description":
+    "Tez. 14 ta til. Soʻzlangan tilni oʻzingiz belgilaysiz. Cohere Transcribe modelidan kichikroq yuklama.",
   "settings.voice.model.size": "Yuklab olish hajmi: {size}",
   "settings.voice.model.failed": "Yuklab olish toʻxtadi. Aloqani tekshiring va qayta urinib koʻring.",
   "settings.voice.model.progressLabel": "{name} yuklab olinmoqda",
@@ -1039,7 +1023,7 @@ export const messages = {
   "settings.voice.language.englishOnly":
     "Bark faqat ingliz tilini taniydi. Til belgilash uchun Whisper, Cohere yoki ElevenLabs modelidan foydalaning.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified faqat ingliz tilini taniydi. Avtomatik rejim Parakeet TDT ({automaticSize}) ishlatadi. Tay tili TinyASR ({thaiSize}) ishlatadi. Xitoy va kanton tillari tilni oʻzi aniqlaydigan Qwen3-ASR ({chineseSize}) ishlatadi. Boshqa tillar Whisper large-v3 turbo ({size}) ishlatadi. Ikkalasi ham matnni faqat siz toʻxtaganingizdan keyin koʻrsatadi.",
+    "Parakeet Unified faqat ingliz tilini taniydi. Avtomatik rejim Parakeet Ultra ({automaticSize}) ishlatadi. Tay tili TinyASR ({thaiSize}) ishlatadi. Xitoy va kanton tillari tilni oʻzi aniqlaydigan Qwen3-ASR ({chineseSize}) ishlatadi. Boshqa tillar Whisper large-v3 turbo ({size}) ishlatadi. Ikkalasi ham matnni faqat siz toʻxtaganingizdan keyin koʻrsatadi.",
   "settings.voice.language.automatic": "Avtomatik",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
@@ -1090,6 +1074,10 @@ export const messages = {
   "settings.voice.speech.serverVoice": "Ovozli javoblarni ovoz serveringiz yaratadi.",
   "settings.voice.speech.section": "Ovozli javoblar",
   "settings.voice.speech.model.description": "Javoblarni ushbu kompyuterda 31 tilda ovoz chiqarib oʻqiydi.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Xitoy, fors va arab tillarini oʻz ichiga olgan 14 tilda tezkor mahalliy ovoz.",
+  "settings.voice.speech.model.pokka.description":
+    "Xitoy, kanton, fors va tay tillarini oʻz ichiga olgan 24 tilda yuqori sifatli mahalliy ovoz.",
   "settings.voice.speech.readReplies.title": "Javoblarni ovoz chiqarib oʻqish",
   "settings.voice.speech.readReplies.description":
     "Xabarni ovoz bilan kiritganingizda javob ovoz chiqarib oʻqiladi. Toʻxtatish uchun yana ovozli kiritishni boshlang.",
@@ -1103,6 +1091,9 @@ export const messages = {
     "Istalgan agent bilan ovozli suhbatlar Gemini API kalitingiz bilan Gemini 4 Live xizmatidan foydalanadi. Ovozingiz, soʻrovlaringiz va agent javoblari Google xizmatiga yuboriladi.",
   "settings.voice.geminiLive.serverDescription":
     "Istalgan agent bilan ovozli suhbatlar serverning Gemini API kaliti bilan Gemini 4 Live xizmatidan foydalanadi. Ovozingiz, soʻrovlaringiz va agent javoblari Google xizmatiga yuboriladi.",
+  "settings.voice.layered.title": "Tezkor ovoz",
+  "settings.voice.layered.description":
+    "Agent ishlayotganda tezkor Claude, GPT yoki Gemini modeli siz bilan gaplashadi. Soʻzlaringiz va agent natijalari shu model provayderiga yuboriladi. Claude, GPT va Gemini agentlari bilan ishlaydi.",
   "settings.voice.speech.speed.title": "Tezlik",
   "settings.voice.speech.voice.title": "Ovoz",
   "settings.voice.speech.voice.description":
@@ -1139,12 +1130,12 @@ export const messages = {
   "settings.shortcuts.fixed.section": "Oʻzgarmas tugmalar",
   "settings.shortcuts.command.readSelection": "Tanlangan matnni ovoz chiqarib oʻqish",
   "settings.shortcuts.readSelection.description":
-    "Ilovada matn tanlang va karnay belgisini bosing. Oʻqishni boshlash yoki toʻxtatish uchun tezkor tugmadan ham foydalanishingiz mumkin. Zarur boʻlsa, OpenBot Supertonic 3 (145 MB) modelini yuklab oladi.",
+    "Ilovada matn tanlang va karnay belgisini bosing. Oʻqishni boshlash yoki toʻxtatish uchun tezkor tugmadan ham foydalanishingiz mumkin. Zarur boʻlsa, OpenBot ovoz modelini yuklab oladi.",
   "settings.shortcuts.readSelection.permission":
     "Tizim sozlamalari > Maxfiylik va xavfsizlik > Maxsus imkoniyatlar boʻlimida OpenBot dasturiga ruxsat bering.",
   "settings.shortcuts.readSelection.empty": "Tanlovini ulashadigan ilovada matn tanlang, soʻng qayta urinib koʻring.",
   "settings.shortcuts.readSelection.tooLong": "Bir vaqtda koʻpi bilan 100,000 belgi tanlang.",
-  "settings.shortcuts.readSelection.unsupported": "Supertonic ushbu tilni oʻqiy olmaydi.",
+  "settings.shortcuts.readSelection.unsupported": "Ovoz modeli ushbu tilni oʻqiy olmaydi.",
   "settings.shortcuts.readSelection.failed": "Tanlangan matnni ovoz chiqarib oʻqib boʻlmadi.",
   "settings.shortcuts.command.newThread": "Yangi tarmoq",
   "settings.shortcuts.command.previousThread": "Oldingi tarmoq",
@@ -1246,6 +1237,29 @@ export const messages = {
     "Eng tez. 65 ta til boʻyicha har bir til uchun kichik yuklama. Soʻzlangan tilni oʻzi aniqlaydi yoki bittasini belgilashingiz mumkin.",
   "settings.voice.model.parakeetUltra.description":
     "Oʻsha 25 ta Yevropa tilida Parakeet TDT modeliga qaraganda kamroq xato qiladi. Soʻzlangan tilni oʻzi aniqlaydi.",
+  "settings.voice.model.upgrade.newerTitle": "{name} modeliga yangilash",
+  "settings.voice.model.upgrade.newerDescription": "Oʻsha 25 ta Yevropa tilida xatolar kamroq ({size}).",
+  "settings.voice.model.upgrade.newerReadyDescription":
+    "Bu kompyuterda allaqachon mavjud. Oʻsha 25 ta Yevropa tilida xatolar kamroq.",
+  "settings.voice.model.upgrade.betterTitle": "{name} bilan yuqoriroq aniqlik",
+  "settings.voice.model.upgrade.betterDescription": "Tillaringiz uchun diktovka xatolari ancha kamroq ({size}).",
+  "settings.voice.model.upgrade.betterReadyDescription":
+    "Bu kompyuterda allaqachon mavjud. Tillaringiz uchun diktovka xatolari ancha kamroq.",
+  "settings.voice.model.upgrade.unsupportedTitle": "Tillaringiz uchun {name} modeliga oʻtish",
+  "settings.voice.model.upgrade.unsupportedDescription":
+    "Joriy modelingiz barcha tillaringizni qoʻllab-quvvatlamaydi ({size}).",
+  "settings.voice.model.upgrade.unsupportedReadyDescription":
+    "Bu kompyuterda allaqachon mavjud. Barcha tillaringizni qoʻllab-quvvatlaydi.",
+  "settings.voice.model.upgrade.retiredTitle": "Eskirgan modeldan {name} modeliga oʻtish",
+  "settings.voice.model.upgrade.retiredDescription": "Joriy modelingiz eskirgan. {name} kamroq xato qiladi ({size}).",
+  "settings.voice.model.upgrade.retiredReadyDescription":
+    "Bu kompyuterda allaqachon mavjud. Joriy modelingiz eskirgan.",
+  "settings.voice.autoUpdate.title": "Modellarni avtomatik yangilash",
+  "settings.voice.autoUpdate.description":
+    "Standart sozlamadan foydalanganda tavsiya etilgan nutqni tanish modellari va til paketlarini avtomatik yuklab olish va yangilash.",
+  "settings.voice.speech.autoUpdate.title": "Modellarni avtomatik yangilash",
+  "settings.voice.speech.autoUpdate.description":
+    "Standart sozlamadan foydalanganda tavsiya etilgan javob ovozi modelini avtomatik yuklab olish va yangilash.",
   "settings.voice.model.qwen.description":
     "Sekinroq. 30 ta til, jumladan ingliz tili bilan aralash xitoy tili. Soʻzlangan tilni oʻzi aniqlaydi.",
   "settings.voice.model.senseVoice.description": "Tez. Xitoy, kanton, yapon, koreys va ingliz tillari.",

@@ -4,6 +4,8 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "대기열의 메시지를 수정하는 중이에요. 수정을 저장하거나 취소해야 실행돼요.",
   "composer.queueEdit.cancel": "수정 취소",
+  "composer.queueEdit.discardBody":
+    "대기열의 다른 메시지를 수정하는 중이에요. 그 메시지에서 저장하지 않은 변경 사항이 사라져요.",
   "composer.feedbackFix.body":
     "보고서 #{number}을(를) 수정하는 중입니다. 요청을 보내거나, 취소해서 보고서를 그대로 두세요.",
   "composer.feedbackFix.cancel": "취소",
@@ -177,6 +179,7 @@ export const messages = {
   "composer.voice.prepareFailed": "음성 모델을 준비할 수 없었어요. 다시 시도해 주세요.",
   "composer.voice.noSpeechRecorded": "녹음된 음성이 없어요.",
   "composer.voice.noSpeechDetected": "감지된 음성이 없어요.",
+  "composer.voice.notUnderstood": "죄송해요, 잘 듣지 못했어요. 다시 말씀해 주세요.",
   "composer.voice.otherLanguageOffer":
     "받아쓰기는 기본적으로 영어와 선택한 언어를 설치합니다. 다른 언어로 말했다면 선택해 팩({size})을 설치하세요.",
   "composer.voice.transcriptTooShort": "이 녹음의 일부만 받아썼어요.",
@@ -194,6 +197,7 @@ export const messages = {
   "composer.error.changeModel": "모델을 변경할 수 없었어요. 다시 시도해 주세요.",
   "composer.error.changeEffort": "추론 강도를 변경할 수 없었어요. 다시 시도해 주세요.",
   "composer.error.changeFastMode": "빠른 모드를 변경할 수 없었어요. 다시 시도해 주세요.",
+  "composer.error.changeDaybreak": "Daybreak를 변경할 수 없었어요. 다시 시도해 주세요.",
   "composer.fastMode.confirmTitle": "빠른 모드를 켤까요?",
   "composer.fastMode.confirmDescription":
     "Claude가 더 빠르게 답하지만 토큰당 비용이 더 높아요. Claude 구독에서는 요금제 사용량이 남아 있어도 빠른 모드가 항상 사용 크레딧을 써요.",
@@ -238,6 +242,15 @@ export const messages = {
   "composer.picker.section.tabs": "브라우저 탭",
   "composer.picker.section.threads": "스레드",
   "composer.picker.section.messages": "메시지에서",
+  "composer.runner.label": "실행 위치",
+  "composer.runner.menu": "이 채팅의 컴퓨터",
+  "composer.runner.copying": "파일 복사 중 {done}/{total}",
+  "composer.runner.offline": "오프라인",
+  "composer.runner.update": "업데이트 필요",
+  "composer.runner.off": "러너가 아님",
+  "composer.runner.noProvider": "AI 제공업체 없음",
+  "composer.runner.removed": "제거된 컴퓨터",
+  "composer.runner.changeFailed": "컴퓨터를 변경하지 못했습니다.",
   "composer.token.tab": "브라우저 탭 {name}",
   "composer.token.thread": "스레드 {name}",
   "composer.token.unavailableTab": "닫힌 브라우저 탭 {name}",

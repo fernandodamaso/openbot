@@ -33,6 +33,8 @@ export const messages = {
   "followUps.goalDetail": "「需要我列一份發布清單嗎？」",
   "followUps.ideaDetail": "儲存建議供日後檢視，不傳送提醒。",
   "followUps.agentChats": "助手對話",
+  "followUps.channels": "頻道",
+  "followUps.channelsDetail": "只使用你在已勾選頻道中傳送的訊息。取消勾選某個頻道後，OpenBot 不會使用它。",
   "followUps.checkNow": "立即檢查",
   "followUps.sourceNotice":
     "模型供應商會看到部分訊息和你的優先事項。檢查可能會消耗方案額度或點數。OpenBot 絕不會發送草稿。",

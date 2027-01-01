@@ -7,6 +7,8 @@ import { agentAccessLockLabel } from "@openbot/ui/features/agents/agent-access";
 import { RemoteDesktopIcon } from "@openbot/ui/features/conversation/ConversationIcons";
 import { PinnedMessages, type PinnedMessagesProps } from "@openbot/ui/features/conversation/PinnedMessages";
 import { TabShape } from "@openbot/ui/features/conversation/TabShape";
+import { MainTabPicture, mainTabWaitLabel } from "@openbot/ui/features/conversation/threads/MainTabPicture";
+import type { SidebarWaitReason } from "@openbot/ui/features/sidebar/sidebar-types";
 import { useText } from "@openbot/ui/text";
 import type { ComponentProps, JSX } from "@solidjs/web";
 import { createEffect, createSignal, onSettled, Show } from "solid-js";
@@ -26,6 +28,7 @@ export interface ConversationHeaderProps {
   pinnedMessages?: PinnedMessagesProps | undefined;
   threads?: JSX.Element | undefined;
   titleSelected?: boolean | undefined;
+  titleWaitsFor?: SidebarWaitReason | undefined;
 }
 
 export interface ConversationHeaderPendingModel {
@@ -233,6 +236,7 @@ export function ConversationHeader(props: ConversationHeaderProps) {
   const { t } = useText();
   const titleTab = () => (props.titleSelected === undefined ? undefined : "");
   const titleSelected = () => (props.titleSelected ? "" : undefined);
+  const titleAttention = () => (props.titleWaitsFor ? "waiting" : undefined);
   let header: HTMLElement | undefined;
   onSettled(() => (header ? fitHeaderPicker(header) : undefined));
   return (
@@ -247,12 +251,16 @@ export function ConversationHeader(props: ConversationHeaderProps) {
               class="conversation-title no-drag"
               data-tab={titleTab()}
               data-selected={titleSelected()}
+              data-attention={titleAttention()}
               aria-label={props.onOpenChat ? t("conversation.header.mainChat") : t("conversation.header.settings")}
+              aria-description={mainTabWaitLabel(props.titleWaitsFor, t)}
               onPointerEnter={() => props.onOpenChat || props.onSettingsIntent()}
               onFocus={() => props.onOpenChat || props.onSettingsIntent()}
               onClick={() => (props.onOpenChat ?? props.onOpenSettings)()}
             >
-              <AgentAvatar agent={agent()} mood={props.mood} />
+              <MainTabPicture waitsFor={props.titleWaitsFor}>
+                <AgentAvatar agent={agent()} mood={props.mood} />
+              </MainTabPicture>
               <h1 class="conversation-title-heading conversation-agent-heading" dir="auto">
                 <span class="conversation-agent-name">{agent().name}</span>
                 <Show when={agent().title.trim()}>{(title) => <AgentTitle title={title()} />}</Show>

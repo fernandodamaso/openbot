@@ -528,6 +528,9 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
     const url = safeBrowserUrl(href);
     if (url) props.onOpenLink(url);
   };
+  const passDragToChat = (event: DragEvent) => {
+    frame?.dispatchEvent(new DragEvent("dragenter", { bubbles: true, dataTransfer: event.dataTransfer }));
+  };
   const observePage = () => {
     const root = frame?.contentDocument?.documentElement;
     if (!resize || !root || root === observedPage) return;
@@ -568,6 +571,7 @@ function HtmlPreviewFrame(props: { html: string; title: string; fill: boolean; o
         applyChatText();
         const page = frame?.contentDocument;
         page?.addEventListener("click", openLink);
+        page?.addEventListener("dragover", passDragToChat);
         if (page) copyPreviewStructure(page);
       }}
     />

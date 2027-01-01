@@ -10,6 +10,7 @@ import { recordingToSamples, samplesAreSilent, samplesToWav } from "@openbot/ui/
 import { createSignal, onSettled } from "solid-js";
 import { announceGlideListening } from "../conversation/stores/glide-listening";
 import workletUrl from "../conversation/voice-tap-worklet.js?url&no-inline";
+import { announceDictationCompleted } from "../settings/voice-settings-channel";
 import { WisperDrip } from "./WisperDrip";
 import {
   type WisperBarSampler,
@@ -759,6 +760,7 @@ export function WisperSurface() {
           showBriefError(id, message);
           return;
         }
+        announceDictationCompleted();
         const words = wordCount(text);
         targetWpm = wordsPerMinute(words, durationSeconds);
         doneAt = performance.now();

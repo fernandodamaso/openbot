@@ -12,6 +12,7 @@ const PendingArchivesFile = Schema.fromJsonString(Schema.Record(Schema.String, S
 
 export interface CodexArchiveRetriesOptions {
   path: () => string;
+  runnerOf: (threadId: string) => string | null;
   logFailure: (provider: AgentProvider, error: unknown) => void;
 }
 
@@ -23,13 +24,19 @@ function hasNewerTurn(saved: string | null, newest: ProviderTurn | null): boolea
 
 export class CodexArchiveRetries {
   readonly #path: () => string;
+  readonly #runnerOf: (threadId: string) => string | null;
   readonly #logFailure: (provider: AgentProvider, error: unknown) => void;
   readonly #writes = Semaphore.makeUnsafe(1);
   #pending: Map<string, string | null> | undefined;
 
   constructor(options: CodexArchiveRetriesOptions) {
     this.#path = options.path;
+    this.#runnerOf = options.runnerOf;
     this.#logFailure = options.logFailure;
+  }
+
+  isOnComputerOf(client: AgentClient, threadId: string): boolean {
+    return this.#runnerOf(threadId) === (client.runnerId ?? null);
   }
 
   readonly archive = Effect.fn("CodexArchiveRetries.archive")(function* (
@@ -38,6 +45,7 @@ export class CodexArchiveRetries {
     threadId: string,
   ) {
     if (!client.running) return;
+    if (client.archiveThread && !this.isOnComputerOf(client, threadId)) return yield* this.archiveLater(threadId);
     const failure = yield* this.#tryArchive(client, threadId);
     if (failure === null || isMissingProviderSessionError(failure, client.provider))
       return yield* this.forget(threadId);
@@ -71,7 +79,8 @@ export class CodexArchiveRetries {
   ) {
     if (!client.archiveThread || !client.newestTurn) return;
     const pending = [...(yield* this.#writes.withPermit(this.#load()))].filter(
-      ([threadId]) => onlyThreadId === undefined || threadId === onlyThreadId,
+      ([threadId]) =>
+        (onlyThreadId === undefined || threadId === onlyThreadId) && this.isOnComputerOf(client, threadId),
     );
     const settled: [string, string | null][] = [];
     for (const [threadId, saved] of pending)

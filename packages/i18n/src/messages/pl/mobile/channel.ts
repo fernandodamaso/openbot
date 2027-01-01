@@ -65,6 +65,11 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "Nie udało się przywrócić tego kanału. Spróbuj ponownie.",
   "mobile.channel.chat.fallbackName": "Kanał",
   "mobile.channel.chat.deletedNotice": "Usunięty kanał. Tylko podgląd.",
+  "mobile.channel.threads.draftNote":
+    "Pierwsza wiadomość rozpocznie nowy wątek. Główny czat kanału {name} się nie zmieni.",
+  "mobile.channel.threads.archivedNotice": "Zarchiwizowany wątek. Przywróć go, aby znów pisać.",
+  "mobile.channel.threads.empty": "Brak wątków. Stuknij +, aby rozpocząć wątek w tym kanale.",
+  "mobile.channel.threads.loadFailed": "Nie udało się wczytać wątków tego kanału.",
   "mobile.channel.chat.waitBusy": "Oczekiwanie – {name} pracuje w kanale {channel}",
   "mobile.channel.chat.waitFull": "Oczekiwanie – {name} zacznie, gdy skończy się trwające zadanie",
   "mobile.channel.chat.waitPlace": "Oczekiwanie – {name} zacznie, gdy zwolni się miejsce. Teraz pracują: {working}",

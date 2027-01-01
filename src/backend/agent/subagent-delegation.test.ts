@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import type { AgentModelOption, ConversationSubagent } from "@openbot/contracts/ipc";
+import type { AgentModelOption, ConversationSubagent, McpServerConfig } from "@openbot/contracts/ipc";
 import { redactSecrets } from "@openbot/logging";
 import { Effect, Exit, Scope } from "effect";
 import { describe, expect, it } from "vitest";
@@ -9,6 +9,20 @@ import type { ProcessConfinement } from "../process-confinement";
 import type { AppServerNotification, RequestId, RpcError } from "../protocol";
 import { ProviderClientOperationError } from "../provider-client-effects";
 import { type DelegatedSubagentParent, DelegatedSubagentRunner } from "./subagent-delegation";
+
+const APP: McpServerConfig = {
+  id: "app-notes",
+  name: "notes",
+  enabled: true,
+  transport: "http",
+  command: "",
+  args: [],
+  env: [],
+  envPassthrough: [],
+  workingDirectory: "",
+  url: "http://127.0.0.1:1/mcp",
+  headers: [],
+};
 
 class FakeAgentClient extends EventEmitter implements AgentClient {
   readonly provider: AgentProvider;
@@ -127,21 +141,25 @@ function makeRunner(
     confinement?: ProcessConfinement,
     accountId?: string,
     tools?: boolean,
+    apps?: boolean,
   ) => FakeAgentClient,
   updates: ConversationSubagent[],
   redact = (text: string) => redactSecrets(text),
   autoApproves: (agentId: string) => boolean = () => true,
+  apps?: ConstructorParameters<typeof DelegatedSubagentRunner>[0]["apps"],
 ) {
   return new DelegatedSubagentRunner({
     listModels: () => MODELS,
+    accountModels: () => [],
     agentModels: () => MODELS,
     hiddenModels: () => undefined,
     providerStatuses: () => STATUSES,
     customEndpoints: () => [],
     recheckMissingProviders: () => Effect.void,
     ensureProvider: () => Effect.void,
-    createSubagentClient: (provider, accountId, tools, confinement) =>
-      clientFactory(provider, confinement, accountId, tools),
+    createSubagentClient: (provider, accountId, tools, confinement, withApps) =>
+      clientFactory(provider, confinement, accountId, tools, withApps),
+    ...(apps ? { apps } : {}),
     sharedRoot: () => "/tmp/openbot-shared",
     writeAreas: () => ["/tmp/openbot-workspace", "/tmp/openbot-shared"],
     autoApproves,
@@ -366,6 +384,115 @@ describe("subagent-delegation security and secret redaction", () => {
       expect(created.length).toBe(1);
     }
     await Effect.runPromise(isoRunner.dispose());
+    await Effect.runPromise(Scope.close(scope, Exit.void));
+  });
+
+  it("gives apps only to a subagent that can ask, and answers only the requests of its own thread", async () => {
+    const scope = Scope.makeUnsafe();
+    const parent: DelegatedSubagentParent = { ...PARENT_AGENT, access: "full", excludedFolders: [] };
+    const run = async (
+      input: { provider: "codex" | "claude" | "antigravity"; model: string; role?: "implementation"; tools?: boolean },
+      autoApprove: boolean,
+    ) => {
+      const clients: { client: FakeAgentClient; apps: boolean | undefined }[] = [];
+      const asked: unknown[] = [];
+      const runner = makeRunner(
+        scope,
+        (provider, _confinement, _accountId, _tools, apps) => {
+          const client = new FakeAgentClient(provider);
+          client.onTurnStart = (fake) => {
+            for (const threadId of ["child-thread-1", "other-thread"]) {
+              fake.emit("request", {
+                id: `app-${threadId}`,
+                method: "item/permissions/requestApproval",
+                params: { threadId, appTool: "create_note" },
+              });
+              fake.emit("request", {
+                id: `ask-${threadId}`,
+                method: "mcpServer/elicitation/request",
+                params: { threadId, serverName: "notes" },
+              });
+            }
+            setTimeout(() => {
+              fake.emitNotification({
+                method: "item/completed",
+                params: { item: { id: "msg-1", type: "agentMessage", text: "Done." } },
+              });
+              fake.emitNotification({ method: "turn/completed", params: { turn: { status: "completed" } } });
+            }, 0);
+          };
+          clients.push({ client, apps });
+          return client;
+        },
+        [],
+        undefined,
+        () => autoApprove,
+        {
+          servers: () => Effect.succeed([APP]),
+          codexParams: () => Effect.succeed({ config: { mcp_servers: { openbot_notes: {} } } }),
+          ask: ({ params }) =>
+            Effect.sync(() => {
+              asked.push(params);
+              return { action: "accept", content: null, _meta: null };
+            }),
+        },
+      );
+      for (const turnId of ["turn-1", "turn-2"])
+        await Effect.runPromise(
+          runner.run(
+            { agent: parent, threadId: "thread-1", turnId },
+            { role: "research", ...input, task: "Read the notes." },
+          ),
+        );
+      await Effect.runPromise(runner.dispose());
+      const [first] = clients;
+      if (!first) throw new Error("No subagent started.");
+      return {
+        clients: clients.length,
+        apps: first.apps,
+        asked: asked.length,
+        responses: Object.fromEntries(first.client.responses.map(({ id, result }) => [id, result])),
+        thread: first.client.requests.find(({ method }) => method === "thread/start")?.params,
+      };
+    };
+    const accept = { action: "accept", content: null, _meta: null };
+    const refuse = { action: "decline", content: null, _meta: null };
+
+    const askingCodex = await run({ provider: "codex", model: "gpt-5.3-codex" }, false);
+    expect(askingCodex).toMatchObject({ clients: 2, apps: true, asked: 2 });
+    expect(askingCodex.responses).toEqual({
+      "app-child-thread-1": { decision: "decline" },
+      "app-other-thread": { decision: "decline" },
+      "ask-child-thread-1": accept,
+      "ask-other-thread": refuse,
+    });
+    expect(askingCodex.thread).toMatchObject({
+      approvalPolicy: "on-request",
+      sandbox: "read-only",
+      config: { mcp_servers: { openbot_notes: {} } },
+    });
+
+    const silent: Parameters<typeof run>[0][] = [{ provider: "claude", model: "claude-haiku-4-5" }];
+    if (process.platform === "darwin") silent.push({ provider: "antigravity", model: "gemini-3-pro" });
+    for (const input of silent) {
+      const child = await run(input, false);
+      expect(child).toMatchObject({ apps: false, asked: 0 });
+      expect(child.responses["app-child-thread-1"]).toEqual({ decision: "decline" });
+      expect(child.thread).not.toHaveProperty("openbotAgentId");
+    }
+
+    const freeAcp = await run({ provider: "antigravity", model: "gemini-3-pro", role: "implementation" }, true);
+    expect(freeAcp).toMatchObject({
+      clients: 2,
+      apps: true,
+      thread: { openbotAgentId: parent.id, computerUse: false, withoutPeerMcpServers: true },
+    });
+    expect(freeAcp.responses["app-child-thread-1"]).toEqual({ decision: "accept" });
+    expect(freeAcp.responses["app-other-thread"]).toEqual({ decision: "decline" });
+
+    const textOnly = await run({ provider: "codex", model: "gpt-5.3-codex", tools: false }, true);
+    expect(textOnly).toMatchObject({ apps: false, asked: 0 });
+
     await Effect.runPromise(Scope.close(scope, Exit.void));
   });
 });

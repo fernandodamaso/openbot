@@ -5,6 +5,8 @@ import {
   CLIENT_COMPUTER_ACCESS,
   CLIENT_COMPUTER_LIMITS,
   type ClientComputerAccess,
+  type ClientComputerUnattended,
+  decodeClientComputerUnattended,
 } from "./team-protocol/client-computer-v1";
 
 export const BROWSER_PROXY_LIMIT = 50;
@@ -184,6 +186,16 @@ export interface BrowserProxyList {
   computers: BrowserProxyComputer[];
 }
 
+export type BrowserServerComputer = Pick<BrowserProxyComputer, "memberId" | "name" | "online" | "mine">;
+
+export interface BrowserServerComputerState {
+  computer: BrowserServerComputer | null;
+}
+
+export interface SetBrowserServerComputerInput {
+  on: boolean;
+}
+
 export interface SaveBrowserProxyInput {
   proxyId?: string;
   previousAddress?: string;
@@ -255,6 +267,33 @@ export function decodeBrowserProxyComputer(value: unknown): BrowserProxyComputer
     profileIds: [...value.profileIds],
     failure: value.failure,
   };
+}
+
+export function decodeBrowserServerComputerState(value: unknown): BrowserServerComputerState {
+  if (!isDynamicRecord(value)) throw new Error("Invalid browser computer.");
+  const { computer } = value;
+  if (computer === null) return { computer: null };
+  if (
+    !isDynamicRecord(computer) ||
+    !isString(computer.memberId) ||
+    computer.memberId.length === 0 ||
+    computer.memberId.length > MEMBER_ID_MAX ||
+    (computer.name !== null && (!isString(computer.name) || computer.name.length > MEMBER_NAME_MAX)) ||
+    typeof computer.online !== "boolean" ||
+    typeof computer.mine !== "boolean"
+  )
+    throw new Error("Invalid browser computer.");
+  const { memberId, name, online, mine } = computer;
+  return { computer: { memberId, name, online, mine } };
+}
+
+export function decodeOptionalBrowserServerComputerState(value: unknown): BrowserServerComputerState | null {
+  return value === null ? null : decodeBrowserServerComputerState(value);
+}
+
+export function parseSetBrowserServerComputerInput(value: unknown): SetBrowserServerComputerInput {
+  if (!isDynamicRecord(value) || typeof value.on !== "boolean") throw new Error("Invalid browser computer.");
+  return { on: value.on };
 }
 
 export function decodeBrowserProxyList(value: unknown): BrowserProxyList {
@@ -332,6 +371,7 @@ export interface ComputerAccessSetting {
   sharing: boolean;
   access: ClientComputerAccess;
   name: string;
+  unattended: ClientComputerUnattended;
 }
 
 export function decodeComputerAccessSetting(value: unknown): ComputerAccessSetting {
@@ -343,7 +383,12 @@ export function decodeComputerAccessSetting(value: unknown): ComputerAccessSetti
     value.name.length > CLIENT_COMPUTER_LIMITS.name * 2
   )
     throw new Error("Invalid computer access.");
-  return { sharing: value.sharing, access: value.access, name: value.name };
+  return {
+    sharing: value.sharing,
+    access: value.access,
+    name: value.name,
+    unattended: decodeClientComputerUnattended(value.unattended),
+  };
 }
 
 export function decodeOptionalComputerAccessSetting(value: unknown): ComputerAccessSetting | null {

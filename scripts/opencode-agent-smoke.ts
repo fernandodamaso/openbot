@@ -72,6 +72,12 @@ const steps: ModelAnswer[] = [
       code: 'return { answer: await tools.openbot.ask_user({ questions: [{ id: "color", question: "Which color?" }] }), paths: (await search("models")).items.map(tool => tool.path) };',
     },
   },
+  {
+    tool: "execute",
+    arguments: {
+      code: 'return [await tools.openbot.list_agents({}), await tools.openbot.send_message({ recipientAgentIds: ["agent-2"], text: "Hello" })];',
+    },
+  },
 ];
 
 function lastToolResult(request: ModelRequest): string {
@@ -226,7 +232,7 @@ try {
   } else {
     assert.match(child, /done/u);
   }
-  assert.deepEqual(report.openbotToolCalls, ["openbot.ask_user"]);
+  assert.deepEqual(report.openbotToolCalls, ["openbot.ask_user", "openbot.list_agents", "openbot.send_message"]);
   assert.ok(result("execute").includes(ANSWER), `execute did not return the answer: ${result("execute")}`);
   await runCauseEffect(client.stop());
 

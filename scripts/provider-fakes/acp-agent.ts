@@ -95,6 +95,13 @@ export async function mcpRequest(
   return { text: await response.text(), contentType: response.headers.get("content-type") };
 }
 
+export function toolPage(text: string): { count: number; nextCursor: string | undefined } {
+  const answer: { result?: { tools?: readonly object[]; nextCursor?: string } } = JSON.parse(
+    text.startsWith("{") ? text : (/^data: (.*)$/mu.exec(text)?.[1] ?? "{}"),
+  );
+  return { count: answer.result?.tools?.length ?? 0, nextCursor: answer.result?.nextCursor };
+}
+
 export function serveFakeAcpAgent(
   handlers: Readonly<Record<string, AcpHandler>>,
   options: {

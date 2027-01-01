@@ -1,9 +1,8 @@
-import { WHISPER_LANGUAGES, type WhisperLanguage } from "@openbot/contracts/ipc";
+import { defaultPreferredLanguages, WHISPER_LANGUAGES, type WhisperLanguage } from "@openbot/contracts/ipc";
 import { LANGUAGE_NAMES } from "@openbot/i18n";
 import { SearchSelect } from "@openbot/ui";
 import { useText } from "@openbot/ui/text";
 import { createMemo } from "solid-js";
-import { defaultPreferredLanguages } from "../settings/voice-model-catalog";
 import { systemLocales } from "./voice-languages";
 
 export function VoiceLanguageChoice(props: { disabled: boolean; onChoose: (language: WhisperLanguage) => void }) {

@@ -50,12 +50,23 @@ const MENTION_GUIDANCE: Partial<Record<MessagingPlatform, string>> = {
   whatsapp: "Mention via @<whatsappUserId> (e.g. @15551234567).",
 };
 export const QUIET_ANSWER = "NO_REPLY";
+const PROVIDER_WARNING_LINE = /^\s*⚠/;
 
 export type ExternalChatReader = "owner" | "others" | "contact-as-owner";
 
 export function isQuietLine(text: string): boolean {
   const line = text.trim().replace(/^[`*_"']+|[`*_"'.]+$/g, "");
   return line === QUIET_ANSWER || isNoUpdateAnswer(line);
+}
+
+export function isQuietAnswer(answer: string): boolean {
+  const lines = answer.split("\n").filter((line) => line.trim() !== "");
+  return isQuietLine(answer) || isQuietLine(lines.at(-1) ?? "") || isProviderWarningAfterQuietLine(lines);
+}
+
+function isProviderWarningAfterQuietLine(lines: readonly string[]): boolean {
+  const [first, second] = lines;
+  return lines.length === 2 && isQuietLine(first ?? "") && PROVIDER_WARNING_LINE.test(second ?? "");
 }
 
 export function mayBecomeQuietLine(text: string): boolean {

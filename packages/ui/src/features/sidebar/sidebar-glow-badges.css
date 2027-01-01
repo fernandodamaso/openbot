@@ -1,0 +1,86 @@
+.agent-row-glow-badge {
+  position: relative;
+}
+
+.agent-row-avatar > .agent-row-agent-status-glow {
+  --badge-corner-x: max(-5px, 20% - 13px);
+  --badge-corner-y: max(-4px, 20% - 12px);
+
+  inset-inline-end: round(var(--badge-corner-x), 1px);
+  bottom: round(var(--badge-corner-y), 1px);
+  transform-origin: 50% 100%;
+  border: 0;
+  box-shadow: none;
+}
+
+.agent-row-avatar > .agent-row-agent-status-glow-long {
+  --badge-corner-y: max(-5px, 20% - 14px);
+}
+
+.channel-avatar-cluster-glow:has(> :nth-child(4)) ~ .agent-row-agent-status-glow {
+  --badge-corner-x: min(-7px, 30% - 21px);
+  --badge-corner-y: calc(20% - 16px);
+}
+
+.channel-avatar-cluster-glow:has(> :nth-child(2):last-child) ~ .agent-row-agent-status-glow {
+  --badge-corner-y: calc(35% - 12.6px);
+}
+.channel-avatar-cluster-glow:has(> :nth-child(2):last-child) ~ .agent-row-agent-status-glow-long {
+  --badge-corner-y: calc(35% - 14.6px);
+}
+
+.channel-avatar-cluster-glow:has(> :nth-child(3):last-child) ~ .agent-row-agent-status-glow {
+  --badge-corner-x: calc(30% - 14.8px);
+  --badge-corner-y: calc(20% - 12.2px);
+}
+.channel-avatar-cluster-glow:has(> :nth-child(3):last-child)
+  ~ .agent-row-agent-status-glow:is(.agent-row-agent-status-glow-long, .agent-row-agent-status-glow-working) {
+  --badge-corner-x: calc(30% - 17.8px);
+  --badge-corner-y: calc(20% - 15.2px);
+}
+
+.agent-row-avatar > .channel-avatar-cluster-glow.channel-avatar-overflow ~ .agent-row-agent-status-glow {
+  --badge-corner-x: min(-4px, 20% - 13px);
+
+  top: round(min(-4px, 20% - 14px), 1px);
+  bottom: auto;
+  margin: 0;
+}
+
+.agent-row-glow-badge[data-kind="working"] {
+  margin-block: 4px 5px;
+}
+.agent-row-glow-badge[data-kind="ready"] {
+  margin-block: 2px;
+  margin-inline-end: 3px;
+}
+.channel-avatar-cluster-glow ~ .agent-row-agent-status-glow > .agent-row-glow-badge[data-kind="ready"] {
+  margin-block: 2px 4px;
+  margin-inline-end: 5px;
+}
+.channel-avatar-overflow ~ .agent-row-agent-status-glow > .agent-row-glow-badge[data-kind="ready"] {
+  margin-block: 4px 2px;
+}
+
+.agent-row-glow-badge[data-kind="count"] {
+  width: 100%;
+  overflow: clip;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agent-row-agent-status-glow.agent-row-agent-status-entering {
+    animation: sidebar-felt-in var(--openbot-duration-slow) cubic-bezier(0.2, 0, 0, 1) both;
+  }
+
+  .agent-row-agent-status-glow.agent-row-agent-status-bumping {
+    animation: sidebar-felt-bump 360ms ease-out;
+  }
+
+  .agent-row-agent-status-glow.agent-row-agent-status-bumping-b {
+    animation: sidebar-felt-bump-b 360ms ease-out;
+  }
+
+  .agent-row-agent-status-glow.agent-row-agent-status-leaving {
+    animation: sidebar-felt-out var(--openbot-duration-overlay) cubic-bezier(0.5, 0, 0.75, 0) both;
+  }
+}

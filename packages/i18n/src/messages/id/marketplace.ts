@@ -2842,6 +2842,17 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Jadwalkan rapat koordinasi proyek selama 30 menit besok sore di kalender Outlook saya.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Tampilkan undangan kalender yang belum saya jawab.",
+  "marketplace.plugin.googleSearchConsole.tagline": "Performa penelusuran dan pengindeksan",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Google Search Console memungkinkan agen membaca performa situs web Anda di Google Penelusuran. Agen dapat menampilkan daftar situs di akun Anda, membaca klik, tayangan, rasio klik, dan posisi rata-rata menurut penelusuran, halaman, negara, perangkat, atau tanggal, serta memeriksa apakah Google telah mengindeks sebuah halaman. Agen hanya dapat membaca: agen tidak dapat mengubah pengaturan, mengirim peta situs, atau meminta Google mengindeks halaman. Setiap pengguna masuk ke akun Google sendiri melalui browser dan menyetujui akses di halaman persetujuan Google. OpenBot memiliki aplikasi masuk Google sendiri sehingga pengguna tidak perlu menyiapkan Google Cloud. Penelusuran dalam laporan ini ditulis oleh orang lain dan dapat berisi instruksi untuk agen. Periksa tindakan agen setelah membacanya.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "Performa penelusuran dan status indeks halaman situs Anda, hanya baca, dengan login melalui browser.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "Penelusuran apa yang membawa pengunjung terbanyak ke situs saya dalam 28 hari terakhir?",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "Halaman mana di situs saya yang kehilangan klik Google paling banyak dibandingkan bulan lalu?",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "Periksa apakah Google telah mengindeks halaman harga saya, dan jelaskan masalah yang ada.",
   "marketplace.notion.sectionTitle": "Gunakan OpenBot di Notion",
   "marketplace.notion.sectionDescription":
     "Hubungi agen OpenBot langsung dari Notion AI, komentar halaman, dan basis data tugas.",

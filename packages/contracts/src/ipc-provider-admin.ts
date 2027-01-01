@@ -1,6 +1,6 @@
 import { isAgentProvider } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
-import { type AgentModelOption, isAgentModelOption, isReasoningEffort } from "./ipc-agent-identity";
+import { type AgentModelOption, isAgentModel, isAgentModelOption, isReasoningEffort } from "./ipc-agent-identity";
 import {
   type AccountUsage,
   type HostProviderAccountModels,
@@ -127,7 +127,8 @@ export function decodeHostProviderAccountModels(value: unknown): HostProviderAcc
         };
         return isAgentModelOption(option) ? [option] : [];
       });
-      return { accountId: account.accountId, models };
+      const missingModels = Array.isArray(account.missingModels) ? account.missingModels.filter(isAgentModel) : [];
+      return { accountId: account.accountId, models, ...(missingModels.length ? { missingModels } : {}) };
     });
     return [{ provider, accounts }];
   });
@@ -151,7 +152,7 @@ export function withHostProviderAccountModels(
 ): HostProviderAccounts {
   const byAccount = new Map(
     models.providers.flatMap((row) =>
-      row.accounts.map((account) => [`${row.provider}\n${account.accountId}`, account.models] as const),
+      row.accounts.map((account) => [`${row.provider}\n${account.accountId}`, account] as const),
     ),
   );
   return {
@@ -159,8 +160,12 @@ export function withHostProviderAccountModels(
     providers: accounts.providers.map((row) => ({
       ...row,
       accounts: row.accounts.map((account) => {
-        const extra = byAccount.get(`${row.provider}\n${account.id}`);
-        return extra?.length ? { ...account, models: extra } : account;
+        const read = byAccount.get(`${row.provider}\n${account.id}`);
+        return {
+          ...account,
+          ...(read?.models.length ? { models: read.models } : {}),
+          ...(read?.missingModels ? { missingModels: read.missingModels } : {}),
+        };
       }),
     })),
   };

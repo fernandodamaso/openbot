@@ -1,17 +1,37 @@
-import { canAdministerServer, type ServerNotificationLevel, type ServerSummary } from "@openbot/contracts/ipc";
+import {
+  canAdministerServer,
+  type NotificationRuleLevel,
+  type ServerNotificationLevel,
+  type ServerSummary,
+} from "@openbot/contracts/ipc";
 import type { AppFormat, AppTextKey, AppTranslate } from "@openbot/i18n";
-import { Bell, BellOff, ChevronRight, type ContextMenu, EyeOff, LogOut, RotateCcw, Server, Trash2 } from "@openbot/ui";
+import {
+  NOTIFICATION_PAUSES,
+  type NotificationPause,
+  notificationPauseEnd,
+  ownServerPause,
+  type ServerNotificationChange,
+} from "@openbot/team-client/notification-rules";
+import {
+  Bell,
+  BellOff,
+  ChevronRight,
+  type ContextMenu,
+  EyeOff,
+  LogOut,
+  RotateCcw,
+  Server,
+  SlidersHorizontal,
+  Trash2,
+} from "@openbot/ui";
 import { For, Show } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import { useText } from "../../text";
 
-export const SERVER_MUTE_CHOICES: readonly { label: AppTextKey; durationMs?: number }[] = [
-  { label: "server.mute.for15Minutes", durationMs: 15 * 60_000 },
-  { label: "server.mute.for1Hour", durationMs: 60 * 60_000 },
-  { label: "server.mute.for3Hours", durationMs: 3 * 60 * 60_000 },
-  { label: "server.mute.for8Hours", durationMs: 8 * 60 * 60_000 },
-  { label: "server.mute.for24Hours", durationMs: 24 * 60 * 60_000 },
-  { label: "server.mute.untilTurnedOn" },
-];
+export const NOTIFICATION_PAUSE_LABELS = {
+  hour: "server.pause.for1Hour",
+  tomorrow: "server.pause.untilTomorrow",
+} as const satisfies Record<NotificationPause, AppTextKey>;
 
 export const SERVER_NOTIFICATION_LEVEL_LABELS = {
   all: "server.notificationLevel.all",
@@ -19,20 +39,18 @@ export const SERVER_NOTIFICATION_LEVEL_LABELS = {
   nothing: "server.notificationLevel.nothing",
 } as const satisfies Record<ServerNotificationLevel, AppTextKey>;
 
-export function serverMuteDescription(
-  server: Pick<ServerSummary, "notificationsMutedUntil">,
-  t: AppTranslate,
-  format: AppFormat,
-): string {
-  if (server.notificationsMutedUntil === null) return t("server.mute.muted");
-  const until = new Date(server.notificationsMutedUntil);
-  const sameDay = until.toDateString() === new Date().toDateString();
-  const time = format.date(until, {
+const SERVER_LEVELS = ["all", "needs-me", "nothing"] as const satisfies readonly ServerNotificationLevel[];
+
+export function notificationPauseText(until: number | null, t: AppTranslate, format: AppFormat): string {
+  if (until === null) return t("server.pause.paused");
+  const end = new Date(until);
+  const sameDay = end.toDateString() === new Date().toDateString();
+  const time = format.date(end, {
     hour: "numeric",
     minute: "2-digit",
     ...(sameDay ? {} : { weekday: "short" }),
   });
-  return t("server.mute.mutedUntil", { time });
+  return t("server.pause.pausedUntil", { time });
 }
 
 export type ServerActionMenu = Pick<
@@ -41,7 +59,7 @@ export type ServerActionMenu = Pick<
 >;
 
 export interface ServerActionCallbacks {
-  onSetMuted?: ((serverId: string, muted: boolean, durationMs?: number) => void) | undefined;
+  onChangeNotifications?: ((serverId: string, change: ServerNotificationChange) => void) | undefined;
   onOpenNotificationSettings?: ((serverId: string, trigger: HTMLElement | null) => void) | undefined;
   onOpenSettings?: ((serverId: string, trigger: HTMLElement | null) => void) | undefined;
   onLeave?: ((serverId: string, trigger: HTMLElement | null) => void) | undefined;
@@ -57,6 +75,137 @@ export interface ServerActionCallbacks {
   onRenewPlan?: ((serverId: string) => Promise<void>) | undefined;
 }
 
+function levelLabel(level: Exclude<NotificationRuleLevel, "default">): AppTextKey {
+  return level === "custom" ? "settings.notificationRules.levelCustom" : SERVER_NOTIFICATION_LEVEL_LABELS[level];
+}
+
+function ServerNotificationItems(props: {
+  menu: ServerActionMenu;
+  server: ServerSummary;
+  trigger: () => HTMLElement | null;
+  onChange: (change: ServerNotificationChange) => void;
+  onOpenSettings: ServerActionCallbacks["onOpenNotificationSettings"];
+}) {
+  const { t, format } = useText();
+  const Menu = props.menu;
+  const choice = () => props.server.notificationChoice;
+  const offline = () => props.server.state !== "online";
+  const ownPause = () => ownServerPause(props.server);
+  const quiet = () => {
+    const everything = props.server.everythingPausedUntil;
+    return ownPause() ?? (everything === undefined ? null : { until: everything });
+  };
+  const level = () => {
+    const current = choice();
+    return current ? (current.own ?? current.fallback) : props.server.notificationLevel;
+  };
+  const checked = () => {
+    if (ownPause()) return "";
+    const current = choice();
+    return current ? (current.own ?? "default") : props.server.notificationLevel;
+  };
+  const state = () => {
+    const pause = quiet();
+    return pause ? notificationPauseText(pause.until, t, format) : t(levelLabel(level()));
+  };
+  const openSettings = () => props.onOpenSettings?.(props.server.id, props.trigger());
+  function select(value: string): void {
+    if (value === "custom") {
+      openSettings();
+      return;
+    }
+    const next = value === "default" ? value : SERVER_LEVELS.find((candidate) => candidate === value);
+    if (next && next !== checked()) props.onChange({ type: "level", level: next });
+  }
+  return (
+    <>
+      <Menu.Sub>
+        <Menu.SubTrigger class="server-rail-menu-detail-item">
+          <Show
+            when={quiet() || level() === "nothing"}
+            fallback={<Bell class="agent-context-icon size-4" aria-hidden="true" />}
+          >
+            <BellOff class="agent-context-icon size-4" aria-hidden="true" />
+          </Show>
+          <span class="server-rail-menu-label">
+            <span>{t("settings.notificationRules.notifications")}</span>
+            <span class="server-rail-menu-detail">{state()}</span>
+          </span>
+          <ChevronRight class="agent-context-submenu-chevron size-4" aria-hidden="true" />
+        </Menu.SubTrigger>
+        <Menu.Portal>
+          <Menu.SubContent
+            class="ui-action-menu agent-context-menu"
+            aria-label={t("settings.notificationRules.notifications")}
+          >
+            <Show when={ownPause()}>
+              {(pause) => (
+                <>
+                  <Menu.Item
+                    class="server-rail-menu-detail-item"
+                    disabled={offline() && Boolean(choice()?.pause)}
+                    onSelect={() => props.onChange({ type: "resume" })}
+                  >
+                    <Bell class="agent-context-icon size-4" aria-hidden="true" />
+                    <span class="server-rail-menu-label">
+                      <span>{t("server.pause.resumeNow")}</span>
+                      <span class="server-rail-menu-detail">{notificationPauseText(pause().until, t, format)}</span>
+                    </span>
+                  </Menu.Item>
+                  <Menu.Separator />
+                </>
+              )}
+            </Show>
+            <Menu.RadioGroup value={checked()} onChange={select}>
+              <Show when={choice()}>
+                {(current) => (
+                  <Menu.RadioItem closeOnSelect disabled={offline()} value="default">
+                    <MenuMark on={checked() === "default"} />
+                    <span>{t("settings.notificationRules.useDefault")}</span>
+                    <span class="ui-menu-trailing">{t(levelLabel(current().fallback))}</span>
+                  </Menu.RadioItem>
+                )}
+              </Show>
+              <For each={SERVER_LEVELS}>
+                {(item) => (
+                  <Menu.RadioItem closeOnSelect disabled={offline()} value={item}>
+                    <MenuMark on={checked() === item} />
+                    <span>{t(SERVER_NOTIFICATION_LEVEL_LABELS[item])}</span>
+                  </Menu.RadioItem>
+                )}
+              </For>
+              <Show when={choice()?.own === "custom" && props.onOpenSettings}>
+                <Menu.RadioItem closeOnSelect value="custom">
+                  <MenuMark on={checked() === "custom"} />
+                  <span>{t(levelLabel("custom"))}</span>
+                </Menu.RadioItem>
+              </Show>
+            </Menu.RadioGroup>
+            <Menu.Separator />
+            <For each={NOTIFICATION_PAUSES}>
+              {(pause) => (
+                <Menu.Item
+                  onSelect={() => props.onChange({ type: "pause", until: notificationPauseEnd(pause, Date.now()) })}
+                >
+                  <span>{t(NOTIFICATION_PAUSE_LABELS[pause])}</span>
+                </Menu.Item>
+              )}
+            </For>
+            <Show when={props.onOpenSettings}>
+              <Menu.Separator />
+              <Menu.Item onSelect={openSettings}>
+                <SlidersHorizontal class="agent-context-icon size-4" aria-hidden="true" />
+                <span>{t("server.rail.notificationSettings")}</span>
+              </Menu.Item>
+            </Show>
+          </Menu.SubContent>
+        </Menu.Portal>
+      </Menu.Sub>
+      <Menu.Separator />
+    </>
+  );
+}
+
 export function accountRestartsServer(server: Pick<ServerSummary, "hosted" | "restartAvailable">): boolean {
   return server.hosted === true && server.restartAvailable !== false;
 }
@@ -68,8 +217,7 @@ export function ServerActionItems(
     trigger: () => HTMLElement | null;
   },
 ) {
-  const { t, format } = useText();
-  const muteDescription = () => serverMuteDescription(props.server, t, format);
+  const { t } = useText();
   const canLeave = () => Boolean(props.onLeave) && props.server.kind === "remote" && props.server.role !== "owner";
   const canDelete = () => Boolean(props.onDelete) && Boolean(props.canDelete?.(props.server.id));
   const canRemove = () =>
@@ -87,55 +235,16 @@ export function ServerActionItems(
   const Menu = props.menu;
   return (
     <>
-      <Show when={props.onSetMuted}>
-        <Show
-          when={!props.server.notificationsMuted}
-          fallback={
-            <Menu.Item class="server-rail-menu-detail-item" onSelect={() => props.onSetMuted?.(props.server.id, false)}>
-              <Bell class="agent-context-icon size-4" aria-hidden="true" />
-              <span class="server-rail-menu-label">
-                <span>{t("server.rail.unmute")}</span>
-                <span class="server-rail-menu-detail">{muteDescription()}</span>
-              </span>
-            </Menu.Item>
-          }
-        >
-          <Menu.Sub>
-            <Menu.SubTrigger>
-              <BellOff class="agent-context-icon size-4" aria-hidden="true" />
-              <span>{t("server.rail.mute")}</span>
-              <ChevronRight class="agent-context-submenu-chevron size-4" aria-hidden="true" />
-            </Menu.SubTrigger>
-            <Menu.Portal>
-              <Menu.SubContent class="ui-action-menu agent-context-menu">
-                <For each={SERVER_MUTE_CHOICES}>
-                  {(choice) => (
-                    <Menu.Item onSelect={() => props.onSetMuted?.(props.server.id, true, choice.durationMs)}>
-                      <span>{t(choice.label)}</span>
-                    </Menu.Item>
-                  )}
-                </For>
-              </Menu.SubContent>
-            </Menu.Portal>
-          </Menu.Sub>
-        </Show>
-      </Show>
-      <Show when={props.onOpenNotificationSettings}>
-        <Menu.Item
-          class="server-rail-menu-detail-item"
-          onSelect={() => props.onOpenNotificationSettings?.(props.server.id, props.trigger())}
-        >
-          <Bell class="agent-context-icon size-4" aria-hidden="true" />
-          <span class="server-rail-menu-label">
-            <span>{t("server.rail.notificationSettings")}</span>
-            <span class="server-rail-menu-detail">
-              {t(SERVER_NOTIFICATION_LEVEL_LABELS[props.server.notificationLevel])}
-            </span>
-          </span>
-        </Menu.Item>
-      </Show>
-      <Show when={props.onSetMuted || props.onOpenNotificationSettings}>
-        <Menu.Separator />
+      <Show when={props.onChangeNotifications}>
+        {(change) => (
+          <ServerNotificationItems
+            menu={props.menu}
+            server={props.server}
+            trigger={props.trigger}
+            onChange={(next) => change()(props.server.id, next)}
+            onOpenSettings={props.onOpenNotificationSettings}
+          />
+        )}
       </Show>
       <Show when={props.onOpenSettings}>
         <Menu.Item onSelect={() => props.onOpenSettings?.(props.server.id, props.trigger())}>

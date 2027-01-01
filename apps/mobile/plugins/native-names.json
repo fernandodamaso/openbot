@@ -73,6 +73,43 @@
       }
     }
   },
+  "cs": {
+    "ios": {
+      "Localizable.strings": {
+        "Needs you": "Potřebuje vás",
+        "See the agents that wait for your approval or answer.": "Zobrazte agenty, kteří čekají na vaše schválení nebo odpověď.",
+        "Agents": "Agenti",
+        "Open the chat of a pinned agent and see its state.": "Otevřete chat připnutého agenta a sledujte jeho stav.",
+        "Agent": "Agent",
+        "Choose the agent that the small widget shows.": "Vyberte agenta, kterého malý widget zobrazí.",
+        "First pinned agent": "První připnutý agent",
+        "Recent chats": "Nedávné chaty",
+        "Read the newest replies of your agents.": "Čtěte nejnovější odpovědi svých agentů.",
+        "Routines": "Rutiny",
+        "See the next routine runs and the last run that failed.": "Zobrazte příští spuštění rutin a poslední neúspěšné spuštění.",
+        "Custom widget": "Vlastní widget",
+        "Show a widget that an agent made for you. Ask an agent in a chat to make one.": "Zobrazte widget, který pro vás vytvořil agent. Požádejte agenta v chatu, aby nějaký vytvořil.",
+        "Widget": "Widget",
+        "Choose the widget to show.": "Vyberte widget k zobrazení.",
+        "Newest widget": "Nejnovější widget",
+        "Ask your agent": "Zeptejte se svého agenta",
+        "Ask the agent that you chose in Settings > Shortcuts, add a photo, dictate or start a voice conversation.": "Zeptejte se agenta zvoleného v Nastavení > Zkratky, přidejte fotku, diktujte nebo zahajte hlasovou konverzaci.",
+        "List Agents": "Seznam agentů",
+        "Shows your OpenBot agents. A tap on an agent opens its chat. The message button sends a message, and the app does not open.": "Zobrazí vaše agenty OpenBot. Klepnutím na agenta otevřete jeho chat. Tlačítko zprávy odešle zprávu bez otevření aplikace.",
+        "Send Message": "Odeslat zprávu",
+        "Sends a message to the agent that you chose in OpenBot Settings > Shortcuts. The app does not open.": "Odešle zprávu agentovi, kterého jste vybrali v OpenBot Nastavení > Zkratky. Aplikace se neotevře.",
+        "Message": "Zpráva",
+        "What should it say?": "Co má zpráva obsahovat?",
+        "Send ${message} to my agent": "Odeslat ${message} mému agentovi",
+        "Open Agent": "Otevřít agenta",
+        "Opens the chat of the agent that you chose in OpenBot Settings > Shortcuts.": "Otevře chat agenta, kterého jste vybrali v OpenBot Nastavení > Zkratky.",
+        "Talk to Agent": "Mluvit s agentem",
+        "Starts a voice conversation with the agent that you chose in OpenBot Settings > Shortcuts.": "Spustí hlasovou konverzaci s agentem, kterého jste vybrali v OpenBot Nastavení > Zkratky.",
+        "Dictate to Agent": "Diktovat agentovi",
+        "Records a message for the agent that you chose in OpenBot Settings > Shortcuts. Run it again to stop and send.": "Nahraje zprávu pro agenta, kterého jste vybrali v OpenBot Nastavení > Zkratky. Dalším spuštěním ji zastavíte a odešlete."
+      }
+    }
+  },
   "de": {
     "ios": {
       "Localizable.strings": {

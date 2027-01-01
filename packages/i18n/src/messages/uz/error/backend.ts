@@ -498,7 +498,7 @@ export const messages = {
   "error.backend.mcpServerKeyForProvider":
     "Server kalit soʻragani sababli {provider} {name} MCP serveridan foydalana olmadi. Marketplace, Ilovalar boʻlimida {name}ʼni oching, Tahrirlash bandini tanlang va Sarlavhalar ostiga toʻgʻri kalitni kiriting.",
   "error.backend.mcpServerFailedForProvider":
-    "{provider} {name} MCP serverini ishga tushira olmadi. Sababini koʻrish uchun Marketplace, Ilovalar boʻlimida {name}ʼni oching va “Ulanishni tekshirish” bandini tanlang.",
+    "{provider} {name} MCP serverini ishga tushira olmadi. Sababini koʻrish uchun uni Marketplace, Ilovalar boʻlimida oching va “Ulanishni tekshirish” bandini tanlang.",
   "error.backend.mcpServerFailedInProvider":
     "{provider} {name} MCP serverini ishga tushira olmadi. Uning vositalari {provider} uchun mavjud emas. {provider} serverni oʻzi ishga tushiradi, shuning uchun OpenBotʼdagi ulanish testi oʻtishi mumkin. Qayta urinish uchun yangi chat boshlang.",
   "error.backend.mcpServerRateLimitedInProvider":

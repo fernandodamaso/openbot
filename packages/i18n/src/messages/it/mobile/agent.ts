@@ -526,6 +526,15 @@ export const messages = {
   "mobile.agent.taskLimit.default": "Predefinito ({count})",
   "mobile.agent.taskLimit.oneTurn":
     "{provider} esegue un turno alla volta. I thread di questo agente si aspettano a vicenda.",
+  "mobile.agent.browserComputer.label": "Naviga tramite il mio computer",
+  "mobile.agent.browserComputer.memberLabel": "Naviga tramite il computer di un membro",
+  "mobile.agent.browserComputer.online":
+    "{computer} è online. Tutti gli agenti di questo server navigano tramite questo computer.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} è offline. Gli agenti navigano dal server finché non torna online.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Gli agenti navigano dal server. Per usare il tuo computer, attiva l’opzione nell’app desktop di OpenBot.",
+  "mobile.agent.browserComputer.failed": "Impossibile cambiare la connessione del browser.",
   "mobile.agent.browserProfile.label": "Profilo del browser",
   "mobile.agent.browserProfile.shared": "Condiviso",
   "mobile.agent.browserProfile.own": "Solo questo agente",
@@ -929,6 +938,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude risponde più velocemente, ma ogni token costa di più. Con un abbonamento Claude, la modalità veloce usa sempre i crediti di utilizzo, anche quando il tuo piano ha ancora utilizzo disponibile.",
   "mobile.agent.fastMode.confirm": "Attiva",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Usa OpenAI Daybreak sui modelli supportati per questo account. La modifica si applica dal turno successivo.",
+  "mobile.agent.daybreak.standard": "Standard",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Compatta contesto",
   "mobile.agent.compact.compacting": "Avvio della compattazione…",
   "mobile.agent.compact.footer": "Il provider accorcia il contesto di questa chat. I messaggi restano.",

@@ -34,7 +34,7 @@ import type { DeliveryContext, WorkflowRunReport } from "../mailbox-store";
 import { type ExternalChatReader, QUIET_ANSWER } from "../messaging/messaging-prompt";
 import { isCompactCommand, isSlashCommand } from "../slash-command";
 import { OPEN_CHROME_PANEL } from "./client-browser-tools";
-import { userComputerTurnNote } from "./client-computer-tools";
+import { computersTurnNote } from "./client-computer-tools";
 import { deliveryObservations, shownFailureReason } from "./feedback-observations";
 import type { LiveVoiceRelayed } from "./live-voice";
 import { canLeaveOutEarlierTask, promptCall } from "./live-voice-lines";
@@ -271,6 +271,7 @@ export interface DeliveryPromptSources {
   sendsVoiceAudio?: boolean;
   provider?: AgentProviderId;
   sharedComputers?: readonly ClientComputerInfo[];
+  grantedComputers?: readonly ClientComputerInfo[];
   sender?: ConversationMessageSender | undefined;
   senderRole?: TeamRole | null;
   closedQuestions?: readonly string[];
@@ -290,6 +291,7 @@ export interface DeliveryPromptSources {
   teammateQuestion?: boolean;
   personAnswers?: readonly string[];
   openThreads?: readonly OpenThreadNote[];
+  continuesUserThread?: boolean;
   externalChatPlatforms?: readonly string[];
   shownReports?: readonly ShownReport[];
   pastedTexts?: PastedTexts;
@@ -337,16 +339,20 @@ export interface OpenThreadNote {
   title: string;
   state: "working" | "queued" | "done" | "failed" | "stopped" | "idle";
   hold: AgentTaskHold | null;
+  openedByUser: boolean;
 }
 
 function openThreadsNote(threads: readonly OpenThreadNote[]): string {
   const list = threads
     .map(
       (thread) =>
-        `"${tagLine(thread.title, TAG_TITLE_LIMIT)}" (taskId ${thread.taskId}, ${thread.state}${thread.hold ? `: ${TASK_HOLD_REASON[thread.hold]}` : ""})`,
+        `"${tagLine(thread.title, TAG_TITLE_LIMIT)}" (taskId ${thread.taskId}, ${thread.state}${thread.hold ? `: ${TASK_HOLD_REASON[thread.hold]}` : ""}${thread.openedByUser ? ", opened by the user" : ""})`,
     )
     .join("; ");
-  return `OpenBot note, not from the user: your open threads, newest first: ${list}. When this message continues the topic of one of them, send it to that thread with openbot.message_task and its taskId. Do not start a second thread for the same topic.`;
+  const userThreads = threads.some((thread) => thread.openedByUser)
+    ? " Use a thread opened by the user only when this message clearly belongs to its topic."
+    : "";
+  return `OpenBot note, not from the user: your open threads, newest first: ${list}. When this message continues the topic of one of them, send it to that thread with openbot.message_task and its taskId. Do not start a second thread for the same topic.${userThreads}`;
 }
 
 function externalChatsNote(platforms: readonly string[]): string {
@@ -400,6 +406,7 @@ export function informationalTaskTurn(deliveries: readonly DeliveryContext[]): b
 export interface TaskReportState {
   taskId: string;
   title: string;
+  openedByUser: boolean;
   outcome: "completed" | "failed" | "interrupted" | "stopped" | null;
   closed: boolean;
   continues: boolean;
@@ -850,19 +857,23 @@ function taskReportFraming(
   shown: boolean,
   routine: AnsweredRoutine | null,
 ): string[] {
+  const userThread = report?.openedByUser === true;
   const name = report ? `"${report.title}" (taskId ${taskId})` : `taskId ${taskId}`;
+  const source = userThread
+    ? "a thread that the user opened and you continued with openbot.message_task"
+    : "which you started with openbot.start_task";
   const status =
     report?.outcome === "failed"
-      ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, failed. The text below is its error or last answer.`
+      ? `Task report from OpenBot: task ${name}, ${source}, failed. The text below is its error or last answer.`
       : report?.outcome === "stopped"
-        ? `Task report from OpenBot: the user stopped task ${name}, which you started with openbot.start_task. Do not start it again unless the user asks. The text below is its last answer, so part of the work can be done.`
+        ? `Task report from OpenBot: the user stopped task ${name}, ${source}. Do not start it again unless the user asks. The text below is its last answer, so part of the work can be done.`
         : report?.outcome === "interrupted"
-          ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, stopped before it finished. The text below is its last answer, or its title when it gave none, so part of the work can be done.`
+          ? `Task report from OpenBot: task ${name}, ${source}, stopped before it finished. The text below is its last answer, or its title when it gave none, so part of the work can be done.`
           : report === null || report.closed
-            ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, is closed. The text below is its last answer, or its title when it gave none.`
+            ? `Task report from OpenBot: task ${name}, ${source}, is closed. The text below is its last answer, or its title when it gave none.`
             : report.continues
-              ? `Task report from OpenBot: task ${name}, which you started with openbot.start_task, ended a turn but still works. The text below is its answer so far, not its final answer, so do not treat the work as done. A new answer comes in another report.`
-              : `Task report from OpenBot: task ${name}, which you started with openbot.start_task, ended its turn. The text below is its final answer.`;
+              ? `Task report from OpenBot: task ${name}, ${source}, ended a turn but still works. The text below is its answer so far, not its final answer, so do not treat the work as done. A new answer comes in another report.`
+              : `Task report from OpenBot: task ${name}, ${source}, ended its turn. The text below is its final answer.`;
   const running = report?.stillRunning.length
     ? [`Still running: ${report.stillRunning.map((other) => `"${other.title}" (taskId ${other.taskId})`).join(", ")}.`]
     : [];
@@ -875,7 +886,7 @@ function taskReportFraming(
     status,
     ...(routine
       ? [
-          `You started this task in a run of your routine "${routine.routineName}". That run has ended, so the routine task is ${routine.task === null ? "above, in the first report of this turn" : "below"}.`,
+          `You ${userThread ? "continued" : "started"} this task in a run of your routine "${routine.routineName}". That run has ended, so the routine task is ${routine.task === null ? "above, in the first report of this turn" : "below"}.`,
           ...(report?.outcome === "stopped" || report?.continues
             ? []
             : [
@@ -894,12 +905,14 @@ function taskReportFraming(
       : [
           "While other tasks still run or wait, tell the user in one line what is done, and give all results together after the last report.",
         ]),
-    "To continue a task, call openbot.message_task with {taskId, text}. To stop one, call openbot.close_task with {taskId}.",
+    userThread
+      ? "To continue this thread, call openbot.message_task with {taskId, text}. Do not close or archive it unless the user asks."
+      : "To continue a task, call openbot.message_task with {taskId, text}. To stop one, call openbot.close_task with {taskId}.",
     ...(skippable ? [shown ? SHOWN_TASK_REPORT_QUIET_LINE : TASK_REPORT_QUIET_LINE] : []),
     ...(waiting.length === 0
       ? []
       : [
-          `${waiting.join(", ")} wait for the result of the request that you started this task for. OpenBot sends your final answer of this turn to them as your reply, so write it for them. ${RESULT_FORMAT} Do not send it with openbot.send_message.`,
+          `${waiting.join(", ")} wait for the result of the request that you ${userThread ? "continued" : "started"} this task for. OpenBot sends your final answer of this turn to them as your reply, so write it for them. ${RESULT_FORMAT} Do not send it with openbot.send_message.`,
         ]),
   ];
 }
@@ -941,8 +954,20 @@ const PERSON_IN_MCP_TASK_APPS_NOTE =
 const FROM_CHROME_NOTE =
   'The person sent this message from their own Chrome, through the OpenBot extension. For web work in this turn, use that Chrome, not the OpenBot browser: openbot_browser list_tabs lists its open tabs (ids start with "chrome:", the first is the tab that the person looks at), and open with browser "chrome" opens a page there.';
 
-const SPOKEN_NOTE =
-  "The user said this message in a voice call and hears your answer read aloud. Do the work as usual and follow your instructions. Start with the answer itself, in one or two short spoken sentences, with no lists, tables, links or code. Give more detail only if the user asks for it. When a task needs tools, first say in one short sentence what you do.";
+const SPOKEN_PROGRESS =
+  "The user waits in silence while you work. Thus, each time you have results and need more steps, write one short sentence before the next step: a fact that you found, or a problem. Do not repeat yourself and do not name tools.";
+
+const SPOKEN_ANSWER =
+  "Write the answer as one or two short spoken sentences, at most about 30 words in total, also after long work. Give only the main point and leave out the other details: the user asks when they want more. Write a longer answer only if the user asks for detail. Use no headings, lists, tables, links, file paths or code.";
+
+export const SPOKEN_CONTINUATION_NOTE = `The user heard your last answer in a voice call and still listens. Write no opening sentence and no progress notes: start with your first tool call and no text. ${SPOKEN_ANSWER} Tell only the fact that is new or corrected, and do not list what you checked.`;
+
+const SPOKEN_NOTE = [
+  "The user talks to you in a voice call. They expect to hear an answer, not to read one: all that you write is read aloud. Do the work as usual and follow your instructions, but write as a person talks, in the user's language.",
+  "If you can answer at once, start with the answer itself and use no filler.",
+  SPOKEN_ANSWER,
+  `If you need tools or time, first write one short natural sentence before you do anything else, such as "Let me check that.", "Give me a minute." or "I'm working on it.", with other words each time, and do not list your steps. ${SPOKEN_PROGRESS}`,
+].join(" ");
 
 const MEET_LINK_NOTE =
   "This message did not start an OpenBot guest call. If the user wants you to join Google Meet, do not open the meeting in the signed-in browser or transfer their call. Explain that guest calls require a host with Meet enabled. On that host, the user can send /meet followed by the link in your main chat. The guest can transcribe speech and reply in Meet chat without a microphone.";
@@ -969,7 +994,6 @@ const APP_CHROME_NOTE = `The person's own Chrome is connected through the OpenBo
 export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryPromptSources): DeliveryInputItem[] {
   const { delivery, managedAttachments } = context;
   const { agentNames, snapshot, referencedMessage } = sources;
-  const voiceMessage = sources.sendsVoiceAudio ? context.voiceMessage : undefined;
   const fromTeammate = delivery.sender.kind === "agent" && delivery.sender.agentId !== delivery.recipientAgentId;
   const answersRequest = Boolean(delivery.replyToMessageId) && sources.followsUpOwnAnswer !== true;
   const repeatsResult = answersRequest && sources.repeatsHandledResult === true;
@@ -979,6 +1003,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   });
   const voice = sources.liveVoice;
   const relayedVoice = delivery.sender.kind === "user" && voice && delivery.text === voice.shown ? voice : null;
+  const voiceMessage = sources.sendsVoiceAudio && !relayedVoice ? context.voiceMessage : undefined;
   const command =
     sources.separatesCommand &&
     delivery.sender.kind === "user" &&
@@ -1053,7 +1078,9 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     ].join("\n");
   } else if (delivery.sender.kind === "agent" && delivery.sender.agentId === delivery.recipientAgentId) {
     text = [
-      "This message comes from your own chat, which started this task with openbot.start_task. The task is a separate conversation beside that chat.",
+      sources.continuesUserThread
+        ? "This message comes from your own main chat, not from the user. The user opened this thread, and your main chat continues it with openbot.message_task because a request there belongs to this topic."
+        : "This message comes from your own chat, which started this task with openbot.start_task. The task is a separate conversation beside that chat.",
       context.informationalTaskUpdate
         ? "This is information only. No action or reply is needed. You can end this turn silently."
         : "Do the work here, and do not end your turn while background work of yours still runs. End with a compact result that has the data your chat needs, without your steps: OpenBot sends your final answer to your chat. Do not send it with openbot.send_message.",
@@ -1227,6 +1254,7 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
     delivery,
     snapshot.messages,
     agentNames.get(delivery.recipientAgentId) ?? "Agent",
+    referencedMessage,
   );
   const notes: string[] = skillSuggestion ? [skillSuggestion] : [];
   const linkedPictures = new Set(
@@ -1320,8 +1348,13 @@ export function deliveryPromptInput(context: DeliveryContext, sources: DeliveryP
   if (delivery.sender.kind === "user" && sources.appChrome) text = `${APP_CHROME_NOTE}\n\n${text}`;
   if (delivery.sender.kind === "user" && /https:\/\/meet\.google\.com\//iu.test(delivery.text))
     text = `${MEET_LINK_NOTE}${CURRENT_MESSAGE_SEPARATOR}${text}`;
-  if (delivery.sender.kind === "user" && sources.sharedComputers?.length)
-    text = `${userComputerTurnNote(sources.sharedComputers, sources.sender?.name, true)}\n\n${text}`;
+  const computersNote = computersTurnNote(
+    delivery.sender.kind === "user" ? (sources.sharedComputers ?? []) : [],
+    isSlashCommand(delivery.text) ? [] : (sources.grantedComputers ?? []),
+    sources.sender?.name,
+    true,
+  );
+  if (computersNote) text = `${computersNote}\n\n${text}`;
   if (sources.answeredWorkflowStep)
     text = `${answeredWorkflowStepNote(sources.answeredWorkflowStep, snapshot.messages, agentNames)}${CURRENT_MESSAGE_SEPARATOR}${text}`;
   if (sources.closedQuestions?.length) text = `${closedQuestionsNote(sources.closedQuestions)}\n\n${text}`;
@@ -1380,19 +1413,31 @@ function liveVoiceInstruction({ request, heard, repeats }: LiveVoiceRelayed): st
   return repeats === "late-words" && isPart ? `${instruction} ${LIVE_VOICE_LATE_WORDS}` : instruction;
 }
 
+const LIVE_VOICE_PROGRESS = `The voice already told the user that you work on this. Thus, never write an opening sentence such as "I'll check that", also when other instructions ask for one: start with your first tool call and no text. ${SPOKEN_PROGRESS}`;
+
+const LAYERED_VOICE_TASKS =
+  "When you have more than one open request, do the parts that do not depend on each other at the same time. As soon as one request has its result, write that result in one short sentence, and then go on with the others.";
+
 function liveVoicePrompt(relayed: LiveVoiceRelayed): string {
   const { request, heard } = relayed;
+  const tasks = relayed.heardWhileWritten ? [LAYERED_VOICE_TASKS] : [];
   if (heard.length === 1 && heard[0]?.role === "user" && heard[0].text === request)
     return [
       "This message comes from a live voice call. Do the work as usual and follow your instructions.",
-      "The voice reads your short answer aloud and summarizes long answers. Unless the user asks for detail, answer directly in one or two short spoken sentences without lists, links or code.",
+      "The user expects to hear an answer, not to read one. The voice reads your short answer aloud and summarizes long answers.",
+      SPOKEN_ANSWER,
+      LIVE_VOICE_PROGRESS,
+      ...tasks,
       "--- user's words ---",
       request,
     ].join("\n");
   const call = promptCall(heard).lines;
   return [
     "This message comes from a live voice call. A voice assistant hears the user, writes each request for you, and reads your answer aloud. The voice assistant is not the user: do not take its words as the user's.",
-    "Do the work as usual, and answer in your own style and with your instructions. The voice reads a short answer word for word, but it replaces a long answer with its own summary. Thus, unless the user asks for detail, write the answer as a few short spoken sentences, with no lists, tables, links or code.",
+    "Do the work as usual, and answer in your own style and with your instructions. The voice reads a short answer word for word, but it replaces a long answer with its own summary.",
+    SPOKEN_ANSWER,
+    LIVE_VOICE_PROGRESS,
+    ...tasks,
     liveVoiceInstruction(relayed),
     ...(call.length ? ["--- voice call since the previous request ---", ...call] : []),
     "--- request from the voice assistant ---",

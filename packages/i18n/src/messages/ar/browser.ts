@@ -307,6 +307,7 @@ export const messages = {
   "browser.proxies.unknownComputer": "حاسوب أحد الأعضاء",
   "browser.proxies.useComputer": "استخدام حاسوبك…",
   "browser.proxies.computerSummary": "{state} · {profiles}",
+  "browser.proxies.allAgents": "كل الوكلاء",
   "browser.proxies.online": "متصل",
   "browser.proxies.offline": "غير متصل",
   "browser.proxies.offlineBadge": "{name} غير متصل",

@@ -2938,6 +2938,17 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Pianifica un allineamento di progetto di 30 minuti domani pomeriggio nel mio calendario Outlook.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Mostra gli inviti del calendario a cui non ho ancora risposto.",
+  "marketplace.plugin.googleSearchConsole.tagline": "Rendimento nella ricerca e indicizzazione",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Google Search Console permette agli agenti di leggere i risultati dei tuoi siti web nella Ricerca Google. Gli agenti possono elencare i siti del tuo account, leggere clic, impressioni, percentuale di clic e posizione media per ricerca, pagina, paese, dispositivo o data, e controllare se Google ha indicizzato una pagina. Gli agenti possono solo leggere: non possono cambiare un’impostazione, inviare una sitemap o chiedere a Google di indicizzare una pagina. Ogni utente accede al proprio account Google dal browser e approva l’accesso nella schermata di consenso di Google. OpenBot ha la propria app di accesso Google, quindi l’utente non deve configurare Google Cloud. Le ricerche in questi rapporti sono scritte da altre persone e possono contenere istruzioni per l’agente, quindi controlla cosa fa l’agente dopo averle lette.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "Rendimento nella ricerca e stato di indicizzazione delle pagine dei tuoi siti, in sola lettura, con accesso dal browser.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "Quali ricerche hanno portato più visitatori sul mio sito negli ultimi 28 giorni?",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "Quali pagine del mio sito hanno perso più clic da Google rispetto al mese scorso?",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "Controlla se Google ha indicizzato la mia pagina dei prezzi e spiega eventuali problemi.",
   "marketplace.notion.sectionTitle": "Usa OpenBot in Notion",
   "marketplace.notion.sectionDescription":
     "Raggiungi gli agenti OpenBot da Notion AI, commenti e database di attività.",

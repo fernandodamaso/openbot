@@ -30,7 +30,7 @@ export interface ComposeFieldsProps {
   bccShown: boolean;
   subject: string;
   replyAll: readonly string[];
-  replyingAll: boolean;
+  replyOnlyTo: string | null;
   editable: boolean;
   toInput: RefObject<TextInputInstance | null>;
   onFrom: (account: EmailAccount, address: string) => void;
@@ -211,53 +211,43 @@ function CopyRow({
   );
 }
 
-function ToTrailing({
-  replyAll,
-  replyingAll,
-  copiesHidden,
-  bccAvailable,
-  onReplyAll,
-  onShowCopies,
-}: {
-  replyAll: boolean;
-  replyingAll: boolean;
-  copiesHidden: boolean;
-  bccAvailable: boolean;
-  onReplyAll: () => void;
-  onShowCopies: () => void;
-}) {
+function ToTrailing({ bccAvailable, onShowCopies }: { bccAvailable: boolean; onShowCopies: () => void }) {
   const { t } = useText();
-  if (!replyAll && !copiesHidden) return null;
   return (
-    <View className="flex-row items-center">
-      {replyAll ? (
-        <Button
-          size="sm"
-          variant={replyingAll ? "secondary" : "ghost"}
-          className="px-2"
-          accessibilityState={{ selected: replyingAll }}
-          onPress={() => {
-            void haptics.selection();
-            onReplyAll();
-          }}
-        >
-          <Button.Label>{t("mobile.emailCompose.replyAll")}</Button.Label>
-        </Button>
-      ) : null}
-      {copiesHidden ? (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="px-2"
-          accessibilityLabel={bccAvailable ? t("mobile.emailCompose.addCopies") : t("mobile.emailCompose.addCc")}
-          onPress={() => {
-            void haptics.selection();
-            onShowCopies();
-          }}
-        >
-          <Button.Label>{bccAvailable ? t("mobile.emailCompose.copies") : t("mobile.emailCompose.cc")}</Button.Label>
-        </Button>
-      ) : null}
+    <Button
+      size="sm"
+      variant="ghost"
+      className="px-2"
+      accessibilityLabel={bccAvailable ? t("mobile.emailCompose.addCopies") : t("mobile.emailCompose.addCc")}
+      onPress={() => {
+        void haptics.selection();
+        onShowCopies();
+      }}
+    >
+      <Button.Label>{bccAvailable ? t("mobile.emailCompose.copies") : t("mobile.emailCompose.cc")}</Button.Label>
+    </Button>
+  );
+}
+
+function ReplyAllRow({ replyOnlyTo, onPress }: { replyOnlyTo: string | null; onPress: () => void }) {
+  const { t } = useText();
+  return (
+    <View className="min-h-12 flex-row items-center px-4">
+      <Button
+        size="sm"
+        variant="secondary"
+        className="max-w-full"
+        onPress={() => {
+          void haptics.selection();
+          onPress();
+        }}
+      >
+        <Button.Label className="shrink" numberOfLines={1}>
+          {replyOnlyTo === null
+            ? t("mobile.emailCompose.replyAll")
+            : t("mobile.emailCompose.replyOnly", { name: replyOnlyTo })}
+        </Button.Label>
+      </Button>
     </View>
   );
 }
@@ -304,16 +294,7 @@ export function ComposeFields(props: ComposeFieldsProps) {
       <FieldRow
         label={t("mobile.emailCompose.to")}
         trailing={
-          editable ? (
-            <ToTrailing
-              replyAll={props.replyAll.length > 0}
-              replyingAll={props.replyingAll}
-              copiesHidden={copiesHidden}
-              bccAvailable={bccAvailable}
-              onReplyAll={props.onReplyAll}
-              onShowCopies={showCopies}
-            />
-          ) : null
+          editable && copiesHidden ? <ToTrailing bccAvailable={bccAvailable} onShowCopies={showCopies} /> : null
         }
       >
         <AddressInput
@@ -346,6 +327,9 @@ export function ComposeFields(props: ComposeFieldsProps) {
           autoFocus={false}
           onChange={props.onBcc}
         />
+      ) : null}
+      {editable && props.replyAll.length > 0 ? (
+        <ReplyAllRow replyOnlyTo={props.replyOnlyTo} onPress={props.onReplyAll} />
       ) : null}
       <FieldRow label={t("mobile.emailCompose.subject")}>
         <Input

@@ -255,6 +255,7 @@ export const messages = {
   "browser.proxies.unknownComputer": "멤버의 컴퓨터",
   "browser.proxies.useComputer": "내 컴퓨터 사용…",
   "browser.proxies.computerSummary": "{state} · {profiles}",
+  "browser.proxies.allAgents": "모든 에이전트",
   "browser.proxies.online": "온라인",
   "browser.proxies.offline": "오프라인",
   "browser.proxies.offlineBadge": "{name}이(가) 오프라인이에요",

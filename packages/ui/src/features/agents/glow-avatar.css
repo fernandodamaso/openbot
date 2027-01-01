@@ -1,0 +1,10 @@
+:root[data-openbot-color-scheme="light"] {
+  --bloub-glow: 0.55;
+  --bloub-rim: 0.7;
+}
+
+.agent-avatar:has(+ .agent-avatar) > svg,
+.agent-avatar + .agent-avatar > svg,
+.channel-avatar-cluster .agent-avatar > svg {
+  --bloub-glow: 0;
+}

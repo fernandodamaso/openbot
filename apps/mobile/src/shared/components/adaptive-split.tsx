@@ -40,6 +40,7 @@ const PANE_DRAG_MAX_WIDTH = 520;
 const DETAIL_MIN_WIDTH = 380;
 const PANE_RAIL_WIDTH = 76;
 const HANDLE_WIDTH = 24;
+const GRABBER_REST_OPACITY = 0.8;
 const RESIZE_STEP = 40;
 
 const windowWidthListeners = new Set<() => void>();
@@ -323,7 +324,10 @@ function SplitColumns({
   const paneStyle = useAnimatedStyle(() => ({ width: shownWidth.get() }));
   const handleStyle = useAnimatedStyle(() => ({ left: shownWidth.get() - HANDLE_WIDTH / 2 }));
   const grabberStyle = useAnimatedStyle(() => ({
-    opacity: withTiming(dragging.get() ? 1 : 0, { duration: 160, reduceMotion: ReduceMotion.System }),
+    opacity: withTiming(dragging.get() ? 1 : GRABBER_REST_OPACITY, {
+      duration: 160,
+      reduceMotion: ReduceMotion.System,
+    }),
   }));
   const bothLayersMounted = dragActive || settledMode !== mode;
   const motion = useMemo(

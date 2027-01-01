@@ -74,7 +74,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "delete_site":
       return "Use for OpenBot static hosting; never ChatGPT Sites.";
     case DELEGATE_TASK_TOOL:
-      return "Pass a self-contained task with no secrets (no chat history) and a short task title. Use role research or review for read-only work, or tools: false for pure reasoning.";
+      return "Pass a self-contained task (no secrets, no chat history) and a short title. Use role research or review only to read, also in apps; tools: false for pure reasoning.";
     case "create_agent":
     case "update_profile":
     case "update_agents":
@@ -168,7 +168,7 @@ function openbotGuidance(namespace: string, tool: string): string {
     case "send_feedback":
       return "Help first; OpenBot bugs only (not user/external/quota/sign-in). No invented steps or secrets/paths/chat; note public/anonymous. Once/issue; follow next. Security: https://github.com/openbot-hub/openbot/security/advisories/new; Q&A: https://github.com/openbot-hub/openbot/discussions.";
     case "show_setting":
-      return "Search settings before filing feedback; show best match and follow next.";
+      return "Search OpenBot features/settings first; show card and follow next.";
     case "suggest_marketplace_app":
       return "Follow result.next; else name needed sign-in or Computer Use setting.";
     case "messaging_remember":

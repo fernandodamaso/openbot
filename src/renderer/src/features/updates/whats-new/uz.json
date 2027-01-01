@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.99.0",
+    "date": "2027-01-01",
+    "notices": [
+      "Yangi server funksiyalari va tuzatishlardan foydalanish uchun ulangan serveringizni 0.99.0 versiyasiga yangilang.",
+      "Agar Claude agenti Opusʼdan boshqa modelga oʻtgan boʻlsa, Opusʼni yana tanlang. Opus Claude Max va Ultra tariflari uchun model tanlagichda yana mavjud."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Agentga boshqa kompyuteringizda ishlashga ruxsat bering. Bu tajribaviy funksiya. Server sozlamalari > Ulashish boʻlimida VPS, shaxsiy kompyuter yoki noutbuk qoʻshing, soʻng uni Claude yoki ChatGPT agentining model tanlagichida tanlang. Bu kompyuter uxlaganda ham ish davom etadi.",
+          "Claude, GPT va Gemini agentlari bilan “Tezkor ovoz” orqali gaplashing. Agent ishni bajarayotgan paytda tez model bir zumda javob beradi. Buni Sozlamalar > Ovoz boʻlimida yoqing.",
+          "Ulangan serverdagi agentlarga kompyuteringiz orqali koʻrish ruxsatini bering. Agent sozlamalarida “Mening kompyuterim orqali koʻrish”ni yoqing. Bu shu serverdagi barcha agentlarga taalluqli boʻladi.",
+          "Uzun agent chatida eski sanaga oʻting. Chatning yon tomonidagi sana belgisini bosing.",
+          "Marketplace > Ilovalar boʻlimida Google Search Consoleʼni ulang. Agentlar Google Searchʼdagi bosishlaringiz, koʻrinishlaringiz va oʻrinlaringizni oʻqiy oladi.",
+          "Agentlaringizga yangi Nurli avatar uslubini bering. Agent standartlari boʻlimida barcha agentlar uchun bitta uslub belgilashingiz mumkin.",
+          "OpenBotʼdan chex tilida foydalaning."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Bildirishnoma sozlamalari soddalashdi. OpenBot sizga nima haqida xabar berishini bir marta tanlang va server, agent yoki kanal uchun istisno qoʻshing. Shuningdek, barcha bildirishnomalarni 1 soatga yoki ertagacha toʻxtatib qoʻyishingiz mumkin.",
+          "Chatdagi barcha kartalar bir xil toza dizaynga ega boʻldi. Savollar, ruxsatlar va kirishlarni oʻqish va ularga javob berish osonroq.",
+          "Xatga javob endi “Nusxa” maydonidagi oʻsha odamlar bilan boshlanadi. Faqat joʻnatuvchiga javob berish uchun “Nusxa” qatoridagi “Faqat … ga javob berish”ni bosing.",
+          "Yangi agent nomi uning avatarini yaratadi. Shuningdek, roʻyxatdan yuz tanlashingiz yoki tasodifiy yuz olishingiz mumkin.",
+          "Ish stoli ilovasi javoblarni standart holatda Pokka Mini bilan oʻqib beradi. Gapirishni tezroq boshlaydi. Agar siz nutq modelini tanlagan yoki yuklab olgan boʻlsangiz, OpenBot uni saqlab qoladi."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agentlar yana qisqaroq va tabiiyroq javob bera boshladi. 0.97.0 versiyasidan beri ular tez-tez siz soʻramagan jadvallar, ogohlantirishlar va qoʻshimcha izohlarni qoʻshardi.",
+          "Glide endi xato tufayli kamroq toʻxtaydi. Ilova qadamni rad etsa, Glide boshqa usulni sinab koʻradi yoki qaysi qadamni bajarish kerakligini aytadi.",
+          "Claude agentlari ulangan ilovalardan katta fayllarni yana ochishi mumkin, masalan Google Driveʼdan skanerlangan PDF.",
+          "Elektron pochta ish jarayonlari pochta serveri kech qaytargan xatlarni endi oʻtkazib yubormaydi. Ular 163.com va shunga oʻxshash pochta serverlari bilan ham ishlaydi.",
+          "Wisper ketma-ket aytib yozdirgan matnlaringiz orasiga boʻshliq qoʻshadi. Macʼda u baʼzi veb tahrirlagichlarda endi matnni ikki marta yozmaydi.",
+          "Yon panel ochiq boʻlganda boshqa agent yoki kanalni ochsangiz, chat endi sakramaydi."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.1",
     "date": "2026-12-31",
     "notices": [

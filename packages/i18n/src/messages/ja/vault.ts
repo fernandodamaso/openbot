@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.agents.all": "すべてのエージェント",
+  "vault.agents.some": "{total} 件中 {chosen} 件",
+  "vault.agents.choose": "{name} のエージェントを選択: {agents}",
+  "vault.agents.list": "{name} を使えるエージェント",
   "vault.unreadableTitle": "OpenBot は Vault を読み取れません",
   "vault.unreadableDescription":
     "Vault のファイルは残っていますが、OpenBot は復号できません。システムのキーリングがロックされているか、変更されたときに起こることがあります。この Vault を保存しているコンピューターでキーリングのロックを解除してから、OpenBot を終了してもう一度開いてください。それでも解決しない場合にだけ、Vault をリセットしてください。",
@@ -124,7 +128,7 @@ export const messages = {
   "vault.near.disconnectTitle": "暗号資産ウォレットの接続を解除しますか?",
   "vault.near.disconnectDescription":
     "エージェントはこのウォレットから支払えなくなり、OpenBot はこのウォレットの情報を消去します。資金は NEAR Intents 上のウォレットに残ります。",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "{amount} {symbol} を支払う",
   "vault.near.overLimit": "1 日の上限を超えています",
   "vault.near.approve": "承認",
   "vault.near.reject": "拒否",

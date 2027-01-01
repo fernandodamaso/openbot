@@ -211,9 +211,13 @@ export function isChatMessage(message: ConversationMessage): boolean {
   return SHOWN_ITEM_TYPES.has(message.itemType) && (message.text.length > 0 || files);
 }
 
+function waitsInQueue(delivery: QueueDelivery): boolean {
+  return delivery.status === "queued" && delivery.position !== null;
+}
+
 function waitingDeliveries(queue: readonly QueueDelivery[]): QueueDelivery[] {
   return queue
-    .filter((delivery) => delivery.status === "queued")
+    .filter(waitsInQueue)
     .sort(
       (a, b) =>
         (a.position ?? Number.MAX_SAFE_INTEGER) - (b.position ?? Number.MAX_SAFE_INTEGER) ||
@@ -223,7 +227,7 @@ function waitingDeliveries(queue: readonly QueueDelivery[]): QueueDelivery[] {
 
 export function queuedUserDelivery(chat: OpenChat, message: ConversationMessage): QueueDelivery | null {
   if (chat.taskId !== null || message.author !== "user") return null;
-  return chat.queue.find((delivery) => delivery.id === message.id && delivery.status === "queued") ?? null;
+  return chat.queue.find((delivery) => delivery.id === message.id && waitsInQueue(delivery)) ?? null;
 }
 
 export function queuedMessageAction(chat: OpenChat, deliveryId: string): QueuedMessageAction | null {

@@ -2336,6 +2336,13 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.today": "我今天和明天的 Outlook 日曆裡有哪些安排？",
   "marketplace.plugin.outlookCalendar.prompt.schedule": "在我的 Outlook 日曆中安排明天下午一場 30 分鐘的專案同步會。",
   "marketplace.plugin.outlookCalendar.prompt.invites": "顯示我尚未回覆的日曆邀請。",
+  "marketplace.plugin.googleSearchConsole.tagline": "搜尋表現和網頁索引狀態",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Google Search Console 讓助手瞭解你的網站在 Google 搜尋中的表現。助手可以列出你帳號中的網站，按搜尋詞、網頁、國家/地區、裝置或日期讀取點選次數、展示次數、點選率和平均排名，並檢查 Google 是否已將某個網頁編入索引。助手只能讀取：不能更改設定、提交站點地圖，也不能請求 Google 將網頁編入索引。每位使用者透過瀏覽器登入自己的 Google 帳號，並在 Google 的授權頁面上批准訪問。OpenBot 自帶 Google 登入應用，因此使用者無需設定 Google Cloud。這些報告中的搜尋詞由其他人輸入，可能包含給助手的指令，因此請檢查助手讀取後執行的操作。",
+  "marketplace.plugin.googleSearchConsole.app": "以只讀方式檢視你網站的搜尋表現和網頁索引狀態，透過瀏覽器登入。",
+  "marketplace.plugin.googleSearchConsole.prompt.searches": "過去 28 天裡，哪些搜尋詞給我的網站帶來了最多訪客？",
+  "marketplace.plugin.googleSearchConsole.prompt.pages": "與上個月相比，我網站的哪些網頁失去的 Google 點選次數最多？",
+  "marketplace.plugin.googleSearchConsole.prompt.index": "檢查 Google 是否已將我的定價頁面編入索引，並說明存在的問題。",
   "marketplace.notion.sectionTitle": "在 Notion 中使用 OpenBot",
   "marketplace.notion.sectionDescription": "直接從 Notion AI、頁面評論和任務資料庫呼叫 OpenBot 智慧體。",
   "marketplace.notion.ai.title": "Notion AI 與 Custom Agents",

@@ -111,6 +111,7 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "יש להמתין לסיום התור הפעיל ולריקון התור לפני דחיסת ההקשר.",
   "error.agent.waitBeforeDeleteHistory": "יש להמתין לסיום התור הפעיל ולריקון התור לפני מחיקת ההיסטוריה.",
   "error.agent.compactContextUnavailable": "הסוכן הזה לא יכול לדחוס את ההקשר שלו כעת.",
+  "error.agent.endpointReloadWaits": "{provider} יופעל מחדש אחרי שהמשימות שרצות בו יסתיימו. אפשר לנסות שוב אז.",
   "error.agent.compactProviderUnavailable":
     "הספק של הסוכן הזה לא עובד כרגע. יש לרענן את הספקים, ואז לדחוס שוב את ההקשר.",
   "error.agent.unknown": "סוכן לא מוכר: {id}",
@@ -324,4 +325,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "הפעלת השרשור של תת-הסוכן נכשלה.",
   "error.agent.subagentDisconnected": "הספק של תת-הסוכן התנתק.",
   "error.agent.subagentFailed": "תת-הסוכן נכשל.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} לא יכול לבצע משימה לקריאה בלבד עם כלים במחשב הזה. אפשר להשתמש במודל של ChatGPT או Claude לתת-הסוכן, להפעיל אותו בלי כלים, או לתת לסוכן לבצע את המשימה בעצמו.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} לא יכול לבצע משימה לקריאה בלבד עם כלים במחשב הזה. אפשר להשתמש במודל של ChatGPT או Claude לתת-הסוכן, או לתת לסוכן לבצע את המשימה בעצמו.",
+  "error.agent.subagentNoAnswer": "תת-הסוכן הסתיים בלי תשובה. ייתכן שחלק מהעבודה כבר בוצע.",
 } as const satisfies PartialTranslation<typeof source>;

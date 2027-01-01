@@ -152,6 +152,7 @@ interface LiveConversationInput {
   focused: boolean;
   foreground: boolean;
   background: boolean;
+  retriesFirstStart?: boolean;
   endsOnBack: boolean;
   conversation: { messages: readonly ConversationMessage[]; activeTurnId: string | null } | null;
   agentName: string;
@@ -222,6 +223,7 @@ export function useLiveConversation(input: LiveConversationInput): LiveConversat
     onDraft: controller.hear,
     endsOnPause: true,
     background: input.background,
+    retriesFirstStart: input.retriesFirstStart,
   });
   dictationRef.current = dictation;
   const { conversation, channel, deliveries, outboxMessages } = input;

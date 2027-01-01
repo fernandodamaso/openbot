@@ -1,5 +1,48 @@
 [
   {
+    "version": "0.99.0",
+    "date": "2027-01-01",
+    "notices": [
+      "Werk je aangesloten server bij naar 0.99.0 om de nieuwe serverfuncties en -oplossingen te gebruiken.",
+      "Als een Claude-agent van Opus naar een ander model is overgestapt, selecteer dan opnieuw Opus. Opus staat weer in het modelmenu voor de abonnementen Claude Max en Ultra."
+    ],
+    "groups": [
+      {
+        "type": "added",
+        "items": [
+          "Laat een agent werken op een andere van je computers. Dit is experimenteel. Voeg een VPS, een pc of een laptop toe in Serverinstellingen › Delen en selecteer die daarna in de modelkiezer van een Claude- of ChatGPT-agent. Het werk gaat door wanneer deze computer slaapt.",
+          "Praat met Claude-, GPT- en Gemini-agents in Snelle spraak. Een snel model antwoordt direct terwijl je agent het werk doet. Zet het aan in Instellingen › Spraak.",
+          "Laat agents op een aangesloten server via je computer browsen. Zet “Via mijn computer browsen” aan in de instellingen van een agent. Dit geldt voor alle agents op die server.",
+          "Spring naar een oudere datum in een lange agentchat. Klik op een datummarkering aan de zijkant van de chat.",
+          "Koppel Google Search Console in Marktplaats › Apps. Agents kunnen je klikken, vertoningen en posities in Google Zoeken lezen.",
+          "Geef je agents de nieuwe avatarstijl Gloed. In Standaarden voor agents kun je één stijl voor alle agents instellen.",
+          "Gebruik OpenBot in het Tsjechisch."
+        ]
+      },
+      {
+        "type": "changed",
+        "items": [
+          "Meldingsinstellingen zijn eenvoudiger. Kies één keer waarover OpenBot je informeert en voeg een uitzondering toe voor een server, een agent of een kanaal. Je kunt ook alle meldingen 1 uur of tot morgen pauzeren.",
+          "Alle kaarten in de chat hebben één overzichtelijk ontwerp. Vragen, machtigingen en aanmeldingen zijn makkelijker te lezen en te beantwoorden.",
+          "Een antwoord op een e-mail begint nu met dezelfde mensen in Cc. Om alleen de afzender te antwoorden, klik je in de Cc-rij op “Alleen … beantwoorden”.",
+          "De naam van een nieuwe agent bepaalt zijn avatar. Je kunt ook een gezicht uit de lijst kiezen of een willekeurig gezicht krijgen.",
+          "De desktop-app leest antwoorden standaard voor met Pokka Mini. Hij begint sneller te spreken. Als je al een spraakmodel hebt gekozen of gedownload, behoudt OpenBot dat."
+        ]
+      },
+      {
+        "type": "fixed",
+        "items": [
+          "Agents geven weer kortere, natuurlijkere antwoorden. Sinds 0.97.0 voegden ze vaak tabellen, waarschuwingen en achtergrond toe waar je niet om had gevraagd.",
+          "Glide stopt minder vaak met een fout. Als een app een stap weigert, probeert Glide het op een andere manier of het vertelt je welke stap je moet doen.",
+          "Claude-agents kunnen weer grote bestanden openen uit gekoppelde apps, zoals een gescande PDF uit Google Drive.",
+          "E-mailworkflows missen geen e-mails meer die de mailserver pas laat teruggeeft. Ze werken ook met 163.com en vergelijkbare mailservers.",
+          "Wisper voegt een spatie toe tussen teksten die je achter elkaar dicteert. Op een Mac schrijft het een tekst in sommige webeditors niet meer twee keer.",
+          "De chat springt niet meer wanneer je een andere agent of een ander kanaal opent terwijl het zijpaneel open is."
+        ]
+      }
+    ]
+  },
+  {
     "version": "0.98.1",
     "date": "2026-12-31",
     "notices": [

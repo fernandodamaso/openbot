@@ -23,7 +23,7 @@ export function useServerActions() {
   const { t, errorMessage } = useText();
   const {
     servers,
-    setServerMuted,
+    changeNotifications,
     setJoinServerOpen,
     setAddServerOpen,
     setCreateLocalServerOpen,
@@ -165,7 +165,7 @@ export function useServerActions() {
   }
 
   const callbacks = {
-    onSetMuted: (serverId, muted, durationMs) => void setServerMuted(serverId, muted, durationMs),
+    onChangeNotifications: (serverId, change) => void changeNotifications(serverId, change),
     onOpenNotificationSettings: openNotificationLevels,
     onOpenSettings: openServerSettings,
     onLeave: requestLeaveServer,

@@ -1,5 +1,5 @@
 import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
-import type { AttachmentSummary } from "@openbot/contracts/ipc";
+import type { AttachmentSummary, ChannelSummary } from "@openbot/contracts/ipc";
 import { markdownPreviewText } from "@openbot/contracts/markdown-preview-text";
 import {
   type AttentionQueueItem,
@@ -45,7 +45,9 @@ import { FeltCount, FeltSurface } from "@/features/agents/components/felt-surfac
 import type { AttentionQueueState } from "@/features/agents/model/use-attention-queue";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
-import { useWaitingChannel, waitingChannelHref } from "@/features/channels/components/use-waiting-channel";
+import { ChannelQueueHeader } from "@/features/channels/components/channel-queue-header";
+import { channelRequestHref, useActivityOutsideChannels } from "@/features/channels/components/use-channel-requests";
+import { type ChannelRequest, heaviestRequest } from "@/features/channels/model/channel-requests";
 import { useAttachmentFile } from "@/features/chat/components/attachment-preview";
 import { useApplyThreadRead } from "@/features/chat/components/use-agent-thread-reads";
 import {
@@ -65,7 +67,7 @@ import { agentActivityMood, type MobileAgentActivity } from "@/features/workspac
 import { queryKeys } from "@/features/workspace/model/query-keys";
 import { showsOnline } from "@/features/workspace/model/server-status";
 import { refreshThreadUnread } from "@/features/workspace/model/task-cache";
-import { questionPromptMessageId, questionWaitOf } from "@/features/workspace/model/thread-waits";
+import { questionPromptMessageId, requestWaitOf } from "@/features/workspace/model/thread-waits";
 import type { MenuAction } from "@/shared/components/menu-view";
 import { formatUpdatedAt } from "@/shared/lib/format-updated-at";
 import { haptics } from "@/shared/lib/haptics";
@@ -143,12 +145,45 @@ export function attentionQueueEntries(
   });
 }
 
-function byAgent(entries: readonly QueueEntry[]): AgentGroupEntries[] {
-  const groups = new Map<string, AgentGroupEntries>();
+interface ChannelGroupEntries {
+  channel: ChannelSummary;
+  entries: ChannelQueueEntry[];
+}
+
+interface ChannelQueueEntry extends QueueEntry {
+  request: ChannelRequest;
+}
+
+type QueueGroup =
+  | ({ kind: "agent"; key: string } & AgentGroupEntries)
+  | ({ kind: "channel"; key: string } & ChannelGroupEntries);
+
+export function entryChannel(
+  entry: QueueEntry,
+  requests: ReadonlyMap<string, ChannelRequest>,
+  channels: ReadonlyMap<string, ChannelSummary>,
+): { channel: ChannelSummary; request: ChannelRequest } | null {
+  const request = requests.get(entry.item.id);
+  const channel = request && channels.get(request.channelId);
+  return request && channel ? { channel, request } : null;
+}
+
+function queueGroups(
+  entries: readonly QueueEntry[],
+  requests: ReadonlyMap<string, ChannelRequest>,
+  channels: ReadonlyMap<string, ChannelSummary>,
+): QueueGroup[] {
+  const groups = new Map<string, QueueGroup>();
   for (const entry of entries) {
-    const group = groups.get(entry.agent.id);
-    if (group) group.entries.push(entry);
-    else groups.set(entry.agent.id, { agent: entry.agent, entries: [entry] });
+    const place = entryChannel(entry, requests, channels);
+    const key = place ? `channel:${place.channel.id}` : `agent:${entry.agent.id}`;
+    const group = groups.get(key);
+    if (place) {
+      const own: ChannelQueueEntry = { ...entry, request: place.request };
+      if (group?.kind === "channel") group.entries.push(own);
+      else groups.set(key, { kind: "channel", key, channel: place.channel, entries: [own] });
+    } else if (group?.kind === "agent") group.entries.push(entry);
+    else groups.set(key, { kind: "agent", key, agent: entry.agent, entries: [entry] });
   }
   return [...groups.values()];
 }
@@ -172,26 +207,18 @@ const archivable = (entry: QueueEntry) => entry.item.taskId !== null && entry.ki
 const readable = (entry: QueueEntry) =>
   entry.item.taskId !== null && entry.item.messageId !== null && (entry.kind === "failed" || entry.kind === "reply");
 
-function entryHref(serverId: string, entry: QueueEntry, chatHref: Href, cardMessageId: string | null): Href {
-  const { taskId, agentId } = entry.item;
-  const messageId = cardMessageId ?? undefined;
+function useEntryHref(serverId: string, { item, agent }: QueueEntry, offline: boolean): Href {
+  const waits = useThreadWaits(serverId);
+  const wait = offline ? undefined : requestWaitOf(waits, item.id);
+  const { taskId, agentId } = item;
+  const messageId = wait?.reason === "question" ? questionPromptMessageId(wait.turnId, wait.requestId) : undefined;
   if (taskId) {
     const thread: Href = { pathname: "/task/[taskId]", params: { serverId, agentId, taskId, messageId } };
     return thread;
   }
-  if (!messageId) return chatHref;
+  if (!messageId) return agentChatHref(agent);
   const card: Href = { pathname: "/chat/[agentId]", params: { serverId, agentId, messageId } };
   return card;
-}
-
-function useWaitingCardMessageId(serverId: string, { item, kind }: QueueEntry, offline: boolean): string | null {
-  const waits = useThreadWaits(serverId);
-  const wait = kind === "question" && !offline ? questionWaitOf(waits, item.id) : undefined;
-  const channel = useWaitingChannel(
-    wait && { turnId: wait.turnId, threadId: wait.threadId, phase: "waiting", detail: null },
-    serverId,
-  );
-  return wait && !channel ? questionPromptMessageId(wait.turnId, wait.requestId) : null;
 }
 
 function showInThreads(serverId: string, entry: QueueEntry) {
@@ -273,11 +300,17 @@ export function AttentionQueueSection({
   queue,
   entries,
   replies,
+  requests,
+  channels,
+  channelAgents,
 }: {
   serverId: string;
   queue: AttentionQueueState;
   entries: readonly QueueEntry[];
   replies: ReadonlyMap<string, readonly QueueEntry[]>;
+  requests: ReadonlyMap<string, ChannelRequest>;
+  channels: ReadonlyMap<string, ChannelSummary>;
+  channelAgents: ReadonlyMap<string, MobileAgent>;
 }) {
   const { t } = useText();
   const reduced = useReducedMotion();
@@ -291,11 +324,12 @@ export function AttentionQueueSection({
   const queryKey = useMemo(() => queryKeys.attentionQueue(queryScope, serverId), [queryScope, serverId]);
   const groups = useMemo(
     () =>
-      byAgent(entries).map((group) => ({
-        ...group,
-        entries: [...group.entries, ...(replies.get(group.agent.id) ?? [])],
-      })),
-    [entries, replies],
+      queueGroups(entries, requests, channels).map((group) =>
+        group.kind === "agent"
+          ? { ...group, entries: [...group.entries, ...(replies.get(group.agent.id) ?? [])] }
+          : group,
+      ),
+    [entries, replies, requests, channels],
   );
 
   useEffect(() => {
@@ -372,12 +406,16 @@ export function AttentionQueueSection({
           ) : (
             groups.map((group) => (
               <Animated.View
-                key={group.agent.id}
+                key={group.key}
                 entering={reduced ? undefined : FadeIn.duration(200)}
                 exiting={reduced ? undefined : FadeOut.duration(160)}
                 layout={reduced ? undefined : LinearTransition.duration(220)}
               >
-                <AgentGroup group={group} actions={actions} />
+                {group.kind === "agent" ? (
+                  <AgentGroup group={group} actions={actions} />
+                ) : (
+                  <ChannelGroup group={group} actions={actions} agents={channelAgents} />
+                )}
               </Animated.View>
             ))
           )}
@@ -612,27 +650,74 @@ function menuActions(entry: QueueEntry, offline: boolean, canMarkRead: boolean):
 }
 
 function AgentGroup({ group, actions }: { group: AgentGroupEntries; actions: QueueActions }) {
-  const reduced = useReducedMotion();
   const { agent } = group;
-  const activity = useAgentListActivity(agent.id);
-  const waitingChannel = useWaitingChannel(activity, agent.serverId);
-  let chatHref: Href = agentChatHref(agent);
-  if (waitingChannel && activity) chatHref = waitingChannelHref(waitingChannel.id, agent.serverId, agent.id, activity);
+  const activity = useActivityOutsideChannels(agent, useAgentListActivity(agent.id));
   return (
     <View className="pb-3">
-      <GroupHeader agent={agent} entries={group.entries} activity={activity} href={chatHref} />
-      <View className="gap-4 pt-2.5" style={{ paddingStart: ITEM_INSET, paddingEnd: ROW_END_INSET }}>
-        {group.entries.map((entry) => (
-          <Animated.View
-            key={entry.item.id}
-            entering={reduced ? undefined : FadeIn.duration(200)}
-            exiting={reduced ? undefined : FadeOut.duration(160)}
-            layout={reduced ? undefined : LinearTransition.duration(220)}
-          >
-            <ItemBlock entry={entry} actions={actions} chatHref={chatHref} />
-          </Animated.View>
-        ))}
-      </View>
+      <GroupHeader agent={agent} entries={group.entries} activity={activity} href={agentChatHref(agent)} />
+      <GroupItems entries={group.entries}>{(entry) => <ItemBlock entry={entry} actions={actions} />}</GroupItems>
+    </View>
+  );
+}
+
+function ChannelGroup({
+  group,
+  actions,
+  agents,
+}: {
+  group: ChannelGroupEntries;
+  actions: QueueActions;
+  agents: ReadonlyMap<string, MobileAgent>;
+}) {
+  const { channel, entries } = group;
+  const { serverId } = actions;
+  const shown = heaviestRequest(entries.map((entry) => entry.request));
+  if (!shown) return null;
+  return (
+    <View className="pb-3">
+      <ChannelQueueHeader
+        channel={channel}
+        serverId={serverId}
+        agents={agents}
+        reason={shown.reason}
+        href={channelRequestHref(shown, serverId)}
+        paddingStart={ROW_INSET}
+        paddingEnd={ROW_END_INSET}
+      />
+      <GroupItems entries={entries}>
+        {(entry) => (
+          <ItemContent
+            entry={entry}
+            actions={actions}
+            href={channelRequestHref(entry.request, serverId)}
+            place={[entry.agent.name, entry.request.sideThreadTitle].filter(Boolean).join(" · ")}
+          />
+        )}
+      </GroupItems>
+    </View>
+  );
+}
+
+function GroupItems<Entry extends QueueEntry>({
+  entries,
+  children,
+}: {
+  entries: readonly Entry[];
+  children: (entry: Entry) => ReactNode;
+}) {
+  const reduced = useReducedMotion();
+  return (
+    <View className="gap-4 pt-2.5" style={{ paddingStart: ITEM_INSET, paddingEnd: ROW_END_INSET }}>
+      {entries.map((entry) => (
+        <Animated.View
+          key={entry.item.id}
+          entering={reduced ? undefined : FadeIn.duration(200)}
+          exiting={reduced ? undefined : FadeOut.duration(160)}
+          layout={reduced ? undefined : LinearTransition.duration(220)}
+        >
+          {children(entry)}
+        </Animated.View>
+      ))}
     </View>
   );
 }
@@ -733,20 +818,24 @@ function GroupHeader({
   );
 }
 
-function ItemBlock({
+function ItemBlock({ entry, actions }: { entry: QueueEntry; actions: QueueActions }) {
+  return <ItemContent entry={entry} actions={actions} href={useEntryHref(actions.serverId, entry, actions.offline)} />;
+}
+
+function ItemContent({
   entry,
   actions,
-  chatHref = agentChatHref(entry.agent),
+  href,
+  place = "",
 }: {
   entry: QueueEntry;
   actions: QueueActions;
-  chatHref?: Href;
+  href: Href;
+  place?: string;
 }) {
   const { t } = useText();
   const { serverId, offline } = actions;
   const { item, kind } = entry;
-  const cardMessageId = useWaitingCardMessageId(serverId, entry, offline);
-  const href = entryHref(serverId, entry, chatHref, cardMessageId);
   const pending = actions.pendingId === item.id;
   const [menuKey, setMenuKey] = useState(0);
   const title = item.title || t(KIND_STATE[kind]);
@@ -762,7 +851,10 @@ function ItemBlock({
   const block = (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={t("mobile.agent.list.withState", { label: title, state: t(KIND_STATE[kind]) })}
+      accessibilityLabel={t("mobile.agent.list.withState", {
+        label: place ? `${title}, ${place}` : title,
+        state: t(KIND_STATE[kind]),
+      })}
       accessibilityActions={[
         ...(canMarkReadNow ? [{ name: "markRead", label: t("mobile.agent.menu.markRead") }] : []),
         ...(canArchive ? [{ name: "archive", label: t("mobile.server.threads.close") }] : []),
@@ -792,6 +884,15 @@ function ItemBlock({
               style={fitTallScript(typeScale.chatDetail, item.summary)}
             >
               {item.summary}
+            </Typography.Paragraph>
+          ) : null}
+          {place ? (
+            <Typography.Paragraph
+              numberOfLines={1}
+              className="text-muted"
+              style={fitTallScript(typeScale.caption, place)}
+            >
+              {place}
             </Typography.Paragraph>
           ) : null}
           <PictureStrip serverId={serverId} pictures={item.pictures} />

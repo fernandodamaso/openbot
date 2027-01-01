@@ -105,6 +105,7 @@ import { useOpenMessageFile } from "./chat-file-actions";
 import { ChatMath } from "./chat-math";
 import { useOpenTaggedTab } from "./chat-tag-actions";
 import { CHAT_CODE_STYLES, CHAT_HEADING_RAMP, CHAT_TEXT_STYLES, type ChatTextType } from "./chat-text-styles";
+import { MarkdownActionButton } from "./markdown-action-button";
 import { copyToClipboard } from "./use-copy-message";
 import { useHistoryShown } from "./use-history-shown";
 import { usePreviewReady } from "./use-list-settled";
@@ -547,7 +548,9 @@ function AgentMention({ agent, presentation }: { agent: MobileAgent; presentatio
         seed={agent.avatarSeed}
         size={chip.mark}
       />
-      <Text style={chip.label}>{agent.name}</Text>
+      <Text numberOfLines={1} style={chip.label}>
+        {agent.name}
+      </Text>
     </View>
   );
 }
@@ -561,7 +564,9 @@ function SkillMention({ name, app, presentation }: { name: string; app: boolean;
         color={presentation.style.color === undefined ? undefined : String(presentation.style.color)}
         size={chip.mark - 2 * presentation.fontScale}
       />
-      <Text style={chip.label}>{name}</Text>
+      <Text numberOfLines={1} style={chip.label}>
+        {name}
+      </Text>
     </View>
   );
 }
@@ -592,7 +597,9 @@ function DashboardPageLink({
         color={presentation.style.color === undefined ? undefined : String(presentation.style.color)}
         size={chip.mark - 2 * presentation.fontScale}
       />
-      <Text style={chip.label}>{name}</Text>
+      <Text numberOfLines={1} style={chip.label}>
+        {name}
+      </Text>
     </Pressable>
   );
 }
@@ -615,7 +622,7 @@ function MarkdownAction({
   return (
     <Pressable
       collapsable={false}
-      className={chip.className}
+      className="max-w-full flex-row items-center rounded-full"
       style={[
         chip.style,
         { paddingHorizontal: 8 * presentation.fontScale, opacity: state === "other" ? 0.5 : 1 },
@@ -632,6 +639,97 @@ function MarkdownAction({
   );
 }
 
+interface LinkAction {
+  action: string;
+  label: string;
+}
+
+interface ActionLine {
+  tokens: Token[];
+  actions: LinkAction[];
+}
+
+function linkAction(token: Token): LinkAction | null {
+  if (!tokenIs(token, "link")) return null;
+  const action = dashboardPageActionId(token.href);
+  return action ? { action, label: decodeHtmlEntities(markdownInlinePlainText(token.text)) } : null;
+}
+
+function lineActions(tokens: readonly Token[]): LinkAction[] {
+  const filled = tokens.filter((token) => token.raw.trim() !== "");
+  const actions = filled.flatMap((token) => linkAction(token) ?? []);
+  return actions.length === filled.length ? actions : [];
+}
+
+function actionLines(tokens: readonly Token[]): ActionLine[] {
+  const lines: Token[][] = [[]];
+  for (const token of tokens) {
+    if (token.type === "br") lines.push([]);
+    else lines.at(-1)?.push(token);
+  }
+  const blocks: ActionLine[] = [];
+  for (const line of lines) {
+    const actions = lineActions(line);
+    const last = blocks.at(-1);
+    if (actions.length === 0 && last?.actions.length === 0) {
+      last.tokens.push({ type: "br", raw: "\n" }, ...line);
+    } else {
+      blocks.push({ tokens: line, actions });
+    }
+  }
+  return blocks.filter((block) => markdownRaw(block.tokens).trim() !== "");
+}
+
+function MarkdownActionLines({
+  token,
+  tokens,
+  presentation,
+  inList,
+}: {
+  token: Tokens.Paragraph | Tokens.Text;
+  tokens: Token[];
+  presentation: TextPresentation;
+  inList: boolean;
+}) {
+  const actions = useMarkdownActions();
+  if (!actions || actions.disabled) return textParagraph(token, presentation, inList);
+  return (
+    <View className="min-w-0 gap-2">
+      {sourceEntries(actionLines(tokens), (line) => markdownRaw(line.tokens)).map(({ value: line, offset }) => {
+        if (line.actions.length === 0) {
+          const raw = markdownRaw(line.tokens);
+          return (
+            <Fragment key={offset}>
+              {textParagraph({ ...token, raw, text: raw, tokens: line.tokens }, presentation, inList)}
+            </Fragment>
+          );
+        }
+        const labels = line.actions.map(({ label }) => label).join(" ");
+        return (
+          <View
+            key={offset}
+            className="flex-row flex-wrap gap-2"
+            style={{ direction: textDirection(labels, presentation.direction) }}
+          >
+            {sourceEntries(line.actions, ({ action }) => action).map(({ value: { action, label }, offset: place }) => (
+              <MarkdownActionButton
+                key={place}
+                label={label}
+                state={actions.state(action)}
+                onPress={() => actions.choose(action, label)}
+              />
+            ))}
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function markdownRaw(tokens: readonly Token[]): string {
+  return tokens.map((token) => token.raw).join("");
+}
+
 function TabMention({ id, name, presentation }: { id: string; name: string; presentation: TextPresentation }) {
   const openTab = useOpenTaggedTab();
   const chip = mentionChip(presentation);
@@ -641,7 +739,9 @@ function TabMention({ id, name, presentation }: { id: string; name: string; pres
         color={presentation.style.color === undefined ? undefined : String(presentation.style.color)}
         size={chip.mark - 2 * presentation.fontScale}
       />
-      <Text style={chip.label}>{name}</Text>
+      <Text numberOfLines={1} style={chip.label}>
+        {name}
+      </Text>
     </>
   );
   const { className } = chip;
@@ -1488,7 +1588,14 @@ const MarkdownBlocks = memo(function MarkdownBlocks({
   );
 });
 
-function paragraph(token: Tokens.Paragraph | Tokens.Text, blockPresentation: TextPresentation, inList: boolean) {
+function paragraph(token: Tokens.Paragraph | Tokens.Text, presentation: TextPresentation, inList: boolean) {
+  const { tokens } = token;
+  if (tokens?.some(linkAction) && actionLines(tokens).some((line) => line.actions.length > 0))
+    return <MarkdownActionLines token={token} tokens={tokens} presentation={presentation} inList={inList} />;
+  return textParagraph(token, presentation, inList);
+}
+
+function textParagraph(token: Tokens.Paragraph | Tokens.Text, blockPresentation: TextPresentation, inList: boolean) {
   const presentation = withTallScript(blockPresentation, token.raw);
   if (
     inList &&

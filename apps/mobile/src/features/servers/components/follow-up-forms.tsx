@@ -4,7 +4,10 @@ import {
   type FollowUpSettings as Settings,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import {
+  channelsToSave,
+  type FollowUpChannelDraft,
   type FollowUpSourceDraft,
+  followUpChannels,
   followUpDateFormat,
   followUpInstant,
   followUpLocalDate,
@@ -218,11 +221,14 @@ export function FollowUpSettings({
   const saved: FollowUpSourceDraft = { mailboxes: controls?.mailboxes ?? [], calendars: controls?.calendars ?? [] };
   const [picked, setPicked] = useState<FollowUpSourceDraft | null>(null);
   const sources = sourceDraftFor(picked ?? saved, draft);
+  const [channelDraft, setChannelDraft] = useState<FollowUpChannelDraft>({});
+  const channelChange = channelsToSave(snapshot, channelDraft);
   function reload() {
     const settings = { ...snapshot.settings, enabled: snapshot.included };
     setBase({ revision: snapshot.revision, settings });
     setDraft(settings);
     setPicked(null);
+    setChannelDraft({});
     setRecent(false);
     setConfirmation(null);
     clear();
@@ -230,9 +236,11 @@ export function FollowUpSettings({
   const [recent, setRecent] = useState(false);
   const [confirmation, setConfirmation] = useState<"scope" | "forget" | null>(null);
   const [search, setSearch] = useState("");
+  const [channelSearch, setChannelSearch] = useState("");
   const patch = (delta: Partial<Settings>) => setDraft((current) => ({ ...current, ...delta }));
   const dirty =
     recent ||
+    channelChange !== undefined ||
     JSON.stringify(draft) !== JSON.stringify(base.settings) ||
     (picked !== null && sourcesChanged(saved, picked));
   const valid =
@@ -244,12 +252,14 @@ export function FollowUpSettings({
   const finish = useFinish(dirty, pending);
   const selected = followUpMailAgent(draft, agents);
   const settings = controls ? settingsWithSources(draft, sources) : removeUnusedSources(draft, agents);
-  const removed = controls
-    ? removesSources(controls, sources) || removesScope({ ...base.settings, mailboxId: null }, settings)
-    : removesScope(base.settings, settings);
+  const removed =
+    !!channelChange?.exclude.length ||
+    (controls
+      ? removesSources(controls, sources) || removesScope({ ...base.settings, mailboxId: null }, settings)
+      : removesScope(base.settings, settings));
   const apply = () =>
     void saveSettings(
-      { kind: "settings", revision: base.revision, settings, recent },
+      { kind: "settings", revision: base.revision, settings, recent, channels: channelChange },
       controls ? sourcesToSave(controls, sources, base.settings, settings) : undefined,
     ).then(finish);
   function save() {
@@ -277,6 +287,10 @@ export function FollowUpSettings({
     );
   }
   const matches = agents.filter((agent) => agent.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+  const channels = followUpChannels(snapshot, channelDraft);
+  const channelMatches = channels.filter((channel) =>
+    channel.name.toLocaleLowerCase().includes(channelSearch.trim().toLocaleLowerCase()),
+  );
   return (
     <SettingsContent>
       <SheetSaveAction dirty={dirty} canSave={valid} pending={pending} label={t("common.save")} onSave={save} />
@@ -334,6 +348,39 @@ export function FollowUpSettings({
             </SettingsSection>
           ) : (
             <SettingsNote>{t(agents.length ? "common.noMatches" : "followUps.noAgents")}</SettingsNote>
+          )}
+        </View>
+      ) : null}
+      {channels.length > 0 ? (
+        <View className="gap-2">
+          {channels.length > 6 ? (
+            <SheetFormField
+              label={t("common.search")}
+              hideLabel
+              placeholder={t("common.search")}
+              value={channelSearch}
+              editable={!pending}
+              onChangeText={setChannelSearch}
+            />
+          ) : null}
+          {channelMatches.length ? (
+            <SettingsSection title={t("followUps.channels")} footer={t("followUps.channelsDetail")}>
+              {channelMatches.map((channel) => (
+                <SettingsRow
+                  key={channel.id}
+                  disabled={pending}
+                  checked={channel.included}
+                  multiple
+                  disclosure={false}
+                  trailing={channel.included ? <Check size={18} color={accent} /> : null}
+                  onPress={() => setChannelDraft((current) => ({ ...current, [channel.id]: !channel.included }))}
+                >
+                  <Typography.Paragraph>{channel.name}</Typography.Paragraph>
+                </SettingsRow>
+              ))}
+            </SettingsSection>
+          ) : (
+            <SettingsNote>{t("common.noMatches")}</SettingsNote>
           )}
         </View>
       ) : null}

@@ -293,7 +293,7 @@ export function ChatEndPullRing({
           ) : (
             <ChannelAvatar
               channel={{
-                id: target.id,
+                id: target.parentId ?? target.id,
                 members: target.members.map((member) => ({ agentId: member.id })),
                 icon: target.icon,
                 imageUrl: target.imageUrl,

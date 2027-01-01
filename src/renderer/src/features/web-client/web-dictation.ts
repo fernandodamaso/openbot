@@ -10,7 +10,7 @@ import {
 } from "@openbot/contracts/ipc";
 import {
   decodeVoiceTranscription,
-  VOICE_TRANSCRIPTION_ROUTES,
+  voiceTranscriptionPath,
 } from "@openbot/contracts/team-protocol/voice-transcription-v1";
 import { tinyAsrPackForLanguage } from "@openbot/contracts/tinyasr-models";
 import { sourceText } from "@openbot/i18n/source";
@@ -80,8 +80,9 @@ export function webDictationPort(hostRequest?: () => TeamApiRequest | undefined)
       base64: bytesToBase64(audio),
       maxBytes: VOICE_AUDIO_LIMITS.maximumWavBytes,
     };
+    const path = voiceTranscriptionPath(browserLanguages());
     try {
-      return await request("POST", VOICE_TRANSCRIPTION_ROUTES.transcribe, decodeVoiceTranscription, {}, upload);
+      return await request("POST", path, decodeVoiceTranscription, {}, upload);
     } catch (error) {
       if (sentByHost(error, "error.voice.host.notSetUp")) throw new Error(currentText().t("webClient.voice.notSetUp"));
       if (sentByHost(error, "error.voice.notUnderstood"))

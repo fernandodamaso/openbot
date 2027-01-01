@@ -108,7 +108,10 @@ export function electronComputerDevice(options: ClientComputerDeviceOptions): Cl
       const answer = await showComputerApproval({
         title,
         locale: options.locale(),
-        message: t("server.computer.approve.message", { agent: request.agentName, server: request.serverName }),
+        message: t(
+          request.unattended ? "server.computer.approve.messageUnattended" : "server.computer.approve.message",
+          { agent: request.agentName, server: request.serverName },
+        ),
         detail: approvalDetail(t, request.command),
         scrollDown: t("common.scrollDown"),
         buttons: {

@@ -256,7 +256,7 @@ async function readMail(drafts: string | null) {
         [{ folderPath: DRAFTS, uid: ORIGINAL_UID }],
         { sent: null, drafts, readsDrafts: drafts !== null },
         new BoundedCache(10),
-        { listedIds: null, empty: () => false, confirmNoReply: false, optionalReplies: null },
+        { listed: null, empty: () => false, confirmNoReply: false, optionalReplies: null },
       );
       yield* closeImap(client);
       return thread.reads;

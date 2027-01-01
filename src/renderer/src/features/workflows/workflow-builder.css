@@ -210,6 +210,10 @@
   inset-inline-start: 0;
 }
 
+.wfb-panel:has(> .wfb-drop) iframe {
+  pointer-events: none;
+}
+
 .wfb-panel .wfb-drop {
   --wfb-drop-radius: calc(var(--openbot-radius-bubble) - var(--openbot-space-2));
   inset: var(--openbot-space-2);

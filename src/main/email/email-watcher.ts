@@ -1,7 +1,8 @@
 import type { EmailDomainRule, EmailErrorCode, EmailRule } from "@openbot/contracts/ipc";
 import { emailDomainCovers } from "@openbot/contracts/ipc";
+import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Exit, Result, Scope } from "effect";
-import type { FetchMessageObject, ImapFlow } from "imapflow";
+import type { FetchMessageObject, ImapFlow, MailboxObject } from "imapflow";
 import { refsByFolder } from "./email-apply";
 import { emailError } from "./email-errors";
 import { closeImap, connectImap, failureContext, type ImapSession, imapSession, type MailAccess } from "./email-imap";
@@ -12,6 +13,7 @@ import { hasAttachments } from "./email-structure";
 import { messageIds, parseHeaderBlock } from "./email-text";
 import type { EmailThrottle } from "./email-throttle";
 
+const logger = createOpenBotLogger("email");
 const INBOX = "INBOX";
 const FIRST_BACKOFF_MS = 30_000;
 const LAST_BACKOFF_MS = 5 * 60_000;
@@ -19,6 +21,8 @@ const POLL_MS = 2 * 60_000;
 const SETTLE_MS = 1_000;
 const FIRST_PASS_MESSAGES = 100;
 const ARRIVAL_WINDOW_MS = 24 * 60 * 60_000;
+const MISSING_WINDOW_MS = 10 * 60_000;
+const MISSING_LIMIT = 100;
 
 export interface EmailArrival {
   accountId: string;
@@ -109,6 +113,35 @@ function rulesFor(options: EmailWatcherOptions, accountId: string): SenderRules 
 interface SeenInbox {
   validity: string;
   uid: number;
+  missing: ReadonlyMap<number, number>;
+}
+
+const NONE_MISSING: SeenInbox["missing"] = new Map();
+
+function stillMissing(
+  asked: readonly number[],
+  received: ReadonlySet<number>,
+  before: SeenInbox["missing"],
+  now: number,
+): SeenInbox["missing"] {
+  const missing = new Map<number, number>();
+  let added = 0;
+  let dropped = 0;
+  for (const uid of asked) {
+    if (received.has(uid)) continue;
+    const missedAt = before.get(uid) ?? now;
+    if (now - missedAt > MISSING_WINDOW_MS || missing.size >= MISSING_LIMIT) {
+      dropped += 1;
+      continue;
+    }
+    missing.set(uid, missedAt);
+    if (!before.has(uid)) added += 1;
+  }
+  if (added > 0)
+    logger.warn("The mail server did not return a new email yet, and OpenBot asks again.", { count: added });
+  if (dropped > 0)
+    logger.warn("The mail server did not return a new email, and OpenBot stops asking.", { count: dropped });
+  return missing;
 }
 
 function newUids(found: readonly number[], afterUid: number): number[] {
@@ -163,6 +196,16 @@ function recent(message: FetchMessageObject, now: number): boolean {
   return Number.isFinite(received) && now - received <= ARRIVAL_WINDOW_MS;
 }
 
+const lastUid = Effect.fn("EmailWatcher.lastUid")(function* (session: ImapSession, mailbox: MailboxObject) {
+  if (mailbox.uidNext) return mailbox.uidNext - 1;
+  if (mailbox.exists === 0) return 0;
+  const last = yield* session.call((client) => client.fetchOne("*", { uid: true }));
+  const uid = last ? last.uid : 0;
+  if (uid) return uid;
+  logger.warn("The mail server did not give the position of the last email, and OpenBot tries again.");
+  return yield* Effect.fail<EmailError>(emailError("server"));
+});
+
 const applyRules = Effect.fn("EmailWatcher.applyRules")(function* (
   session: ImapSession,
   pass: InboxPass,
@@ -175,18 +218,29 @@ const applyRules = Effect.fn("EmailWatcher.applyRules")(function* (
       const validity = String(mailbox.uidValidity);
       const known = seen?.validity === validity;
       const afterUid = known ? seen.uid : 0;
+      const missing = known ? seen.missing : NONE_MISSING;
       const empty = rules.exact.length === 0 && rules.domains.length === 0;
       const reports = pass.arrivals && known;
-      if (empty && afterUid === 0 && !reports) return { validity, uid: mailbox.uidNext - 1 } satisfies SeenInbox;
+      if (empty && afterUid === 0 && !reports)
+        return { validity, uid: yield* lastUid(session, mailbox), missing: NONE_MISSING } satisfies SeenInbox;
+      const baseline = known ? 0 : yield* lastUid(session, mailbox);
       const searched = yield* session.call((client) =>
-        client.search(afterUid > 0 ? { uid: `${afterUid + 1}:*` } : { all: true }, { uid: true }),
+        client.search(afterUid > 0 ? { uid: [...missing.keys(), `${afterUid + 1}:*`].join(",") } : { all: true }, {
+          uid: true,
+        }),
       );
       const uids = newUids(searched || [], afterUid);
-      const reached: SeenInbox = { validity, uid: Math.max(afterUid, uids[0] ?? 0, mailbox.uidNext - 1) };
+      const wanted = [...uids, ...(searched || []).filter((uid) => missing.has(uid))];
+      const reached: SeenInbox = {
+        validity,
+        uid: Math.max(afterUid, uids[0] ?? 0, baseline),
+        missing: searched ? NONE_MISSING : missing,
+      };
       const destinationOf = senderMatches(rules);
-      if (uids.length === 0 || (empty && !reports)) return reached;
+      if (wanted.length === 0 || (empty && !reports)) return reached;
       const now = Date.now();
-      for (const batch of batches(uids)) {
+      const received = new Set<number>();
+      for (const batch of batches(wanted)) {
         const fetched = yield* session.call((client) =>
           client.fetchAll(
             batch,
@@ -203,6 +257,7 @@ const applyRules = Effect.fn("EmailWatcher.applyRules")(function* (
             { uid: true },
           ),
         );
+        for (const message of fetched) received.add(message.uid);
         const moves = fetched.flatMap((message) => {
           const destination = destinationOf(message.envelope?.from?.[0]?.address);
           return destination && destination !== INBOX ? [{ folderPath: destination, uid: message.uid }] : [];
@@ -228,7 +283,7 @@ const applyRules = Effect.fn("EmailWatcher.applyRules")(function* (
           );
         }
       }
-      return reached;
+      return known ? { ...reached, missing: stillMissing(wanted, received, missing, now) } : reached;
     }),
   );
   return { reached, arrivals: found.sort((left, right) => left.at.localeCompare(right.at)) };
@@ -266,9 +321,10 @@ const watchConnection = Effect.fn("EmailWatcher.connection")(function* (
           if (signals.closed) break;
           if (!woke) {
             yield* session.call((current) => current.noop());
-            const before = inbox.seen?.uid;
+            const before = inbox.seen;
             yield* check();
-            if (inbox.seen?.uid !== before) options.onMail(accountId);
+            const recovered = (inbox.seen?.missing.size ?? 0) < (before?.missing.size ?? 0);
+            if (recovered || inbox.seen?.uid !== before?.uid) options.onMail(accountId);
             continue;
           }
           yield* Effect.sleep(SETTLE_MS);

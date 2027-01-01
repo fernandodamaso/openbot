@@ -836,8 +836,10 @@ const DRAWING_HINT =
 const actions = [
   approval,
   websiteAction,
+  "Glide cannot launch or control OpenBot, password managers, terminals, system settings, or system tools such as Activity Monitor and Task Manager. For a request about them, return no actions: tell the user the exact step and mark the visible control if it is on screen.",
   "Focus the browser only to return to an existing tab; type in the address bar only if asked to use the current tab. Prefer keyboard shortcuts; avoid modified clicks on Mac and background drags when simpler input works.",
   'Batch independent safe inputs on the same visible window in order (e.g. click field + type, multiple visible controls). Use mode "continue" before any step that depends on a dropdown, menu, popup, dialog, scrolling or navigation—never batch changing a dropdown or opening a menu with submitting the form. Return mode "done" on the final visible action step when no follow-up depends on it. Never guess later coordinates or batch consequential actions. Optional top-level check {"x":100,"y":200,"x2":300,"y2":260} marks a small expected-change region (never put check inside an action object).',
+  'When the result of an input is certain from its visible label (a search box, a file finder, an address field), put the click, the text and the final key in the same step, with ["wait",400] after a click that opens the field. Do not stop only to look at a field that you opened. Do every part of the request that you can see now, also a small part such as a star or a check box; never leave out a part. Return mode "done" only when these inputs finish the whole request. Still stop before a choice that you cannot see yet.',
   'Return 1..12 safe actions when control is true. Launch or focus another app in its own step first (except open). Write summary before actions. Action arrays: ["click",100,200] or {"kind":"click","x":100,"y":200} (optional count 1..3, button left/right, modifier), ["type","text"] (<=1200 chars), ["key","return"] or ["key","s",["cmd"]] (names: return, tab, escape, space, delete, up, down, left, right or single char; modifiers: cmd, ctrl, shift, option, alt, win), ["scroll",500,400,"down",8] (up/down/left/right, 1..50), ["drag",100,200,400,200] (optional ms 40..2000), ["launch","App"], ["focus","App"], ["open","https://..."], ["menu",["File","Save"]], ["frame",100,200,400,300], ["tab",1] (1..12), ["readPage"], ["wait",500]. For tiny/dense UI, return mode "continue" with ["inspect",100,200,400,300] to get a 1:1 native zoom crop. Work on one visible app per step.',
 ].join("\n");
 
@@ -868,6 +870,7 @@ export interface AssistantContext {
   memory: string;
   result: string;
   front: string | null;
+  frontProtected?: boolean;
   apps?: readonly string[];
   window?: { x: number; y: number; x2: number; y2: number };
   pendingRequest?: string;
@@ -879,6 +882,9 @@ export interface AssistantContext {
 
 const VOICE_RULE =
   "The request is a speech transcript and can have misheard words. Read it by sound and by context. If a word does not fit, use the similar word that does and act on it: draw a nice cut means draw a nice cat, and excalibral means Excalidraw. Draw is often heard as join, Joe or drawer: join me a tree means draw me a tree. A cut start of a word before the full word is a stutter: Mon Monday means Monday, so write only the full word. Ask only if the words are clearly for you but no meaning is likely, or the action is consequential. Words that tell about other people or events and want nothing from you are background speech: use mode ignore, never a question.";
+
+const PROTECTED_RULE =
+  "The front app is protected: Glide cannot click, type or press keys in it. If the request needs input there, return no actions: reply with the exact step that the user must do and mark the visible control for it. Launch or focus another app only if the request is about that app.";
 
 const CAPITALIZED_PAIR = /(?<![\p{L}\p{N}])(\p{Lu}\p{L}+)[\s,…-]+(?=(\p{Lu}\p{L}+))/gu;
 
@@ -933,6 +939,7 @@ export function assistantPrompt({ view, canvas = virtualSize, cropRegion, ...con
   const lockedRule = context.lockedApp
     ? `Private mode is active and locked to ${context.lockedApp}. The image shows only that window. Give all coordinates in this cropped image's canvas pixels; Glide maps them back to the display automatically. Do not launch, focus, or open other apps or switch displays.\n`
     : "";
+  const protectedRule = context.control && context.frontProtected ? `${PROTECTED_RULE}\n` : "";
   const displayRule =
     context.displays && context.displays > 1 && !context.lockedApp
       ? 'When displays > 1, return mode "continue" with ["display","next"] or ["display","prev"] only when the user asks to check or switch to another monitor, or a message says a page opened on another display. Never switch displays during drawing or editing repair.\n'
@@ -963,7 +970,7 @@ export function assistantPrompt({ view, canvas = virtualSize, cropRegion, ...con
       ? "elapsedMs is milliseconds since your last input finished. If a slow app transition is still loading, wait instead of clicking or typing again.\n"
       : "";
   const staticPrefix = `${instructions}\n${access}\nCurrent session. Use update if present to steer or replace the request. The user can say update while you still work. For background speech, a broken phrase or words not meant for you, set update:"ignored" and decide the request as if update is absent. If it adds to or changes the request, set update:"added" and do both parts. If it is a new request or a correction, set update:"replaced" and do only that. For simple questions, reply in at most 12 words. Lead with the answer.`;
-  const dynamicRules = `${zoomedRule}${lockedRule}${displayRule}${drawingRule}${panelRule}${elapsedRule}${pointerRule}${spokenRule}${followUpRule}`;
+  const dynamicRules = `${zoomedRule}${lockedRule}${protectedRule}${displayRule}${drawingRule}${panelRule}${elapsedRule}${pointerRule}${spokenRule}${followUpRule}`;
   const prefix = `${staticPrefix}${GLIDE_STATE_MARKER}${dynamicRules}`;
   const prompt = (items: readonly unknown[], turns = context.recent) =>
     redactSecrets(

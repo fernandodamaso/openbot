@@ -1371,10 +1371,10 @@ export function createWebWorkspace(
   function withShownPicture<T extends Pick<ClientAgentSummary, "id" | "avatarUrl">>(
     agent: T,
     loaded: ReadonlyMap<string, { source: string; url: string }>,
-  ): T {
+  ): T & { hasOwnPicture?: boolean } {
     if (!isHostAgentPicture(agent.avatarUrl)) return agent;
     const avatar = loaded.get(agent.id);
-    return { ...agent, avatarUrl: avatar?.source === agent.avatarUrl ? avatar.url : null };
+    return { ...agent, avatarUrl: avatar?.source === agent.avatarUrl ? avatar.url : null, hasOwnPicture: true };
   }
   const shownAgents = createMemo(() => {
     const colors = new Map(state.agentColors.map((entry) => [entry.agentId, entry.color]));

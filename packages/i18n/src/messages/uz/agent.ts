@@ -6,15 +6,10 @@ export const messages = {
   "agent.setup.nameFallback": "Yangi agent",
   "agent.setup.titleAdditional": "Yangi agent yaratish",
   "agent.setup.titleFirst": "Birinchi agentingizni yarating",
-  "agent.setup.color": "Agent rangi",
-  "agent.setup.colorAutomatic": "Avtomatik agent rangi",
-  "agent.setup.colorOption": "{color} agent rangi",
   "agent.setup.face": "Agent koʻrinishi",
   "agent.setup.faceOption": "Agent koʻrinishi {number}",
   "agent.setup.name": "Nom",
   "agent.setup.purpose": "Bu agent nimada yordam berishi kerak?",
-  "agent.setup.purposePlaceholder":
-    "Sayohatlarni rejalashtirish, variantlarni solishtirish yoki kundalik ishlarda yordam berish.",
   "agent.description.tooLong": "Tavsifni {limit} belgigacha qisqartiring. Undan uzun tavsif saqlanmaydi.",
   "agent.instructions.length": "{length} / {limit}",
   "agent.instructions.tooLong": "Koʻrsatmalarni {limit} belgigacha qisqartiring. Undan uzun koʻrsatmalar saqlanmaydi.",
@@ -24,32 +19,6 @@ export const messages = {
   "agent.setup.runsOn": "{name} da ishlaydi",
   "agent.setup.runsOnThisComputer": "Bu kompyuterda ishlaydi",
   "agent.setup.runsOnThisMac": "Bu Mac da ishlaydi",
-  "agent.setup.suggestions": "Tavsiyalar",
-  "agent.setup.suggestion.label": "{name}. {description}",
-  "agent.setup.suggestion.inboxHelper.name": "Pochta yordamchisi",
-  "agent.setup.suggestion.inboxHelper.description": "Javob qoralamalarini yozadi va kuzatuvlarni nazorat qiladi.",
-  "agent.setup.suggestion.inboxHelper.purpose":
-    "Mening uslubimda aniq xat javoblarini yozish, uzun yozishmalarni qisqacha umumlashtirish va kuzatuvlarni kuzatib borish.",
-  "agent.setup.suggestion.tripPlanner.name": "Sayohat rejalashtiruvchi",
-  "agent.setup.suggestion.tripPlanner.description": "Variantlarni solishtiradi va amaliy marshrutlar tuzadi.",
-  "agent.setup.suggestion.tripPlanner.purpose":
-    "Sayohat variantlarini solishtirish va dastlabki gʻoyalarimni kunma-kun amaliy marshrutga aylantirish.",
-  "agent.setup.suggestion.personalOrganizer.name": "Shaxsiy tartiblovchi",
-  "agent.setup.suggestion.personalOrganizer.description": "Qaydlar, yumushlar va vazifalarni sodda rejaga aylantiradi.",
-  "agent.setup.suggestion.personalOrganizer.purpose":
-    "Qaydlarim, yumushlarim va tarqoq vazifalarimni aniq ustuvorliklar va sodda keyingi qadamlarga tartiblash.",
-  "agent.setup.suggestion.shoppingScout.name": "Xarid boʻyicha yordamchi",
-  "agent.setup.suggestion.shoppingScout.description": "Xariddan oldin mahsulotlar, narxlar va sharhlarni solishtiradi.",
-  "agent.setup.suggestion.shoppingScout.purpose":
-    "Kamroq vaqt sarflab oqilona xarid qarori qabul qilishim uchun mahsulotlar, narxlar va sharhlarni solishtirish.",
-  "agent.setup.suggestion.writingPartner.name": "Yozish hamkori",
-  "agent.setup.suggestion.writingPartner.description": "Xabarlar va hujjatlarni tabiiy uslubda tayyorlaydi.",
-  "agent.setup.suggestion.writingPartner.purpose":
-    "Matnni aniq va tabiiy saqlagan holda xabarlar va hujjatlarni yozish hamda yaxshilashda yordam berish.",
-  "agent.setup.suggestion.learningCoach.name": "Oʻquv murabbiyi",
-  "agent.setup.suggestion.learningCoach.description": "Murakkab mavzularni tushuntiradi va oʻquv rejalarini tuzadi.",
-  "agent.setup.suggestion.learningCoach.purpose":
-    "Murakkab mavzularni tushunarli izohlash hamda surʼatim va maqsadlarimga mos oʻquv rejalarini tuzish.",
   "agent.deleteUndo.title": "{name} oʻchirildi",
   "agent.deleteUndo.action": "Bekor qilish",
   "agent.screenAsk.title": "Ekran haqida soʻrash",

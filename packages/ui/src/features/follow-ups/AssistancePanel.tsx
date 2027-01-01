@@ -694,7 +694,7 @@ function Offer(props: ServerControls & { offer: AssistanceOffer; showServer?: bo
   }
   function open(id: string | null) {
     const agent = props.snapshot.settings.agentId;
-    if (agent && id) props.openMessage(props.group.id, agent, id);
+    if (agent && id) props.openMessage(props.group.id, { agentId: agent, messageId: id });
   }
   const [sources, setSources] = createSignal(false);
   const sourcesId = createUniqueId();

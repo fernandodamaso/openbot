@@ -6,7 +6,7 @@ import type { createGeminiLiveConversation } from "./gemini-live-conversation-st
 import { muteWhileGlideListens } from "./glide-listening";
 import type { createVoiceConversation } from "./voice-conversation-store";
 
-export type VoiceConversationKind = "transcribed" | "codex-live" | "gemini-live";
+export type VoiceConversationKind = "transcribed" | "layered" | "codex-live" | "gemini-live";
 type VoiceConversation =
   | ReturnType<typeof createCodexLiveConversation>
   | ReturnType<typeof createGeminiLiveConversation>

@@ -4,6 +4,7 @@ import {
   GITHUB_CONNECTOR_MCP_SERVER_ID,
   githubConnectorAccountsState,
   isAgentMemoryAppServerId,
+  isLayeredVoiceProvider,
   isRoutineRun,
   LOCAL_SERVER_ID,
   type McpServerAccess,
@@ -17,6 +18,7 @@ import { AGENT_MEMORY_LIMIT_CAPABILITY } from "@openbot/contracts/team-protocol/
 import { AGENT_NOTIFICATION_LEVELS_CAPABILITY } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
 import { BROWSER_PROFILES_CAPABILITY } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import { AGENT_MEET_CAPABILITY, AGENT_MEET_RECOVERY_CAPABILITY } from "@openbot/contracts/team-protocol/current";
+import { LAYERED_VOICE_CAPABILITY } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import { MCP_ACCESS_CAPABILITY } from "@openbot/contracts/team-protocol/mcp-access-v1";
 import { ROUTINE_RUN_COMMAND_CAPABILITY } from "@openbot/contracts/team-protocol/routine-run-command-v1";
 import { SPREADSHEET_CELLS_CAPABILITY } from "@openbot/contracts/team-protocol/spreadsheet-cells-v1";
@@ -84,6 +86,7 @@ import {
   serverCanAdminister,
   serverCanManageMcp,
   serverHidesWebhookRoutines,
+  serverRunsOnOwnDesktop,
   serverSupportsCapability,
 } from "../servers/server-capabilities";
 import { MeetModelSetting } from "../settings/MeetModelSetting";
@@ -166,13 +169,14 @@ function VoiceConversationPane(pill: VoicePillPresence) {
   const server = untrack(() => props.server);
   const serverId = server?.id ?? LOCAL_SERVER_ID;
   const codexAccess = untrack(() => codexVoiceAccess(server, props.agentStatus.providers));
+  const provider = untrack(() => props.agent?.provider);
   const [kind, setKind] = createSignal<VoiceConversationKind | null>(running);
   const switchedKind = createMemo<VoiceConversationKind | null>(
     (was) => controller.voiceSessions.switchedKind(chat) ?? was ?? null,
   );
   const shownKind = (): VoiceConversationKind | null => switchedKind() ?? kind();
   if (!running)
-    void chooseVoiceKind(server, chat, codexAccess, ports).then(
+    void chooseVoiceKind(server, chat, provider, codexAccess, ports).then(
       (choice) => {
         setKind(choice.kind);
         if (!choice.offerGptLive) controller.setGptLiveVoiceOffer(null);
@@ -217,12 +221,19 @@ function codexVoiceAccess(
 async function chooseVoiceKind(
   server: ServerSummary | undefined,
   chat: VoiceChat,
+  provider: string | undefined,
   codexAccess: CodexLiveAccess | undefined,
   ports: LivePorts,
 ): Promise<VoiceChoice> {
   if (ports.gemini) return { kind: "gemini-live", offerGptLive: false, geminiFallback: null };
   if (ports.codex) return { kind: "codex-live", offerGptLive: false, geminiFallback: null };
   const settings = await speechPort().voice.getSpeechSettings();
+  if (
+    settings.layeredVoice &&
+    isLayeredVoiceProvider(provider) &&
+    (server?.kind !== "remote" || serverSupportsCapability(server, LAYERED_VOICE_CAPABILITY))
+  )
+    return { kind: "layered", offerGptLive: false, geminiFallback: null };
   const geminiFallback = settings.geminiLive ? await findGeminiFallback(server, chat) : null;
   if (settings.geminiLive && !geminiFallback) return { kind: "gemini-live", offerGptLive: false, geminiFallback: null };
   const codex =
@@ -257,13 +268,14 @@ async function findGeminiFallback(server: ServerSummary | undefined, chat: Voice
 async function kindAfterSwitchOff(
   server: ServerSummary | undefined,
   chat: VoiceChat,
+  provider: string | undefined,
   codexAccess: CodexLiveAccess | undefined,
   kind: VoiceConversationKind,
 ): Promise<VoiceConversationKind | null> {
   try {
     const settings = await speechPort().voice.getSpeechSettings();
     if (kind === "gemini-live" ? settings.geminiLive : settings.codexLive) return null;
-    const next = await chooseVoiceKind(server, chat, codexAccess, {});
+    const next = await chooseVoiceKind(server, chat, provider, codexAccess, {});
     return next.kind === kind ? null : next.kind;
   } catch {
     return null;
@@ -316,7 +328,13 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
         ? undefined
         : () =>
             untrack(() =>
-              kindAfterSwitchOff(props.server, chat, codexVoiceAccess(props.server, props.agentStatus.providers), kind),
+              kindAfterSwitchOff(
+                props.server,
+                chat,
+                props.agent?.provider,
+                codexVoiceAccess(props.server, props.agentStatus.providers),
+                kind,
+              ),
             ),
   };
   const conversation = controller.voiceSessions.open(chat, kind, (startMuted) => {
@@ -335,11 +353,11 @@ function VoiceConversation(paneProps: VoicePillPresence & { kind: VoiceConversat
         startMuted,
         ...(ports?.gemini ? { port: ports.gemini } : {}),
       });
-    return startVoiceConversation(chat, startMuted);
+    return startVoiceConversation(chat, startMuted, kind === "layered");
   });
-  const controls = useVoiceControls(conversation);
+  const controls = useVoiceControls(conversation, kind === "layered");
   const talkKey = useVoiceTalkKey(() => props.platform);
-  const transcribed = kind === "transcribed";
+  const transcribed = kind === "transcribed" || kind === "layered";
   const replySpeed = () => (transcribed ? speechSpeed() : undefined);
   const cycleSpeed = transcribed ? cycleSpeechSpeed : undefined;
   const talkLost = "interruptTalking" in conversation ? conversation.interruptTalking : undefined;
@@ -455,6 +473,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
     fastMode,
     ultrafast,
     fastModeChange,
+    cyberAccessProgram,
+    cyberAccessProgramChange,
     messageLinkRelay,
     openMessageLinkRelay,
     pasteMessageLinkRelay,
@@ -768,7 +788,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
   });
   function showFileMessage(messageId: string) {
     const openThread = props.threads?.open;
-    if (channel) void replyJump.reveal(messageId, undefined, undefined);
+    if (channel) void replyJump.jumpTo(messageId);
     else if (openThread) void props.threads?.onOpenMessage(openThread.id, messageId);
     else void props.onOpenSearchMessage?.(messageId);
   }
@@ -1361,6 +1381,7 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               providerHistoryDeleted={serverSupportsCapability(props.server, AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY)}
               remoteClient={Boolean(props.runtime)}
               localHost={props.server?.kind === "local"}
+              ownDesktop={serverRunsOnOwnDesktop(props.server)}
               webhookRoutinesHidden={serverHidesWebhookRoutines(props.server)}
               routineCards={serverSupportsCapability(props.server, "routine-cards-v1")}
               routineRunPlace={
@@ -1429,6 +1450,8 @@ export function ConversationPanels(panelProps: { onOpenUsage?: ((trigger: HTMLBu
               fastMode={fastMode()}
               ultrafast={ultrafast()}
               onFastModeChange={fastModeChange()}
+              cyberAccessProgram={cyberAccessProgram()}
+              onCyberAccessProgramChange={cyberAccessProgramChange()}
               backupModelsEditable={props.server?.kind === "local" || props.remoteBackupModelsLoaded === true}
               backupModelEffortEditable={serverCanAdminister(props.server, "agent-backup-model-effort-v1")}
               backupSwitchPercentEditable={serverCanAdminister(props.server, "agent-backup-switch-percent-v1")}

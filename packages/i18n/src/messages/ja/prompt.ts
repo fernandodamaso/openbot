@@ -22,8 +22,10 @@ export const messages = {
   "prompt.approval.grantFailed": "常時承認を保存できませんでした。もう一度お試しください。",
   "prompt.approval.files": "ファイル",
   "prompt.approval.agentWorkspace": "エージェントのワークスペース",
+  "prompt.approval.outsideWorkspace": "これはエージェントのワークスペース、共有フォルダー、一時フォルダーの外です。",
   "prompt.approval.allow": "許可",
   "prompt.approval.alwaysAllow": "常に許可",
+  "prompt.approval.alwaysAllowScope": "{name} はフルアクセスになり、今後は確認しません。",
   "prompt.approval.allowForRequest": "この依頼では許可",
   "prompt.approval.deny": "拒否",
   "prompt.approval.cut":
@@ -61,7 +63,9 @@ export const messages = {
   "prompt.approval.title.fileChange": "ファイルを変更",
   "prompt.approval.title.permissions": "権限を付与",
   "prompt.approval.title.appTool": "{app}：{tool}",
-  "prompt.approval.appTool.agentAsks": "{agent} がこのアプリのツールを使おうとしています。",
+  "prompt.approval.ask.command": "{name} にコマンドの実行を許可しますか？",
+  "prompt.approval.ask.fileChange": "{name} にファイルの変更を許可しますか？",
+  "prompt.approval.ask.permissions": "{name} に追加のアクセスを許可しますか？",
   "prompt.approval.appTool.asks": "エージェントがこのアプリのツールを使おうとしています。",
   "prompt.approval.appTool.input": "ツールの入力",
   "prompt.approval.permissions": "要求された権限",
@@ -85,7 +89,6 @@ export const messages = {
   "prompt.browser.pageFallback": "ブラウザーのページ",
   "prompt.browser.hostFallback": "ブラウザー",
   "prompt.browser.signInBlocked.title": "{host} が {server} からのサインインをブロックしました",
-  "prompt.browser.signInBlocked.cancelledTitle": "{host} へのサインインはキャンセルされました",
   "prompt.browser.signInBlocked.body":
     "このコンピュータでサインインしてください。OpenBot は {host} のサインインだけを {server} に送信し、{name} が続行します。",
   "prompt.browser.signInBlocked.desktopBody":

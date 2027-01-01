@@ -3,9 +3,11 @@ import { withCurrentAgentNames } from "@openbot/contracts/chat-tag-references";
 import { chatVisualReply } from "@openbot/contracts/chat-visual";
 import {
   type AgentApproval,
+  type ConversationHistoryDate,
   type ConversationMessageSender,
   LOCAL_SERVER_ID,
   type MessageReaction,
+  promptQuestionText,
 } from "@openbot/contracts/ipc";
 import { decodeURIComponentSafely } from "@openbot/contracts/runtime-values";
 import { speechTextFromMarkdown } from "@openbot/contracts/speech-text";
@@ -32,7 +34,7 @@ import { UsageLimitAskCard } from "@openbot/ui/features/conversation/BackupModel
 import { branchPointIds } from "@openbot/ui/features/conversation/branch-points";
 import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
 import { ChatActionMarker } from "@openbot/ui/features/conversation/ChatActionMarker";
-import { type ChatMessageAuthor, ChatMessageRow } from "@openbot/ui/features/conversation/ChatMessageRow";
+import { type ChatMessageAuthor, ChatMessageRow, messageSide } from "@openbot/ui/features/conversation/ChatMessageRow";
 import { ChatRowBoundary } from "@openbot/ui/features/conversation/ChatRowBoundary";
 import { ChatRunDock, createChatRunDock } from "@openbot/ui/features/conversation/ChatRunDock";
 import { ChatScrollRail, createChatScrollRail } from "@openbot/ui/features/conversation/ChatScrollRail";
@@ -81,7 +83,6 @@ import { MAIN_THREAD_ID } from "@openbot/ui/features/conversation/threads/thread
 import { UnreadMessagesBanner, UnreadMessagesDivider } from "@openbot/ui/features/conversation/UnreadMessages";
 import { UsageReadingCard } from "@openbot/ui/features/conversation/UsageReadingCard";
 import { VoicePlayer } from "@openbot/ui/features/conversation/VoicePlayer";
-import { teamMemberName } from "@openbot/ui/features/team/TeamPersonAvatar";
 import { NearPaymentRecordCard } from "@openbot/ui/features/vault/NearPaymentRecordCard";
 import { useText } from "@openbot/ui/text";
 import { createEffect, createMemo, createSignal, For, Loading, onSettled, Show, untrack } from "solid-js";
@@ -148,6 +149,7 @@ import { createRoutineRunFailures, type RoutineRunFailureSource } from "./routin
 import { ServerInstallChatCard } from "./ServerInstallChatCard";
 import { SettingLinkChatCard } from "./SettingLinkChatCard";
 import { SkillSuggestionChatCard, skillSuggestionOutcome } from "./SkillSuggestionChatCard";
+import { createHistoryDatesStore } from "./stores/history-dates-store";
 import { PENDING_SEND_ID_PREFIX, pendingSendRestorable, pendingSendRetrySafe } from "./stores/pending-send-store";
 import { createTurnSteps, SUBAGENT_SPAN_PREFIX, sameIds, sameMap } from "./turn-steps";
 import { useTurnTrace } from "./turn-trace";
@@ -234,6 +236,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
     markUnreadMessages,
     markingRead,
     messageVirtualizer,
+    memberAuthor,
     newMessageCount,
     shownMessages,
     timelineMessages,
@@ -363,6 +366,10 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
   }
   const text = useText();
   const { t, format } = text;
+  const firstQuestionText = () => {
+    const question = props.prompt?.questions[0];
+    return question ? promptQuestionText(question, text.sourceText) : "";
+  };
   const controller = useConversationController();
   const remoteChatContent = useRemoteChatContent();
   const remoteContentShown = () => remoteChatContent.enabled(props.server?.id ?? LOCAL_SERVER_ID);
@@ -388,9 +395,16 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
       </div>
     );
   };
-  const readAloudAction = (message: AgentMessage) => {
+  const speechSource = (message: AgentMessage) => {
+    const serverId = props.server?.id ?? "local";
+    const speakerId = message.senderAgentId;
+    if (channel) return speakerId ? { serverId, agentId: channel.id, speakerId, messageId: message.id } : undefined;
     const agentId = props.agent?.id;
-    if (props.runtime || !agentId || message.author !== "agent" || message.streaming || !message.body.trim()) return;
+    return agentId ? { serverId, agentId, messageId: message.id } : undefined;
+  };
+  const readAloudAction = (message: AgentMessage) => {
+    const source = speechSource(message);
+    if (props.runtime || !source || message.author !== "agent" || message.streaming || !message.body.trim()) return;
     const ready = speechModelReady();
     if (!ready && !speechModelMissing()) return;
     if (!speechTextFromMarkdown(message.body)) return;
@@ -401,8 +415,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
       };
     return {
       reading: speechReading()?.messageId === message.id,
-      onToggle: () =>
-        toggleReadAloud({ serverId: props.server?.id ?? "local", agentId, messageId: message.id }, message.body),
+      onToggle: () => toggleReadAloud(source, message.body),
     };
   };
   const unreadReplyInProgress = createMemo(
@@ -453,19 +466,16 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
     () => {
       const ids = new Set<string>();
       let spoken = false;
-      let reply: string | undefined;
       for (const message of timelineMessages()) {
-        if (message.author === "you") {
-          if (reply) ids.add(reply);
-          spoken = message.voiceRecording !== undefined;
-          reply = undefined;
-        } else if (spoken && (message.kind ?? "text") === "text" && message.body.trim()) reply = message.id;
+        if (message.author === "you") spoken = message.voiceRecording !== undefined;
+        else if (spoken && (message.kind ?? "text") === "text" && message.body.trim()) ids.add(message.id);
       }
-      if (reply) ids.add(reply);
       return ids;
     },
     { equals: sameIds },
   );
+  const playsAsReply = (messageId: string) =>
+    channel ? spokenReply(messageId) !== undefined : spokenReplyIds().has(messageId);
   const voicePlayer = (message: AgentMessage | undefined) => {
     if (!message) return;
     const reading = speechReading();
@@ -486,8 +496,8 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
         waiting: undefined,
       };
     }
-    const agentId = props.agent?.id;
-    if (!agentId || !spokenReplyIds().has(message.id) || !speechModelReady() || !readAloudAction(message)) return;
+    const source = speechSource(message);
+    if (!source || !playsAsReply(message.id) || !speechModelReady() || !readAloudAction(message)) return;
     const summary = spokenReply(message.id);
     return {
       kind: "reply" as const,
@@ -498,8 +508,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
       duration: summary?.duration ?? own?.duration ?? undefined,
       elapsed: own?.elapsed,
       onSeek: (seconds: number) => seekSpokenReply(message.id, seconds),
-      onToggle: () =>
-        toggleSpokenReply({ serverId: props.server?.id ?? "local", agentId, messageId: message.id }, message.body),
+      onToggle: () => toggleSpokenReply(source, message.body),
     };
   };
   const compaction = (): ContextCompactionView | null => {
@@ -613,15 +622,6 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
   const otherSender = (message: AgentMessage | undefined): ConversationMessageSender | undefined => {
     const sender = message?.author === "you" ? message.senderMember : undefined;
     return sender && !props.isOwnSender(sender.id) ? sender : undefined;
-  };
-  const memberAuthor = (sender: ConversationMessageSender): ChatMessageAuthor => {
-    const member = props.presence.members.find((candidate) => candidate.id === sender.id);
-    return {
-      kind: "member",
-      name: (member ? teamMemberName(member) : sender.name.trim()) || t("chat.message.memberFallback"),
-      avatarSeed: sender.id,
-      chatColor: member?.chatColor,
-    };
   };
   const teammateTurns = createMemo(() => teammateTurnIds(props.messages), { equals: sameIds });
   const loadedMessageIds = createMemo(() => new Set(props.messages.map((message) => message.id)), { equals: sameIds });
@@ -872,6 +872,11 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
     hidden: sideThreadOpen,
   });
   const currentAgentName = (agentId: string) => props.agents.find((agent) => agent.id === agentId)?.name;
+  const openHistoryDate = async ({ at, messageId }: ConversationHistoryDate) => {
+    if (await replyJump.jumpTo(messageId)) return;
+    const index = timelineMessages().findIndex(({ createdAt }) => createdAt && Date.parse(createdAt) >= Date.parse(at));
+    if (index > 0) messageVirtualizer.scrollToIndex(index);
+  };
   const rail = createChatScrollRail({
     rows: timelineMessages,
     question: (message) =>
@@ -884,8 +889,10 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
         : undefined,
     storedCount: () => props.messages.length,
     unloaded: () => props.unloadedHistory,
+    dates: createHistoryDatesStore(props),
     virtualizer: messageVirtualizer,
     onLoadOlder: () => props.onLoadOlder?.(),
+    onOpenDate: (date) => void openHistoryDate(date),
     onJump: () => setStickToLatest(false),
   });
   const revealSteps = (steps: HTMLElement) =>
@@ -939,6 +946,8 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
       return undefined;
     if (!rowContinuesRun(next, current, rowDayMarker(next, current) !== null)) return undefined;
     if ((next.questionPrompt || next.itemType === "commentary") && turnSteps.stepsAbove(next.id)) return undefined;
+    const sender = otherSender(next);
+    if (sender) return messageSide(memberAuthor(sender));
     return next.author === "you" ? "user" : "agent";
   };
   const agentRequest = () => props.approval ?? heldFeedback() ?? answeredApproval() ?? props.browserTakeover;
@@ -1037,7 +1046,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
       <span class="sr-only" role="status" aria-live="polite" aria-atomic="true">
         {props.prompt
           ? t("prompt.inputRequiredAnnouncement", {
-              question: markdownPlainText(props.prompt.questions[0]?.question ?? ""),
+              question: markdownPlainText(firstQuestionText()),
             })
           : ""}
       </span>
@@ -1065,6 +1074,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
       </Show>
 
       <ChatRunDock
+        agent={props.agent}
         dock={runDock}
         routineCard={changeMarkerActions.routineCard}
         hasRoutine={(run) => routineMarkerAvailable(run, availableRoutineIds())}
@@ -1490,11 +1500,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
                                                             {(link) => (
                                                               <SettingLinkChatCard
                                                                 settingId={link().settingId}
-                                                                agent={
-                                                                  channel || !props.agent
-                                                                    ? null
-                                                                    : { id: props.agent.id, name: props.agent.name }
-                                                                }
+                                                                agent={channel ? null : (props.agent ?? null)}
                                                                 onOpenAgentSetting={openAgentSettingRow}
                                                                 appSettingOpener={props.appSettingOpener}
                                                               />
@@ -1934,7 +1940,7 @@ function ConversationTimelineContent(timelineProps: { channelWaitIndex: ChannelW
                   };
                 };
                 const messageReadAloud = () =>
-                  spokenReplyIds().has((message() ?? initialMessage).id) && speechModelReady()
+                  playsAsReply((message() ?? initialMessage).id) && speechModelReady()
                     ? undefined
                     : readAloudAction(message() ?? initialMessage);
                 const menuItems = (): MessageMenuItemsProps => ({

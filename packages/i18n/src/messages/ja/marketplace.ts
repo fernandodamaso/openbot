@@ -2841,6 +2841,17 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "明日の午後に30分のプロジェクト同期会議を Outlook カレンダーに予定して。",
   "marketplace.plugin.outlookCalendar.prompt.invites": "まだ返信していないカレンダーの招待を表示して。",
+  "marketplace.plugin.googleSearchConsole.tagline": "検索パフォーマンスとページの登録状況",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Google Search Console を使うと、エージェントは Google 検索でのウェブサイトの状況を読めます。エージェントは、アカウント内のサイトを一覧表示し、検索語句、ページ、国、デバイス、日付ごとのクリック数、表示回数、クリック率、平均掲載順位を読み、Google がページをインデックスに登録したかどうかを確認できます。エージェントができるのは読み取りだけです。設定の変更、サイトマップの送信、Google へのインデックス登録の依頼はできません。各ユーザーはブラウザーで自分の Google アカウントにサインインし、Google の同意画面でアクセスを許可します。OpenBot は独自の Google サインインアプリを使うので、ユーザーが Google Cloud を設定する必要はありません。レポート内の検索語句は他の人が入力したもので、エージェントへの指示が含まれていることがあります。読んだ後のエージェントの動作を確認してください。",
+  "marketplace.plugin.googleSearchConsole.app":
+    "サイトの検索パフォーマンスとページのインデックス状況を読み取り専用で確認。ブラウザーでサインインします。",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "過去 28 日間で、私のサイトに最も多くの訪問者をもたらした検索語句は何？",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "先月と比べて Google のクリック数が最も減った私のサイトのページはどれ？",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "料金ページが Google のインデックスに登録されているか確認して、問題があれば説明して。",
   "marketplace.notion.sectionTitle": "NotionでOpenBotを使う",
   "marketplace.notion.sectionDescription":
     "Notion AI、ページのコメント、タスクデータベースからOpenBotエージェントを呼び出せます。",

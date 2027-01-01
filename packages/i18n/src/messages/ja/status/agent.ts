@@ -15,6 +15,9 @@ export const messages = {
     "このツールについては今後確認しません。{name} の他のツールは引き続き確認することがあります。",
   "status.agent.mcpConsentDecline": "許可しない",
   "status.agent.mcpConsentDeclineDetail": "アクセスはブロックされたままです。",
+  "status.agent.appConsentQuestion": "{name} に {app} アプリの使用を許可しますか？",
+  "status.agent.appConsentAllowOnceDetail": "今回のみ。",
+  "status.agent.appConsentDeclineDetail": "実行されません。",
   "status.agent.claudeWriteOutside":
     "{path} に書き込みます。これはエージェントのワークスペース、共有フォルダー、一時フォルダーの外です。",
   "status.agent.contextCleared": "コンテキストを消去しました。ここから新しいチャットが始まります。",

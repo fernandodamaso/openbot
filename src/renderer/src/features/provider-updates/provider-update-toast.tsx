@@ -187,7 +187,7 @@ function liveToast(provider: AgentProviderId, update: ProviderUpdate): LiveProvi
           clamped();
           expanded();
           layout();
-          return untrack(current).title;
+          return [untrack(current).title];
         },
         icon: <ProviderLogo provider={provider} class="provider-update-toast-logo" />,
         description: (

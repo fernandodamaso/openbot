@@ -17,7 +17,7 @@ export function ConnectorHeader({
   id: MobileConnectorId;
   status: string | null;
   attention?: boolean;
-  description: string;
+  description?: string | undefined;
 }) {
   const { t } = useText();
   return (
@@ -35,9 +35,11 @@ export function ConnectorHeader({
           {status}
         </Typography.Paragraph>
       ) : null}
-      <Typography.Paragraph type="body-sm" align="center" className="text-grouped-secondary">
-        {description}
-      </Typography.Paragraph>
+      {description ? (
+        <Typography.Paragraph type="body-sm" align="center" className="text-grouped-secondary">
+          {description}
+        </Typography.Paragraph>
+      ) : null}
     </View>
   );
 }

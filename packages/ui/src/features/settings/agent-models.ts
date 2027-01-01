@@ -23,6 +23,7 @@ export type AgentModelsAgent = Pick<
   | "title"
   | "avatarSeed"
   | "avatarHue"
+  | "avatarColor"
   | "avatarUrl"
   | "provider"
   | "model"
@@ -30,7 +31,7 @@ export type AgentModelsAgent = Pick<
   | "providerAccountId"
   | "pendingRuntime"
   | "access"
->;
+> & { hasOwnPicture?: boolean | undefined };
 
 export interface AgentModelsCatalog {
   models: ClientAgentModelOption[];

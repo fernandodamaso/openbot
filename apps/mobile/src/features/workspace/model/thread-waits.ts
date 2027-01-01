@@ -136,10 +136,8 @@ export function questionPromptMessageId(turnId: string, requestId: string | numb
   return `question-prompt:${turnId}:${String(requestId)}`;
 }
 
-export function questionWaitOf(waits: readonly MobileThreadWait[], queueItemId: string): MobileThreadWait | undefined {
-  return waits.find(
-    (wait) => wait.reason === "question" && openRequestId("question", wait.agentId, wait.requestId) === queueItemId,
-  );
+export function requestWaitOf(waits: readonly MobileThreadWait[], queueItemId: string): MobileThreadWait | undefined {
+  return waits.find((wait) => openRequestId(wait.reason, wait.agentId, wait.requestId) === queueItemId);
 }
 
 export function hostAwaitsQuestion(

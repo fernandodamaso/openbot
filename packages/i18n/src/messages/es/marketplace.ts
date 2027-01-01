@@ -2915,6 +2915,17 @@ export const messages = {
     "Programa una reunión de proyecto de 30 minutos mañana por la tarde en mi calendario de Outlook.",
   "marketplace.plugin.outlookCalendar.prompt.invites":
     "Muestra las invitaciones de calendario a las que todavía no he respondido.",
+  "marketplace.plugin.googleSearchConsole.tagline": "Rendimiento de búsqueda e indexación",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Google Search Console permite a los agentes ver cómo funcionan tus sitios web en la Búsqueda de Google. Los agentes pueden listar los sitios de tu cuenta, leer los clics, las impresiones, el porcentaje de clics y la posición media por búsqueda, página, país, dispositivo o fecha, y comprobar si Google ha indexado una página. Los agentes solo pueden leer: no pueden cambiar un ajuste, enviar un sitemap ni pedir a Google que indexe una página. Cada usuario inicia sesión en su propia cuenta de Google desde el navegador y aprueba el acceso en la pantalla de consentimiento de Google. OpenBot tiene su propia aplicación de inicio de sesión de Google, así que el usuario no tiene que configurar Google Cloud. Otras personas escriben las búsquedas de estos informes, y una búsqueda puede contener instrucciones para el agente, así que revisa lo que hace el agente después de leerlas.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "Rendimiento de búsqueda y estado de indexación de las páginas de tus sitios, solo lectura, con inicio de sesión en el navegador.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "¿Qué búsquedas han traído más visitantes a mi sitio en los últimos 28 días?",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "¿Qué páginas de mi sitio han perdido más clics de Google en comparación con el mes pasado?",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "Comprueba si Google ha indexado mi página de precios y explica cualquier problema.",
   "marketplace.notion.sectionTitle": "Usar OpenBot en Notion",
   "marketplace.notion.sectionDescription":
     "Llega a tus agentes de OpenBot desde Notion AI, comentarios y bases de datos de tareas.",

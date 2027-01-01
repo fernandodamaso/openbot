@@ -1,0 +1,62 @@
+import type { PartialTranslation } from "../../message";
+import type { messages as source } from "../en/computerUse";
+
+export const messages = {
+  "computerUse.permission.screenRecording.title": "Záznam obrazovky",
+  "computerUse.permission.screenRecording.description": "Umožňuje OpenBotu vidět okna aplikací.",
+  "computerUse.permission.screenRecording.stillMissing":
+    "Pokud je přepínač už zapnutý, odeberte OpenBot ze Záznamu obrazovky a systémového zvuku pomocí − a přidejte jej znovu. Pak OpenBot restartujte.",
+  "computerUse.permission.screenRecording.pane": "Záznam obrazovky a systémového zvuku",
+  "computerUse.permission.accessibility.title": "Zpřístupnění",
+  "computerUse.permission.accessibility.description": "Umožňuje OpenBotu klikat a psát.",
+  "computerUse.permission.accessibility.stillMissing":
+    "Pokud je přepínač už zapnutý, odeberte OpenBot ze Zpřístupnění pomocí − a přidejte jej znovu.",
+  "computerUse.permission.accessibility.pane": "Zpřístupnění",
+  "computerUse.permission.accessibility.newName":
+    "V macOS 27 se Zpřístupnění jmenuje „System & App Protection Override“.",
+  "computerUse.error.check": "OpenBot nemohl zkontrolovat Ovládání počítače.",
+  "computerUse.error.openSettings": "OpenBot nemohl otevřít Nastavení systému.",
+  "computerUse.error.startDriver": "OpenBot nemohl spustit ovladač pro Ovládání počítače.",
+  "computerUse.checkAgain": "Zkontrolovat znovu",
+  "computerUse.checking": "Kontrola Ovládání počítače",
+  "computerUse.unavailable.title": "Ovládání počítače zatím není dostupné",
+  "computerUse.permissions.title": "Systémová oprávnění",
+  "computerUse.permissions.description": "Oprávnění spravuje systém macOS.",
+  "computerUse.browserProfileAccess.title": "Používat přihlášené profily prohlížeče",
+  "computerUse.browserProfileAccess.description":
+    "Všichni agenti s Ovládáním počítače na tomto počítači mohou pomocí vzdáleného ladění přistupovat k vašim účtům v Chrome a dalších podporovaných prohlížečích. Změna tohoto nastavení restartuje Ovládání počítače.",
+  "computerUse.ready.title": "Ovládání počítače je připraveno",
+  "computerUse.ready.description":
+    "OpenBot vidí aplikace na tomto počítači a může s nimi pracovat. Tento systém nevyžaduje žádná další oprávnění.",
+  "computerUse.limited.title": "Ovládání počítače je na této ploše omezené",
+  "computerUse.openSettingsFailed.title": "Nepodařilo se otevřít Nastavení systému",
+  "computerUse.restartRequired.title": "Vyžadován restart",
+  "computerUse.restartRequired.description":
+    "Systém macOS stále blokuje klikání a psaní. Pokud se to po restartu vrátí, odeberte OpenBot ze Zpřístupnění a přidejte jej znovu.",
+  "computerUse.restartRequired.action": "Restartovat OpenBot",
+  "computerUse.compact.title": "Zapnout Ovládání počítače",
+  "computerUse.compact.description": "Umožněte OpenBotu vidět aplikace na tomto počítači a pracovat s nimi.",
+  "computerUse.granted": "Uděleno",
+  "computerUse.opening": "Otevírání…",
+  "computerUse.manage": "Spravovat",
+  "computerUse.grant": "Udělit",
+  "computerUse.manageLabel": "Spravovat oprávnění {permission}",
+  "computerUse.grantLabel": "Udělit oprávnění {permission}",
+  "computerUse.help.title": "Zapnout oprávnění {permission}",
+  "computerUse.help.macos27Title": "Povolit {name}",
+  "computerUse.help.enabled": "Oprávnění {permission} je zapnuté",
+  "computerUse.help.enableApp": "Zapněte přepínač vedle {name}.",
+  "computerUse.help.macos27Drag": "Přetáhněte {name} do „System & App Protection Override“.",
+  "computerUse.help.alreadyListed": "Už je v seznamu?",
+  "computerUse.help.resetEntry": "Resetovat položku",
+  "computerUse.help.resetDone": "Položka vymazána. Nyní přetáhněte {name} do seznamu.",
+  "computerUse.help.resetFailed": "OpenBot nemohl resetovat položku oprávnění.",
+  "computerUse.help.ifMissing": "Pokud chybí, přetáhněte aplikaci do seznamu.",
+  "computerUse.help.select": "Stisknutím {shortcut} vyberte oblast.",
+  "computerUse.help.reopen": "Pokud o to macOS požádá, ukončete a znovu otevřete {name}.",
+  "computerUse.help.dragLabel": "Přetáhněte {name} do Nastavení systému nebo stisknutím zobrazte ve Finderu",
+  "computerUse.help.showInFinder": "Zobrazit ve Finderu",
+  "computerUse.help.revealFailed": "Aplikaci se nepodařilo zobrazit ve Finderu.",
+  "computerUse.help.dragFailed": "Aplikaci se nepodařilo přetáhnout.",
+  "computerUse.highlight.working": "OpenBot pracuje v okně {title}",
+} as const satisfies PartialTranslation<typeof source>;

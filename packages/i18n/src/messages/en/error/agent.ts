@@ -121,6 +121,7 @@ export const messages = defineMessages("error.agent", {
   "error.agent.waitBeforeCompactContext": "Wait for the active turn and queue to finish before compacting the context.",
   "error.agent.waitBeforeDeleteHistory": "Wait for the active turn and queue to finish before deleting the history.",
   "error.agent.compactContextUnavailable": "This agent cannot compact its context now.",
+  "error.agent.endpointReloadWaits": "{provider} restarts when its running tasks end. Try again then.",
   "error.agent.compactProviderUnavailable":
     "The provider of this agent does not work now. Refresh the providers, then compact the context again.",
   "error.agent.unknown": "Unknown agent: {id}",
@@ -344,4 +345,9 @@ export const messages = defineMessages("error.agent", {
   "error.agent.subagentStartFailed": "Subagent thread failed to start.",
   "error.agent.subagentDisconnected": "Subagent provider disconnected.",
   "error.agent.subagentFailed": "Subagent failed.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} cannot do a read-only task with tools on this computer. Use a ChatGPT or Claude model for the subagent, start it without tools, or let the agent do the task itself.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} cannot do a read-only task with tools on this computer. Use a ChatGPT or Claude model for the subagent, or let the agent do the task itself.",
+  "error.agent.subagentNoAnswer": "The subagent ended without an answer. It may have done some of the work already.",
 });

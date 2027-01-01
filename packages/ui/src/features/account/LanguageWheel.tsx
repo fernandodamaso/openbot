@@ -29,6 +29,7 @@ const WHEEL: readonly WheelEntry[] = APP_LANGUAGE_OPTIONS.flatMap((option) => {
 const FLAG_REGION: Record<TranslatedLocale, string> = {
   en: "US",
   ar: "SA",
+  cs: "CZ",
   de: "DE",
   es: "ES",
   fr: "FR",

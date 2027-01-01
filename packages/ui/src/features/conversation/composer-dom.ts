@@ -477,6 +477,10 @@ export interface EditorSelection {
   focus: number;
 }
 
+export interface DraftSelection extends EditorSelection {
+  text: string;
+}
+
 export function readEditorSelection(editor: HTMLElement): EditorSelection | null {
   const selection = editor.ownerDocument.getSelection();
   if (

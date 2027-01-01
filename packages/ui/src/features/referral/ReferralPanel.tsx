@@ -174,7 +174,7 @@ function LinkAndCredit(props: { state: ReferralState }): JSX.Element {
   }
 
   return (
-    <SettingsSection title={t("billing.referral.link.title")}>
+    <SettingsSection data-settings-row="billing.referral.link.title" title={t("billing.referral.link.title")}>
       <div class="billing-license">
         <div class="referral-link">
           <Input

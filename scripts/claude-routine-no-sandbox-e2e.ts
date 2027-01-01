@@ -1,6 +1,7 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { agentProviderName } from "@openbot/contracts/agent-providers";
 import { type AgentModelOption, defaultProviderModel } from "@openbot/contracts/ipc";
 import { sourceText } from "@openbot/i18n";
 import { teeLogLines } from "@openbot/logging";
@@ -10,6 +11,7 @@ import { type DelegatedSubagentParent, DelegatedSubagentRunner } from "../src/ba
 import { ProviderStoppedError } from "../src/backend/agent-client";
 import { ClaudeAgentClient } from "../src/backend/claude-client";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { canConfineProcesses, workspaceOnlyRefusedText } from "../src/backend/process-confinement";
 import { getRecord, getString } from "../src/backend/protocol";
 import { mcpServerConfig } from "./mcp-e2e-support";
 
@@ -259,31 +261,53 @@ const helperModel: AgentModelOption = {
   defaultReasoningEffort: "medium",
   supportedReasoningEfforts: ["medium"],
 };
+const sandboxOnlyModels = (["opencode", "muse"] as const).map((provider) => ({
+  ...helperModel,
+  provider,
+  id: `${provider}-model`,
+  model: `${provider}-model`,
+}));
+const helperModels = [helperModel, ...sandboxOnlyModels];
+const startedProviders: string[] = [];
 const helperScope = Scope.makeUnsafe();
 const helpers = new DelegatedSubagentRunner({
-  listModels: () => [helperModel],
-  agentModels: () => [helperModel],
+  listModels: () => helperModels,
+  accountModels: () => [],
+  agentModels: () => helperModels,
   hiddenModels: () => undefined,
-  providerStatuses: () => [{ id: "claude", off: false, state: "available", message: null, lastError: null }],
+  providerStatuses: () =>
+    helperModels.map(({ provider }) => ({
+      id: provider,
+      off: false,
+      state: "available",
+      message: null,
+      lastError: null,
+    })),
   customEndpoints: () => [],
   recheckMissingProviders: () => Effect.void,
   ensureProvider: () => Effect.void,
-  createSubagentClient: () => new ClaudeAgentClient({ executable: helperClaude, version: VERSION }),
+  createSubagentClient: (provider) => {
+    startedProviders.push(provider);
+    return new ClaudeAgentClient({ executable: helperClaude, version: VERSION });
+  },
   sharedRoot: () => join(root, "shared"),
   writeAreas: () => [workspace],
-  autoApproves: () => true,
+  autoApproves: (agentId) => agentId !== "helper-parent-ask",
   upsertSubagent: () => {},
   redact: (text) => text,
   scope: () => helperScope,
 });
-const delegate = async (access: "full" | "workspace", input: Pick<DelegateTaskInput, "tools" | "role">) => {
+const delegate = async (
+  access: "full" | "ask" | "workspace",
+  input: Pick<DelegateTaskInput, "tools" | "role" | "provider" | "model">,
+) => {
   const agent: DelegatedSubagentParent = {
     id: `helper-parent-${access}`,
     provider: "codex",
     model: "gpt-5.3-codex",
     reasoningEffort: "medium",
     workspacePath: workspace,
-    access,
+    access: access === "workspace" ? "workspace" : "full",
     additionalFolders: [],
     excludedFolders: [],
   };
@@ -306,6 +330,11 @@ const helperAnswers = {
   workspaceOnlyNoTools: await delegate("workspace", { tools: false }),
   workspaceOnlyWithTools: await delegate("workspace", { role: "test" }),
 };
+const readOnlyAnswers = [];
+for (const access of ["full", "ask", "workspace"] as const)
+  for (const role of ["research", "review"] as const)
+    for (const { provider, model } of sandboxOnlyModels)
+      readOnlyAnswers.push({ access, provider, text: await delegate(access, { provider, model, role }) });
 await runCauseEffect(helpers.dispose());
 await runCauseEffect(Scope.close(helperScope, Exit.void));
 
@@ -326,9 +355,32 @@ const checks = {
     helperAnswers.fullAccessNoTools === HELPER_ANSWER && helperAnswers.workspaceOnlyNoTools === HELPER_ANSWER,
   workspaceOnlyHelperWithToolsStaysRefused:
     helperAnswers.workspaceOnlyWithTools === sourceText("error.agent.claudeNoSandbox"),
+  readOnlyHelperWithoutSandboxSaysWhatWorks:
+    canConfineProcesses() ||
+    (startedProviders.every((provider) => provider === "claude") &&
+      readOnlyAnswers.every(({ access, provider, text }) =>
+        access === "workspace"
+          ? text === workspaceOnlyRefusedText(provider)
+          : text ===
+            sourceText(
+              provider === "muse"
+                ? "error.agent.subagentReadOnlyToolsRequired"
+                : "error.agent.subagentReadOnlyUnavailable",
+              { provider: agentProviderName(provider) },
+            ),
+      )),
   blockedConnectionsWarnOnce: connections.every(({ expected, warnings }) => warnings === expected),
 };
-const report = { routineError, chatError, releasedError, otherExitMessage, connections, helperAnswers, checks };
+const report = {
+  routineError,
+  chatError,
+  releasedError,
+  otherExitMessage,
+  connections,
+  helperAnswers,
+  readOnlyAnswers,
+  checks,
+};
 await mkdir(OUT, { recursive: true });
 await writeFile(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
 process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);

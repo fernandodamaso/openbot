@@ -132,6 +132,7 @@ export const messages = {
   "error.agent.waitBeforeDeleteHistory":
     "Aspetta che il turno attivo e la coda finiscano prima di eliminare la cronologia.",
   "error.agent.compactContextUnavailable": "Questo agente non può compattare il suo contesto ora.",
+  "error.agent.endpointReloadWaits": "{provider} si riavvia quando le attività in corso sono finite. Riprova dopo.",
   "error.agent.compactProviderUnavailable":
     "Il provider di questo agente non funziona ora. Aggiorna i provider, poi compatta di nuovo il contesto.",
   "error.agent.unknown": "Agente non riconosciuto: {id}",
@@ -353,4 +354,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "Impossibile avviare il thread del subagente.",
   "error.agent.subagentDisconnected": "Il provider del subagente si è disconnesso.",
   "error.agent.subagentFailed": "Il subagente non è riuscito.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} non può svolgere un’attività di sola lettura con strumenti su questo computer. Usa un modello ChatGPT o Claude per il subagente, avvialo senza strumenti o lascia che l’agente svolga l’attività da solo.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} non può svolgere un’attività di sola lettura con strumenti su questo computer. Usa un modello ChatGPT o Claude per il subagente o lascia che l’agente svolga l’attività da solo.",
+  "error.agent.subagentNoAnswer": "Il subagente è terminato senza risposta. Potrebbe aver già svolto parte del lavoro.",
 } as const satisfies PartialTranslation<typeof source>;

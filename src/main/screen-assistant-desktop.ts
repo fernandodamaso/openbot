@@ -15,6 +15,7 @@ import { macWheelReversed } from "./mac-scroll-direction";
 import { matchingButton, type ScreenButton, screenButtons, windowWithoutTextField } from "./screen-assistant-buttons";
 import { navigationKey } from "./screen-assistant-local";
 import { type AssistantAction, type AssistantBrowserContext, plainClick } from "./screen-assistant-plan";
+import { DriverRefusal, driverRefusal } from "./screen-assistant-refusal";
 import { gridToDesktop, holdsPoint, rectangleCenter, rectanglesOverlap, sameRectangle } from "./screen-geometry";
 
 export interface AssistantDesktopOptions {
@@ -143,7 +144,29 @@ export interface WindowRaise {
 }
 const changed = () => new Error(sourceText("error.computerUse.changed"));
 const unavailable = () => new Error(sourceText("error.computerUse.enable"));
-const refused = () => new Error(sourceText("error.computerUse.assistantFailed"));
+
+export class StepRefusal extends Error {
+  constructor(
+    message: string,
+    readonly advice: string,
+  ) {
+    super(message);
+  }
+}
+
+const refused = (advice: string) => new StepRefusal(sourceText("error.computerUse.assistantFailed"), advice);
+const protectedApp = () =>
+  new StepRefusal(
+    sourceText("error.computerUse.protectedApp"),
+    "Glide cannot control OpenBot, password managers, terminals, or system settings and tools. Send no input to them. If the request is about a different app, focus or launch that app. Otherwise tell the user the exact step to do and mark the visible control, with no actions.",
+  );
+const PAGE_FAILED = "The page did not open. Use the browser that is open, or tell the user the address.";
+const KEY_NOT_ALLOWED =
+  "Glide cannot press that system shortcut. Use a visible control or a menu, or tell the user the exact keys to press.";
+const TEXT_NOT_ALLOWED =
+  "Glide does not type passwords, keys, tokens, or script and file addresses. Ask the user to type this text, and mark the field.";
+const TAB_NOT_REACHABLE = "Glide cannot reach that browser tab by its number. Click the visible tab, or tell the user.";
+const FRAME_TOO_SMALL = "That window frame is too small. Use a larger frame.";
 const permissionRequest = () => new Error(sourceText("error.computerUse.permissionRequest"));
 export const promptInTheWay = () => new Error(sourceText("error.computerUse.promptInTheWay"));
 const KEPT_WIDTH_MS = 30_000;
@@ -239,24 +262,29 @@ function occludedPopupId({ message }: { message: string }): number | null {
   return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
 
-export class DriverRefusal extends Error {}
-
 function actionWait(waitForChange: boolean | undefined) {
   return process.platform !== "darwin" || waitForChange ? {} : { post_action_wait: "none" };
 }
 
 export class TextFieldLeft extends Error {}
 
-function driverFailure({ message }: { message: string }) {
-  if (message.startsWith("That window is a system security or consent prompt")) return permissionRequest();
-  if (
-    message.startsWith("Background drag is unavailable") ||
-    (message.startsWith("background_unavailable:") && /\bdrag\b/iu.test(message))
-  )
-    return new Error(sourceText("error.computerUse.backgroundDrag"));
-  logger.warn("The driver refused a Glide action.", { reason: redactSecrets(message).slice(0, 300) });
-  return new DriverRefusal(sourceText("error.computerUse.assistantFailed"));
-}
+const driverFailure =
+  (tool: string) =>
+  ({ message }: { message: string }) => {
+    if (message.startsWith("That window is a system security or consent prompt")) return permissionRequest();
+    if (
+      message.startsWith("Background drag is unavailable") ||
+      (message.startsWith("background_unavailable:") && /\bdrag\b/iu.test(message))
+    )
+      return new Error(sourceText("error.computerUse.backgroundDrag"));
+    const refusal = driverRefusal(tool, message, sourceText("error.computerUse.assistantFailed"));
+    logger.warn("The driver refused a Glide action.", {
+      tool,
+      input: refusal.input,
+      reason: redactSecrets(message).slice(0, 300),
+    });
+    return refusal;
+  };
 
 const untilWindowReturns = Effect.fn("ScreenAssistant.untilWindowReturns")(function* <A>(
   check: Effect.Effect<A, Error>,
@@ -387,6 +415,10 @@ export class ScreenAssistantDesktop {
     return this.#openApps;
   }
 
+  isProtected(target: AssistantTarget): boolean {
+    return offLimits(target);
+  }
+
   available(): boolean {
     return this.#options.permitted() && this.#options.driver.available() && !this.stopped();
   }
@@ -515,7 +547,7 @@ export class ScreenAssistantDesktop {
 
   #readWidth(target: AssistantTarget) {
     return this.#options.driver.windowWidth(this.#agent, target.pid, target.windowId).pipe(
-      Effect.mapError(driverFailure),
+      Effect.mapError(driverFailure("get_window_state")),
       Effect.tap((width) =>
         Effect.sync(() => {
           this.#keptWidth = { target, width, expires: performance.now() + KEPT_WIDTH_MS };
@@ -558,9 +590,11 @@ export class ScreenAssistantDesktop {
     const index = windows.findIndex((window) => sameAssistantWindow(window, current));
     if (index < 0 || windows.slice(0, index).some((window) => window.pid !== current.pid))
       return yield* Effect.fail(changed());
-    if (offLimits(current)) return yield* Effect.fail(refused());
+    if (offLimits(current)) return yield* Effect.fail(protectedApp());
     const payload = this.#options.driver.pidWindows
-      ? yield* this.#options.driver.pidWindows(this.#agent, current.pid).pipe(Effect.mapError(driverFailure))
+      ? yield* this.#options.driver
+          .pidWindows(this.#agent, current.pid)
+          .pipe(Effect.mapError(driverFailure("list_windows")))
       : yield* this.#options.windows().pipe(Effect.mapError(unavailable));
     const popup = readWindows(payload).find(
       (window) => window.windowId === popupId && window.pid === current.pid && window.onScreen,
@@ -585,7 +619,7 @@ export class ScreenAssistantDesktop {
   });
 
   #call(tool: string, args: DynamicRecord) {
-    return this.#rawCall(tool, args).pipe(Effect.mapError(driverFailure));
+    return this.#rawCall(tool, args).pipe(Effect.mapError(driverFailure(tool)));
   }
 
   #rawCall(tool: string, args: DynamicRecord) {
@@ -617,10 +651,10 @@ export class ScreenAssistantDesktop {
     name: string,
     launch: boolean,
   ) {
-    if (refusesName(name)) return yield* Effect.fail(refused());
+    if (refusesName(name)) return yield* Effect.fail(protectedApp());
     this.#appOnOtherDisplay = null;
     const launchedPid = launch
-      ? yield* this.#options.driver.launchApp(this.#agent, name).pipe(Effect.mapError(driverFailure))
+      ? yield* this.#options.driver.launchApp(this.#agent, name).pipe(Effect.mapError(driverFailure("launch_app")))
       : null;
     for (let attempt = 0; attempt < (launch ? 20 : 1); attempt++) {
       const all = yield* this.#windowsOnAllDisplays();
@@ -629,7 +663,13 @@ export class ScreenAssistantDesktop {
       const here = all.find((window) => this.#onDisplay(window) && matches(window));
       const match = here ?? all.find(matches);
       if (match) {
-        yield* this.#call("bring_to_front", { pid: match.pid, window_id: match.windowId });
+        yield* this.#call("bring_to_front", { pid: match.pid, window_id: match.windowId }).pipe(
+          Effect.mapError((error) =>
+            launch && error instanceof DriverRefusal
+              ? new DriverRefusal(error.message, "possible", error.advice)
+              : error,
+          ),
+        );
         if (!here) this.#appOnOtherDisplay = { appName: match.appName, bounds: match.bounds };
         return;
       }
@@ -740,7 +780,7 @@ export class ScreenAssistantDesktop {
   ) {
     const current = yield* this.front();
     if (!current || !expected || !sameAssistantWindow(current, expected)) return yield* Effect.fail(changed());
-    if (offLimits(current)) return yield* Effect.fail(refused());
+    if (offLimits(current)) return yield* Effect.fail(protectedApp());
     return current;
   });
 
@@ -753,7 +793,7 @@ export class ScreenAssistantDesktop {
     if (!expected) return yield* Effect.fail(changed());
     const found = windows.find((window) => sameAssistantWindow(window, expected));
     if (!found || (found !== windows[0] && !this.#uncovered(found, windows))) return yield* Effect.fail(changed());
-    if (offLimits(found)) return yield* Effect.fail(refused());
+    if (offLimits(found)) return yield* Effect.fail(protectedApp());
     return found;
   }).bind(this);
 
@@ -771,7 +811,7 @@ export class ScreenAssistantDesktop {
     if (current?.appName === "SecurityAgent") return yield* Effect.fail(permissionRequest());
     if (!current || !expected || current.pid !== expected.pid || current.appName !== expected.appName)
       return yield* Effect.fail(changed());
-    if (offLimits(current)) return yield* Effect.fail(refused());
+    if (offLimits(current)) return yield* Effect.fail(protectedApp());
     const parent = windows.find((window) => window.pid === expected.pid && window.windowId === expected.windowId);
     if (
       current.windowId === expected.windowId &&
@@ -1034,12 +1074,12 @@ export class ScreenAssistantDesktop {
       return yield* this.#activate(action.app, action.kind === "launch");
     if (action.kind === "open") {
       const { openPage } = this.#options;
-      if (!openPage) return yield* Effect.fail(refused());
+      if (!openPage) return yield* Effect.fail(refused(PAGE_FAILED));
       this.#pageOnOtherDisplay = false;
       const before = yield* Effect.option(this.#windowsOnAllDisplays());
       if (Option.isSome(before)) yield* Effect.ignore(this.#choosePageWindow(before.value));
       if (!this.available()) return yield* Effect.fail(unavailable());
-      yield* openPage(action.url).pipe(Effect.mapError(refused));
+      yield* openPage(action.url).pipe(Effect.mapError(() => refused(PAGE_FAILED)));
       if (Option.isSome(before)) yield* Effect.ignore(this.#showPage(before.value));
       return;
     }
@@ -1083,7 +1123,7 @@ export class ScreenAssistantDesktop {
       );
       return yield* press.pipe(
         Effect.retry({ times: 1, while: staleElement }),
-        Effect.mapError((error) => (error instanceof ClientComputerFailed ? driverFailure(error) : error)),
+        Effect.mapError((error) => (error instanceof ClientComputerFailed ? driverFailure("click")(error) : error)),
       );
     }
     const activeNavigation =
@@ -1107,7 +1147,7 @@ export class ScreenAssistantDesktop {
         (key === "r" && modifiers?.includes("ctrl") && modifiers.includes("shift")) ||
         (key === "q" && modifiers?.includes("cmd") && (modifiers.includes("shift") || modifiers.includes("ctrl")))
       )
-        return yield* Effect.fail(refused());
+        return yield* Effect.fail(refused(KEY_NOT_ALLOWED));
       if (direct && current.pidKeyWindow === false) yield* this.#ensurePidKeyWindow(current);
       yield* this.#call("press_key", { ...input, key, ...(modifiers ? { modifiers: [...modifiers] } : {}) });
       return current;
@@ -1117,13 +1157,13 @@ export class ScreenAssistantDesktop {
         containsSecret(action.text) ||
         /(?:javascript:|data:text\/html|file:\/\/|shell:|powershell\.exe)/iu.test(action.text)
       )
-        return yield* Effect.fail(refused());
+        return yield* Effect.fail(refused(TEXT_NOT_ALLOWED));
       if (direct && current.pidKeyWindow === false) yield* this.#ensurePidKeyWindow(current);
       yield* this.#call("type_text", { ...input, text: action.text, literal: true });
       return current;
     }
     if (action.kind === "tab") {
-      if (!isBrowserWindow(current)) return yield* Effect.fail(refused());
+      if (!isBrowserWindow(current)) return yield* Effect.fail(refused(TAB_NOT_REACHABLE));
       const binding = this.#freshBrowserBinding(current);
       const tabId = binding?.tabs.get(action.id);
       if (binding && tabId && this.#options.driver.browserCdp) {
@@ -1146,7 +1186,7 @@ export class ScreenAssistantDesktop {
         this.#browserCache = null;
         return current;
       }
-      return yield* Effect.fail(refused());
+      return yield* Effect.fail(refused(TAB_NOT_REACHABLE));
     }
     if (action.kind === "menu") {
       if (shortcut && (yield* (this.#options.menus ?? macAppMenus).press(pid, action.path))) return current;
@@ -1158,7 +1198,7 @@ export class ScreenAssistantDesktop {
       const origin = gridToDesktop(display, action);
       const width = Math.floor((display.width * (action.x2 - action.x)) / 1000);
       const height = Math.floor((display.height * (action.y2 - action.y)) / 1000);
-      if (width < 120 || height < 80) return yield* Effect.fail(refused());
+      if (width < 120 || height < 80) return yield* Effect.fail(refused(FRAME_TOO_SMALL));
       const frame = fromDesktop({ x: Math.round(origin.x), y: Math.round(origin.y), width, height });
       return yield* this.#call("set_window_frame", {
         ...target,
@@ -1206,7 +1246,7 @@ export class ScreenAssistantDesktop {
               Effect.andThen(this.#call("scroll", scrollArgs)),
             );
           }
-          return Effect.fail(driverFailure(error));
+          return Effect.fail(driverFailure("scroll")(error));
         }),
       );
       if (shortcut && this.available())
@@ -1239,7 +1279,7 @@ export class ScreenAssistantDesktop {
           }),
         );
       const mapFailure = (error: Error | ClientComputerFailed) =>
-        error instanceof ClientComputerFailed ? driverFailure(error) : error;
+        error instanceof ClientComputerFailed ? driverFailure("click")(error) : error;
       if (kept === null) return yield* sendClick(point).pipe(Effect.mapError(mapFailure));
       return yield* sendClick(point).pipe(
         Effect.catch((error) =>

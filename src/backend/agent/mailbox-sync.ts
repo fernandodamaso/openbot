@@ -102,11 +102,12 @@ export class MailboxSync {
     }
     const { shownAt } = context;
     if (shownAt !== undefined && shownAt > nextMessage.createdAt) nextMessage.createdAt = shownAt;
-    if (shownAt === undefined && returnsToQueue(nextMessage, context.delivery.status))
+    const status = context.continuesAnswered ? "completed" : context.delivery.status;
+    if (shownAt === undefined && returnsToQueue(nextMessage, status))
       nextMessage.createdAt = context.delivery.createdAt;
     nextMessage.delivery = {
       id: context.delivery.id,
-      status: context.delivery.status,
+      status,
       position: context.delivery.position,
     };
     snapshot.messages[index] = nextMessage;

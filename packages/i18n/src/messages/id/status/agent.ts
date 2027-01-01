@@ -21,6 +21,9 @@ export const messages = {
     "Jangan tanya lagi untuk alat ini. Alat {name} lainnya masih dapat bertanya.",
   "status.agent.mcpConsentDecline": "Jangan izinkan",
   "status.agent.mcpConsentDeclineDetail": "Akses tetap diblokir.",
+  "status.agent.appConsentQuestion": "Izinkan {name} menggunakan aplikasi {app}?",
+  "status.agent.appConsentAllowOnceDetail": "Hanya kali ini.",
+  "status.agent.appConsentDeclineDetail": "Ini tidak akan dilakukan.",
   "status.agent.planApprovalHeader": "Persetujuan rencana",
   "status.agent.planApprovalEmpty": "Agen tidak menulis rencana.",
   "status.agent.planApprovalDetail":

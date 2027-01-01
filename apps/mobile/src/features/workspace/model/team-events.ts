@@ -219,6 +219,7 @@ export function syncEventQueries(
   if (event.type === "browser-profiles-changed") {
     void queryClient.invalidateQueries({ queryKey: queryKeys.serverBrowserProfiles(scope, serverId) });
     void queryClient.invalidateQueries({ queryKey: queryKeys.serverBrowserProxies(scope, serverId) });
+    void queryClient.invalidateQueries({ queryKey: queryKeys.browserServerComputer(scope, serverId) });
     void queryClient.invalidateQueries({
       queryKey: queryKeys.agentInfo(scope, serverId),
       predicate: (query) => query.queryKey.at(-1) === "browser-profile",

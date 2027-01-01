@@ -16,7 +16,9 @@ import {
 import { type ChannelMessageWait, ChannelMessageWaitList } from "@openbot/ui/features/channels/ChannelMessageWaitList";
 import { ChannelStoppedTasks } from "@openbot/ui/features/channels/ChannelStoppedTasks";
 import { type HostFolderPick, HostFolderPicker } from "@openbot/ui/features/conversation/HostFolderPicker";
+import { MainTabPicture, mainTabWaitLabel } from "@openbot/ui/features/conversation/threads/MainTabPicture";
 import { sidebarUsageResetTime } from "@openbot/ui/features/sidebar/sidebar-filtering";
+import type { SidebarWaitReason } from "@openbot/ui/features/sidebar/sidebar-types";
 import { useText } from "@openbot/ui/text";
 import {
   createContext,
@@ -334,6 +336,7 @@ export function ChannelHeaderTitle(props: {
   onOpenSettings: () => void;
   onOpenChat?: (() => void) | undefined;
   selected?: boolean | undefined;
+  waitsFor?: SidebarWaitReason | undefined;
 }) {
   const channels = useChannels();
   const { t } = useText();
@@ -341,6 +344,7 @@ export function ChannelHeaderTitle(props: {
   const page = () => (open() ? channels.settingsPage() : null);
   const tab = () => (props.selected === undefined ? undefined : "");
   const selected = () => (props.selected ? "" : undefined);
+  const attention = () => (props.waitsFor ? "waiting" : undefined);
   return (
     <Show when={page()}>
       {(current) => (
@@ -350,16 +354,20 @@ export function ChannelHeaderTitle(props: {
           class="conversation-title channel-title no-drag"
           data-tab={tab()}
           data-selected={selected()}
+          data-attention={attention()}
           aria-label={props.onOpenChat ? t("conversation.header.mainChat") : t("channel.settings.title")}
+          aria-description={mainTabWaitLabel(props.waitsFor, t)}
           onClick={() => (props.onOpenChat ?? props.onOpenSettings)()}
           disabled={current().channel.archived && !props.onOpenChat}
         >
-          <ChannelAvatar
-            members={current().channel.members}
-            agents={channels.agents()}
-            icon={current().channel.icon}
-            imageUrl={current().channel.imageUrl}
-          />
+          <MainTabPicture waitsFor={props.waitsFor}>
+            <ChannelAvatar
+              members={current().channel.members}
+              agents={channels.agents()}
+              icon={current().channel.icon}
+              imageUrl={current().channel.imageUrl}
+            />
+          </MainTabPicture>
           <span class="channel-header-copy">
             <h1 class="conversation-title-heading">{current().channel.name}</h1>
             <Show when={current().channel.title.trim()}>

@@ -1,0 +1,20 @@
+[package]
+name = "pokka-capi"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "pokka"
+crate-type = ["cdylib"]
+
+[features]
+default = []
+wgpu-gpu = ["pokka-core/wgpu-gpu"]
+
+[dependencies]
+pokka-core = { path = "../pokka/rust/pokka-core" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

@@ -12,14 +12,21 @@ const WORK_STEP_LIMIT = 80;
 const WORK_STEP_CHARACTERS = 300;
 const CLEARED_CHAT_CHARACTERS = 24_000;
 
-export function skillSuggestionSaved(messages: readonly ConversationMessage[], index: number): boolean {
+export function skillSuggestionSaved(
+  messages: readonly ConversationMessage[],
+  index: number,
+  earlierAnswers = 0,
+): boolean {
   const suggestion = messages[index];
   const target = suggestion ? skillSuggestionTarget(suggestion) : null;
-  if (!target) return false;
-  const name = suggestion?.skillSuggestion?.name;
-  let answers = 0;
+  if (!suggestion || !target) return false;
+  const name = suggestion.skillSuggestion?.name;
+  let answers = earlierAnswers;
   for (const later of messages.slice(index + 1)) {
-    if (later.author === "user") answers += 1;
+    if (later.author === "user") {
+      if (later.replyToMessageId === suggestion.id) answers = 1;
+      else answers += answersOtherSuggestion(messages, later) ? 2 : 1;
+    }
     const event = skillConversationEvent(later);
     if (!event) continue;
     if (
@@ -30,6 +37,14 @@ export function skillSuggestionSaved(messages: readonly ConversationMessage[], i
       return true;
   }
   return false;
+}
+
+function answersOtherSuggestion(
+  messages: readonly ConversationMessage[],
+  { replyToMessageId }: ConversationMessage,
+): boolean {
+  if (!replyToMessageId) return false;
+  return messages.some((message) => message.id === replyToMessageId && skillSuggestionTarget(message) !== null);
 }
 
 function sameSkillName(a: string, b: string | undefined): boolean {
@@ -71,8 +86,12 @@ export function pendingSkillSuggestionNote(
   delivery: Pick<QueueDelivery, "id" | "sender">,
   messages: readonly ConversationMessage[],
   agentName: string,
+  referencedMessage?: ConversationMessage,
 ): string | null {
   if (delivery.sender.kind !== "user") return null;
+  const referencedTarget = referencedMessage ? skillSuggestionTarget(referencedMessage) : null;
+  if (referencedMessage && referencedTarget)
+    return referencedSuggestionNote(referencedMessage, referencedTarget, messages, agentName);
   let clearedAt: number | null = null;
   for (let index = messages.length - 1; index >= 0; index -= 1) {
     const message = messages[index];
@@ -83,10 +102,44 @@ export function pendingSkillSuggestionNote(
     if (target) {
       if (skillSuggestionSaved(messages, index)) return null;
       const chat = clearedChat(messages, clearedAt ?? clearBefore(messages, index));
-      return skillSuggestionNote(target, message.text, chat ? clearedChatBlocks(agentName, chat) : []);
+      return skillSuggestionNote(
+        target,
+        [
+          "After your last answer, a review of this chat asked the user this question in your name:",
+          "--- suggestion ---",
+          message.text,
+          "--- end suggestion ---",
+        ],
+        chat ? clearedChatBlocks(agentName, chat) : [],
+      );
     }
   }
   return null;
+}
+
+function referencedSuggestionNote(
+  suggestion: ConversationMessage,
+  target: SkillSuggestionTarget,
+  messages: readonly ConversationMessage[],
+  agentName: string,
+): string | null {
+  const index = messages.findIndex((message) => message.id === suggestion.id);
+  const loaded = index >= 0;
+  if (loaded ? skillSuggestionSaved(messages, index) : skillSuggestionSaved([suggestion, ...messages], 0, 2))
+    return null;
+  const cleared =
+    loaded &&
+    (clearBefore(messages, index) !== null ||
+      messages.slice(index + 1).some((message) => isContextResetMarker(message)));
+  return skillSuggestionNote(
+    target,
+    ["A review of this chat asked the user, in your name, the question in the referenced message below."],
+    loaded
+      ? clearedChatBlocks(agentName, cleared ? reviewedChat(messages, index) : [])
+      : [
+          "That question is old. If you no longer have the chat before it, read it with openbot.history_read first. If you cannot find the steps, ask the user and do not make them up.",
+        ],
+  );
 }
 
 export function reviewedChat(messages: readonly ConversationMessage[], index: number): ConversationMessage[] {
@@ -139,16 +192,17 @@ function clearedChatBlocks(agentName: string, chat: readonly ConversationMessage
   ];
 }
 
-function skillSuggestionNote(target: SkillSuggestionTarget, question: string, chat: readonly string[]): string {
+function skillSuggestionNote(
+  target: SkillSuggestionTarget,
+  question: readonly string[],
+  chat: readonly string[],
+): string {
   const save =
     target.action === "create"
       ? "make the skill with create_skill."
       : `read skill ${target.skillId} with read_local_skill, change it with revise_skill. revise_skill installs the new revision for you or says how to apply it.`;
   return [
-    "After your last answer, a review of this chat asked the user this question in your name:",
-    "--- suggestion ---",
-    question,
-    "--- end suggestion ---",
+    ...question,
     ...chat,
     `If the user's message below agrees, ${save} Write it from this chat and follow openbot-skill-creator:`,
     "- Write the procedure first: the steps in their order, with the commands, tools and decision points that worked. Attach each pitfall to its step, as a rule with one clause of why.",

@@ -30,7 +30,12 @@ import {
 
 const OUTPUT = resolve(".openbot-build/voice-transcription-smoke");
 const ELECTRON = resolve("node_modules/electron/dist/Electron.app/Contents/MacOS/Electron");
-const NO_SPEECH_MODELS: readonly LocalVoiceModelId[] = ["whisper-turbo", "qwen3-asr-0.6b", "lomasub-open"];
+const NO_SPEECH_MODELS: readonly LocalVoiceModelId[] = [
+  "whisper-turbo",
+  "qwen3-asr-0.6b",
+  "lomasub-open",
+  "cohere-transcribe-2-nano",
+];
 const THAI_ONLY_MODELS: readonly LocalVoiceModelId[] = ["zipformer-thai", "lomasub-open"];
 const CHARACTER_LANGUAGES: readonly VoiceLanguage[] = ["th"];
 const FIRST_WORD_CHARACTERS = 4;

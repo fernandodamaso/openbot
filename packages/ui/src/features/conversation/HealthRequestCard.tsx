@@ -1,7 +1,7 @@
 import { type HealthType, healthTypesOf, type UiBlockHealthRequest } from "@openbot/contracts/health";
 import type { UiBlockStatus } from "@openbot/contracts/ui-blocks";
 import type { AppTextKey } from "@openbot/i18n";
-import { Button, HeartPulse } from "@openbot/ui";
+import { Button } from "@openbot/ui";
 import { UiBlockCard } from "@openbot/ui/features/conversation/ui-blocks/UiBlockCard";
 import { Show } from "solid-js";
 import { useText } from "../../text";
@@ -43,10 +43,17 @@ export function HealthRequestCard(props: HealthRequestCardProps) {
   return (
     <UiBlockCard
       title={props.title}
-      subtitle={t("uiBlock.health.summary", {
-        types: format.list(healthTypesOf(props.request).map((type) => t(TYPE_LABEL[type]))),
-      })}
-      icon={<HeartPulse />}
+      subtitle={
+        <>
+          {t("uiBlock.health.summary", {
+            types: format.list(healthTypesOf(props.request).map((type) => t(TYPE_LABEL[type]))),
+          })}
+          <Show when={props.status === "pending"}>
+            <br />
+            {t(reads() ? "uiBlock.health.onPhoneRead" : "uiBlock.health.onPhoneWrite")}
+          </Show>
+        </>
+      }
       status={props.status}
       outcome={props.outcome}
       waiting
@@ -66,10 +73,6 @@ export function HealthRequestCard(props: HealthRequestCardProps) {
           </Button>
         ) : undefined
       }
-    >
-      <Show when={props.status === "pending"}>
-        <p class="ui-block-subtitle">{t(reads() ? "uiBlock.health.onPhoneRead" : "uiBlock.health.onPhoneWrite")}</p>
-      </Show>
-    </UiBlockCard>
+    />
   );
 }

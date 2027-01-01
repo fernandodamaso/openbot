@@ -552,6 +552,13 @@ export const messages = {
   "mobile.agent.taskLimit.footer": "السلاسل التي تعمل في الوقت نفسه",
   "mobile.agent.taskLimit.default": "افتراضي ({count})",
   "mobile.agent.taskLimit.oneTurn": "يشغّل {provider} دورًا واحدًا في كل مرة. تنتظر سلاسل هذا الوكيل بعضها بعضًا.",
+  "mobile.agent.browserComputer.label": "التصفح عبر حاسوبي",
+  "mobile.agent.browserComputer.memberLabel": "التصفح عبر حاسوب أحد الأعضاء",
+  "mobile.agent.browserComputer.online": "{computer} متصل. يتصفح كل الوكلاء على هذا الخادم عبره.",
+  "mobile.agent.browserComputer.offline": "{computer} غير متصل. يتصفح الوكلاء من الخادم حتى يتصل مرة أخرى.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "يتصفح الوكلاء من الخادم. لاستخدام حاسوبك بدلًا من ذلك، شغّل هذا الخيار في تطبيق OpenBot لسطح المكتب.",
+  "mobile.agent.browserComputer.failed": "تعذّر تغيير اتصال المتصفح.",
   "mobile.agent.browserProfile.label": "ملف تعريف المتصفح",
   "mobile.agent.browserProfile.shared": "مشترك",
   "mobile.agent.browserProfile.own": "هذا الوكيل فقط",
@@ -1007,6 +1014,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "يجيب Claude بشكل أسرع، لكن كل رمز يكلّف أكثر. مع اشتراك Claude، يستخدم الوضع السريع دائمًا أرصدة الاستخدام، حتى عندما يتبقى استخدام في خطتك.",
   "mobile.agent.fastMode.confirm": "تشغيل",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "يستخدم OpenAI Daybreak على النماذج المدعومة لهذا الحساب. يسري التغيير بدءًا من الدورة التالية.",
+  "mobile.agent.daybreak.standard": "عادي",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "ضغط السياق",
   "mobile.agent.compact.compacting": "جارٍ بدء الضغط…",
   "mobile.agent.compact.footer": "يجعل المزوّد سياق هذه الدردشة أقصر. تبقى الرسائل.",

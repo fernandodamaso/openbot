@@ -106,6 +106,7 @@ function render(messages: ChannelMessage[]): string {
 }
 
 export function changesModelContent(before: ChannelMessage, after: ChannelMessage): boolean {
+  if (before.message.subagents && after.message.subagents) return false;
   return (
     render([{ ...before, superseded: false }]) !== render([{ ...after, sequence: before.sequence, superseded: false }])
   );

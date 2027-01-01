@@ -90,6 +90,25 @@
   visibility: hidden;
 }
 
+.conversation-title-picture {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+}
+
+.conversation-title-picture > * {
+  grid-area: 1 / 1;
+}
+
+.conversation-title-wait {
+  display: grid;
+  margin: -1px;
+}
+
+.conversation-title-picture[data-waiting] > :not(.conversation-title-wait) {
+  visibility: hidden;
+}
+
 .agent-threads-tabs-area {
   position: relative;
   display: flex;
@@ -496,13 +515,19 @@
   }
 }
 
+.conversation-title.ui-button[data-tab][data-attention],
 .agent-threads-tab[data-attention],
 .agent-threads-switcher[data-attention],
 .side-panel-thread-tab[data-attention] {
   background-image: linear-gradient(var(--agent-threads-tint), var(--agent-threads-tint));
 }
 
-:is(.agent-threads-tab, .agent-threads-switcher, .side-panel-thread-tab)[data-attention="waiting"] {
+:is(
+  .conversation-title,
+  .agent-threads-tab,
+  .agent-threads-switcher,
+  .side-panel-thread-tab
+)[data-attention="waiting"] {
   --agent-threads-tint: color-mix(in srgb, var(--openbot-warning-soft) 40%, var(--openbot-transparent));
 }
 
@@ -529,7 +554,7 @@
   transition: opacity var(--openbot-duration-fast) var(--openbot-ease-out);
 }
 
-:where(.conversation-heading-group:has(.conversation-title:is([data-selected], :hover)))
+:where(.conversation-heading-group:has(.conversation-title:is([data-selected], [data-attention], :hover)))
   .agent-threads-main-key
   + .agent-threads-tab::before {
   opacity: 0;

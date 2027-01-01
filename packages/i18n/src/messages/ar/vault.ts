@@ -299,7 +299,7 @@ export const messages = {
   "vault.near.disconnectTitle": "فصل محفظة العملات المشفرة؟",
   "vault.near.disconnectDescription":
     "لن يتمكن الوكلاء من الدفع من هذه المحفظة بعد الآن، وسينساها OpenBot. تبقى الأموال في المحفظة على NEAR Intents.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "ادفع {amount} {symbol}",
   "vault.near.overLimit": "تجاوز الحد اليومي",
   "vault.near.approve": "موافقة",
   "vault.near.reject": "رفض",

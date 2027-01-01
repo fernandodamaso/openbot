@@ -1,8 +1,8 @@
 import { agentNotificationLevelMap } from "@openbot/contracts/ipc";
-import { matchingSourceKeys } from "@openbot/i18n/source";
 import { router } from "expo-router";
 import { Typography } from "heroui-native";
 import { type ReactNode, useState } from "react";
+import { compactRefused } from "@/features/agents/model/compact-refusal";
 import { showFailureAlert, showWarningAlert } from "@/features/analytics/failure-reports";
 import { NOTIFICATION_LEVEL_KEYS } from "@/features/push-notifications/components/server-notification-settings";
 import { SettingsGroupRow, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
@@ -119,17 +119,6 @@ export function AgentNewChatSection({
       )}
     </ActionRowFrame>
   );
-}
-
-const COMPACT_REFUSALS = new Set<string>([
-  "error.agent.waitBeforeCompactContext",
-  "error.agent.stopBeforeCompactContext",
-  "error.agent.compactProviderUnavailable",
-  "error.agent.compactContextUnavailable",
-]);
-
-function compactRefused(error: unknown): boolean {
-  return error instanceof Error && matchingSourceKeys(error.message).some((key) => COMPACT_REFUSALS.has(key));
 }
 
 export function AgentCompactSection({

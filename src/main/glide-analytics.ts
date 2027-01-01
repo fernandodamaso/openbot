@@ -45,6 +45,30 @@ export const GLIDE_REQUEST_OUTCOMES = [
 ] as const;
 export type GlideRequestOutcome = (typeof GLIDE_REQUEST_OUTCOMES)[number];
 
+export const GLIDE_REQUEST_FAILURES = [
+  "protected_app",
+  "permission_prompt",
+  "prompt_in_the_way",
+  "control_off",
+  "window_changed",
+  "driver_refused",
+  "step_refused",
+  "unreadable_answer",
+  "no_answer",
+  "signed_out",
+  "no_model",
+  "offline",
+  "busy",
+  "overloaded",
+  "usage_limit",
+  "step_limit",
+  "drag",
+  "stopped",
+  "assistant_failed",
+  "other",
+] as const;
+export type GlideRequestFailure = (typeof GLIDE_REQUEST_FAILURES)[number];
+
 export const GLIDE_APPROVAL_DECISIONS = ["approved", "declined", "expired"] as const;
 export type GlideApprovalDecision = (typeof GLIDE_APPROVAL_DECISIONS)[number];
 
@@ -98,6 +122,7 @@ export interface GlideRequestReport {
   handling: GlideRequestHandling;
   outcome: GlideRequestOutcome;
   causeCode?: CauseCode | null;
+  failureReason?: GlideRequestFailure | null;
   durationMs: number;
   firstModelMs?: number | null;
   stepCount: number;

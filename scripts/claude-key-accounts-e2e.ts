@@ -119,6 +119,7 @@ function unused(name: string) {
 
 function host(credentials: ProviderCredentialStore): ProviderAccountsHost {
   return {
+    failedCheckRetryMaxMs: 300_000,
     scope: () => scope,
     cli: () => ({ executable, version: VERSION }),
     defaultLogin: () => null,

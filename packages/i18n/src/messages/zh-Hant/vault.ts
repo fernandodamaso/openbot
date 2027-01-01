@@ -241,7 +241,7 @@ export const messages = {
   "vault.near.disconnectTitle": "斷開加密錢包？",
   "vault.near.disconnectDescription":
     "助手將無法再從此錢包付款，OpenBot 也會忘記它。資金仍保留在 NEAR Intents 上的錢包中。",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "支付 {amount} {symbol}",
   "vault.near.overLimit": "超出每日限額",
   "vault.near.approve": "批准",
   "vault.near.reject": "拒絕",

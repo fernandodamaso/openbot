@@ -2,6 +2,7 @@ import type { TranslatedLocale } from "@openbot/i18n";
 import type { WhatsNewRelease } from "@openbot/ui/features/updates/whats-new";
 import { z } from "zod";
 import arUrl from "./whats-new/ar.json?url&no-inline";
+import csUrl from "./whats-new/cs.json?url&no-inline";
 import deUrl from "./whats-new/de.json?url&no-inline";
 import esUrl from "./whats-new/es.json?url&no-inline";
 import frUrl from "./whats-new/fr.json?url&no-inline";
@@ -24,6 +25,7 @@ import notesUrl from "./whats-new-releases.json?url&no-inline";
 
 const TRANSLATED_NOTES_URLS: Record<Exclude<TranslatedLocale, "en">, string> = {
   ar: arUrl,
+  cs: csUrl,
   de: deUrl,
   es: esUrl,
   fr: frUrl,

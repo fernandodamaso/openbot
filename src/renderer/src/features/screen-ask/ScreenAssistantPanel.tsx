@@ -28,7 +28,8 @@ import {
 import { currentDevicePlatform } from "../../send-shortcut-preference";
 import { createVoiceConversation } from "../conversation/stores/voice-conversation-store";
 import { useVoiceTalkKey } from "../conversation/voice-talk-key";
-import { readAloud, stopSpeech } from "../speech/speech-playback";
+import { stopSpeech } from "../speech/speech-playback";
+import { readScreenReply } from "../speech/speech-replies";
 import { changeGlidePreferences, glidePreferences, markGlideWelcomeSeen, needsGlideWelcome } from "./glide-preference";
 import { ScreenAssistantDrip } from "./ScreenAssistantDrip";
 import { screenAskPort } from "./screen-ask-port";
@@ -51,7 +52,7 @@ export function ScreenAssistantPanel(props: {
   onFace: (element: HTMLElement) => void;
   onClose: () => void;
 }) {
-  const { t, format, errorMessage } = useText();
+  const { t, format, errorMessage, locale } = useText();
   const port = screenAskPort();
   const consentFades = createScrollFades();
   const [view, setView] = createSignal<ScreenAssistantView | null>(null);
@@ -65,6 +66,7 @@ export function ScreenAssistantPanel(props: {
     dispatching: 0,
     draft: "",
     error: "",
+    speechError: "",
     started: false,
     stopping: false,
   });
@@ -82,13 +84,14 @@ export function ScreenAssistantPanel(props: {
   let ended = false;
   let lastView: ScreenAssistantView | undefined;
   let lastSpokenReply = "";
+  let replyReading = 0;
   const voice = createVoiceConversation({
     serverId: props.workspace.serverId,
     voice: port.voice,
     serverOnline: () => true,
     quick: true,
     screenUtterance: (phase, utteranceId) => {
-      if (phase === "start") stopSpeech();
+      if (phase === "start") stopReply();
       if (!state.sharing || state.confirming || state.stopping) return;
       void port.screenAsk.assistantCommand({ kind: "speech", phase, utteranceId }).catch(() => {});
     },
@@ -116,7 +119,8 @@ export function ScreenAssistantPanel(props: {
     return (
       state.error ||
       (!state.typing && voice.error()) ||
-      (message && errorMessage(new Error(message), t("error.computerUse.assistantFailed")))
+      (message && errorMessage(new Error(message), t("error.computerUse.assistantFailed"))) ||
+      state.speechError
     );
   };
   const welcoming = () => props.shown && welcome();
@@ -201,9 +205,30 @@ export function ScreenAssistantPanel(props: {
       next.error = errorMessage(cause, t("error.computerUse.assistantFailed"));
     });
   };
+  function showSpeechError(message: string) {
+    setState((next) => {
+      next.speechError = message;
+    });
+  }
+  function stopReply() {
+    replyReading++;
+    stopSpeech();
+    showSpeechError("");
+  }
+  async function speakReply(text: string) {
+    stopReply();
+    const reading = replyReading;
+    const isCurrent = () => reading === replyReading;
+    try {
+      const outcome = await readScreenReply(text, locale(), isCurrent);
+      if (outcome === "unsupported" && isCurrent()) showSpeechError(t("composer.voice.languageUnsupported"));
+    } catch (cause) {
+      if (isCurrent()) showSpeechError(errorMessage(cause, t("composer.voice.readFailed")));
+    }
+  }
   async function command(next: ScreenAssistantCommand) {
     if (ended || state.confirming || state.stopping) return false;
-    if (next.kind === "say") stopSpeech();
+    if (next.kind === "say") stopReply();
     setState((draft) => {
       draft.error = "";
       if (next.kind !== "prepare") draft.started = true;
@@ -227,6 +252,7 @@ export function ScreenAssistantPanel(props: {
   function end() {
     if (ended) return;
     ended = true;
+    replyReading++;
     stopSpeech();
     voice.dispose();
   }
@@ -240,7 +266,7 @@ export function ScreenAssistantPanel(props: {
   createEffect(
     () => voice.speaking() || voice.talking(),
     (active) => {
-      if (active) stopSpeech();
+      if (active) stopReply();
     },
   );
   createEffect(
@@ -258,14 +284,14 @@ export function ScreenAssistantPanel(props: {
     },
     ({ replyText, replyKey, isBusy, talking, ready }) => {
       if (!replyText || isBusy) {
-        stopSpeech();
+        stopReply();
         if (!replyText) lastSpokenReply = "";
         return;
       }
       if (!ready || replyKey === lastSpokenReply) return;
       lastSpokenReply = replyKey;
       if (talking) return;
-      void readAloud(replyText, null).catch(() => {});
+      void speakReply(replyText);
     },
   );
   function close() {
@@ -275,7 +301,7 @@ export function ScreenAssistantPanel(props: {
   }
   async function stop() {
     if (state.stopping) return;
-    stopSpeech();
+    stopReply();
     cancelTalking();
     voice.interrupt();
     setState((next) => {

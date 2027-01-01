@@ -33,6 +33,8 @@ export const messages = {
     "{provider}가 OpenBot 도구를 불러오지 않아 이 에이전트는 도구를 사용하거나 팀원에게 연락할 수 없습니다. {provider} 팀 정책이 로컬 MCP 서버를 차단할 수 있습니다. 팀 관리자에게 허용을 요청한 다음 다시 시도하세요.",
   "error.provider.acpToolsNotLoaded":
     "{provider}가 OpenBot 도구 없이 이 메시지를 실행해서 에이전트가 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부할 수 없었습니다. 다시 시도하세요.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider}이(가) OpenBot 도구를 불러오지 못해 이 메시지가 시작되지 않았고 아무 작업도 하지 않았어요. 잠시 기다린 다음 다시 시도하세요.",
   "error.provider.acpToolsMissingInChat":
     "{provider}가 이 채팅에서 OpenBot 도구를 불러오지 않아, 여기서는 에이전트가 팀원에게 연락하거나 브라우저를 사용하거나 파일을 첨부할 수 없습니다. 새 채팅을 시작하면 다시 불러옵니다.",
   "error.provider.acpRefusesOpenBotTools":
@@ -189,6 +191,8 @@ export const messages = {
   "error.provider.codexManagedNotStarted":
     "ChatGPT를 다운로드했지만 시작할 수 없었어요. OpenBot에서 다시 다운로드하세요.",
   "error.provider.codexMissing": "ChatGPT가 다운로드되지 않았어요. 계속하려면 OpenBot에서 다운로드하세요.",
+  "error.provider.codexToolHostMissing":
+    "Codex에 명령을 실행하는 데 필요한 구성 요소가 없어요. 서버 설정 > 제공자 > ChatGPT에서 OpenBot 버전을 사용하거나 Codex를 다시 설치한 다음 메시지를 다시 보내 주세요. 서버에서는 소유자나 관리자가 할 수 있어요.",
   "error.provider.claudeOutdated":
     "Claude Code {version}이(가) 너무 오래되었어요. OpenBot에는 2.1.232 이상이 필요해요.",
   "error.provider.claudeNotStarted": "Claude CLI를 찾았지만 시작할 수 없었어요.",
@@ -237,6 +241,8 @@ export const messages = {
     "{provider}이(가) 서비스에 연결할 수 없어요. 인터넷 연결을 확인한 다음 제공자를 새로 고쳐 주세요.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider}이(가) 서비스에 연결할 수 없어요. 인터넷 연결을 확인한 다음 다시 시도해 주세요.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider}이(가) 서비스에 연결할 수 없어요. 이 에이전트를 실행하는 컴퓨터의 인터넷 연결을 확인하고, VPN, 프록시 또는 방화벽을 사용한다면 그것도 확인하세요. 그런 다음 다시 시도하세요.\n{detail}",
   "error.provider.acpStartTimedOut":
     "{provider}이(가) {seconds}초 안에 시작을 마치지 못했어요. 컴퓨터가 바쁜 것 같아요.",
   "error.provider.acpModelsTimedOut":

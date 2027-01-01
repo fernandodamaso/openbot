@@ -478,6 +478,13 @@ same object.
   counts go to `session_truth_counters`. One flush sends both tables, so an isolate makes at most
   one sink call for each table in 300 s, plus the `*/1` cron. The objects Worker has its own buffer
   for the `object.*` counts.
+- With the sink, only 1 in 10 isolates counts the ordinary kinds, and each count there has the value 10
+  (`sinkCountWeight` in `truth-counters.ts`). These totals are estimates, and a small total is a
+  multiple of 10. The ordinary kinds are `object.<class>.<method>`, `object.valid`, `answer.*`,
+  `open.session.*`, `credential.*`, the `ticket.*` kinds except `ticket.fallback.*`,
+  `membership.read.object`, `membership.rows.same`, `membership.rows.incomplete` and the normal
+  `billing.read.*` and `billing.sync.*` results. Each isolate counts all other kinds, such as
+  failures, fallbacks, repairs and differences, with the value 1.
 - The sink uses the same upsert SQL and the same tables (`session_truth_counters`,
   `host_truth_differences`), so the gate queries do not change.
 - The sink removes a count only after the D1 batch succeeds. When the batch fails, it tries again

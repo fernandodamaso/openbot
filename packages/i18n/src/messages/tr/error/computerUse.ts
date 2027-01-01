@@ -22,6 +22,8 @@ export const messages = {
     "Bir macOS iletisi o noktayı kapatıyor. İletiyi yanıtlayın, sonra benden yeniden isteyin.",
   "error.computerUse.backgroundDrag":
     "Bu pencerede sürükleme yapmak için işaretçinizi hareket ettirmem gerekiyor. İşlemi durdurdum.",
+  "error.computerUse.protectedApp":
+    "OpenBot'u, parola yöneticilerini, terminalleri veya sistem ayarlarını ve araçlarını denetleyemem. Lütfen bu adımı kendiniz yapın.",
   "error.computerUse.limit": "Bu görevi duraklattım. Devam etmemi isteyin.",
   "error.computerUse.noDriver": "Bu bilgisayarda Bilgisayar Kullanımı sürücüsü yok.",
   "error.computerUse.socketPathTooLong":

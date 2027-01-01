@@ -1347,6 +1347,47 @@ export const messages = {
   "mobile.server.connectors.telegram.disconnectDeleted":
     "Это последний чат, поэтому Оркестратор Telegram и его диалоги будут удалены из OpenBot.",
   "mobile.server.connectors.whatsapp.title": "WhatsApp",
+  "mobile.server.connectors.whatsapp.whoCanWrite": "Кто может писать",
+  "mobile.server.connectors.whatsapp.whoAnswers": "Кто отвечает",
+  "mobile.server.connectors.whatsapp.addSender": "Добавить человека или группу",
+  "mobile.server.connectors.whatsapp.onlyYou": "Только вы",
+  "mobile.server.connectors.whatsapp.requestsNote": "Одобряйте, только если человек назвал вам тот же код.",
+  "mobile.server.connectors.whatsapp.otherPeople": "Другие люди",
+  "mobile.server.connectors.whatsapp.otherNoReply": "Без ответа",
+  "mobile.server.connectors.whatsapp.otherCode": "Получают код",
+  "mobile.server.connectors.whatsapp.replies": "Ответы",
+  "mobile.server.connectors.whatsapp.workingMessageDescription": "Его получает только чат «Сообщение себе».",
+  "mobile.server.connectors.whatsapp.statusReactions": "Реагировать 👀 и ✅",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Сбои в группах сообщать только мне",
+  "mobile.server.connectors.whatsapp.sendersEmpty": "Писать можете только вы.",
+  "mobile.server.connectors.whatsapp.note": "Вы пишете в чат «Сообщение себе».",
+  "mobile.server.connectors.whatsapp.replyDetail": "Агенты отвечают этому человеку.",
+  "mobile.server.connectors.whatsapp.mentionsDetail": "Отвечает, когда кто-то упоминает номер или отвечает ему.",
+  "mobile.server.connectors.whatsapp.senderSearch": "Поиск людей и групп",
+  "mobile.server.connectors.whatsapp.senderGone": "Этого человека или группы больше нет в списке.",
+  "mobile.server.connectors.whatsapp.sendersNoMatch": "Нет человека или группы с таким именем.",
+  "mobile.server.connectors.whatsapp.numberGone": "Этот номер больше не привязан.",
+  "mobile.server.connectors.whatsapp.statusMessagesOther":
+    "Когда другие люди получают код, их личные чаты также получают ваш собственный текст «Передано коллеге» и короткое сообщение, когда запрос остановлен или завершился без ответа.",
+  "mobile.server.connectors.whatsapp.accessReply": "Может давать задачи",
+  "mobile.server.connectors.whatsapp.accessMentions": "Только упоминания",
+  "mobile.server.connectors.whatsapp.accessEvery": "Каждое сообщение",
+  "mobile.server.connectors.whatsapp.accessRead": "Только чтение",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "Агент читает каждое сообщение в этой группе и отвечает на просьбы.",
+  "mobile.server.connectors.whatsapp.readOnlyDetail": "Агенты могут читать этот чат, а OpenBot никогда в нём не пишет.",
+  "mobile.server.connectors.whatsapp.chats": {
+    one: "{count} чат",
+    few: "{count} чата",
+    many: "{count} чатов",
+    other: "{count} чата",
+  },
+  "mobile.server.connectors.whatsapp.waiting": {
+    one: "{count} человек хочет написать",
+    few: "{count} человека хотят написать",
+    many: "{count} человек хотят написать",
+    other: "{count} человека хотят написать",
+  },
   "mobile.server.connectors.whatsapp.description":
     "Привяжите номер WhatsApp к этому серверу. Оркестратор WhatsApp спрашивает нужного агента и отвечает.",
   "mobile.server.connectors.whatsapp.attention": {
@@ -1357,10 +1398,6 @@ export const messages = {
   },
   "mobile.server.connectors.whatsapp.numbersTitle": "Номера",
   "mobile.server.connectors.whatsapp.linkNumber": "Привязать номер",
-  "mobile.server.connectors.whatsapp.ownNumberNote":
-    "OpenBot получает сообщения из вашего чата «Сообщение себе» и от людей, которым вы разрешили писать.",
-  "mobile.server.connectors.whatsapp.dedicatedNote":
-    "OpenBot получает сообщения из вашего чата «Сообщение себе» и от людей, которым вы разрешили писать. Остальные получают код, который нужно передать вам.",
   "mobile.server.connectors.whatsapp.helpLoggedOut":
     "WhatsApp удалил этот сервер из связанных устройств. Привяжите номер заново.",
   "mobile.server.connectors.whatsapp.helpError":
@@ -1371,27 +1408,13 @@ export const messages = {
     "OpenBot не может прочитать сохранённые ключи этого номера. Привяжите номер заново.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp попросил OpenBot подождать. Следующая попытка в {time}.",
   "mobile.server.connectors.whatsapp.linkAgain": "Привязать заново",
-  "mobile.server.connectors.whatsapp.ownNumber": "Личный номер",
-  "mobile.server.connectors.whatsapp.ownNumberDescription":
-    "Писать могут только вы в чате «Сообщение себе» и люди, которым вы разрешили. Другие люди не получают ответа. Если выключено, OpenBot отвечает незнакомым людям кодом.",
   "mobile.server.connectors.whatsapp.workingMessage": "Сообщение «Уже работаю…»",
-  "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot отправляет его, пока агент работает, а затем заменяет ответом. Запрос, который ждёт предыдущий, тоже получает сообщение об ожидании. Эти сообщения получает только чат «Сообщение себе», а не другие чаты и группы. Если «Личный номер» выключен, личный чат по-прежнему получает ваш собственный текст «Передано коллеге» и короткое сообщение, когда запрос остановлен или завершился без ответа. Выключите, чтобы отправлять только ответ.",
-  "mobile.server.connectors.whatsapp.statusReactions": "Реакции статуса",
-  "mobile.server.connectors.whatsapp.statusReactionsDescription":
-    "OpenBot ставит 👀, когда приходит сообщение, и ✅, когда ответ готов. Выключите, чтобы не отправлять реакции.",
-  "mobile.server.connectors.whatsapp.privateGroupFailures": "Отправлять уведомления об ошибках в группах лично",
-  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
-    "OpenBot отправляет уведомление, название группы и время в чат «Сообщение себе». Группа не получает ни уведомления, ни реакции ❌.",
   "mobile.server.connectors.whatsapp.failureLanguage": "Язык уведомления",
-  "mobile.server.connectors.whatsapp.orchestratorTitle": "Оркестратор WhatsApp",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Этот агент получает сообщения для OpenBot со всех ваших привязанных номеров. Короткие он обрабатывает сам, остальную работу передаёт нужному агенту и отвечает в WhatsApp.",
   "mobile.server.connectors.whatsapp.orchestratorNone":
     "Добавьте Оркестратора WhatsApp, иначе WhatsApp не получит ответа.",
   "mobile.server.connectors.whatsapp.addAgent": "Добавьте Оркестратора WhatsApp",
-  "mobile.server.connectors.whatsapp.note":
-    "На личном номере пишите в чат «Сообщение себе». Люди, которым вы разрешили, пишут на этот номер.",
   "mobile.server.connectors.whatsapp.linkTitle": "Привязка WhatsApp",
   "mobile.server.connectors.whatsapp.linkDescription":
     "Выберите номер, затем привяжите этот сервер в WhatsApp на телефоне.",
@@ -1442,22 +1465,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Это последний номер, поэтому Оркестратор WhatsApp и его диалоги будут удалены из OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Оставить привязанным",
-  "mobile.server.connectors.whatsapp.sendersTitle": "Кто может писать на {number}",
-  "mobile.server.connectors.whatsapp.sendersDescription": "Эти контакты и группы могут поручать работу вашим агентам.",
-  "mobile.server.connectors.whatsapp.sendersEmpty": "Писать можете только вы. Добавьте контакт или группу.",
   "mobile.server.connectors.whatsapp.sendersLimit": "Номер может разрешить не более {count} контактов и групп.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Этот номер на паузе. Чтобы добавить группу, сначала включите «{setting}».",
   "mobile.server.connectors.whatsapp.senderGroup": "Группа",
   "mobile.server.connectors.whatsapp.removeSender": "Удалить",
-  "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Только чтение",
-  "mobile.server.connectors.whatsapp.makeReadOnly": "Сделать только для чтения",
-  "mobile.server.connectors.whatsapp.allowWork": "Разрешить давать задачи",
-  "mobile.server.connectors.whatsapp.readOnlyDetail":
-    "Только чтение: агенты могут читать этот чат, а OpenBot никогда в нём не пишет.",
-  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · Каждое сообщение",
-  "mobile.server.connectors.whatsapp.answerEveryMessage": "Отвечать на каждое сообщение",
-  "mobile.server.connectors.whatsapp.answerMentionsOnly": "Отвечать только на упоминания",
-  "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Каждое сообщение: агент читает каждое сообщение в этой группе и отвечает на просьбы. Приветствия, благодарности и разговоры между людьми остаются без ответа. Упомяните номер, чтобы всегда получать ответ.",
   "mobile.server.connectors.whatsapp.addContact": "Добавить контакт",
   "mobile.server.connectors.whatsapp.addGroup": "Добавить группу",
   "mobile.server.connectors.whatsapp.contactTitle": "Добавить контакт",
@@ -1476,10 +1488,6 @@ export const messages = {
   "mobile.server.connectors.whatsapp.groupsEmpty": "Этот номер не состоит ни в одной группе.",
   "mobile.server.connectors.whatsapp.groupsNoMatch": "Нет группы с таким названием.",
   "mobile.server.connectors.whatsapp.groupAdded": "Добавлена",
-  "mobile.server.connectors.whatsapp.requestsTitle": "Запросы на {number}",
-  "mobile.server.connectors.whatsapp.requestsDescription":
-    "Эти люди написали на номер и получили код. Одобряйте человека, только если он назвал вам тот же код. Если вы отклоните запрос, человек может написать снова и получить новый код.",
-  "mobile.server.connectors.whatsapp.requestsEmpty": "Запросов нет.",
   "mobile.server.connectors.whatsapp.requestDetail": "Код {code} · {number}",
   "mobile.server.connectors.whatsapp.approve": "Одобрить",
   "mobile.server.connectors.whatsapp.deny": "Отклонить",
@@ -1913,6 +1921,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Ни один провайдер ещё не сообщил свои лимиты.",
   "mobile.server.planLimits.notReported": "Нет данных об использовании",
   "mobile.server.planLimits.readFailed": "Не удалось прочитать данные",
+  "mobile.server.planLimits.verifyAccount": "Google нужно подтвердить этот аккаунт. Подтвердите его в браузере.",
   "mobile.server.planLimits.sameAccount": "Тот же аккаунт, что и {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Этот чат могут открыть другие люди, поэтому некоторые аккаунты здесь не показаны. «Лимиты тарифа» над списком агентов показывают все аккаунты, которые вам видны.",

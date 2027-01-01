@@ -43,6 +43,7 @@ import {
   userWords,
 } from "./live-voice-lines";
 import { openBotVoicePersonality } from "./openbot-personality";
+import { onlyAnnouncesNextStep } from "./plan-continuation";
 import {
   makeToollessDirectory,
   removeToollessDirectory,
@@ -225,6 +226,10 @@ export interface LiveVoiceReply {
   readonly note?: true;
 }
 
+export function isWholeAnswer(reply: LiveVoiceReply): boolean {
+  return reply.success && reply.note !== true && !onlyAnnouncesNextStep(reply.text);
+}
+
 export interface LiveVoiceOwner {
   readonly memberId: string;
   readonly sender: ConversationMessageSender | undefined;
@@ -236,6 +241,8 @@ export interface LiveVoiceRelayed {
   readonly request: string;
   readonly heard: readonly LiveVoiceLine[];
   readonly repeats: LiveVoiceRepeat;
+  readonly heardWhileWritten?: true;
+  readonly steers?: true;
 }
 
 export interface LiveVoiceStopped {
@@ -307,7 +314,7 @@ function speechInput({ label, text }: SpokenLine): string {
   return label === "Long answer" ? `${quoted} ${CHAT_REMINDER}` : quoted;
 }
 
-function spokenCard(questions: readonly AgentPromptQuestion[]): string {
+export function spokenCard(questions: readonly AgentPromptQuestion[]): string {
   return questions
     .map(({ question, options }) => {
       const labels = (options ?? []).map((option) => option.label.trim()).filter(Boolean);

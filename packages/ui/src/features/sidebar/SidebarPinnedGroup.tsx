@@ -2,7 +2,7 @@ import { coordinatorText } from "@openbot/contracts/coordinator-text";
 import { Badge, buttonVariants, ContextMenu } from "@openbot/ui";
 import { createEffect, createMemo, createSignal, For, Match, Show, Switch } from "solid-js";
 import { useText } from "../../text";
-import { ChannelAvatar } from "../channels/ChannelAvatar";
+import { ChannelAvatar, showsGlowChannel } from "../channels/ChannelAvatar";
 import { threadWantsUser } from "../conversation/threads/fork-thread-attention";
 import { SidebarAgentContextMenu } from "./SidebarAgentContextMenu";
 import { SidebarAgentIndicator, SidebarPinnedAvatar } from "./SidebarAgentIndicator";
@@ -212,7 +212,11 @@ export function SidebarPinnedGroup() {
                                   icon={channel().icon}
                                   imageUrl={channel().imageUrl}
                                 />
-                                <SidebarAgentIndicator state={channelBadge} />
+                                <SidebarAgentIndicator
+                                  state={channelBadge}
+                                  glow={showsGlowChannel(channel(), props.agents)}
+                                  small
+                                />
                               </span>
                             )}
                           </Match>

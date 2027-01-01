@@ -107,7 +107,7 @@ export const handleSetBrowserProfileTool = Effect.fn("SetBrowserProfileTool.hand
     if (!options.requestedByPerson)
       return openBotToolFailure(
         options.requestersCanAdminister
-          ? "Only a person's message, in your OpenBot chat or a thread they opened, can change a browser profile. Tell the user that they can change it in the agent's settings, Advanced, Browser profile."
+          ? "Only a person's message, in your OpenBot chat or a thread they opened, can change a browser profile. Tell the user that they can change it in the agent's settings, Browser, Browser profile (on the phone app: Agent info, Advanced, Browser profile)."
           : "A server member who is not an owner or admin sent this request. Only an owner or admin can change a browser profile or its proxy, and a member does not see the Browser profile setting. Tell the user to ask an owner or admin of the server to change it.",
       );
     const agents = options.listAgents();

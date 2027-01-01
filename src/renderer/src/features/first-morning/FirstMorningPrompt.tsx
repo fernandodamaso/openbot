@@ -12,13 +12,13 @@ import { firstMorningPlan, lastMorning } from "./first-morning-plan";
 
 interface FirstMorningChoice {
   label: string;
-  run: (source: HTMLElement | null) => Promise<void> | void;
+  run: () => Promise<void> | void;
 }
 
 export interface FirstMorningPromptProps {
   morning: FirstMorningController;
   onKeepAwake?: (() => void) | undefined;
-  onConnectPhone?: ((source: HTMLElement | null) => void) | undefined;
+  onConnectPhone?: (() => void) | undefined;
 }
 
 export function FirstMorningPrompt(props: FirstMorningPromptProps) {
@@ -67,9 +67,9 @@ export function FirstMorningPrompt(props: FirstMorningPromptProps) {
     run();
   }
 
-  function connectPhone(run: (source: HTMLElement | null) => void, source: HTMLElement | null): void {
+  function connectPhone(run: () => void): void {
     props.morning.trackChoice("phone");
-    run(source);
+    run();
   }
 
   const offer = createMemo(() => {
@@ -117,14 +117,7 @@ export function FirstMorningPrompt(props: FirstMorningPromptProps) {
     const stayAwake = props.onKeepAwake;
     const choices: FirstMorningChoice[] = [
       { label: t("onboarding.chat.morning.ok"), run: props.morning.confirm },
-      ...(connect
-        ? [
-            {
-              label: t("onboarding.chat.morning.phone"),
-              run: (source: HTMLElement | null) => connectPhone(connect, source),
-            },
-          ]
-        : []),
+      ...(connect ? [{ label: t("onboarding.chat.morning.phone"), run: () => connectPhone(connect) }] : []),
       ...(stayAwake ? [{ label: t("settings.keepAwake.title"), run: () => keepAwake(stayAwake) }] : []),
       { label: t("onboarding.chat.morning.time"), run: openTime },
       ...(planned?.offersWeekly
@@ -167,9 +160,8 @@ export function FirstMorningPrompt(props: FirstMorningPromptProps) {
     }
     const choice = content().choices.find((item) => item.label === label);
     if (!choice) return false;
-    const source = document.activeElement;
     try {
-      await choice.run(source instanceof HTMLElement ? source : null);
+      await choice.run();
       return true;
     } catch (caught) {
       const failure = t("onboarding.chat.morning.failed");

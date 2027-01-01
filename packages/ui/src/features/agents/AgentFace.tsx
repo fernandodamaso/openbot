@@ -3,7 +3,7 @@ import type { AgentProfile } from "../../data";
 import { useText } from "../../text";
 import { AgentAvatar } from "./AgentAvatar";
 
-type FaceAgent = Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarUrl">;
+type FaceAgent = Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarColor" | "avatarUrl">;
 
 const FACES = 4;
 

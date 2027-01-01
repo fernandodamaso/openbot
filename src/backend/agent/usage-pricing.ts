@@ -95,6 +95,11 @@ const PRICES: Readonly<Record<string, Price>> = {
     short: { input: 5, cached: 0.5, cacheWrite: 5, output: 30 },
     long: { from: OPENAI_LONG, input: 10, cached: 1, cacheWrite: 10, output: 45 },
   },
+  "codex:gpt-5.4-mini": {
+    source: OPENAI,
+    verified: "2026-12-31",
+    short: { input: 0.75, cached: 0.075, cacheWrite: 0.75, output: 4.5 },
+  },
   "grok:grok-4.6": {
     source: GROK,
     short: { input: 2, cached: 0.5, output: 6 },

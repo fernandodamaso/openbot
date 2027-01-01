@@ -1,7 +1,13 @@
 import { writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { imageSizeFromBytes } from "@openbot/contracts/image-size";
-import { type AgentModelOption, type AgentSummary, SCREEN_INK_KINDS } from "@openbot/contracts/ipc";
+import {
+  type AgentModelOption,
+  type AgentSummary,
+  isLayeredVoiceProvider,
+  LAYERED_VOICE_MODELS,
+  SCREEN_INK_KINDS,
+} from "@openbot/contracts/ipc";
 import type { DynamicRecord } from "@openbot/contracts/runtime-values";
 import {
   isScreenAssistantProvider,
@@ -165,14 +171,24 @@ export function screenAssistantModel(
   for (const id of [choice.model, fallback]) {
     const model = models.find((option) => option.provider === provider && option.id === id);
     if (!model) continue;
-    const { fastServiceTier, ...settings } = model;
+    const { fastServiceTier, ultrafastServiceTier, ...settings } = model;
+    const chosenUltrafast = choice.ultrafast === true && id === choice.model;
+    const serviceTier = (chosenUltrafast && ultrafastServiceTier) || fastServiceTier;
     return {
       ...settings,
-      ...(provider === "codex" && fast && fastServiceTier ? { fastServiceTier } : {}),
+      ...(provider === "codex" && fast && serviceTier ? { fastServiceTier: serviceTier } : {}),
       defaultReasoningEffort: model.supportedReasoningEfforts.includes("low") ? "low" : model.defaultReasoningEffort,
     };
   }
   return null;
+}
+
+export function voiceLayerModel(
+  provider: AgentSummary["provider"],
+  models: readonly AgentModelOption[],
+): AgentModelOption | null {
+  if (!isLayeredVoiceProvider(provider)) return null;
+  return screenAssistantModel({ provider }, models, { model: LAYERED_VOICE_MODELS[provider] });
 }
 
 export function withAssistantImage<A, E>(

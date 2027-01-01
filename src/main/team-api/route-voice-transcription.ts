@@ -2,6 +2,7 @@ import { VOICE_AUDIO_LIMITS } from "@openbot/contracts/ipc";
 import {
   VOICE_TRANSCRIPTION_CAPABILITY,
   VOICE_TRANSCRIPTION_ROUTES,
+  voiceTranscriptionLanguages,
 } from "@openbot/contracts/team-protocol/voice-transcription-v1";
 import { isFixedSourceText, sourceText } from "@openbot/i18n/source";
 import { runCauseEffect } from "../../backend/effect-boundary";
@@ -25,8 +26,9 @@ export async function routeVoiceTranscription(
     throw error;
   });
   validInput(parseVoiceTranscription, { audio }, sourceText("error.voice.host.invalidRecording"));
+  const spokenLanguages = voiceTranscriptionLanguages(url.searchParams);
   try {
-    const { text } = await runCauseEffect(voice.transcribe(audio));
+    const { text } = await runCauseEffect(voice.transcribe(audio, spokenLanguages));
     return json(200, { text });
   } catch (error) {
     if (error instanceof Error && isFixedSourceText(error.message)) throw new HttpError(409, error.message);

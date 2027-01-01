@@ -57,6 +57,7 @@ const voiceRuntimeLibraries = [
   "libsherpa-onnx-c-api.dylib",
   "libonnxruntime.dylib",
   "libtinyasr.dylib",
+  "libpokka.dylib",
 ];
 const voiceSessionSettingsPath = resolve(voiceRuntimePath, "no-arena.cfg");
 const remoteRuntimePath = resolve(resourcesPath, "remote-desktop-runtime/darwin", architecture);
@@ -96,8 +97,11 @@ await Promise.all([
   access(resolve(resourcesPath, "licenses/Underdog-Bark-3.0-Plus-LICENSE")),
   access(resolve(resourcesPath, "licenses/OpenAI-Whisper-LICENSE")),
   access(resolve(resourcesPath, "licenses/Cohere-Transcribe-LICENSE")),
+  access(resolve(resourcesPath, "licenses/Cohere-Transcribe-2-Nano-LICENSE")),
   access(resolve(resourcesPath, "licenses/Telegram-TinyASR-LICENSE")),
   access(resolve(resourcesPath, "licenses/Supertone-Supertonic-3-LICENSE")),
+  access(resolve(resourcesPath, "licenses/Pokka-LICENSE")),
+  access(resolve(resourcesPath, "licenses/Pokka-THIRD-PARTY-NOTICES")),
   ...voiceRuntimeLibraries.map((name) => access(resolve(voiceRuntimePath, name))),
   access(voiceSessionSettingsPath),
   access(resolve(voiceRuntimePath, "silero_vad_v5.onnx")),

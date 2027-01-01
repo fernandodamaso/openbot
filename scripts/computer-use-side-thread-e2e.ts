@@ -26,6 +26,7 @@ mkdirSync(home, { recursive: true });
 const { AgentService } = await import("../src/backend/agent-service");
 const { AgentStore } = await import("../src/backend/agent-store");
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
+const { COMPUTER_USE_RESTART_NEXT } = await import("../src/backend/agent/openbot-tool-router");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
 const { NO_PROVIDER_CREDENTIALS } = await import("../src/backend/provider-drivers");
@@ -113,7 +114,7 @@ interface ThreadRead {
 }
 
 const COMPUTER_USE_RULES = {
-  ready: `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites`,
+  ready: `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites (openbot_browser) unless the user asks for their own browser`,
   "not-ready": "Computer Use is on for you, but it is not ready",
   "not-in-task": "Computer Use is not available in this task",
   off: "The user turned Computer Use off for you",
@@ -136,6 +137,7 @@ const computerUseServer = mcpServerConfig({
 
 const DRIVER_PROBLEM = "The Computer Use driver did not start.";
 let computerUseReady = true;
+let computerUseNeedsRestart = false;
 const computerUseStops: string[] = [];
 let operatorId = "";
 
@@ -198,6 +200,7 @@ const agents = new AgentService({
   credentials: NO_PROVIDER_CREDENTIALS,
   computerUseMcpServer: () => (computerUseReady ? computerUseServer : null),
   computerUseProblem: () => DRIVER_PROBLEM,
+  computerUseNeedsRestart: () => computerUseNeedsRestart,
   stopComputerUse: (agentId) => {
     computerUseStops.push(agentId);
     return Effect.void;
@@ -284,6 +287,30 @@ try {
     JSON.stringify([stopped.body, main.body]),
   );
 
+  const hasSteps = () =>
+    logLines().some((log) => "start" in log && log.instructions.includes(`Reason and steps: "${DRIVER_PROBLEM}"`));
+  const hadSteps = hasSteps();
+  computerUseReady = false;
+  computerUseNeedsRestart = true;
+  await runCauseEffect(
+    agents.startTask({ agentId: agent.id, text: `${CALL_MARK} <<LABELrestartLABEL>><<READselfREAD>>` }),
+  );
+  const restart = await profileRead("restart");
+  computerUseNeedsRestart = false;
+  computerUseReady = true;
+  pass(
+    "Only when a person must restart OpenBot, read_agent says that the agent gives the steps and does not restart it",
+    restart.body?.computerUseProblem === DRIVER_PROBLEM &&
+      restart.body.computerUseNext === COMPUTER_USE_RESTART_NEXT &&
+      stopped.body?.computerUseNext === undefined,
+    JSON.stringify([restart.body, stopped.body]),
+  );
+  pass(
+    "When a person must restart OpenBot, the agent has the steps from the start, and read_agent accepts the ID self",
+    restart.body?.computerUse === true && !hadSteps && hasSteps(),
+    JSON.stringify([restart.body, hadSteps, hasSteps()]),
+  );
+
   const refreshForAnotherReason = () => runCauseEffect(agents.refreshAllAgentRuntimes("after-background-work"));
   const linkedReply = await readInTurn("heldLinkedReply", linked.taskId, refreshForAnotherReason);
   pass(
@@ -292,6 +319,16 @@ try {
       linkedReply.body?.computerUseReady === true &&
       linkedReply.body.computerUseNext === undefined,
     JSON.stringify(linkedReply),
+  );
+  computerUseReady = false;
+  computerUseNeedsRestart = true;
+  const linkedRestart = await readInTurn("heldLinkedRestart", linked.taskId, async () => {});
+  computerUseNeedsRestart = false;
+  computerUseReady = true;
+  pass(
+    "A task from a linked server gets no restart steps, because a restart does not give it Computer Use",
+    linkedRestart.body?.computerUseReady === false && linkedRestart.body.computerUseNext === undefined,
+    JSON.stringify(linkedRestart.body),
   );
 
   const becomeReady = async () => {
@@ -326,6 +363,15 @@ try {
     }),
   );
   computerUseReady = false;
+  computerUseNeedsRestart = true;
+  const restartOfTeammate = await readInTurn("heldRestartTeammate", null, async () => {}, teammate.id);
+  computerUseNeedsRestart = false;
+  pass(
+    "read_agent for another agent gives the reason, but no steps for this agent",
+    restartOfTeammate.body?.computerUseProblem === DRIVER_PROBLEM &&
+      restartOfTeammate.body.computerUseNext === undefined,
+    JSON.stringify(restartOfTeammate.body),
+  );
   const readTeammate = await readInTurn("heldTeammate", null, becomeReady, teammate.id);
   pass(
     "read_agent for another agent gives no note about this session",

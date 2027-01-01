@@ -17,7 +17,7 @@ import {
   newestNotificationDefaultsOf,
   putNotificationException,
   removeNotificationException,
-  sameNotificationDefaults,
+  serverHasNotificationDefaults,
   showsOnlyMyAgents,
 } from "@openbot/team-client/notification-rules";
 import type { NotificationRulesServer } from "@openbot/ui/features/settings/NotificationRules";
@@ -26,6 +26,7 @@ import { serverSupportsCapability } from "../servers/server-capabilities";
 import { settingsPort } from "./settings-port";
 
 interface NotificationRulesRead {
+  onlyMyAgents?: boolean;
   rules: NotificationRules | null;
   agents: readonly ClientAgentSummary[];
   channels: readonly ChannelSummary[];
@@ -50,6 +51,7 @@ export interface NotificationRulesServerInfo {
 interface ServerRulesEntry {
   status: "loading" | "failed" | "ready";
   rules: NotificationRules | null;
+  onlyMyAgents: boolean | null;
   agents: ClientAgentSummary[];
   channels: ChannelSummary[];
 }
@@ -69,7 +71,10 @@ function plainNotificationException(exception: NotificationException): Notificat
     level: exception.level,
     kinds: [...exception.kinds],
     devices: { computer: exception.devices.computer, phone: exception.devices.phone },
-    mute: exception.mute === null ? null : { until: exception.mute.until },
+    mute:
+      exception.mute === null
+        ? null
+        : { until: exception.mute.until, ...(exception.mute.silent ? { silent: true } : {}) },
   };
 }
 
@@ -80,6 +85,8 @@ function plainNotificationDefaults(defaults: NotificationDefaults): Notification
     awayAfterSeconds: defaults.awayAfterSeconds,
     updatedAt: defaults.updatedAt,
     ...(defaults.onlyMyAgents ? { onlyMyAgents: true } : {}),
+    ...(defaults.pausedUntil === undefined ? {} : { pausedUntil: defaults.pausedUntil }),
+    ...(defaults.phoneOff ? { phoneOff: true } : {}),
   };
 }
 
@@ -88,6 +95,7 @@ function plainRules(rules: NotificationRules): NotificationRules {
     saved: rules.saved,
     defaults: plainNotificationDefaults(rules.defaults),
     exceptions: rules.exceptions.map(plainNotificationException),
+    ...(rules.pauses ? { pauses: true } : {}),
     ...(rules.otherMembersAgentIds ? { otherMembersAgentIds: [...rules.otherMembersAgentIds] } : {}),
   };
 }
@@ -127,6 +135,7 @@ export function createNotificationRulesModel(options: {
         draft[serverId] = {
           status: "loading",
           rules: previous?.rules ?? null,
+          onlyMyAgents: previous?.onlyMyAgents ?? null,
           agents: previous?.agents ?? [],
           channels: previous?.channels ?? [],
         };
@@ -138,6 +147,7 @@ export function createNotificationRulesModel(options: {
         draft[serverId] = {
           status: "ready",
           rules: read.rules ? withPending(serverId, read.rules) : null,
+          onlyMyAgents: read.onlyMyAgents ?? null,
           agents: [...read.agents],
           channels: [...read.channels],
         };
@@ -184,26 +194,23 @@ export function createNotificationRulesModel(options: {
     return newestNotificationDefaultsOf(
       serverIds.map((serverId) => ({
         defaults: entries[serverId]?.rules?.defaults,
-        keepsOnlyMyAgents: keepsOnlyMyAgents(serverId),
+        keepsOnlyMyAgents: kept(serverId).onlyMyAgents,
+        keepsPause: kept(serverId).pause,
       })),
     );
   }
 
-  function keepsOnlyMyAgents(serverId: string): boolean {
-    return options.servers().some((server) => server.id === serverId && server.onlyMyAgents);
-  }
-
-  function sameDefaults(serverId: string, current: NotificationDefaults, wanted: NotificationDefaults): boolean {
-    return (
-      sameNotificationDefaults(current, wanted) &&
-      (!keepsOnlyMyAgents(serverId) ||
-        current.updatedAt >= wanted.updatedAt ||
-        Boolean(current.onlyMyAgents) === Boolean(wanted.onlyMyAgents))
-    );
+  function kept(serverId: string): { onlyMyAgents: boolean; pause: boolean } {
+    const entry = entries[serverId];
+    const server = options.servers().find((candidate) => candidate.id === serverId);
+    return {
+      onlyMyAgents: entry?.onlyMyAgents ?? server?.onlyMyAgents ?? false,
+      pause: entry?.rules?.pauses === true,
+    };
   }
 
   const onlyMyAgentsAvailable = createMemo(() =>
-    writableServerIds().some((serverId) => keepsOnlyMyAgents(serverId) && showsOnlyMyAgents(entries[serverId]?.rules)),
+    writableServerIds().some((serverId) => kept(serverId).onlyMyAgents && showsOnlyMyAgents(entries[serverId]?.rules)),
   );
 
   const defaults = createMemo((): NotificationDefaults | null => newestDefaults(writableServerIds()));
@@ -216,7 +223,8 @@ export function createNotificationRulesModel(options: {
     await Promise.all(
       serverIds.map(async (serverId) => {
         const current = entries[serverId]?.rules?.defaults;
-        if (!current || sameDefaults(serverId, current, wanted) || replicating.has(serverId)) return;
+        if (!current || replicating.has(serverId) || serverHasNotificationDefaults(current, wanted, kept(serverId)))
+          return;
         replicating.add(serverId);
         try {
           setRules(serverId, await options.io.setDefaults(serverId, wanted));
@@ -329,6 +337,7 @@ export function createNotificationRulesModel(options: {
           logoUrl: server.logoUrl,
           appearance: server.appearance,
           offline: server.offline,
+          keepsPause: kept(server.id).pause,
           status: entry?.status ?? "loading",
           rules: entry?.rules ?? null,
           agents: (entry?.agents ?? []).map((agent) => ({

@@ -274,7 +274,7 @@ export const messages = {
   "vault.near.disconnectTitle": "Kripto hamyonni uzasizmi?",
   "vault.near.disconnectDescription":
     "Agentlar endi ushbu hamyondan toʻlay olmaydi va OpenBot uni unutadi. Mablagʻ NEAR Intents dagi hamyonda qoladi.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "{amount} {symbol} toʻlash",
   "vault.near.overLimit": "Kunlik cheklovdan oshdi",
   "vault.near.approve": "Tasdiqlash",
   "vault.near.reject": "Rad etish",

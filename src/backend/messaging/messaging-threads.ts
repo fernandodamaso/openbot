@@ -31,6 +31,7 @@ import { MessagingMemoryStore } from "./messaging-memory-store";
 import { namedAgents } from "./messaging-mentions";
 import {
   type ExternalChatReader,
+  isQuietAnswer,
   type MessagingContextMessage,
   messagingPromptText,
   REPLY_CHARACTERS,
@@ -1307,7 +1308,7 @@ export class MessagingThreads {
     const progress = this.#progress.get(turnId) ?? { id: "", texts: new Set<string>() };
     if (progress.id === update.id) return;
     this.#progress.set(turnId, { ...progress, id: update.id });
-    if (!showsNarration(update.text, progress.texts)) return;
+    if (isQuietAnswer(update.text) || !showsNarration(update.text, progress.texts)) return;
     this.#publish({ type: "progress", link, turnId, origin, text: update.text.trim() });
   }
 

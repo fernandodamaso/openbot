@@ -1,12 +1,13 @@
 import { agentSteersTurns } from "@openbot/contracts/agent-providers";
-import type {
-  AgentSummary,
-  ConversationMessageSender,
-  QueueDelivery,
-  QueueSnapshot,
-  ReorderQueueInput,
-  SteerQueuedMessageInput,
-  UpdateQueuedMessageInput,
+import {
+  type AgentSummary,
+  agentProviderName,
+  type ConversationMessageSender,
+  type QueueDelivery,
+  type QueueSnapshot,
+  type ReorderQueueInput,
+  type SteerQueuedMessageInput,
+  type UpdateQueuedMessageInput,
 } from "@openbot/contracts/ipc";
 import { QueueEditRejectedError, type QueueEditRequest } from "@openbot/contracts/team-protocol/queue-edit-v1";
 import { sourceText } from "@openbot/i18n/source";
@@ -23,7 +24,12 @@ import type { ConversationRuntime } from "./conversation-runtime";
 import type { CustomEndpoints } from "./custom-endpoints";
 import { agentNamesById, deliveryPromptInput, readPastedTexts } from "./delivery-content";
 import { steerNote } from "./developer-instructions";
-import { type DrainScheduler, REMOVED_ENDPOINT_MESSAGE, type TurnInputHooks } from "./drain-scheduler";
+import {
+  type DrainScheduler,
+  heardWhileWritten,
+  REMOVED_ENDPOINT_MESSAGE,
+  type TurnInputHooks,
+} from "./drain-scheduler";
 import type { MailboxSync } from "./mailbox-sync";
 import { personWritesInMcpTask } from "./mcp-task-access";
 import { isLanguageSample, userLanguageSample } from "./openbot-personality";
@@ -286,7 +292,12 @@ export class QueueControls {
           this.#routines.answersWorkflowStep(input.deliveryId) ||
           Boolean(routineRun && this.#routines.cards.route(routineRun));
         const turnModel = this.#drain.modelForTurn(agent.id, turnId) ?? agent.model;
-        if (!this.#endpoints.servesClient(turnModel, client.provider, this.#providers.configRevision(client)))
+        const configRevision = this.#providers.configRevision(client);
+        if (this.#endpoints.clientAwaitsReload(turnModel, client.provider, configRevision))
+          throw new Error(
+            sourceText("error.agent.endpointReloadWaits", { provider: agentProviderName(client.provider) }),
+          );
+        if (!this.#endpoints.servesClient(turnModel, client.provider, configRevision))
           throw new Error(REMOVED_ENDPOINT_MESSAGE);
         return {
           agent,
@@ -380,7 +391,7 @@ export class QueueControls {
             ? { steerDuringCommand: true }
             : {}),
           ...(provider === "claude" && busyModeSteer && !userSteer ? { waitsForRunningTools: true } : {}),
-          ...(provider === "claude" && this.#hooks.spoken(input.deliveryId) ? { speaksReply: true } : {}),
+          ...(provider === "claude" && heardWhileWritten(this.#hooks, input.deliveryId) ? { speaksReply: true } : {}),
           input: [
             ...(note ? [{ type: "text" as const, text: note }] : []),
             ...deliveryPromptInput(context, {
@@ -421,6 +432,7 @@ export class QueueControls {
               followsUpOwnAnswer: this.#mailbox.followsUpOwnAnswer(context.delivery),
               repeatsHandledResult: this.#mailbox.answersHandledRequest(input.deliveryId),
               taskReport: this.#drain.taskReport(context),
+              continuesUserThread: this.#drain.continuesUserThread(context),
               taskReportWaiting: this.#drain.taskReportWaiting(context),
               shownTaskReport: this.#mailbox.isShownTaskReport(input.deliveryId),
               teammateQuestion: this.#mailbox.isTeammateQuestion(input.deliveryId),

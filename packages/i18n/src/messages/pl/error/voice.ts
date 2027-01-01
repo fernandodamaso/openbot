@@ -63,6 +63,9 @@ export const messages = {
   "error.voice.live.limited":
     "Głos na żywo osiągnął limit. Spróbuj ponownie później albo wyłącz głos na żywo w Ustawieniach, aby rozmawiać głosem.",
   "error.voice.live.off": "Głos na żywo Codex jest wyłączony. Włącz go w Ustawienia → Głos.",
+  "error.voice.layered.off": "Szybki głos jest wyłączony. Włącz go w Ustawienia → Głos.",
+  "error.voice.layered.noModel":
+    "Szybki głos działa tylko z agentami Claude, GPT i Gemini. Sprawdź, czy dostawca tego agenta jest połączony.",
   "error.voice.geminiLive.off": "Głos na żywo Gemini jest wyłączony. Włącz go w Ustawienia → Głos.",
   "error.voice.geminiLive.serverKeyRequired":
     "Ten serwer nie ma klucza API Gemini. Właściciel lub administrator dodaje go w Ustawienia serwera → Ustawienia domyślne agentów.",

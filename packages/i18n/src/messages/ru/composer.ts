@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Вы редактируете сообщение в очереди. Сохраните или отмените правку, чтобы разрешить его выполнение.",
   "composer.queueEdit.cancel": "Отменить правку",
+  "composer.queueEdit.discardBody":
+    "Вы редактируете другое сообщение в очереди. Несохранённые изменения в нём пропадут.",
   "composer.feedbackFix.body":
     "Исправление отчёта #{number}. Отправьте запрос или отмените, чтобы оставить отчёт как есть.",
   "composer.feedbackFix.cancel": "Отмена",
@@ -183,6 +185,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Не удалось подготовить голосовую модель. Повторите попытку.",
   "composer.voice.noSpeechRecorded": "Ничего не записано.",
   "composer.voice.noSpeechDetected": "Речи не слышно.",
+  "composer.voice.notUnderstood": "Извините, не удалось разобрать. Повторите, пожалуйста.",
   "composer.voice.otherLanguageOffer":
     "Диктовка по умолчанию устанавливает английский и выбранный вами язык. Если вы говорили на другом языке, выберите его, чтобы установить пакет ({size}).",
   "composer.voice.transcriptTooShort": "Расшифрована только небольшая часть этой записи.",
@@ -202,6 +205,7 @@ export const messages = {
   "composer.error.changeModel": "Не удалось сменить модель. Повторите попытку.",
   "composer.error.changeEffort": "Не удалось изменить уровень усилий. Повторите попытку.",
   "composer.error.changeFastMode": "Не удалось изменить быстрый режим. Повторите попытку.",
+  "composer.error.changeDaybreak": "Не удалось изменить Daybreak. Повторите попытку.",
   "composer.fastMode.confirmTitle": "Включить быстрый режим?",
   "composer.fastMode.confirmDescription":
     "Claude отвечает быстрее, но каждый токен стоит дороже. С подпиской Claude быстрый режим всегда расходует кредиты использования, даже если в тарифе ещё осталось использование.",
@@ -246,6 +250,15 @@ export const messages = {
   "composer.picker.section.tabs": "Вкладки браузера",
   "composer.picker.section.threads": "Ветки",
   "composer.picker.section.messages": "В сообщениях",
+  "composer.runner.label": "Работает на",
+  "composer.runner.menu": "Компьютер для этого чата",
+  "composer.runner.copying": "Копирование файлов {done}/{total}",
+  "composer.runner.offline": "Не в сети",
+  "composer.runner.update": "Нужно обновление",
+  "composer.runner.off": "Не раннер",
+  "composer.runner.noProvider": "Нет провайдера ИИ",
+  "composer.runner.removed": "Удалённый компьютер",
+  "composer.runner.changeFailed": "Не удалось сменить компьютер.",
   "composer.token.tab": "Вкладка браузера {name}",
   "composer.token.thread": "Ветка {name}",
   "composer.token.unavailableTab": "Закрытая вкладка браузера {name}",

@@ -54,6 +54,8 @@ export const messages = {
     "即時語音未接受 Codex 登入。請重新登入 Codex，並確認 ChatGPT 方案包含語音，或在 設定 中關閉即時語音以用語音對話。",
   "error.voice.live.limited": "即時語音已達到限制。請稍後重試，或在 設定 中關閉即時語音以用語音對話。",
   "error.voice.live.off": "Codex 即時語音已關閉。請在 設定 → 語音 中開啟。",
+  "error.voice.layered.off": "快速語音已關閉。請在 設定 → 語音 中開啟。",
+  "error.voice.layered.noModel": "快速語音僅適用於 Claude、GPT 和 Gemini 智慧體。請檢查此智慧體的供應商是否已連線。",
   "error.voice.geminiLive.off": "Gemini 即時語音已關閉。請在 設定 → 語音 中開啟。",
   "error.voice.geminiLive.serverKeyRequired":
     "該伺服器沒有 Gemini API 金鑰。伺服器所有者或管理員可以在 伺服器設定 → 助手預設值 中新增。",

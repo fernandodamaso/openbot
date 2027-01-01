@@ -1171,6 +1171,40 @@ export const messages = {
   "mobile.server.connectors.telegram.disconnectDeleted":
     "Dit is de laatste chat, dus de Telegram Orchestrator en zijn gesprekken worden uit OpenBot verwijderd.",
   "mobile.server.connectors.whatsapp.title": "WhatsApp",
+  "mobile.server.connectors.whatsapp.whoCanWrite": "Wie kan schrijven",
+  "mobile.server.connectors.whatsapp.whoAnswers": "Wie antwoordt",
+  "mobile.server.connectors.whatsapp.addSender": "Persoon of groep toevoegen",
+  "mobile.server.connectors.whatsapp.onlyYou": "Alleen jij",
+  "mobile.server.connectors.whatsapp.requestsNote": "Keur alleen goed als de persoon je dezelfde code gaf.",
+  "mobile.server.connectors.whatsapp.otherPeople": "Andere mensen",
+  "mobile.server.connectors.whatsapp.otherNoReply": "Geen antwoord",
+  "mobile.server.connectors.whatsapp.otherCode": "Krijgen een code",
+  "mobile.server.connectors.whatsapp.replies": "Antwoorden",
+  "mobile.server.connectors.whatsapp.workingMessageDescription": "Alleen je chat “Bericht aan jezelf” krijgt het.",
+  "mobile.server.connectors.whatsapp.statusReactions": "Reageren met 👀 en ✅",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Groepsfouten alleen naar mij sturen",
+  "mobile.server.connectors.whatsapp.sendersEmpty": "Alleen jij kunt schrijven.",
+  "mobile.server.connectors.whatsapp.note": "Jij schrijft in je chat “Bericht aan jezelf”.",
+  "mobile.server.connectors.whatsapp.replyDetail": "Agents antwoorden deze persoon.",
+  "mobile.server.connectors.whatsapp.mentionsDetail": "Antwoordt als iemand het nummer vermeldt of erop antwoordt.",
+  "mobile.server.connectors.whatsapp.senderSearch": "Mensen en groepen zoeken",
+  "mobile.server.connectors.whatsapp.senderGone": "Deze persoon of groep staat niet meer in de lijst.",
+  "mobile.server.connectors.whatsapp.sendersNoMatch": "Geen persoon of groep heeft deze naam.",
+  "mobile.server.connectors.whatsapp.numberGone": "Dit nummer is niet meer gekoppeld.",
+  "mobile.server.connectors.whatsapp.statusMessagesOther":
+    "Als andere mensen een code krijgen, krijgen hun directe chats ook je eigen tekst voor “Toegewezen aan een teamlid” en een kort bericht als een verzoek stopt of zonder antwoord eindigt.",
+  "mobile.server.connectors.whatsapp.accessReply": "Kan taken geven",
+  "mobile.server.connectors.whatsapp.accessMentions": "Alleen vermeldingen",
+  "mobile.server.connectors.whatsapp.accessEvery": "Elk bericht",
+  "mobile.server.connectors.whatsapp.accessRead": "Alleen lezen",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "De agent leest elk bericht in deze groep en beantwoordt verzoeken.",
+  "mobile.server.connectors.whatsapp.readOnlyDetail": "Agents kunnen deze chat lezen en OpenBot schrijft er nooit in.",
+  "mobile.server.connectors.whatsapp.chats": { one: "{count} chat", other: "{count} chats" },
+  "mobile.server.connectors.whatsapp.waiting": {
+    one: "{count} persoon wil schrijven",
+    other: "{count} mensen willen schrijven",
+  },
   "mobile.server.connectors.whatsapp.description":
     "Koppel een WhatsApp-nummer aan deze server. De WhatsApp Orchestrator vraagt de juiste agent en antwoordt.",
   "mobile.server.connectors.whatsapp.attention": {
@@ -1179,10 +1213,6 @@ export const messages = {
   },
   "mobile.server.connectors.whatsapp.numbersTitle": "Nummers",
   "mobile.server.connectors.whatsapp.linkNumber": "Koppel een nummer",
-  "mobile.server.connectors.whatsapp.ownNumberNote":
-    "Je chat “Bericht aan jezelf” en de mensen die je toestaat bereiken OpenBot.",
-  "mobile.server.connectors.whatsapp.dedicatedNote":
-    "Je chat “Bericht aan jezelf” en de mensen die je toestaat bereiken OpenBot. Anderen krijgen een code om aan jou te geven.",
   "mobile.server.connectors.whatsapp.helpLoggedOut":
     "WhatsApp heeft deze server uit de gekoppelde apparaten verwijderd. Koppel het nummer opnieuw.",
   "mobile.server.connectors.whatsapp.helpError":
@@ -1193,27 +1223,13 @@ export const messages = {
     "OpenBot kan de opgeslagen sleutels van dit nummer niet lezen. Koppel het nummer opnieuw.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp vroeg OpenBot te wachten. Het probeert het opnieuw om {time}.",
   "mobile.server.connectors.whatsapp.linkAgain": "Opnieuw koppelen",
-  "mobile.server.connectors.whatsapp.ownNumber": "Persoonlijk nummer",
-  "mobile.server.connectors.whatsapp.ownNumberDescription":
-    "Alleen je chat “Bericht aan jezelf” en de mensen die je toestaat kunnen schrijven. Andere mensen krijgen geen antwoord. Als dit uit staat, antwoordt OpenBot onbekende mensen met een code.",
   "mobile.server.connectors.whatsapp.workingMessage": "Bericht “Mee bezig…”",
-  "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot stuurt het terwijl de agent werkt en vervangt het daarna door het antwoord. Een verzoek dat op een eerder verzoek wacht, krijgt ook een wachtbericht. Alleen je chat “Bericht aan jezelf” krijgt deze berichten, andere chats en groepen niet. Als “Persoonlijk nummer” uit staat, krijgt een directe chat nog wel je eigen tekst voor “Toegewezen aan een teamlid” en een kort bericht als een verzoek stopt of zonder antwoord eindigt. Zet dit uit om alleen het antwoord te sturen.",
-  "mobile.server.connectors.whatsapp.statusReactions": "Statusreacties",
-  "mobile.server.connectors.whatsapp.statusReactionsDescription":
-    "OpenBot reageert met 👀 als er een bericht binnenkomt en met ✅ als het antwoord klaar is. Zet dit uit om geen reacties te sturen.",
-  "mobile.server.connectors.whatsapp.privateGroupFailures": "Foutmeldingen uit groepen privé versturen",
-  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
-    "OpenBot stuurt de melding met de groepsnaam en het tijdstip naar “Bericht aan jezelf”. De groep krijgt geen melding of ❌-reactie.",
   "mobile.server.connectors.whatsapp.failureLanguage": "Taal van de melding",
-  "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Deze agent ontvangt de berichten voor OpenBot van al je gekoppelde nummers. Korte berichten beantwoordt hij zelf, ander werk geeft hij aan de juiste agent, en hij antwoordt in WhatsApp.",
   "mobile.server.connectors.whatsapp.orchestratorNone":
     "Voeg de WhatsApp Orchestrator toe, anders krijgt WhatsApp geen antwoord.",
   "mobile.server.connectors.whatsapp.addAgent": "Voeg de WhatsApp Orchestrator toe",
-  "mobile.server.connectors.whatsapp.note":
-    "Schrijf op je persoonlijke nummer in je chat “Bericht aan jezelf”. De mensen die je toestaat schrijven naar het nummer.",
   "mobile.server.connectors.whatsapp.linkTitle": "Koppel WhatsApp",
   "mobile.server.connectors.whatsapp.linkDescription":
     "Kies het nummer en koppel deze server daarna vanuit WhatsApp op je telefoon.",
@@ -1263,22 +1279,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Dit is het laatste nummer, dus de WhatsApp Orchestrator en zijn gesprekken worden uit OpenBot verwijderd.",
   "mobile.server.connectors.whatsapp.keep": "Gekoppeld houden",
-  "mobile.server.connectors.whatsapp.sendersTitle": "Wie naar {number} kan schrijven",
-  "mobile.server.connectors.whatsapp.sendersDescription": "Deze contacten en groepen kunnen werk geven aan je agents.",
-  "mobile.server.connectors.whatsapp.sendersEmpty": "Alleen jij kunt schrijven. Voeg een contact of een groep toe.",
   "mobile.server.connectors.whatsapp.sendersLimit": "Een nummer kan maximaal {count} contacten en groepen toestaan.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Dit nummer is gepauzeerd. Zet eerst ‘{setting}’ aan om een groep toe te voegen.",
   "mobile.server.connectors.whatsapp.senderGroup": "Groep",
   "mobile.server.connectors.whatsapp.removeSender": "Verwijderen",
-  "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Alleen lezen",
-  "mobile.server.connectors.whatsapp.makeReadOnly": "Alleen lezen maken",
-  "mobile.server.connectors.whatsapp.allowWork": "Taken laten geven",
-  "mobile.server.connectors.whatsapp.readOnlyDetail":
-    "Alleen lezen: agents kunnen deze chat lezen en OpenBot schrijft er nooit in.",
-  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · Elk bericht",
-  "mobile.server.connectors.whatsapp.answerEveryMessage": "Op elk bericht antwoorden",
-  "mobile.server.connectors.whatsapp.answerMentionsOnly": "Alleen op vermeldingen antwoorden",
-  "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Elk bericht: de agent leest elk bericht in deze groep en beantwoordt verzoeken. Begroetingen, bedankjes en gesprekken tussen mensen krijgen geen antwoord. Vermeld het nummer om altijd antwoord te krijgen.",
   "mobile.server.connectors.whatsapp.addContact": "Contact toevoegen",
   "mobile.server.connectors.whatsapp.addGroup": "Groep toevoegen",
   "mobile.server.connectors.whatsapp.contactTitle": "Voeg een contact toe",
@@ -1296,10 +1301,6 @@ export const messages = {
   "mobile.server.connectors.whatsapp.groupsEmpty": "Dit nummer zit in geen enkele groep.",
   "mobile.server.connectors.whatsapp.groupsNoMatch": "Geen groep heeft deze naam.",
   "mobile.server.connectors.whatsapp.groupAdded": "Toegevoegd",
-  "mobile.server.connectors.whatsapp.requestsTitle": "Verzoeken voor {number}",
-  "mobile.server.connectors.whatsapp.requestsDescription":
-    "Deze mensen schreven naar het nummer en kregen een code. Keur een persoon alleen goed als die je dezelfde code gaf. Als je een verzoek weigert, kan de persoon opnieuw schrijven en een nieuwe code krijgen.",
-  "mobile.server.connectors.whatsapp.requestsEmpty": "Geen verzoeken.",
   "mobile.server.connectors.whatsapp.requestDetail": "Code {code} · {number}",
   "mobile.server.connectors.whatsapp.approve": "Goedkeuren",
   "mobile.server.connectors.whatsapp.deny": "Weigeren",
@@ -1716,6 +1717,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Nog geen aanbieder heeft zijn limieten gemeld.",
   "mobile.server.planLimits.notReported": "Geen gebruiksgegevens",
   "mobile.server.planLimits.readFailed": "Gebruik niet leesbaar",
+  "mobile.server.planLimits.verifyAccount": "Google moet dit account verifiëren. Verifieer het in een browser.",
   "mobile.server.planLimits.sameAccount": "Zelfde account als {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Andere mensen kunnen deze chat openen, dus sommige accounts staan hier niet. ‘Abonnementslimieten’ boven de agentenlijst toont alle accounts die je kunt zien.",

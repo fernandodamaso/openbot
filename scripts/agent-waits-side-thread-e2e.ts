@@ -144,6 +144,7 @@ const createScheduler = () =>
       scheduleDrain: (agentId) => drains.push(agentId),
       interrupt: () => Effect.void,
       endStarts: () => undefined,
+      releaseStarts: () => undefined,
       syncMailboxMessages: () => {},
       listAgents: () => store.list(),
       excludedAgents: () => new Set(),

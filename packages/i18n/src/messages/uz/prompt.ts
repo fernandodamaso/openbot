@@ -22,8 +22,10 @@ export const messages = {
   "prompt.approval.grantFailed": "Doimiy tasdiqlashni saqlab boʻlmadi. Qayta urinib koʻring.",
   "prompt.approval.files": "Fayllar",
   "prompt.approval.agentWorkspace": "Agent ish maydoni",
+  "prompt.approval.outsideWorkspace": "Bu agent ish maydoni, umumiy jild va vaqtinchalik jildlardan tashqarida.",
   "prompt.approval.allow": "Ruxsat berish",
   "prompt.approval.alwaysAllow": "Har doim ruxsat berish",
+  "prompt.approval.alwaysAllowScope": "{name} Toʻliq kirish oladi va qayta soʻramaydi.",
   "prompt.approval.allowForRequest": "Ushbu soʻrov uchun ruxsat berish",
   "prompt.approval.deny": "Rad etish",
   "prompt.approval.cut":
@@ -64,7 +66,9 @@ export const messages = {
   "prompt.approval.title.fileChange": "Fayllarni oʻzgartirish",
   "prompt.approval.title.permissions": "Ruxsatlar berish",
   "prompt.approval.title.appTool": "{app}: {tool}",
-  "prompt.approval.appTool.agentAsks": "{agent} ushbu ilova vositasidan foydalanmoqchi.",
+  "prompt.approval.ask.command": "{name} uchun buyruqni bajarishga ruxsat berilsinmi?",
+  "prompt.approval.ask.fileChange": "{name} uchun fayllarni oʻzgartirishga ruxsat berilsinmi?",
+  "prompt.approval.ask.permissions": "{name} uchun koʻproq ruxsat berilsinmi?",
   "prompt.approval.appTool.asks": "Agent ushbu ilova vositasidan foydalanmoqchi.",
   "prompt.approval.appTool.input": "Vosita kirish maʼlumoti",
   "prompt.approval.permissions": "Soʻralgan ruxsatlar",
@@ -88,7 +92,6 @@ export const messages = {
   "prompt.browser.pageFallback": "Brauzer sahifasi",
   "prompt.browser.hostFallback": "brauzer",
   "prompt.browser.signInBlocked.title": "{host} {server} serveridan kirishni blokladi",
-  "prompt.browser.signInBlocked.cancelledTitle": "{host}ʼga kirish bekor qilindi",
   "prompt.browser.signInBlocked.body":
     "Ushbu kompyuterda kiring. OpenBot {server} serveriga faqat {host} kirishini yuboradi va {name} davom etadi.",
   "prompt.browser.signInBlocked.desktopBody":

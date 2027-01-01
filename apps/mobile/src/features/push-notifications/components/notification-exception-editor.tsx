@@ -1,36 +1,31 @@
+import { NEEDS_ME_NOTIFICATION_KINDS, type NotificationScope } from "@openbot/contracts/ipc";
 import {
-  NOTIFICATION_RULE_LEVELS,
-  NOTIFICATION_SERVER_SCOPE_ID,
-  type NotificationDevice,
-  type NotificationException,
-  type NotificationKind,
-  type NotificationRuleLevel,
-  type NotificationRules,
-  type NotificationScope,
-} from "@openbot/contracts/ipc";
-import type { MobileTextKey } from "@openbot/i18n/mobile";
-import {
+  changeNotificationException,
   effectiveNotificationKinds,
   findNotificationException,
-  kindsForLevel,
+  type NotificationChoice,
   notificationException,
+  notificationExceptionShows,
   notificationMuteActive,
+  notificationTargetOf,
   removeNotificationException as withoutNotificationException,
 } from "@openbot/team-client/notification-rules";
-import { Stack } from "expo-router";
+import { Stack, useIsFocused } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useMemo, useState } from "react";
 import { View } from "react-native";
-import { useUniwind } from "uniwind";
 import { showFailureAlert } from "@/features/analytics/failure-reports";
 import { useChannelList } from "@/features/channels/components/use-channels";
+import { useMinuteClock } from "@/features/dashboard/model/card-age";
 import {
-  deviceLabel,
-  exceptionSummary,
-  muteEndText,
+  CHOICE_HINT_KEYS,
+  CHOICE_KEYS,
+  choiceSummary,
+  kindCount,
+  NOTIFICATION_CHOICES,
   NotificationKindSections,
-  RULE_LEVEL_KEYS,
+  NotificationPauseRow,
   toggledKinds,
 } from "@/features/push-notifications/components/notification-rule-parts";
 import { NotificationExceptionLead } from "@/features/push-notifications/components/notification-rules-settings";
@@ -39,7 +34,6 @@ import {
   useNotificationRuleWrites,
 } from "@/features/push-notifications/use-notification-rules";
 import { SettingsContent, SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
-import { SettingsPicker, SettingsSwitch } from "@/features/settings/components/settings-controls";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { useNotificationRules } from "@/features/settings/model/notification-rules";
 import { useMobileWorkspace, useMobileWorkspaceActions } from "@/features/workspace/context/mobile-workspace-context";
@@ -48,84 +42,6 @@ import { RetryLine } from "@/shared/components/states/state-views";
 import { haptics } from "@/shared/lib/haptics";
 import { currentText, useText } from "@/shared/lib/text";
 import { Check, Trash2 } from "@/shared/ui/icons";
-
-const HOUR_MS = 60 * 60 * 1000;
-const TOMORROW_HOUR = 8;
-const DEVICES: readonly NotificationDevice[] = ["computer", "phone"];
-
-type MuteChoice = "current" | "off" | "hour" | "eight-hours" | "tomorrow" | "forever";
-
-function levelHint(level: NotificationRuleLevel) {
-  if (level === "needs-me") return "mobile.settings.notificationRules.level.needsMeHint" as const;
-  if (level === "custom") return "mobile.settings.notificationRules.level.customHint" as const;
-  return null;
-}
-
-const SCOPE_TEXT = {
-  agent: {
-    sendTo: "mobile.settings.notificationRules.sendToFooter.agent",
-    mute: "mobile.settings.notificationRules.muteFooter.agent",
-    note: "mobile.settings.notificationRules.note.agent",
-  },
-  server: {
-    sendTo: "mobile.settings.notificationRules.sendToFooter.server",
-    mute: "mobile.settings.notificationRules.muteFooter.server",
-    note: "mobile.settings.notificationRules.note.server",
-  },
-  channel: {
-    sendTo: "mobile.settings.notificationRules.sendToFooter.channel",
-    mute: "mobile.settings.notificationRules.muteFooter.channel",
-    note: null,
-  },
-} as const satisfies Record<
-  NotificationScope,
-  { sendTo: MobileTextKey; mute: MobileTextKey; note: MobileTextKey | null }
->;
-
-function tomorrowMorning(now: number): number {
-  const date = new Date(now);
-  date.setDate(date.getDate() + 1);
-  date.setHours(TOMORROW_HOUR, 0, 0, 0);
-  return date.getTime();
-}
-
-function muteFor(choice: MuteChoice, now: number): NotificationException["mute"] {
-  switch (choice) {
-    case "hour":
-      return { until: now + HOUR_MS };
-    case "eight-hours":
-      return { until: now + 8 * HOUR_MS };
-    case "tomorrow":
-      return { until: tomorrowMorning(now) };
-    case "forever":
-      return { until: null };
-    default:
-      return null;
-  }
-}
-
-function targetOf(scope: NotificationScope, id: string) {
-  return {
-    agentId: scope === "agent" ? id : null,
-    channelId: scope === "channel" ? id : null,
-  };
-}
-
-function kindsBefore(rules: NotificationRules | undefined, exception: NotificationException): NotificationKind[] {
-  switch (exception.level) {
-    case "custom":
-      return exception.kinds;
-    case "default":
-      return rules
-        ? effectiveNotificationKinds(
-            withoutNotificationException(rules, exception.scope, exception.id),
-            targetOf(exception.scope, exception.id),
-          )
-        : [];
-    default:
-      return kindsForLevel(exception.level);
-  }
-}
 
 export function NotificationExceptionEditor({
   serverId,
@@ -139,9 +55,7 @@ export function NotificationExceptionEditor({
   onRemoved?: () => void;
 }) {
   const text = useText();
-  const { t, format } = text;
-  const { theme } = useUniwind();
-  const dark = theme === "dark";
+  const { t } = text;
   const accent = String(useThemeColor("accent"));
   const { servers, agents } = useMobileWorkspace();
   const { updateAgent } = useMobileWorkspaceActions();
@@ -161,24 +75,26 @@ export function NotificationExceptionEditor({
   const editable = Boolean(rules && online);
   const name =
     scope === "server" ? (server?.name ?? "") : scope === "agent" ? (agent?.name ?? "") : `#${channel?.name ?? ""}`;
-  const now = Date.now();
+  const now = useMinuteClock(useIsFocused());
 
   if (!server) return <SettingsContent />;
 
-  function save(next: NotificationException): void {
-    if (!editable) return;
+  function save(change: Parameters<typeof changeNotificationException>[3]): void {
+    if (!editable || !rules) return;
     void haptics.selection();
-    saveException(serverId, next);
+    const next = changeNotificationException(rules, scope, id, change);
+    if (notificationExceptionShows(next, Date.now())) saveException(serverId, next);
+    else removeException(serverId, scope, id);
   }
 
-  function selectLevel(level: NotificationRuleLevel): void {
-    if (level === exception.level) return;
-    save({ ...exception, level, kinds: level === "custom" ? kindsBefore(rules, exception) : exception.kinds });
-  }
-
-  function selectMute(choice: MuteChoice): void {
-    if (choice === "current") return;
-    save({ ...exception, mute: muteFor(choice, Date.now()) });
+  function choose(choice: NotificationChoice | "default"): void {
+    if (choice === shownChoice || !rules) return;
+    if (choice !== "custom") {
+      save({ level: choice, kinds: [], mute: null });
+      return;
+    }
+    const kinds = effectiveNotificationKinds(rules, notificationTargetOf(scope, id));
+    save({ level: "custom", kinds: kinds.length > 0 ? kinds : [...NEEDS_ME_NOTIFICATION_KINDS], mute: null });
   }
 
   async function turnOnAgent(agentId: string): Promise<void> {
@@ -199,24 +115,14 @@ export function NotificationExceptionEditor({
     }
   }
 
-  const muted = notificationMuteActive(exception, now);
-  const mutedUntil = muted ? (exception.mute?.until ?? null) : null;
-  const muteChoice: MuteChoice = !muted ? "off" : mutedUntil === null ? "forever" : "current";
-  const scopeText = SCOPE_TEXT[scope];
-  const muteState = !muted
-    ? t(scopeText.mute)
-    : mutedUntil === null
-      ? t("mobile.settings.notificationRules.footerMutedForever")
-      : t("mobile.settings.notificationRules.footerMutedUntil", { time: muteEndText(mutedUntil, format) });
-  const muteFooter = [`${muteState} ${t("mobile.settings.notificationRules.muteExempt")}`]
-    .concat(scopeText.note ? [t(scopeText.note)] : [])
-    .join("\n\n");
-  const serverException =
-    scope !== "server" && rules ? findNotificationException(rules, "server", NOTIFICATION_SERVER_SCOPE_ID) : undefined;
-  const serverSummary = serverException ? exceptionSummary(serverException, now, text) : null;
-  const defaultFooter = serverSummary
-    ? t("mobile.settings.notificationRules.defaultFromServer", { summary: serverSummary })
-    : t("mobile.settings.notificationRules.defaultFooter");
+  const pausedUntil = notificationMuteActive(exception, now) ? (exception.mute?.until ?? null) : undefined;
+  const shownChoice = pausedUntil === undefined ? exception.level : null;
+  const inherited = rules
+    ? choiceSummary(
+        effectiveNotificationKinds(withoutNotificationException(rules, scope, id), notificationTargetOf(scope, id)),
+        text,
+      )
+    : undefined;
 
   return (
     <SettingsContent>
@@ -256,74 +162,57 @@ export function NotificationExceptionEditor({
           </SettingsRow>
         </SettingsSection>
       ) : null}
-      <SettingsSection title={t("mobile.settings.notifications.title")} footer={defaultFooter}>
-        {NOTIFICATION_RULE_LEVELS.map((level) => {
-          const hint = levelHint(level);
-          const checked = exception.level === level;
+      <SettingsSection title={t("mobile.settings.notificationRules.notifyAbout")}>
+        {(["default", ...NOTIFICATION_CHOICES] as const).map((choice) => {
+          const checked = shownChoice === choice;
           return (
             <SettingsRow
-              key={level}
+              key={choice}
               checked={checked}
               disabled={!editable}
               disclosure={false}
-              supportingText={hint ? t(hint) : undefined}
+              supportingText={
+                choice === "default"
+                  ? inherited
+                  : choice === "custom" && checked
+                    ? kindCount(exception.kinds, text)
+                    : choice === "nothing"
+                      ? undefined
+                      : t(CHOICE_HINT_KEYS[choice])
+              }
               trailing={checked ? <Check size={18} color={accent} /> : null}
-              onPress={() => selectLevel(level)}
+              onPress={() => choose(choice)}
             >
-              <Typography.Paragraph>{t(RULE_LEVEL_KEYS[level])}</Typography.Paragraph>
+              <Typography.Paragraph>
+                {t(choice === "default" ? "mobile.settings.notificationRules.level.default" : CHOICE_KEYS[choice])}
+              </Typography.Paragraph>
             </SettingsRow>
           );
         })}
       </SettingsSection>
-      {exception.level === "custom" ? (
+      {shownChoice === "custom" ? (
         <NotificationKindSections
           kinds={exception.kinds}
           disabled={!editable}
-          onToggle={(kind, on) => save({ ...exception, kinds: toggledKinds(exception.kinds, kind, on) })}
+          onToggle={(kind, on) => save({ level: "custom", kinds: toggledKinds(exception.kinds, kind, on) })}
         />
       ) : null}
-      <SettingsSection title={t("mobile.settings.notificationRules.sendTo")} footer={t(scopeText.sendTo)}>
-        {DEVICES.map((device) => (
-          <SettingsRow key={device}>
-            <SettingsSwitch
-              value={exception.devices[device]}
-              disabled={!editable || exception.level === "nothing"}
-              label={deviceLabel(device, text)}
-              dark={dark}
-              onValueChange={(on) => save({ ...exception, devices: { ...exception.devices, [device]: on } })}
-            />
-          </SettingsRow>
-        ))}
-      </SettingsSection>
-      <SettingsSection title={t("mobile.settings.notifications.mute")} footer={muteFooter}>
-        <SettingsRow
-          trailing={
-            <SettingsPicker<MuteChoice>
-              value={muteChoice}
-              options={[
-                ...(muteChoice === "current" && mutedUntil !== null
-                  ? [
-                      {
-                        value: "current" as const,
-                        label: t("mobile.settings.notifications.mute.until", { time: muteEndText(mutedUntil, format) }),
-                      },
-                    ]
-                  : []),
-                { value: "off", label: t("mobile.settings.notifications.mute.off") },
-                { value: "hour", label: t("mobile.settings.notifications.mute.for1Hour") },
-                { value: "eight-hours", label: t("mobile.settings.notifications.mute.for8Hours") },
-                { value: "tomorrow", label: t("mobile.settings.notificationRules.mute.untilTomorrow") },
-                { value: "forever", label: t("mobile.settings.notifications.mute.untilTurnedOn") },
-              ]}
-              enabled={editable}
-              dark={dark}
-              label={t("mobile.settings.notifications.mute")}
-              onChange={selectMute}
-            />
-          }
-        >
-          <Typography.Paragraph>{t("mobile.settings.notifications.mute")}</Typography.Paragraph>
-        </SettingsRow>
+      <SettingsSection
+        footer={
+          pausedUntil === undefined || pausedUntil === null
+            ? undefined
+            : !rules?.pauses
+              ? t("mobile.settings.notificationRules.updateForPause", { servers: server.name })
+              : exception.mute?.silent
+                ? t("mobile.settings.notificationRules.pausedFooter")
+                : undefined
+        }
+      >
+        <NotificationPauseRow
+          until={pausedUntil}
+          enabled={editable}
+          onChange={(until) => save({ mute: until === null ? null : { until, silent: true } })}
+        />
       </SettingsSection>
       {stored ? (
         <SettingsSection footer={t("mobile.settings.notificationRules.removeFooter", { name })}>

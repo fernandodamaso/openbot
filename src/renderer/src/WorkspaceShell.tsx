@@ -120,8 +120,15 @@ export function WorkspaceShell(props: {
   const { remoteDesktopWorkspaceVisible } = useRemoteDesktop();
   const agentDockPlacement = useAgentDockPlacement();
   const windowAgentDock = () => agentDockPlacement() === "window" && activeServer() !== undefined;
-  const { agentSetupOpen, serverOnboardingOpen, activeAgent, agentList, agentListSettled, openAgentSetup } =
-    useAgents();
+  const {
+    agentSetupOpen,
+    agentSetupPage,
+    serverOnboardingOpen,
+    activeAgent,
+    agentList,
+    agentListSettled,
+    openAgentSetup,
+  } = useAgents();
   const { conversations, retryConversation } = useConversation();
   const activeConversation = () => conversations[activeAgent()?.id ?? ""];
   const conversationMissing = () => {
@@ -129,10 +136,11 @@ export function WorkspaceShell(props: {
     return middlePane() === "agent" && Boolean(activeAgent()) && !conversation?.loaded && !conversation?.loadError;
   };
   const { activeDirectMember } = useDirectMessages();
+  const agentSetupDialog = () => agentSetupOpen() && !agentSetupPage() && !windowPage.conversationCovered();
   const middlePane = createMemo(() => {
     if (chatWindow) return "agent";
     if (windowPage.page() === "tasks") return "tasks";
-    if (agentSetupOpen()) return "agent-setup";
+    if (agentSetupPage()) return "agent-setup";
     if (channelOpen()) return "channel";
     if (activeDirectMember()) return "direct";
     return "agent";
@@ -603,6 +611,9 @@ export function WorkspaceShell(props: {
           after={
             <>
               <WorkspaceOverlays account={props.account} followUpSettings={followUps.settings()} />
+              <Show when={agentSetupDialog()}>
+                <WorkspaceAgentSetup dialog />
+              </Show>
               <Show when={!secondaryWindow}>
                 <ServerUpdateDialogHost hosts={remoteHosts()} />
                 <AgentDockHost />

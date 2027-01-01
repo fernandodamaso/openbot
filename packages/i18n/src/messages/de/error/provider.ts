@@ -36,6 +36,8 @@ export const messages = {
     "{provider} hat die OpenBot-Tools nicht geladen, daher kann dieser Agent sie nicht nutzen und seine Teammitglieder nicht erreichen. Eine Team-Richtlinie von {provider} kann lokale MCP-Server blockieren. Bitte deinen Team-Admin, sie zu erlauben, und versuche es dann erneut.",
   "error.provider.acpToolsNotLoaded":
     "{provider} hat diese Nachricht ohne die OpenBot-Tools ausgeführt. Der Agent konnte daher seine Teammitglieder nicht erreichen, den Browser nicht nutzen und keine Dateien anhängen. Versuche es erneut.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} konnte die OpenBot-Tools nicht laden, daher ist diese Nachricht nicht gestartet und es wurde nichts ausgeführt. Warte einen Moment und versuche es dann erneut.",
   "error.provider.acpToolsMissingInChat":
     "{provider} hat die OpenBot-Tools in diesem Chat nicht geladen. Der Agent kann hier daher seine Teammitglieder nicht erreichen, den Browser nicht nutzen und keine Dateien anhängen. Starte einen neuen Chat, um sie erneut zu laden.",
   "error.provider.acpRefusesOpenBotTools":
@@ -198,6 +200,8 @@ export const messages = {
   "error.provider.codexManagedNotStarted":
     "ChatGPT wurde heruntergeladen, konnte aber nicht gestartet werden. Lade es in OpenBot erneut herunter.",
   "error.provider.codexMissing": "ChatGPT wurde nicht heruntergeladen. Lade es in OpenBot herunter, um fortzufahren.",
+  "error.provider.codexToolHostMissing":
+    "Codex fehlt ein Teil, den es zum Ausführen von Befehlen braucht. Nutze die OpenBot-Version unter Servereinstellungen > Anbieter > ChatGPT oder installiere Codex neu. Sende die Nachricht dann erneut. Auf einem Server macht das ein Inhaber oder Admin.",
   "error.provider.claudeOutdated": "Claude Code {version} ist zu alt. OpenBot benötigt 2.1.232 oder neuer.",
   "error.provider.claudeNotStarted": "Claude CLI wurde gefunden, konnte aber nicht gestartet werden.",
   "error.provider.claudeNotStartedHint":
@@ -246,6 +250,8 @@ export const messages = {
     "{provider} kann keine Verbindung zu seinem Dienst herstellen. Prüfe deine Internetverbindung und aktualisiere dann die Anbieter.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} kann keine Verbindung zu seinem Dienst herstellen. Prüfe deine Internetverbindung und versuche es dann erneut.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} kann keine Verbindung zu seinem Dienst herstellen. Prüfe die Internetverbindung des Computers, auf dem dieser Agent läuft, und gegebenenfalls VPN, Proxy oder Firewall. Versuche es dann erneut.\n{detail}",
   "error.provider.acpStartTimedOut":
     "{provider} wurde nicht innerhalb von {seconds} s fertig gestartet. Der Computer ist möglicherweise ausgelastet.",
   "error.provider.acpModelsTimedOut":

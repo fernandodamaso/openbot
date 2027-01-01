@@ -66,6 +66,9 @@ export const messages = {
   "error.voice.live.limited":
     "Jonli ovoz cheklovga yetdi. Keyinroq qayta urinib koʻring yoki ovoz bilan gaplashish uchun Sozlamalar boʻlimida jonli ovozni oʻchiring.",
   "error.voice.live.off": "Codex jonli ovozi oʻchirilgan. Uni Sozlamalar → Ovoz boʻlimida yoqing.",
+  "error.voice.layered.off": "Tezkor ovoz oʻchirilgan. Uni Sozlamalar → Ovoz boʻlimida yoqing.",
+  "error.voice.layered.noModel":
+    "Tezkor ovoz faqat Claude, GPT va Gemini agentlari bilan ishlaydi. Bu agentning provayderi ulanganini tekshiring.",
   "error.voice.geminiLive.off": "Gemini jonli ovozi oʻchirilgan. Uni Sozlamalar → Ovoz boʻlimida yoqing.",
   "error.voice.geminiLive.serverKeyRequired":
     "Ushbu serverda Gemini API kaliti yoʻq. Uni server egasi yoki admin Server sozlamalari → Agent standartlari boʻlimida qoʻshadi.",

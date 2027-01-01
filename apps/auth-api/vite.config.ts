@@ -43,7 +43,12 @@ export default defineConfig(async ({ command }): Promise<UserConfig> => {
       },
     },
     optimizeDeps: {
-      exclude: ["@betteroffice/xlsx", "@norbert_bodziony/bloub", "@norbert_bodziony/bloub/plush"],
+      exclude: [
+        "@betteroffice/xlsx",
+        "@norbert_bodziony/bloub",
+        "@norbert_bodziony/bloub/glow",
+        "@norbert_bodziony/bloub/plush",
+      ],
     },
     esbuild: { legalComments: "eof" },
     build: {
@@ -203,7 +208,11 @@ function browserOnlyServerStubs(): Plugin {
   };
 }
 
-const BLOUB_ENTRIES = ["@norbert_bodziony/bloub", "@norbert_bodziony/bloub/plush"] as const;
+const BLOUB_ENTRIES = [
+  "@norbert_bodziony/bloub",
+  "@norbert_bodziony/bloub/glow",
+  "@norbert_bodziony/bloub/plush",
+] as const;
 
 const BLOUB_ASSET_URL = /new URL\(`(\.\/assets\/[\w.-]+\.webp)`,\s*import\.meta\.url\)\.href/g;
 

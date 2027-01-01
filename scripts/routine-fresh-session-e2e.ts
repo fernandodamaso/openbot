@@ -18,6 +18,7 @@ import {
   routineCardMessageId,
   routineReportMessageId,
 } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { isAgentTaskListed, routineRunDetails } from "@openbot/team-client/agent-tasks";
 import { Effect } from "effect";
 import {
@@ -46,6 +47,7 @@ const fakeCompact = join(root, "compact");
 const fakeChatHold = join(root, "hold-chat");
 const fakeStartHold = join(root, "hold-start");
 const fakeHistory = join(root, "history.json");
+const fakeRecovered = join(root, "recovered");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -60,6 +62,7 @@ const { AgentThreadStore } = await import("../src/backend/agent-threads/agent-th
 const { runCauseEffect } = await import("../src/backend/effect-boundary");
 const { MailboxStore } = await import("../src/backend/mailbox-store");
 const { OpenBotDatabase } = await import("../src/backend/openbot-database");
+const { StoredStateFailure } = await import("../src/backend/stored-state-effects");
 
 const BASE_TOKENS = 3_000;
 const HISTORY_CHARACTERS = 45_000;
@@ -244,7 +247,7 @@ const missing = ({ id, method, params }) => {
           write({ method: "item/started", params: { threadId: params.threadId, turnId, item } });
           write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
         }
-        if (current.includes("ARCHIVE-FAILURE-CHECK")) {
+        if (current.includes("ARCHIVE-FAILURE-CHECK") && !existsSync(${JSON.stringify(fakeRecovered)})) {
           write({ method: "turn/completed", params: { threadId: params.threadId, turn: { id: turnId, status: "failed", error: { message: "The test run failed." } } } });
           return;
         }
@@ -862,7 +865,9 @@ try {
     routineStarts.every(
       (entry) =>
         entry.mcpServers?.includes(COMPUTER_USE_MCP_SERVER_NAME) &&
-        entry.instructions?.includes(`Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites`),
+        entry.instructions?.includes(
+          `Use ${COMPUTER_USE_MCP_SERVER_NAME} only for desktop apps, not for websites (openbot_browser) unless the user asks for their own browser`,
+        ),
     ),
   );
   pass(
@@ -1782,6 +1787,75 @@ try {
           parseRoutineRunConversationEventItemType(message.itemType)?.status === "failed",
       ),
   );
+  const failedDeliveryId = failed.deliveryId;
+  assert.ok(failedDeliveryId);
+  const failedDelivery = () => mailbox.getDelivery(failedDeliveryId)?.delivery;
+  const retryFailedRun = () => {
+    const turnId = failedDelivery()?.turnId;
+    assert.ok(turnId);
+    return runCauseEffect(agents.retryTurn({ agentId: agent.id, turnId })).then(
+      () => null,
+      (error: unknown) => (error instanceof Error ? error.message : String(error)),
+    );
+  };
+  const archived = () => threads.threadForRoutine(agent.id, failing.id)?.closedAt !== null;
+  const staysFailed = () =>
+    failedDelivery()?.status === "failed" && runStatus(failing.id, failed.id) === "failed" && archived();
+  const routineFillers: string[] = [];
+  while (threads.openTaskIds(agent.id, "routine").length < INPUT_LIMITS.agentRoutines)
+    routineFillers.push(
+      threads.create({
+        agentId: agent.id,
+        title: "Filler",
+        origin: "agent",
+        titleSource: "agent",
+        routineId: `retry-filler-${routineFillers.length}`,
+      }).taskId,
+    );
+  const refusedAtLimit = await retryFailedRun();
+  pass(
+    "With no free thread place, a retry of an archived run is refused and the run stays failed (#46893)",
+    refusedAtLimit === sourceText("error.backend.threadOpenLimitReached", { count: INPUT_LIMITS.agentRoutines }) &&
+      staysFailed(),
+    refusedAtLimit ?? "accepted",
+  );
+  for (const taskId of routineFillers) threads.delete(taskId);
+  const requeueFailed = mailbox.requeueFailed;
+  mailbox.requeueFailed = () => Effect.fail(new StoredStateFailure({ cause: new Error("The queue is not saved.") }));
+  const refusedByQueue = await retryFailedRun();
+  mailbox.requeueFailed = requeueFailed;
+  pass(
+    "A retry that cannot be saved archives the thread again (#46893)",
+    refusedByQueue !== null && staysFailed(),
+    refusedByQueue ?? "accepted",
+  );
+  const firstFailedTurn = failedDelivery()?.turnId;
+  const failsAgain = await retryFailedRun();
+  await waitFor(
+    "the retry that fails again",
+    () => failedDelivery()?.turnId !== firstFailedTurn && failedDelivery()?.status === "failed",
+  );
+  await waitFor("the thread to close after the failed retry", staysFailed);
+  pass(
+    "A retry of a run in an archived thread runs, and a new failure archives it again (#46893)",
+    failsAgain === null,
+  );
+  await writeFile(fakeRecovered, "");
+  const recovers = await retryFailedRun();
+  await waitFor("the retry that succeeds", () => runStatus(failing.id, failed.id) === "succeeded");
+  await waitFor("the thread to close after the retry", archived);
+  agents.updateRoutine({ agentId: agent.id, routineId: failing.id, active: true });
+  store.database.connection
+    .prepare("UPDATE projection_routine_triggers SET next_run_at = ? WHERE routine_id = ?")
+    .run(new Date(Date.now() - 1_000).toISOString(), failing.id);
+  agents.armRoutines();
+  const scheduledRun = () =>
+    agents
+      .listRoutineRuns({ agentId: agent.id, routineId: failing.id }, true)
+      .find((entry) => entry.kind === "scheduled");
+  await waitFor("the scheduled run after the retry", () => scheduledRun()?.status === "succeeded");
+  pass("A retry that succeeds archives the thread again and the next scheduled run starts (#46893)", recovers === null);
+  await rm(fakeRecovered);
   const continuity = agents.createRoutine({
     agentId: agent.id,
     name: "Stock check",

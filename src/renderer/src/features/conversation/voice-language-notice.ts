@@ -1,5 +1,5 @@
+import { defaultPreferredLanguages } from "@openbot/contracts/ipc";
 import { currentText } from "@openbot/ui/text";
-import { defaultPreferredLanguages } from "../settings/voice-model-catalog";
 
 const STORAGE_KEY = "openbot:voice-language-notice";
 const LIVE_VOICE_STORAGE_KEY = "openbot:live-voice-language-notice";

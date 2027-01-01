@@ -59,6 +59,11 @@ export const messages = defineMessages("mobile.channel", {
   "mobile.channel.deleted.restoreFailedBody": "Could not restore this channel. Try again.",
   "mobile.channel.chat.fallbackName": "Channel",
   "mobile.channel.chat.deletedNotice": "Deleted channel. Preview only.",
+  "mobile.channel.threads.draftNote":
+    "Your first message starts a new thread. The main chat of {name} does not change.",
+  "mobile.channel.threads.archivedNotice": "Archived thread. Restore it to write again.",
+  "mobile.channel.threads.empty": "No threads yet. Tap + to start a thread in this channel.",
+  "mobile.channel.threads.loadFailed": "Could not load the threads of this channel.",
   "mobile.channel.chat.waitBusy": "Waiting - {name} is working in {channel}",
   "mobile.channel.chat.waitFull": "Waiting - {name} starts when a running task ends",
   "mobile.channel.chat.waitPlace": "Waiting - {name} starts when a place is free. Working now: {working}",

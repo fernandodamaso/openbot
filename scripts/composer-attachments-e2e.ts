@@ -443,4 +443,31 @@ await checkWorktreeApp("composer-attachments-e2e", { results }, async (page, out
   results.push("With 50 files in the message, the card of a refused file scrolls into view.");
   await page.getByRole("button", { name: "Remove picked.png", exact: true }).click();
   await clearTestDraft(longTarget);
+
+  const dropFile = (type: "dragEnter" | "dragOver" | "drop", point: { x: number; y: number }) =>
+    picker.send("Input.dispatchDragEvent", {
+      type,
+      ...point,
+      data: { items: [], files: [pickedPath], dragOperationsMask: 1 },
+    });
+  const preview = page.locator("main.conversation-panel iframe.message-preview-frame").last();
+  const dropLayer = page.getByText("Drop files to attach", { exact: true });
+  for (const entry of ["chat", "preview"]) {
+    await preview.scrollIntoViewIfNeeded();
+    const chat = await page.locator("main.conversation-panel").boundingBox();
+    const frame = await preview.boundingBox();
+    assert(chat && frame);
+    const overPreview = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+    const start = entry === "chat" ? { x: chat.x + chat.width / 2, y: chat.y + 20 } : overPreview;
+    await dropFile("dragEnter", start);
+    await dropFile("dragOver", start);
+    await dropLayer.waitFor();
+    await dropFile("dragOver", overPreview);
+    await dropFile("drop", overPreview);
+    await dropLayer.waitFor({ state: "detached" });
+    await page.getByRole("button", { name: "Preview picked.png", exact: true }).waitFor();
+    await capture(`preview-drop-from-${entry}`);
+    await clearTestDraft(longTarget);
+  }
+  results.push("A file dropped on a page preview attaches and closes the drop layer.");
 });

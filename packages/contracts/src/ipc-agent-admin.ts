@@ -1,6 +1,12 @@
 import { type AgentProviderId, agentProviderDescriptor } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
-import { isAgentModel } from "./ipc-agent-identity";
+import {
+  type CyberAccessProgram,
+  hasDaybreakAccessProgram,
+  isAgentModel,
+  isCyberAccessProgram,
+  isCyberAccessProgramList,
+} from "./ipc-agent-identity";
 import { isAgentTaskLimit } from "./ipc-agent-tasks";
 import {
   AGENT_DEFAULT_KEYS,
@@ -455,6 +461,58 @@ export function withFastServiceTiers<
       fastServiceTier: tier.fastServiceTier,
       ...(tier.ultrafastServiceTier ? { ultrafastServiceTier: tier.ultrafastServiceTier } : {}),
     };
+  });
+}
+
+export interface AgentCyberAccessSettings {
+  cyberAccessProgram: CyberAccessProgram | null;
+}
+
+export interface UpdateAgentCyberAccessInput {
+  agentId: string;
+  cyberAccessProgram: CyberAccessProgram;
+}
+
+export function decodeAgentCyberAccessSettings(value: unknown): AgentCyberAccessSettings {
+  if (!isDynamicRecord(value) || (value.cyberAccessProgram !== null && !isCyberAccessProgram(value.cyberAccessProgram)))
+    throw new Error("Invalid Daybreak setting.");
+  return { cyberAccessProgram: value.cyberAccessProgram };
+}
+
+export function parseUpdateAgentCyberAccessInput(value: unknown): UpdateAgentCyberAccessInput {
+  if (!isDynamicRecord(value) || !isIdentifier(value.agentId) || !isCyberAccessProgram(value.cyberAccessProgram))
+    throw new Error("Invalid Daybreak setting.");
+  return { agentId: value.agentId, cyberAccessProgram: value.cyberAccessProgram };
+}
+
+export interface AgentCyberAccessModel {
+  provider: string;
+  id: string;
+  cyberAccessPrograms: CyberAccessProgram[];
+}
+
+export function decodeAgentCyberAccessModels(value: unknown): AgentCyberAccessModel[] {
+  if (!isDynamicRecord(value) || !Array.isArray(value.models)) throw new Error("Invalid Daybreak models.");
+  return value.models.flatMap((model: unknown) =>
+    isDynamicRecord(model) &&
+    isIdentifier(model.provider) &&
+    isAgentModel(model.id) &&
+    isCyberAccessProgramList(model.cyberAccessPrograms) &&
+    hasDaybreakAccessProgram(model.cyberAccessPrograms)
+      ? [{ provider: model.provider, id: model.id, cyberAccessPrograms: model.cyberAccessPrograms }]
+      : [],
+  );
+}
+
+export function withCyberAccessPrograms<
+  Model extends { provider: string; id: string; cyberAccessPrograms?: CyberAccessProgram[] },
+>(models: Model[], cyberModels: AgentCyberAccessModel[]): Model[] {
+  const programs = new Map(
+    cyberModels.map((model) => [`${model.provider}\u0000${model.id}`, model.cyberAccessPrograms]),
+  );
+  return models.map((model) => {
+    const allowed = programs.get(`${model.provider}\u0000${model.id}`);
+    return allowed ? { ...model, cyberAccessPrograms: [...allowed] } : model;
   });
 }
 

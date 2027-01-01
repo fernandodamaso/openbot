@@ -1,8 +1,8 @@
 import {
   GLOBAL_SHORTCUT_STATUS,
   type GlobalShortcutStatus,
+  isLocalSpeechLanguage,
   isSelectionSpeechId,
-  isSpeechLanguage,
   isSpeechLevel,
   parseSelectionSpeechControls,
   SELECTION_POPUP_GROWTH,
@@ -69,7 +69,7 @@ export function decodeSelectionSpeech(value: unknown): SelectionSpeechRequest | 
   if (
     !isDynamicRecord(value) ||
     !isSelectionSpeechId(value.id) ||
-    (value.language !== null && !isSpeechLanguage(value.language)) ||
+    (value.language !== null && !isLocalSpeechLanguage(value.language)) ||
     typeof value.text !== "string" ||
     value.text.length > SELECTION_SPEECH_LIMIT ||
     !value.text.trim()

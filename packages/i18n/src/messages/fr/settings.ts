@@ -196,6 +196,9 @@ export const messages = {
   "settings.busyMessage.title": "Orienter les agents pendant leur travail",
   "settings.busyMessage.description":
     "Les nouveaux messages rejoignent le travail en cours de l’agent, pas la file. Avec les agents qui ne le permettent pas, ils attendent dans la file. Pendant que l’agent traite la demande d’un autre agent, votre message attend dans la file.",
+  "settings.agentAvatarStyle.description":
+    "Quand tous les agents ont le même style, les nouveaux agents commencent avec ce style. Les agents qui ont leur propre image la gardent.",
+  "settings.agentAvatarStyle.changed": "Style d’avatar changé en {style}",
   "settings.agentDefaults.title": "Valeurs par défaut",
   "settings.agentDefaults.description": "Les agents suivent ces valeurs, sauf si vous les modifiez pour un agent.",
   "settings.agentDefaults.value": "Par défaut : {value}",
@@ -308,8 +311,6 @@ export const messages = {
   "settings.permissions.title": "Autorisations",
   "settings.notifications.whatYouHear": "Ce qui vous est signalé",
   "settings.notifications.allDevices": "Tous mes appareils",
-  "settings.notifications.thisComputer": "Cet ordinateur",
-  "settings.notifications.thisBrowser": "Ce navigateur",
   "settings.notificationMatrix.muteOptions": "Options de sourdine pour {name}",
   "settings.notificationMatrix.levelsOf": "Notifications de {name}",
   "settings.notificationMatrix.levelAll": "Tout",
@@ -324,93 +325,76 @@ export const messages = {
   "settings.notificationMatrix.updateServer": "Mettez à jour OpenBot sur ce serveur pour choisir des agents",
   "settings.notificationMatrix.loading": "Chargement des agents…",
   "settings.notificationMatrix.loadFailed": "Impossible de charger les agents de ce serveur.",
-  "settings.notificationRules.defaultsDescription":
-    "Activez chaque type de notification que vous voulez. C'est le réglage par défaut pour tous les serveurs, agents et canaux.",
+  "settings.notifications.soundAndPreview": "Son et aperçu",
+  "settings.notificationRules.notifyAbout": "Me notifier pour",
+  "settings.notificationRules.notifyAboutDetail": "S’applique à tout, sur tous vos appareils.",
+  "settings.notificationRules.pausedDetail": "{state}. Rien n’arrive d’ici là.",
+  "settings.notificationRules.levelAllDetail": "Réponses, résultats, messages et quand un agent a besoin de moi",
+  "settings.notificationRules.levelNothingDetail": "Silence, sauf pour les exceptions ci-dessous",
+  "settings.notificationRules.chooseKinds": "Choisir les types",
+  "settings.notificationRules.chooseKindsDetail": "Activer ou désactiver chaque type de notification",
+  "settings.notificationRules.kindCount": "{on} types sur {total}",
+  "settings.notificationRules.exceptionsDescription":
+    "Seulement pour un serveur, un agent ou un canal qui doit être différent.",
+  "settings.notificationRules.removeFor": "Supprimer l’exception pour {name}",
+  "settings.notificationRules.searchTargets": "Rechercher serveurs, agents et canaux",
+  "settings.notificationRules.updateForPause":
+    "Mettez à jour OpenBot sur {servers}. D’ici là, ce choix n’y fonctionne pas entièrement.",
+  "settings.notificationRules.phoneTitle": "Téléphone et montre",
+  "settings.notificationRules.phoneDetail": "Réglez le son, l’aperçu et les activités en direct dans l’app mobile.",
+  "settings.notificationRules.phoneSend": "Envoyer à mon téléphone et ma montre",
+  "settings.notificationRules.phoneAlways": "Toujours",
+  "settings.notificationRules.phoneNever": "Jamais",
+  "settings.notificationRules.phoneAfterSeconds": {
+    one: "Après {count} seconde d’absence",
+    many: "Après {count} de secondes d’absence",
+    other: "Après {count} secondes d’absence",
+  },
+  "settings.notificationRules.phoneAfterMinutes": {
+    one: "Après {count} minute d’absence",
+    many: "Après {count} de minutes d’absence",
+    other: "Après {count} minutes d’absence",
+  },
+  "settings.notificationRules.phoneAwayDetail":
+    "Silencieux quand vous utilisez votre ordinateur. Ils reçoivent les notifications quand vous vous en éloignez.",
+  "settings.notificationRules.phoneAlwaysDetail": "En même temps que sur votre ordinateur.",
+  "settings.notificationRules.phoneNeverDetail": "Votre téléphone et votre montre restent silencieux.",
+  "settings.desktopNotifications.off": "Désactivées sur cet ordinateur.",
+  "settings.desktopNotifications.turnOn": "Activer",
+  "settings.notificationRules.showMore": { one: "Afficher {count} de plus", other: "Afficher {count} de plus" },
   "settings.notificationRules.groupNeedsMe": "Quand un agent a besoin de moi",
   "settings.notificationRules.groupUpdates": "Mises à jour",
-  "settings.notificationRules.groupAgents": "Agents",
   "settings.notificationRules.onlyMyAgents": "Mes agents seulement",
   "settings.notificationRules.onlyMyAgentsDetail":
     "Coupe les agents qu'un rôle donne seulement à d'autres membres. Cela coupe aussi leurs questions et validations.",
   "settings.notificationRules.kindInput": "Questions",
-  "settings.notificationRules.kindInputDetail": "Un agent vous pose une question et attend.",
   "settings.notificationRules.kindApproval": "Validations",
-  "settings.notificationRules.kindApprovalDetail": "Un agent attend que vous autorisiez une commande.",
   "settings.notificationRules.kindSignIn": "Connexions",
-  "settings.notificationRules.kindSignInDetail": "Un fournisseur ou un site vous demande de vous connecter.",
   "settings.notificationRules.kindBrowser": "Passages du navigateur",
-  "settings.notificationRules.kindBrowserDetail": "Un agent vous donne le navigateur pour une étape.",
   "settings.notificationRules.kindReply": "Réponses aux tâches",
-  "settings.notificationRules.kindReplyDetail": "Un agent termine une tâche et répond.",
   "settings.notificationRules.kindFailed": "Échecs",
-  "settings.notificationRules.kindFailedDetail": "Une tâche s'arrête à cause d'une erreur.",
   "settings.notificationRules.kindWorkflow": "Résultats de routines",
-  "settings.notificationRules.kindWorkflowDetail": "Une routine ou un workflow se termine.",
   "settings.notificationRules.kindChannel": "Messages de canal",
-  "settings.notificationRules.kindChannelDetail": "Un nouveau message dans un canal que vous avez rejoint.",
   "settings.notificationRules.kindThread": "Réponses de fil",
-  "settings.notificationRules.kindThreadDetail": "Une réponse dans un fil secondaire que vous suivez.",
   "settings.notificationRules.exceptions": "Exceptions",
-  "settings.notificationRules.exceptionsDescription":
-    "Serveurs, agents et canaux avec leurs propres notifications, appareils ou mode muet.",
-  "settings.notificationRules.editFor": "Modifier les notifications de {name}",
   "settings.notificationRules.addException": "Ajouter une exception",
-  "settings.notificationRules.wholeServer": "Tout le serveur",
   "settings.notificationRules.offline": "Hors ligne. Vous pourrez le modifier quand le serveur sera de retour.",
   "settings.notificationRules.loadFailed": "Impossible de charger les notifications de ce serveur.",
   "settings.notificationRules.unknownAgent": "Agent supprimé",
   "settings.notificationRules.unknownChannel": "Canal supprimé",
-  "settings.notificationRules.usesServer": "Suit {server} : {summary}",
   "settings.notificationRules.deviceOnly": "{device} uniquement",
   "settings.notificationRules.noDevices": "Aucun appareil",
-  "settings.notificationRules.betweenDevices": "Entre appareils",
-  "settings.notificationRules.phoneWhenAway": "Envoyer à mon téléphone seulement quand je suis absent",
-  "settings.notificationRules.phoneWhenAwayDetail":
-    "Quand vous utilisez OpenBot sur un ordinateur, votre téléphone et votre montre restent silencieux. Ils reçoivent la notification quand vous êtes absent.",
-  "settings.notificationRules.awayAfter": "Absent après",
-  "settings.notificationRules.awayAfterDetail": "Temps sans clavier ni souris sur l'ordinateur.",
-  "settings.notificationRules.awaySeconds": "{seconds} s",
-  "settings.notificationRules.awayMinutes": "{minutes} min",
   "settings.notificationRules.kindServer": "Serveur",
-  "settings.notificationRules.kindAgentOn": "Agent sur {server}",
-  "settings.notificationRules.kindChannelOn": "Canal sur {server}",
   "settings.notificationRules.notifications": "Notifications",
   "settings.notificationRules.levelsOf": "Notifications de {name}",
-  "settings.notificationRules.defaultFollows": "Par défaut, suit « Ce qui vous est signalé ».",
-  "settings.notificationRules.defaultUses": "Par défaut : suit {server} : {summary}.",
   "settings.notificationRules.useDefault": "Par défaut",
-  "settings.notificationRules.levelDefault": "Par défaut",
-  "settings.notificationRules.levelAll": "Tout",
-  "settings.notificationRules.levelNeedsMe": "Si besoin",
   "settings.notificationRules.levelNeedsMeDetail": "Questions, validations, connexions et passages du navigateur",
-  "settings.notificationRules.levelNothing": "Rien",
   "settings.notificationRules.levelCustom": "Personnalisé",
-  "settings.notificationRules.levelCustomDetail": "Choisir chaque type",
-  "settings.notificationRules.sendTo": "Envoyer à",
-  "settings.notificationRules.sendToServer": "Les appareils qui reçoivent les notifications de ce serveur.",
-  "settings.notificationRules.sendToAgent": "Les appareils qui reçoivent les notifications de cet agent.",
-  "settings.notificationRules.sendToChannel": "Les appareils qui reçoivent les notifications de ce canal.",
   "settings.notificationRules.deviceComputer": "Ordinateur",
-  "settings.notificationRules.deviceComputerDetail": "L'app de bureau et le navigateur",
   "settings.notificationRules.devicePhone": "Téléphone",
-  "settings.notificationRules.devicePhoneDetail": "L'app mobile et la montre",
-  "settings.notificationRules.mute": "Muet",
-  "settings.notificationRules.muteFor": "Rendre {name} muet",
-  "settings.notificationRules.muteServer":
-    "Le mode muet arrête un temps les autres notifications de ce serveur sur tous vos appareils. Les questions et validations vous arrivent toujours.",
-  "settings.notificationRules.muteAgent":
-    "Le mode muet arrête un temps les autres notifications de cet agent sur tous vos appareils. Les questions et validations vous arrivent toujours.",
-  "settings.notificationRules.muteChannel":
-    "Le mode muet arrête un temps les autres notifications de ce canal sur tous vos appareils. Les questions et validations vous arrivent toujours.",
-  "settings.notificationRules.muteOff": "Non",
-  "settings.notificationRules.muteUntilTomorrow": "Jusqu'à demain",
-  "settings.notificationRules.noteServer": "Les agents de ce serveur suivent ce choix s'ils n'ont pas le leur.",
-  "settings.notificationRules.noteAgent": "Aussi dans les réglages de l'agent.",
-  "settings.notificationRules.removeException": "Supprimer l'exception",
   "settings.notificationRules.olderServers":
     "Ces serveurs ont besoin d'une mise à jour d'OpenBot pour les choix ci-dessus.",
   "settings.desktopNotifications.title": "Notifications de bureau",
-  "settings.desktopNotifications.description": "Afficher une notification lorsqu’un agent a besoin de votre attention.",
   "settings.notificationPreview.title": "Afficher l’aperçu du message",
   "settings.notificationPreview.description":
     "Afficher dans les notifications le début de la réponse ou de la question de l’agent.",
@@ -579,8 +563,9 @@ export const messages = {
   "settings.glide.model.description":
     "Glide utilise un modèle du serveur actif. Vous n’avez pas besoin d’un agent de discussion.",
   "settings.glide.model.automatic": "Automatique",
-  "settings.glide.fastMode.title": "Mode rapide",
-  "settings.glide.fastMode.description": "Le modèle répond plus tôt et utilise davantage l'usage de votre forfait.",
+  "settings.glide.speed.title": "Vitesse",
+  "settings.glide.speed.description":
+    "Une vitesse plus élevée répond plus tôt et utilise davantage l'usage de votre forfait.",
   "settings.tab.wisper.title": "Wisper",
   "settings.tab.wisper.description": "Dictez du texte dans n'importe quelle app sur cet ordinateur avec un raccourci.",
   "settings.wisper.enable.title": "Activer Wisper",
@@ -1037,6 +1022,8 @@ export const messages = {
   "settings.voice.model.whisper.description": "Plus lent. Environ 100 langues, et vous pouvez fixer la langue parlée.",
   "settings.voice.model.cohere.description":
     "Plus lent. 14 langues. Vous fixez la langue parlée. Utilise environ 4 Go de mémoire.",
+  "settings.voice.model.cohereNano.description":
+    "Rapide. 14 langues. Vous fixez la langue parlée. Téléchargement plus léger que Cohere Transcribe.",
   "settings.voice.model.size": "Taille du téléchargement : {size}",
   "settings.voice.model.failed": "Le téléchargement s’est arrêté. Vérifiez la connexion et réessayez.",
   "settings.voice.model.progressLabel": "Téléchargement de {name}",
@@ -1055,7 +1042,7 @@ export const messages = {
   "settings.voice.language.englishOnly":
     "Bark reconnaît uniquement l’anglais. Pour fixer une langue, utilisez Whisper, Cohere ou ElevenLabs.",
   "settings.voice.language.parakeetEnglish":
-    "Parakeet Unified reconnaît uniquement l’anglais. Le choix automatique utilise Parakeet TDT ({automaticSize}). Le thaï utilise TinyASR ({thaiSize}). Le chinois et le cantonais utilisent Qwen3-ASR ({chineseSize}), qui détecte seul la langue. Les autres langues utilisent Whisper large-v3 turbo ({size}). Les deux n’affichent le texte qu’après l’arrêt.",
+    "Parakeet Unified reconnaît uniquement l’anglais. Le choix automatique utilise Parakeet Ultra ({automaticSize}). Le thaï utilise TinyASR ({thaiSize}). Le chinois et le cantonais utilisent Qwen3-ASR ({chineseSize}), qui détecte seul la langue. Les autres langues utilisent Whisper large-v3 turbo ({size}). Les deux n’affichent le texte qu’après l’arrêt.",
   "settings.voice.language.automatic": "Automatique",
   "settings.voice.smartTurn.title": "Smart Turn",
   "settings.voice.smartTurn.description":
@@ -1084,6 +1071,10 @@ export const messages = {
   "settings.voice.apiKey.removeFailed": "Impossible de supprimer la clé API. Réessayez.",
   "settings.voice.speech.section": "Réponses parlées",
   "settings.voice.speech.model.description": "Lit les réponses à voix haute sur cet ordinateur, en 31 langues.",
+  "settings.voice.speech.model.pokkaMini.description":
+    "Voix locale rapide en 14 langues, dont le chinois, le persan et l’arabe.",
+  "settings.voice.speech.model.pokka.description":
+    "Voix locale de meilleure qualité en 24 langues, dont le chinois, le cantonais, le persan et le thaï.",
   "settings.voice.speech.readReplies.title": "Lire les réponses à voix haute",
   "settings.voice.speech.readReplies.description":
     "Quand vous dictez un message, la réponse est lue à voix haute. Dictez à nouveau pour l’arrêter.",
@@ -1097,6 +1088,9 @@ export const messages = {
     "Les conversations vocales avec n’importe quel agent utilisent Gemini 4 Live avec votre clé d’API Gemini. Votre voix, vos demandes et les réponses de l’agent sont envoyées à Google.",
   "settings.voice.geminiLive.serverDescription":
     "Les conversations vocales avec n’importe quel agent utilisent Gemini 4 Live avec la clé d’API Gemini du serveur. Votre voix, vos demandes et les réponses de l’agent sont envoyées à Google.",
+  "settings.voice.layered.title": "Voix rapide",
+  "settings.voice.layered.description":
+    "Un modèle Claude, GPT ou Gemini rapide vous parle pendant que l'agent travaille. Vos paroles et les résultats de l'agent sont envoyés au fournisseur de ce modèle. Fonctionne avec les agents Claude, GPT et Gemini.",
   "settings.voice.speech.speed.title": "Vitesse",
   "settings.voice.speech.voice.title": "Voix",
   "settings.voice.speech.voice.description":
@@ -1134,13 +1128,13 @@ export const messages = {
   "settings.shortcuts.fixed.section": "Raccourcis fixes",
   "settings.shortcuts.command.readSelection": "Lire la sélection à voix haute",
   "settings.shortcuts.readSelection.description":
-    "Sélectionnez du texte dans une application et cliquez sur l’icône du haut-parleur. Le raccourci permet aussi de lancer ou d’arrêter la lecture. OpenBot télécharge Supertonic 3 (145 Mo) si nécessaire.",
+    "Sélectionnez du texte dans une application et cliquez sur l’icône du haut-parleur. Le raccourci permet aussi de lancer ou d’arrêter la lecture. OpenBot télécharge le modèle vocal si nécessaire.",
   "settings.shortcuts.readSelection.permission":
     "Autorisez OpenBot dans Réglages Système > Confidentialité et sécurité > Accessibilité.",
   "settings.shortcuts.readSelection.empty":
     "Sélectionnez du texte dans une application qui autorise l’accès à la sélection, puis réessayez.",
   "settings.shortcuts.readSelection.tooLong": "Sélectionnez au maximum 100 000 caractères à la fois.",
-  "settings.shortcuts.readSelection.unsupported": "Supertonic ne peut pas lire dans cette langue.",
+  "settings.shortcuts.readSelection.unsupported": "Le modèle vocal ne peut pas lire dans cette langue.",
   "settings.shortcuts.readSelection.failed": "Impossible de lire la sélection à voix haute.",
   "settings.shortcuts.command.newThread": "Nouveau fil",
   "settings.shortcuts.command.previousThread": "Fil précédent",
@@ -1216,6 +1210,29 @@ export const messages = {
     "Le plus rapide. Téléchargement léger par langue, pour 65 langues. Détecte la langue parlée automatiquement, ou vous pouvez en choisir une.",
   "settings.voice.model.parakeetUltra.description":
     "Moins d’erreurs que Parakeet TDT, dans les mêmes 25 langues européennes. Détecte seul la langue parlée.",
+  "settings.voice.model.upgrade.newerTitle": "Passer à {name}",
+  "settings.voice.model.upgrade.newerDescription": "Moins d’erreurs dans les mêmes 25 langues européennes ({size}).",
+  "settings.voice.model.upgrade.newerReadyDescription":
+    "Déjà sur cet ordinateur. Moins d’erreurs dans les mêmes 25 langues européennes.",
+  "settings.voice.model.upgrade.betterTitle": "Meilleure précision avec {name}",
+  "settings.voice.model.upgrade.betterDescription": "Beaucoup moins d’erreurs de dictée pour vos langues ({size}).",
+  "settings.voice.model.upgrade.betterReadyDescription":
+    "Déjà sur cet ordinateur. Beaucoup moins d’erreurs de dictée pour vos langues.",
+  "settings.voice.model.upgrade.unsupportedTitle": "Passer à {name} pour vos langues",
+  "settings.voice.model.upgrade.unsupportedDescription":
+    "Votre modèle actuel ne prend pas en charge toutes vos langues ({size}).",
+  "settings.voice.model.upgrade.unsupportedReadyDescription":
+    "Déjà sur cet ordinateur. Prend en charge toutes vos langues.",
+  "settings.voice.model.upgrade.retiredTitle": "Remplacer le modèle retiré par {name}",
+  "settings.voice.model.upgrade.retiredDescription":
+    "Votre modèle actuel est retiré. {name} fait moins d’erreurs ({size}).",
+  "settings.voice.model.upgrade.retiredReadyDescription": "Déjà sur cet ordinateur. Votre modèle actuel est retiré.",
+  "settings.voice.autoUpdate.title": "Mises à jour automatiques des modèles",
+  "settings.voice.autoUpdate.description":
+    "Télécharger et mettre à jour automatiquement les modèles de reconnaissance vocale et packs de langues recommandés lorsque vous utilisez la configuration par défaut.",
+  "settings.voice.speech.autoUpdate.title": "Mises à jour automatiques des modèles",
+  "settings.voice.speech.autoUpdate.description":
+    "Télécharger et mettre à jour automatiquement le modèle recommandé pour la voix de réponse lorsque vous utilisez la configuration par défaut.",
   "settings.voice.model.qwen.description":
     "Plus lent. 30 langues, aussi le chinois mélangé à l’anglais. Détecte seul la langue parlée.",
   "settings.voice.model.senseVoice.description": "Rapide. Chinois, cantonais, japonais, coréen et anglais.",

@@ -60,6 +60,11 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "このチャンネルを復元できませんでした。もう一度お試しください。",
   "mobile.channel.chat.fallbackName": "チャンネル",
   "mobile.channel.chat.deletedNotice": "削除したチャンネルです。プレビューのみです。",
+  "mobile.channel.threads.draftNote":
+    "最初のメッセージで新しいスレッドが始まります。{name} のメインチャットは変わりません。",
+  "mobile.channel.threads.archivedNotice": "アーカイブ済みのスレッドです。もう一度書くには復元してください。",
+  "mobile.channel.threads.empty": "スレッドはまだありません。+ をタップしてこのチャンネルでスレッドを始めましょう。",
+  "mobile.channel.threads.loadFailed": "このチャンネルのスレッドを読み込めませんでした。",
   "mobile.channel.chat.waitBusy": "待機中 - {name} は {channel} で作業しています",
   "mobile.channel.chat.waitFull": "待機中 - 実行中のタスクが終わると {name} が開始します",
   "mobile.channel.chat.waitPlace": "待機中 - 空きができると {name} が開始します。作業中: {working}",

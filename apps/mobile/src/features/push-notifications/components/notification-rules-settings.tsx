@@ -1,5 +1,6 @@
 import {
   type ChannelSummary,
+  NEEDS_ME_NOTIFICATION_KINDS,
   NOTIFICATION_AWAY_SECONDS,
   NOTIFICATION_SERVER_SCOPE_ID,
   type NotificationDefaults,
@@ -7,16 +8,21 @@ import {
   type NotificationRules,
   type NotificationScope,
 } from "@openbot/contracts/ipc";
-import type { MobileTextKey } from "@openbot/i18n/mobile";
 import {
+  changeNotificationException,
+  choiceForKinds,
   defaultNotificationDefaults,
   effectiveNotificationKinds,
+  kindsForLevel,
+  type NotificationChoice,
   newestNotificationDefaultsOf,
-  notificationException,
-  sameNotificationDefaults,
+  notificationExceptionShows,
+  notificationsPausedUntil,
+  notificationTargetOf,
+  serverHasNotificationDefaults,
   showsOnlyMyAgents,
 } from "@openbot/team-client/notification-rules";
-import { router } from "expo-router";
+import { router, useIsFocused } from "expo-router";
 import { Typography } from "heroui-native";
 import { useThemeColor } from "heroui-native/hooks";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -24,9 +30,15 @@ import { View } from "react-native";
 import { useUniwind } from "uniwind";
 import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
+import { useMinuteClock } from "@/features/dashboard/model/card-age";
 import {
+  CHOICE_HINT_KEYS,
+  CHOICE_KEYS,
   exceptionSummary,
+  kindCount,
+  NOTIFICATION_CHOICES,
   NotificationKindSections,
+  NotificationPauseRow,
   toggledKinds,
 } from "@/features/push-notifications/components/notification-rule-parts";
 import { ServerMuteRow } from "@/features/push-notifications/components/server-notification-settings";
@@ -53,18 +65,13 @@ import { haptics } from "@/shared/lib/haptics";
 import { isAndroid } from "@/shared/lib/platform";
 import type { SaveFailure } from "@/shared/lib/save-failure";
 import { useText } from "@/shared/lib/text";
-import { Plus } from "@/shared/ui/icons";
+import { Check, Plus } from "@/shared/ui/icons";
 
 const LEAD_SIZE = 32;
 const ADD_SEPARATOR = "\n";
 
-const AWAY_KEYS = {
-  30: "mobile.settings.notificationRules.away.seconds30",
-  60: "mobile.settings.notificationRules.away.minutes1",
-  120: "mobile.settings.notificationRules.away.minutes2",
-  300: "mobile.settings.notificationRules.away.minutes5",
-  600: "mobile.settings.notificationRules.away.minutes10",
-} as const satisfies Record<(typeof NOTIFICATION_AWAY_SECONDS)[number], MobileTextKey>;
+const PHONE_ALWAYS = "always";
+const PHONE_NEVER = "never";
 
 function exceptionEditorHref(serverId: string, scope: NotificationScope, id: string) {
   return { pathname: "/settings/notification-exception" as const, params: { serverId, scope, id } };
@@ -115,6 +122,8 @@ export function NotificationRulesSettings({ servers }: { servers: readonly Mobil
   const { t } = text;
   const { theme } = useUniwind();
   const dark = theme === "dark";
+  const accent = String(useThemeColor("accent"));
+  const [choosesKinds, setChoosesKinds] = useState(false);
   const { agents, canSetOnlyMyAgents } = useMobileWorkspace();
   const { loading, retry } = useNotificationRulesLoader(servers);
   const { writeDefaults, saveDefaults, saveException } = useNotificationRuleWrites();
@@ -132,6 +141,7 @@ export function NotificationRulesSettings({ servers }: { servers: readonly Mobil
         servers.map((server) => ({
           defaults: byServer[server.id]?.defaults,
           keepsOnlyMyAgents: canSetOnlyMyAgents(server.id),
+          keepsPause: byServer[server.id]?.pauses === true,
         })),
       ),
     [servers, byServer, canSetOnlyMyAgents],
@@ -147,10 +157,8 @@ export function NotificationRulesSettings({ servers }: { servers: readonly Mobil
     if (!newest) return;
     for (const server of writable) {
       const own = byServer[server.id]?.defaults;
-      if (!own || own.updatedAt >= newest.updatedAt) continue;
-      const sameOnlyMyAgents =
-        !canSetOnlyMyAgents(server.id) || Boolean(own.onlyMyAgents) === Boolean(newest.onlyMyAgents);
-      if (sameNotificationDefaults(own, newest) && sameOnlyMyAgents) continue;
+      const keeps = { onlyMyAgents: canSetOnlyMyAgents(server.id), pause: byServer[server.id]?.pauses === true };
+      if (!own || own.updatedAt > newest.updatedAt || serverHasNotificationDefaults(own, newest, keeps)) continue;
       const attempt = `${server.id}:${newest.updatedAt}`;
       if (syncTried.current.has(attempt)) continue;
       syncTried.current.add(attempt);
@@ -158,20 +166,68 @@ export function NotificationRulesSettings({ servers }: { servers: readonly Mobil
     }
   }, [newest, writable, byServer, writeDefaults, canSetOnlyMyAgents]);
 
-  function changeDefaults(change: Partial<Omit<NotificationDefaults, "updatedAt">>): void {
+  function writeNewDefaults(changed: NotificationDefaults): void {
     if (!editable) return;
     void haptics.selection();
-    const next = { ...defaults, ...change, updatedAt: Math.max(Date.now(), defaults.updatedAt + 1) };
+    const next = { ...changed, updatedAt: Math.max(Date.now(), defaults.updatedAt + 1) };
     saveDefaults(
       writable.map((server) => server.id),
       next,
     );
   }
 
+  function changeDefaults(change: Partial<Omit<NotificationDefaults, "updatedAt">>): void {
+    writeNewDefaults({ ...defaults, ...change });
+  }
+
+  function choose(choice: NotificationChoice): void {
+    if (choice === shownChoice) return;
+    setChoosesKinds(choice === "custom");
+    if (choice !== "custom") changeDefaults({ kinds: kindsForLevel(choice) });
+    else if (defaults.kinds.length === 0) changeDefaults({ kinds: [...NEEDS_ME_NOTIFICATION_KINDS] });
+    else void haptics.selection();
+  }
+
+  function pause(until: number | null): void {
+    const { pausedUntil: _ended, ...rest } = defaults;
+    writeNewDefaults(until === null ? rest : { ...rest, pausedUntil: until });
+  }
+
+  function choosePhone(value: string): void {
+    const { phoneOff: _off, ...rest } = defaults;
+    if (value === PHONE_NEVER) writeNewDefaults({ ...rest, phoneOff: true });
+    else if (value === PHONE_ALWAYS) writeNewDefaults({ ...rest, phoneOnlyWhenAway: false });
+    else writeNewDefaults({ ...rest, phoneOnlyWhenAway: true, awayAfterSeconds: Number(value) });
+  }
+
   const agentsById = useMemo(() => new Map(agents.map((agent) => [`${agent.serverId}:${agent.id}`, agent])), [agents]);
   const membersByServer = (serverId: string) =>
     new Map(agents.filter((agent) => agent.serverId === serverId).map((agent) => [agent.id, agent]));
-  const now = Date.now();
+  const now = useMinuteClock(useIsFocused());
+  const shownChoice = choosesKinds ? "custom" : choiceForKinds(defaults.kinds);
+  const canPause = writable.some((server) => byServer[server.id]?.pauses === true);
+  const pausedUntil = notificationsPausedUntil({ defaults }, now);
+  const withoutPause =
+    pausedUntil !== null || defaults.phoneOff ? writable.filter((server) => byServer[server.id]?.pauses !== true) : [];
+  const phone = defaults.phoneOff
+    ? PHONE_NEVER
+    : defaults.phoneOnlyWhenAway
+      ? String(defaults.awayAfterSeconds)
+      : PHONE_ALWAYS;
+  const phoneName = (value: string) => {
+    if (value === PHONE_ALWAYS) return t("mobile.settings.notificationRules.phoneAlways");
+    if (value === PHONE_NEVER) return t("mobile.settings.notificationRules.phoneNever");
+    const seconds = Number(value);
+    return seconds < 60
+      ? t("mobile.settings.notificationRules.phoneAfterSeconds", { count: seconds })
+      : t("mobile.settings.notificationRules.phoneAfterMinutes", { count: seconds / 60 });
+  };
+  const phoneDetail =
+    phone === PHONE_ALWAYS
+      ? t("mobile.settings.notificationRules.phoneAlwaysDetail")
+      : phone === PHONE_NEVER
+        ? t("mobile.settings.notificationRules.phoneNeverDetail")
+        : t("mobile.settings.notificationRules.phoneAwayDetail");
   const entries: ExceptionEntry[] = servers.flatMap((server) => {
     const rules = byServer[server.id];
     if (!rules) return [];
@@ -182,7 +238,8 @@ export function NotificationRulesSettings({ servers }: { servers: readonly Mobil
         : exception.scope === "agent"
           ? agents.findIndex((agent) => agent.serverId === server.id && agent.id === exception.id)
           : agents.length + serverChannels.findIndex((channel) => channel.id === exception.id);
-    return [...rules.exceptions]
+    return rules.exceptions
+      .filter((exception) => notificationExceptionShows(exception, now))
       .sort((left, right) => rank(left) - rank(right))
       .flatMap((exception): ExceptionEntry[] => {
         const key = `${server.id}:${exception.scope}:${exception.id}`;
@@ -204,22 +261,66 @@ export function NotificationRulesSettings({ servers }: { servers: readonly Mobil
     const rules = byServer[serverId];
     if (!rules) return;
     void haptics.selection();
-    const kinds = effectiveNotificationKinds(rules, {
-      agentId: scope === "agent" ? id : null,
-      channelId: scope === "channel" ? id : null,
-    });
-    saveException(serverId, notificationException(scope, id, "custom", kinds));
+    const kinds = effectiveNotificationKinds(rules, notificationTargetOf(scope, id));
+    saveException(
+      serverId,
+      changeNotificationException(rules, scope, id, {
+        level: kinds.length === 0 ? "all" : "nothing",
+        kinds: [],
+        mute: null,
+      }),
+    );
     router.push(exceptionEditorHref(serverId, scope, id));
   }
 
   return (
     <>
-      <NotificationKindSections
-        kinds={defaults.kinds}
-        disabled={!editable}
-        updatesFooter={t("mobile.settings.notificationRules.updatesFooter")}
-        onToggle={(kind, on) => changeDefaults({ kinds: toggledKinds(defaults.kinds, kind, on) })}
-      />
+      <SettingsSection
+        title={t("mobile.settings.notificationRules.notifyAbout")}
+        footer={
+          withoutPause.length > 0
+            ? t("mobile.settings.notificationRules.updateForPause", {
+                servers: text.format.list(withoutPause.map((server) => server.name)),
+              })
+            : t("mobile.settings.notificationRules.notifyAboutFooter")
+        }
+      >
+        {NOTIFICATION_CHOICES.map((choice) => {
+          const checked = shownChoice === choice;
+          return (
+            <SettingsRow
+              key={choice}
+              checked={checked}
+              disabled={!editable}
+              disclosure={false}
+              supportingText={
+                choice === "custom" && checked ? kindCount(defaults.kinds, text) : t(CHOICE_HINT_KEYS[choice])
+              }
+              trailing={checked ? <Check size={18} color={accent} /> : null}
+              onPress={() => choose(choice)}
+            >
+              <Typography.Paragraph>{t(CHOICE_KEYS[choice])}</Typography.Paragraph>
+            </SettingsRow>
+          );
+        })}
+      </SettingsSection>
+      {shownChoice === "custom" ? (
+        <NotificationKindSections
+          kinds={defaults.kinds}
+          disabled={!editable}
+          onToggle={(kind, on) => {
+            setChoosesKinds(true);
+            changeDefaults({ kinds: toggledKinds(defaults.kinds, kind, on) });
+          }}
+        />
+      ) : null}
+      {canPause || pausedUntil !== null ? (
+        <SettingsSection
+          footer={pausedUntil === null ? undefined : t("mobile.settings.notificationRules.pausedFooter")}
+        >
+          <NotificationPauseRow until={pausedUntil ?? undefined} enabled={editable} onChange={pause} />
+        </SettingsSection>
+      ) : null}
       {onlyMyAgentsShown ? (
         <SettingsSection
           title={t("mobile.settings.notificationRules.agents")}
@@ -236,13 +337,19 @@ export function NotificationRulesSettings({ servers }: { servers: readonly Mobil
           </SettingsRow>
         </SettingsSection>
       ) : null}
-      <SettingsSection title={t("mobile.settings.notificationRules.exceptionsTitle")}>
+      <SettingsSection
+        title={t("mobile.settings.notificationRules.exceptionsTitle")}
+        footer={t("mobile.settings.notificationRules.exceptionsFooter")}
+      >
         {entries.map((entry) => {
           const offline = entry.server.state !== "online";
-          const own = exceptionSummary(entry.exception, now, text);
+          const rules = byServer[entry.server.id];
+          const inherited = rules
+            ? effectiveNotificationKinds(rules, notificationTargetOf(entry.exception.scope, entry.exception.id))
+            : [];
           const summary = offline
             ? t("mobile.settings.notificationRules.offline")
-            : (own ?? t("mobile.settings.notificationRules.level.default"));
+            : exceptionSummary(entry.exception, inherited, now, text);
           return (
             <SettingsRow
               key={entry.key}
@@ -286,30 +393,24 @@ export function NotificationRulesSettings({ servers }: { servers: readonly Mobil
           onAdd={addException}
         />
       </SettingsSection>
-      <SettingsSection title={t("mobile.settings.notificationRules.devicesTitle")}>
-        <SettingsRow>
-          <SettingsSwitch
-            value={defaults.phoneOnlyWhenAway}
-            disabled={!editable}
-            label={t("mobile.settings.notificationRules.awayOnly")}
-            dark={dark}
-            onValueChange={(phoneOnlyWhenAway) => changeDefaults({ phoneOnlyWhenAway })}
-          />
-        </SettingsRow>
+      <SettingsSection title={t("mobile.settings.notificationRules.phoneTitle")} footer={phoneDetail}>
         <SettingsRow
-          disabled={!editable || !defaults.phoneOnlyWhenAway}
           trailing={
-            <SettingsPicker<number>
-              value={defaults.awayAfterSeconds}
-              options={NOTIFICATION_AWAY_SECONDS.map((seconds) => ({ value: seconds, label: t(AWAY_KEYS[seconds]) }))}
-              enabled={editable && defaults.phoneOnlyWhenAway}
+            <SettingsPicker<string>
+              value={phone}
+              options={[
+                PHONE_ALWAYS,
+                ...NOTIFICATION_AWAY_SECONDS.map(String),
+                ...(canPause || phone === PHONE_NEVER ? [PHONE_NEVER] : []),
+              ].map((value) => ({ value, label: phoneName(value) }))}
+              enabled={editable}
               dark={dark}
-              label={t("mobile.settings.notificationRules.awayAfter")}
-              onChange={(awayAfterSeconds) => changeDefaults({ awayAfterSeconds })}
+              label={t("mobile.settings.notificationRules.phoneSend")}
+              onChange={choosePhone}
             />
           }
         >
-          <Typography.Paragraph>{t("mobile.settings.notificationRules.awayAfter")}</Typography.Paragraph>
+          <Typography.Paragraph>{t("mobile.settings.notificationRules.phoneSend")}</Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>
       <PhoneMutes servers={servers} />
@@ -322,7 +423,7 @@ function PhoneMutes({ servers }: { servers: readonly MobileServer[] }) {
   const preference = usePushNotificationPreference();
   const liveActivities = useLiveActivitiesPreference();
   const [failure, setFailure] = useState<SaveFailure | null>(null);
-  const now = Date.now();
+  const now = useMinuteClock(useIsFocused());
   const muted = servers.filter((server) => mutedUntil(serverNotificationSetting(preference, server.id), now) !== null);
   if (muted.length === 0) return null;
   const enabled =
@@ -368,8 +469,11 @@ function AddExceptionMenu({
   const { t } = useText();
   const accent = String(useThemeColor("accent"));
   const label = t("mobile.settings.notificationRules.add");
+  const now = Date.now();
   const taken = (serverId: string, scope: NotificationScope, id: string) =>
-    byServer[serverId]?.exceptions.some((exception) => exception.scope === scope && exception.id === id) ?? true;
+    byServer[serverId]?.exceptions.some(
+      (exception) => exception.scope === scope && exception.id === id && notificationExceptionShows(exception, now),
+    ) ?? true;
   const actions = servers
     .map((server) => {
       const agentItems = [

@@ -47,13 +47,13 @@ export function createDesktopFollowUps() {
         if (event.type === "agent-access-changed") listener(serverId);
         if (event.type === "agents-changed") listener(serverId, event.type);
       }),
-    openMessage: async (serverId, agentId, messageId) => {
+    openMessage: async (serverId, message) => {
       const accountId = auth.signedInAccount()?.id ?? null;
       await showServer(serverId);
       if (activeServer()?.id !== serverId || accountId !== (auth.signedInAccount()?.id ?? null))
         throw new Error(t("error.agent.followUpsRead"));
       windowPage.showAgents();
-      setPendingMessageSelection({ serverId, accountId, agentId, messageId });
+      setPendingMessageSelection({ serverId, accountId, ...message });
     },
     openApps: async (serverId) => {
       await showServer(serverId);

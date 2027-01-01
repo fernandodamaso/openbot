@@ -18,6 +18,8 @@ export const messages = {
   "error.computerUse.changed": "หน้าต่างเป้าหมายเปลี่ยนไป โปรดบอกฉันว่าต้องทำอะไรต่อ",
   "error.computerUse.promptInTheWay": "ข้อความของ macOS บังตำแหน่งนั้นอยู่ โปรดตอบข้อความก่อน แล้วสั่งฉันอีกครั้ง",
   "error.computerUse.backgroundDrag": "ฉันหยุดแล้วเพราะการลากในหน้าต่างนี้ต้องเลื่อนตัวชี้ของคุณ",
+  "error.computerUse.protectedApp":
+    "ฉันควบคุม OpenBot ตัวจัดการรหัสผ่าน เทอร์มินัล หรือการตั้งค่าและเครื่องมือของระบบไม่ได้ โปรดทำขั้นตอนนี้ด้วยตนเอง",
   "error.computerUse.limit": "ฉันหยุดงานนี้ชั่วคราวแล้ว โปรดบอกให้ฉันทำต่อ",
   "error.computerUse.noDriver": "คอมพิวเตอร์เครื่องนี้ไม่มีไดรเวอร์ควบคุมคอมพิวเตอร์",
   "error.computerUse.socketPathTooLong":

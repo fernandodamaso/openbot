@@ -20,6 +20,7 @@ import {
   dynamicIslandCompactHeight,
   MCP_ELICITATION_DECISION_QUESTION_ID,
   promptQuestionDetail,
+  promptQuestionText,
   takesMoreChoices,
   takesTypedAnswer,
 } from "@openbot/contracts/ipc";
@@ -1358,7 +1359,10 @@ function QuestionContent(props: {
       ? `${props.serverId}:${props.item.agent.id}:${String(props.item.requestId)}:${question.id}`
       : undefined;
   };
-  const questionText = () => currentQuestion()?.question ?? props.item.detail ?? props.item.title;
+  const questionText = () => {
+    const question = currentQuestion();
+    return question ? promptQuestionText(question, sourceText) : (props.item.detail ?? props.item.title);
+  };
   const hasRoomForLongQuestion = () => {
     const question = currentQuestion();
     const optionRows = directAnswerAvailable() ? (question?.options?.length ?? 0) : 0;

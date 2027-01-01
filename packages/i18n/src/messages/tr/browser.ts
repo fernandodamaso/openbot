@@ -268,6 +268,7 @@ export const messages = {
   "browser.proxies.unknownComputer": "Bir üyenin bilgisayarı",
   "browser.proxies.useComputer": "Bilgisayarınızı kullan…",
   "browser.proxies.computerSummary": "{state} · {profiles}",
+  "browser.proxies.allAgents": "Tüm ajanlar",
   "browser.proxies.online": "Çevrim içi",
   "browser.proxies.offline": "Çevrim dışı",
   "browser.proxies.offlineBadge": "{name} çevrim dışı",

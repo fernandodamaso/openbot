@@ -920,13 +920,13 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
         );
         if (!isDynamicRecord(envelope) || !isNumber(envelope.status) || !Object.hasOwn(envelope, "body")) {
           return yield* new RemoteWorkflowError({
-            cause: new TeamWebRtcRequestError(502, "protocol_error", "The host returned an invalid response."),
+            cause: new TeamWebRtcAnswerInvalid(502, "protocol_error", "The host returned an invalid response."),
           });
         }
         const wire = conditionalWire(conditional, envelope.status, envelope.body ?? null, envelope.revision);
         if (!wire) {
           return yield* new RemoteWorkflowError({
-            cause: new TeamWebRtcRequestError(502, "protocol_error", "The host returned an invalid response."),
+            cause: new TeamWebRtcAnswerInvalid(502, "protocol_error", "The host returned an invalid response."),
           });
         }
         const fileRecord = isDynamicRecord(envelope.file) ? envelope.file : null;
@@ -935,7 +935,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
           Effect.mapError(
             () =>
               new RemoteWorkflowError({
-                cause: new TeamWebRtcRequestError(502, "protocol_error", "The host returned an invalid file."),
+                cause: new TeamWebRtcAnswerInvalid(502, "protocol_error", "The host returned an invalid file."),
               }),
           ),
         );
@@ -965,7 +965,7 @@ export class TeamWebRtcClientTransport extends EventEmitter<TeamWebRtcClientTran
               Effect.mapError(
                 () =>
                   new RemoteWorkflowError({
-                    cause: new TeamWebRtcRequestError(
+                    cause: new TeamWebRtcAnswerInvalid(
                       502,
                       "protocol_error",
                       "The host returned an invalid response body.",
@@ -2348,6 +2348,8 @@ export class TeamWebRtcRequestError extends Schema.TaggedError<TeamWebRtcRequest
     super({ status, code, message });
   }
 }
+
+export class TeamWebRtcAnswerInvalid extends TeamWebRtcRequestError {}
 
 class TeamWebRtcConnectError extends Schema.TaggedError<TeamWebRtcConnectError>()("TeamWebRtcConnectError", {
   code: Schema.String,

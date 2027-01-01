@@ -4,10 +4,14 @@ import {
   type FollowUpItem,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import {
+  earlierFollowUpMessage,
+  type FollowUpMessage,
   followUpCheckBack,
   followUpDueText,
   followUpInstant,
   followUpLocalDate,
+  followUpMessage,
+  followUpOrigin,
   followUpSnoozeText,
   snoozeChoices,
   snoozeLabel,
@@ -44,7 +48,7 @@ interface RowProps extends FollowUpRowControls {
   serverName: string;
   showServer: boolean;
   item: FollowUpItem;
-  openMessage: (agentId: string, messageId: string) => void;
+  openMessage: (message: FollowUpMessage) => void;
   date: (value: string) => string;
 }
 
@@ -133,7 +137,9 @@ export function FollowUpRow(props: RowProps) {
     setSection((active) => (active === name ? (name === "snooze" ? "details" : null) : name));
   const item = () => props.item;
   const open = () => item().state === "open";
-  const name = () => props.agents.find((agent) => agent.id === item().agentId)?.name;
+  const origin = () => followUpOrigin(item(), props.agents);
+  const source = () => followUpMessage(item());
+  const earlier = () => earlierFollowUpMessage(item());
   const action = (action: Extract<FollowUpChange, { kind: "item" }>["action"]) =>
     void props.change({ kind: "item", id: item().id, action });
   const title = () => (item().source === "github" ? sourceText(item().title) : item().title);
@@ -143,8 +149,8 @@ export function FollowUpRow(props: RowProps) {
   const toggleDetails = () => setSection(details() ? null : "details");
   const undo = () => void props.change({ kind: "undo", id: item().id, updatedAt: item().updatedAt });
   const openSource = () => {
-    const id = item().messageId;
-    if (id) props.openMessage(item().agentId, id);
+    const message = source();
+    if (message) props.openMessage(message);
   };
   const draft = () => section() === "draft";
   const draftStyle = () => (props.close ? "outline" : "link");
@@ -210,7 +216,7 @@ export function FollowUpRow(props: RowProps) {
               <Show
                 when={item().draft}
                 fallback={
-                  <Show when={!item().previous && item().messageId}>
+                  <Show when={!earlier() && source()}>
                     <Button variant="link" size="sm" onClick={openSource}>
                       {t("followUps.openChat")}
                     </Button>
@@ -219,7 +225,7 @@ export function FollowUpRow(props: RowProps) {
               >
                 {draftButton()}
               </Show>
-              <Show when={item().previous}>
+              <Show when={earlier()}>
                 <Button variant="ghost" size="sm" aria-expanded={aria(details())} onClick={toggleDetails}>
                   {t("followUps.why")}
                   <Show when={details()} fallback={<ChevronDown />}>
@@ -243,7 +249,7 @@ export function FollowUpRow(props: RowProps) {
                 </Show>
                 {doneButton()}
               </Show>
-              <Show when={!item().previous}>
+              <Show when={!earlier()}>
                 <IconButton
                   variant="ghost"
                   label={detailLabel()}
@@ -266,9 +272,9 @@ export function FollowUpRow(props: RowProps) {
                   <Show when={item().source === "email"} fallback={<MessageCircle aria-hidden="true" />}>
                     <Mail aria-hidden="true" />
                   </Show>
-                  <Show when={name()}>{(agent) => <bdi>{agent()}</bdi>}</Show>
+                  <Show when={origin()}>{(name) => <bdi>{name()}</bdi>}</Show>
                   <bdi>{props.serverName}</bdi>
-                  <Show when={item().messageId}>
+                  <Show when={source()}>
                     <Button variant="link" size="sm" onClick={openSource}>
                       {t("followUps.openChat")}
                     </Button>
@@ -283,34 +289,30 @@ export function FollowUpRow(props: RowProps) {
               )}
             </Show>
             <Show when={!props.close}>
-              <Show when={(open() || !item().previous) && reason() !== item().evidence}>
+              <Show when={(open() || !earlier()) && reason() !== item().evidence}>
                 <p dir="auto">{reason()}</p>
               </Show>
               <div class="follow-up-meta">
                 <Show when={item().source === "email"}>
                   <Mail aria-hidden="true" />
                 </Show>
-                <Show when={!item().previous}>
+                <Show when={!earlier()}>
                   <span>{t("followUps.source")}</span>
                 </Show>
                 <Show when={!props.showServer}>
                   <bdi>{props.serverName}</bdi>
                 </Show>
-                <Show when={name()}>{(agent) => <bdi>{agent()}</bdi>}</Show>
-                <Show when={!item().previous}>
+                <Show when={origin()}>{(name) => <bdi>{name()}</bdi>}</Show>
+                <Show when={!earlier()}>
                   <time datetime={item().sourceAt}>{props.date(item().sourceAt)}</time>
                 </Show>
                 <span>{t(topicLabel[item().topic])}</span>
               </div>
-              <Show when={item().previous}>
+              <Show when={earlier()}>
                 {(previous) => (
                   <>
                     <div class="follow-up-meta">
-                      <Button
-                        variant="link"
-                        size="sm"
-                        onClick={() => props.openMessage(item().agentId, previous().messageId)}
-                      >
+                      <Button variant="link" size="sm" onClick={() => props.openMessage(previous().message)}>
                         {t("followUps.earlier")}
                       </Button>
                       <time datetime={previous().sourceAt}>{props.date(previous().sourceAt)}</time>
@@ -333,14 +335,10 @@ export function FollowUpRow(props: RowProps) {
                   {reason()}
                 </p>
               </Show>
-              <Show when={item().previous}>
+              <Show when={earlier()}>
                 {(previous) => (
                   <div class="follow-up-meta">
-                    <Button
-                      variant="link"
-                      size="sm"
-                      onClick={() => props.openMessage(item().agentId, previous().messageId)}
-                    >
+                    <Button variant="link" size="sm" onClick={() => props.openMessage(previous().message)}>
                       {t("followUps.earlier")}
                     </Button>
                     <bdi>{previous().evidence}</bdi>
@@ -354,7 +352,7 @@ export function FollowUpRow(props: RowProps) {
                 {doneButton()}
                 <Show when={item().draft}>{draftButton()}</Show>
               </Show>
-              <Show when={!props.close && item().draft && !item().previous && item().messageId}>
+              <Show when={!props.close && item().draft && !earlier() && source()}>
                 <Button variant="link" size="sm" onClick={openSource}>
                   {t("followUps.openChat")}
                 </Button>

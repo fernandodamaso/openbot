@@ -106,6 +106,7 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "请等当前轮次和队列完成后，再压缩上下文。",
   "error.agent.waitBeforeDeleteHistory": "请等当前轮次和队列结束后再删除历史记录。",
   "error.agent.compactContextUnavailable": "该助手目前无法压缩上下文。",
+  "error.agent.endpointReloadWaits": "{provider} 将在运行中的任务结束后重启。请在那之后重试。",
   "error.agent.compactProviderUnavailable": "该助手的提供方目前无法使用。请刷新服务商，然后再次压缩上下文。",
   "error.agent.unknown": "未知智能体：{id}",
   "error.agent.onlyUserWidensSettings":
@@ -301,4 +302,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "子助手线程启动失败。",
   "error.agent.subagentDisconnected": "子助手提供方已断开连接。",
   "error.agent.subagentFailed": "子助手执行失败。",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} 无法在这台电脑上使用工具执行只读任务。请为子助手使用 ChatGPT 或 Claude 模型，不带工具启动它，或让助手自己完成任务。",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} 无法在这台电脑上使用工具执行只读任务。请为子助手使用 ChatGPT 或 Claude 模型，或让助手自己完成任务。",
+  "error.agent.subagentNoAnswer": "子助手结束时没有给出回答。它可能已经完成了部分工作。",
 } as const satisfies PartialTranslation<typeof source>;

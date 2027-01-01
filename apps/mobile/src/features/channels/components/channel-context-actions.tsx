@@ -1,6 +1,7 @@
 import { Typography } from "heroui-native";
 import { useEffect, useState } from "react";
-import { showFailureAlert } from "@/features/analytics/failure-reports";
+import { compactRefused } from "@/features/agents/model/compact-refusal";
+import { showFailureAlert, showWarningAlert } from "@/features/analytics/failure-reports";
 import { SettingsRow, SettingsSection } from "@/features/settings/components/settings-content";
 import { RowIcon } from "@/features/settings/components/settings-row-icon";
 import { haptics } from "@/shared/lib/haptics";
@@ -74,7 +75,9 @@ export function ChannelContextActions({
             : action === "compact"
               ? (["mobile.channel.compact.failed", "mobile.channel.compact.failedBody"] as const)
               : (["mobile.channel.deleteHistory.failed", "mobile.channel.deleteHistory.failedBody"] as const);
-        showFailureAlert(cause, "team", text.t(title), text.errorMessage(cause, text.t(body)));
+        const message = text.errorMessage(cause, text.t(body));
+        if (action === "compact" && compactRefused(cause)) showWarningAlert("team", text.t(title), message);
+        else showFailureAlert(cause, "team", text.t(title), message);
       })
       .finally(() => setRunning(null));
   }

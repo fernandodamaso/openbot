@@ -26,6 +26,12 @@ export function splitsSurrogatePair(text: string, index: number): boolean {
   return before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff;
 }
 
+export function cutWithSign(text: string, limit: number): string {
+  if (text.length <= limit) return text;
+  const end = limit - 1;
+  return `${text.slice(0, splitsSurrogatePair(text, end) ? end - 1 : end)}…`;
+}
+
 export function capHeadTailText(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
   const notice = (omitted: number) => `\n...[truncated ${omitted} chars]...\n`;

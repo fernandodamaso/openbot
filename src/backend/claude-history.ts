@@ -14,6 +14,7 @@ import { withoutClaudeTaskNotices } from "./claude-task-notice";
 import {
   CLAUDE_IMPORTED_NOTE_SUFFIX,
   CLAUDE_REASONING_SUFFIX,
+  claudeUpdateText,
   isClaudeCompactionSummary,
   isClaudeInterruptMarker,
   isClaudeLocalCommand,
@@ -1032,7 +1033,7 @@ async function emitTurnFragments(
           }))
         )
           break;
-        const note = withoutClaudeTaskNotices(messageThinking(message.message, true));
+        const note = claudeUpdateText(withoutClaudeTaskNotices(messageThinking(message.message, true)));
         if (
           note &&
           !(await addItem({

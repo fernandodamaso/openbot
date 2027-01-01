@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "recipeVersion": 1,
+  "repository": "https://github.com/bgub/pokka",
+  "commit": "2a3e42b859165804536a8299b20c634f89fbf79a",
+  "license": "Apache-2.0",
+  "licenseSha256": "b8d6188d3eb6135d92374df20b5e1821b768db79538ecc6b2a787ca582b925b4",
+  "libraries": {
+    "darwin-arm64": "libpokka.dylib",
+    "darwin-x64": "libpokka.dylib",
+    "win32-x64": "pokka.dll",
+    "linux-x64": "libpokka.so",
+    "linux-arm64": "libpokka.so"
+  },
+  "releaseArtifacts": {}
+}

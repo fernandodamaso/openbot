@@ -260,7 +260,7 @@ export const messages = {
   "vault.near.disconnectTitle": "ยกเลิกการเชื่อมต่อกระเป๋าคริปโตไหม",
   "vault.near.disconnectDescription":
     "เอเจนต์จะจ่ายเงินจากกระเป๋านี้ไม่ได้อีก และ OpenBot จะลืมกระเป๋านี้ เงินยังคงอยู่ในกระเป๋าบน NEAR Intents",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "ชำระ {amount} {symbol}",
   "vault.near.overLimit": "เกินขีดจำกัดรายวัน",
   "vault.near.approve": "อนุมัติ",
   "vault.near.reject": "ปฏิเสธ",

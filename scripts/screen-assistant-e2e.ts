@@ -3,6 +3,7 @@ import { EventEmitter, once } from "node:events";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { createServer, type Socket } from "node:net";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import { type AgentModelOption, SCREEN_ASSISTANT_QUEUE_LIMIT, type ScreenAssistantView } from "@openbot/contracts/ipc";
 import { type DynamicRecord, isDynamicRecord, isValueArray } from "@openbot/contracts/runtime-values";
 import { en, translateFor } from "@openbot/i18n";
@@ -16,6 +17,7 @@ import { RemoteComputerUse } from "../src/main/client-computer-use";
 import { CuaDriverActionTap } from "../src/main/cua-driver-action-tap";
 import { CuaDriverDaemonClient } from "../src/main/cua-driver-daemon-client";
 import { parseAnswerLine } from "../src/main/cua-driver-structured-text";
+import { DesktopShortcut } from "../src/main/desktop-shortcut";
 import { ScreenAssistant } from "../src/main/screen-assistant";
 import { bindButtons, overlappingButtons, screenButtons } from "../src/main/screen-assistant-buttons";
 import { ScreenAssistantDesktop } from "../src/main/screen-assistant-desktop";
@@ -49,7 +51,9 @@ let tiled: "beside" | "front" | null = null;
 const tile = { x: -1600, y: 0, width: 92, height: 1024 };
 let popoverInFront = false;
 let consentInFront = false;
-let inputRefused = false;
+const ownWindows = new Set<number>();
+const refusals: string[] = [];
+const STALE = "The element is stale.";
 const popover = { x: -1200, y: 20, width: 200, height: 100 };
 const consent = { x: -1200, y: 200, width: 200, height: 160 };
 const popoverPoint = { x: 312, y: 25 };
@@ -165,9 +169,9 @@ const daemon = createServer((socket) => {
           const shot = { window_id: args.window_id, screenshot_width: 1200 };
           state = received.some((call) => call.name === "click") ? { observation: { state: shot } } : shot;
         } else {
-          if (inputRefused) {
-            inputRefused = false;
-            socket.write(`${JSON.stringify({ ok: false, error: "The element is stale." })}\n`);
+          const refusal = refusals.shift();
+          if (refusal) {
+            socket.write(`${JSON.stringify({ ok: false, error: refusal })}\n`);
             continue;
           }
           if (permissionRequest) {
@@ -223,7 +227,7 @@ const desktop = new ScreenAssistantDesktop({
       openedPages.push(url);
     }),
   fromDesktop: (rect) => rect,
-  coveringWindows: () => new Set(),
+  coveringWindows: () => ownWindows,
 });
 const option = (provider: "codex" | "claude", id: string): AgentModelOption => ({
   provider,
@@ -907,10 +911,10 @@ async function checkEverydayCommands() {
   assert.equal(received.at(-1)?.args.ui_tree_revision, version);
   assert.equal(cursorLookups, lookedUp);
   assert.deepEqual(previews.slice(firstPreview), [{ x: 600, y: 531.25 }, null]);
-  inputRefused = true;
+  refusals.push(STALE);
   const staleAt = received.length;
   assert.deepEqual(await sentBy("Go back."), ["click 1"]);
-  assert.equal(inputRefused, false);
+  assert.equal(refusals.length, 0);
   assert.equal(received.length, staleAt + 1);
   permissionRequest = true;
   assert.equal((await turn("Go back.")).error, sourceText("error.computerUse.permissionRequest"));
@@ -918,12 +922,206 @@ async function checkEverydayCommands() {
   assert.equal(received.length, staleAt + 1);
   target.app_name = app;
   controls = [];
-  inputRefused = true;
+  refusals.push(STALE);
   const refusedAt = received.length;
   assert.equal((await turn("Undo.", { mode: "done", reply: "Nothing to undo." })).error, null);
   assert.match(requests.at(-1) ?? "", /computer did not accept the last step/u);
   assert.equal(received.length, refusedAt);
   checked("A stale button is read again and pressed one time. A refused command continues with the model.");
+}
+
+async function checkRefusals() {
+  const button = actions("Press the button", { kind: "click", x: 400, y: 220 });
+  const step = { ...button, mode: "continue", nextMs: 0 };
+  const done = { mode: "done", reply: "Ready." };
+  const covered = "the click was sent, and <hwnd 0x2f1a>, which the window did not open, is in front now";
+  const behind = "foreground_unavailable: the window is not foreground, so no input was sent";
+  const before = received.length;
+  const afterRefusal = async (reason: string, plan: DynamicRecord) => {
+    refusals.push(reason);
+    const result = await turn("Finish this form.", plan, done);
+    assert.equal(result.error, null, reason);
+    assert.equal(result.reply?.text, "Ready.");
+    assert.equal(refusals.length, 0);
+    assert.equal(received.length, before);
+    return requests.at(-1) ?? "";
+  };
+  const sent = await afterRefusal(covered, button);
+  assert.match(sent, /Glide sent the click of the last step/u);
+  assert.doesNotMatch(sent, /nothing reached the app|hwnd/u);
+  const older = await afterRefusal("the window was not foreground after the click", button);
+  assert.match(older, /Glide sent the click of the last step/u);
+  checked("A Windows click that was sent before another window came to the front is not reported as unsent");
+  const elevated = await afterRefusal(
+    "background_uipi_blocked: the system blocks input to a window of a higher integrity level",
+    button,
+  );
+  assert.match(elevated, /nothing reached the app.*administrator rights/u);
+  assert.doesNotMatch(elevated, /uipi|integrity level/u);
+  const typed = await afterRefusal(behind, actions("Write the name", { kind: "type", text: "Ada" }));
+  assert.match(typed, /nothing reached the app.*The window was not in front/u);
+  const unknown = await afterRefusal("The pipe has ended. Private document name", button);
+  assert.match(unknown, /may have reached the app/u);
+  assert.doesNotMatch(unknown, /Private document name/u);
+  const second = async (plan: DynamicRecord | null, reason: string, request: string) => {
+    const at = received.length;
+    events.once("action", () => refusals.push(reason));
+    const result = await turn(request, ...(plan ? [plan, done] : [done]));
+    assert.equal(result.error, null);
+    assert.equal(received.length, at + 1);
+    assert.equal(refusals.length, 0);
+    return requests.at(-1) ?? "";
+  };
+  const undo = await second(null, behind, "Undo twice.");
+  assert.match(undo, /after earlier inputs may have reached the app/u);
+  assert.doesNotMatch(undo, /nothing reached the app/u);
+  const form = actions("Write the name", { kind: "type", text: "Ada" }, { kind: "click", x: 400, y: 220 });
+  assert.match(
+    await second(form, covered, "Finish this form."),
+    /Glide sent the click of the last step.*do not re-type text/u,
+  );
+  const opened = await second(actions("Open Sketch", { kind: "launch", app: "Sketch" }), behind, "Show me the sketch.");
+  assert.doesNotMatch(opened, /nothing reached the app/u);
+  checked("The model gets the reason of a refused step in fixed words, and never the text of the driver");
+  const recovering = async (refused: number) => {
+    plans.push(...Array.from({ length: refused }, () => [step, step]).flat(), done);
+    const refuseNext = () => {
+      if (--remaining > 0) refusals.push(behind);
+    };
+    let remaining = refused;
+    refusals.push(behind);
+    events.on("action", refuseNext);
+    say("Finish this form.");
+    await idle();
+    events.off("action", refuseNext);
+    refusals.length = 0;
+    plans.length = 0;
+    return latest().error;
+  };
+  assert.equal(await recovering(4), null);
+  assert.ok(await recovering(8));
+  const stuckAt = requests.length;
+  refusals.push(behind, behind, behind);
+  const stuck = await rejectedTurn("Finish this form.", step);
+  assert.ok(stuck.error);
+  assert.equal(requests.length, stuckAt + 3);
+  assert.equal(refusals.length, 0);
+  checked("A good step gives Glide new tries after a refused step, with a limit for each request");
+}
+
+async function checkShortcutRepeats() {
+  const platform = process.platform;
+  const press = { ctrl: true, alt: false, shift: false, meta: false, code: "Space" };
+  const shortcutOn = (value: NodeJS.Platform, watchKeyDown: (code: string) => (() => boolean) | null) => {
+    Object.defineProperty(process, "platform", { value });
+    let fire = () => {};
+    let activations = 0;
+    const shortcut = new DesktopShortcut(
+      {
+        shortcuts: {
+          isRegistered: () => false,
+          register: (_accelerator, callback) => {
+            fire = callback;
+            return true;
+          },
+          unregister: () => {},
+        },
+        shortcutInUse: () => false,
+        watchKeyDown,
+      },
+      () => {
+        activations += 1;
+      },
+    );
+    assert.equal(shortcut.configure(press), "on");
+    return { shortcut, fire: () => fire(), count: () => activations };
+  };
+  try {
+    let down = true;
+    const windows = shortcutOn("win32", (code) => (code === "Space" ? () => down : null));
+    windows.fire();
+    await delay(400);
+    for (let repeat = 0; repeat < 5; repeat += 1) {
+      windows.fire();
+      await delay(33);
+    }
+    assert.equal(windows.count(), 1, "A held shortcut must count one time on Windows.");
+    down = false;
+    windows.fire();
+    await delay(60);
+    windows.fire();
+    assert.equal(windows.count(), 1, "Late repeats after the release must not count.");
+    await delay(250);
+    windows.fire();
+    assert.equal(windows.count(), 2, "A second press must count.");
+    await delay(400);
+    windows.fire();
+    assert.equal(windows.count(), 2, "A repeat must not count when Windows cannot read the key.");
+    await delay(400);
+    windows.fire();
+    assert.equal(windows.count(), 3, "A later press must count.");
+    windows.shortcut.destroy();
+
+    const linux = shortcutOn("linux", () => null);
+    linux.fire();
+    await delay(500);
+    for (let repeat = 0; repeat < 10; repeat += 1) {
+      linux.fire();
+      await delay(33);
+    }
+    assert.equal(linux.count(), 1, "A held shortcut must count one time on Linux.");
+    await delay(250);
+    linux.fire();
+    assert.equal(linux.count(), 2, "A second press must count on Linux.");
+    linux.shortcut.destroy();
+  } finally {
+    Object.defineProperty(process, "platform", { value: platform });
+  }
+  checked("a held shortcut opens Glide one time on Windows and Linux");
+}
+
+async function checkWaits() {
+  const frameBefore = fixedFrame;
+  const slow = {
+    ...actions("Open the results", { kind: "click", x: 400, y: 220 }),
+    mode: "continue",
+    nextMs: 2000,
+  };
+  const waitAfterInput = async (changeAfterMs: number | null, step: DynamicRecord = slow, banner = false) => {
+    fixedFrame = 30;
+    let sentAt = 0;
+    let askedAt = 0;
+    if (banner)
+      events.once("request", () => {
+        fixedFrame = 32;
+      });
+    events.once("action", () => {
+      if (changeAfterMs === 0) fixedFrame = 31;
+      else if (changeAfterMs !== null)
+        setTimeout(() => {
+          fixedFrame = 31;
+        }, changeAfterMs);
+      sentAt = performance.now();
+      events.once("request", () => {
+        askedAt = performance.now();
+      });
+    });
+    const result = await turn("Open the results and read them.", step, { mode: "done", reply: "Two results." });
+    assert.equal(result.error, null);
+    return askedAt - sentAt;
+  };
+  const early = await waitAfterInput(0);
+  assert.ok(early >= 350 && early < 1500, `${early} ms`);
+  const full = await waitAfterInput(null);
+  assert.ok(full >= 2000, `${full} ms`);
+  assert.match(requests.at(-1) ?? "", /looks exactly the same as before that input/u);
+  const late = await waitAfterInput(1000, slow, true);
+  assert.ok(late >= 1350, `${late} ms`);
+  assert.doesNotMatch(requests.at(-1) ?? "", /looks exactly the same/u);
+  await waitAfterInput(900, { ...slow, nextMs: 700 });
+  assert.doesNotMatch(requests.at(-1) ?? "", /looks exactly the same/u);
+  fixedFrame = frameBefore;
+  checked("Glide looks again when the screen is ready, and waits the full time when nothing changes");
 }
 
 async function checkDisplays() {
@@ -1121,12 +1319,74 @@ async function checkWindowSafety() {
     assert.equal(received.length, before);
   }
   checked("Unsafe plans send no input.");
+  const protectedApp = sourceText("error.computerUse.protectedApp");
+  for (const app of ["OpenBot", "1Password", "Terminal"])
+    for (const kind of ["launch", "focus"]) {
+      const named = await rejectedTurn("Open my agents.", actions("Open the app", { kind, app }));
+      assert.equal(named.error, protectedApp, `${kind} ${app}`);
+    }
+  ownWindows.add(100);
+  for (const action of [
+    { kind: "click", x: 400, y: 220 },
+    { kind: "key", name: "return" },
+    { kind: "type", text: "Hello" },
+  ]) {
+    const inOpenBot = await rejectedTurn("Open my agents.", actions("Open the agents", action));
+    assert.equal(inOpenBot.error, protectedApp, action.kind);
+  }
+  ownWindows.clear();
+  const shell = await rejectedTurn("Write it.", actions("Write text", { kind: "type", text: "shell:startup" }));
+  assert.equal(shell.error, sourceText("error.computerUse.assistantFailed"));
+  assert.equal(received.length, before);
+  checked("Glide says that it cannot control OpenBot and protected apps, and sends no input to them.");
+  const explained = await turn(
+    "Show me the disk space.",
+    actions("Open Terminal", { kind: "launch", app: "Terminal" }),
+    { mode: "done", reply: "Open Terminal and type df." },
+  );
+  assert.equal(explained.error, null);
+  assert.equal(explained.reply?.text, "Open Terminal and type df.");
+  assert.match(requests.at(-1) ?? "", /Glide sent no input\. Glide cannot control OpenBot/u);
+  const untyped = await turn("Write it.", actions("Write text", { kind: "type", text: "shell:startup" }), {
+    mode: "done",
+    reply: "Please type this yourself.",
+  });
+  assert.equal(untyped.error, null);
+  assert.match(requests.at(-1) ?? "", /Glide does not type passwords/u);
+  assert.equal(received.length, before);
+  checked("Glide explains a step that it cannot do after one more look, and sends no input.");
+  ownWindows.add(100);
+  const guided = await turn("Where do I add an agent?", { mode: "done", reply: "Click New agent." });
+  assert.equal(guided.error, null);
+  assert.match(requests.at(-1) ?? "", /The front app is protected/u);
+  ownWindows.clear();
+  await turn("Where do I add a shape?", { mode: "done", reply: "Click Shapes." });
+  assert.doesNotMatch(requests.at(-1) ?? "", /The front app is protected/u);
+  checked("The model knows when it cannot control the front app.");
 }
 
 async function checkApprovals() {
   const ask = await turn("Address the message to Alex.", { mode: "ask", reply: "Which Alex?" });
   assert.equal(ask.reply?.text, "Which Alex?");
   let before = received.length;
+  const mixedSend = {
+    mode: "continue",
+    summary: "Send the message",
+    actions: [
+      { kind: "click", x: 120, y: 120 },
+      { kind: "key", name: "return" },
+    ],
+  };
+  const notPossible = await turn("Send the message.", mixedSend, mixedSend, mixedSend, {
+    mode: "done",
+    reply: "The message is ready. Please press Send.",
+  });
+  assert.equal(notPossible.error, null);
+  assert.equal(notPossible.confirmation, null);
+  assert.equal(notPossible.reply?.text, "The message is ready. Please press Send.");
+  assert.match(requests.at(-1) ?? "", /an approval needs one final action/u);
+  assert.equal(received.length, before);
+  checked("Glide asks the user to do the final step when it cannot ask for an approval.");
   const pending = await turn("The first one. Send it.", send);
   assert.ok(pending.confirmation);
   assert.match(requests.at(-1) ?? "", /Which Alex/u);
@@ -1934,6 +2194,9 @@ try {
   await run(tap.listen({ upstream: address("daemon"), tap: address("tap"), agentAddress: () => address("assistant") }));
   await checkOverlay();
   await checkDriver();
+  await checkRefusals();
+  await checkWaits();
+  await checkShortcutRepeats();
   await checkDisplays();
   await checkWindowSafety();
   await checkApprovals();

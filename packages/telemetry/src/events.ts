@@ -90,7 +90,7 @@ const decodeFailureProperties = Schema.decodeUnknownOption(FailureProperties);
 const decodeReport = Schema.decodeUnknownOption(Report);
 
 export const ANALYTICS_GENERATIONS = {
-  desktop_host: 36,
+  desktop_host: 38,
   desktop: 21,
   web: 8,
   mobile: 10,

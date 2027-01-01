@@ -10,7 +10,7 @@ import { BloubAvatar } from "@/features/agents/components/bloub-avatar";
 import { useBrowserFeature } from "@/features/browser/components/use-browser-feature";
 import { ChannelAvatar } from "@/features/channels/components/channel-avatar";
 import { ChatGlassIconButton } from "@/features/chat/components/chat-glass-icon-button";
-import type { ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
+import type { ChatThreadActions, ChatThreadMenu } from "@/features/chat/components/chat-thread-menu";
 import { useMessagePinsEnabled } from "@/features/chat/components/use-message-pins";
 import { useSplitDetailRoot } from "@/features/chat/components/use-split-detail-root";
 import { useMobileWorkspaceSelector } from "@/features/workspace/context/mobile-workspace-context";
@@ -47,6 +47,7 @@ interface ChatHeaderProps {
   kicker?: string;
   actionsMenu?: { label: string; actions: MenuAction[]; onPressAction: (id: string) => void } | null;
   threadMenu?: ChatThreadMenu;
+  threadActions?: ChatThreadActions;
   deleteAction?: { label: string; disabled: boolean; onPress: () => void };
 }
 
@@ -64,6 +65,7 @@ export const ChatHeader = memo(function ChatHeader({
   kicker,
   actionsMenu,
   threadMenu,
+  threadActions,
   deleteAction,
 }: ChatHeaderProps) {
   const { t } = useText();
@@ -97,7 +99,7 @@ export const ChatHeader = memo(function ChatHeader({
     () =>
       target.kind === "channel"
         ? {
-            id: target.id,
+            id: target.parentId ?? target.id,
             members: target.members.map((member) => ({ agentId: member.id })),
             icon: target.icon,
             imageUrl: target.imageUrl,
@@ -221,6 +223,7 @@ export const ChatHeader = memo(function ChatHeader({
     ...(sideQuestionShown
       ? [{ id: "side-question-section", title: "", displayInline: true, subactions: [sideQuestionAction] }]
       : []),
+    ...(threadActions?.actions ?? []),
     ...(attention ? [{ id: "attention-section", title: "", displayInline: true, subactions: [attentionAction] }] : []),
   ];
   const onMoreAction = (id: string) => {
@@ -228,6 +231,7 @@ export const ChatHeader = memo(function ChatHeader({
     else if (id === "browser") openBrowser();
     else if (id === "pins") openPins();
     else if (id === "side-question") openSideQuestion();
+    else threadActions?.onPressAction(id);
   };
   const moreLabel = attention ? t("mobile.chat.header.moreAttention") : t("mobile.chat.header.more");
   const moreHidden = moreActions.length === 0;

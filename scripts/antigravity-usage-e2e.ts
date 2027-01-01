@@ -13,7 +13,8 @@ import {
 } from "@openbot/contracts/ipc";
 import { teeLogLines } from "@openbot/logging";
 import { planLimitRows, spentUsageWindow } from "@openbot/team-client/plan-limits";
-import { normalizeAccountUsage, UsageReadFailed } from "../src/backend/agent/account-usage";
+import { normalizeAccountUsage, readFailedUsageLimit, UsageReadFailed } from "../src/backend/agent/account-usage";
+import { usageToolPayload } from "../src/backend/agent/usage-tool";
 import type { AgentClient } from "../src/backend/agent-client";
 import { type AgentCliInfo, resolveAntigravityCli } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
@@ -37,6 +38,17 @@ const PROMPTED = "prompted@example.com";
 const CLAUDE_ONLY = "claude-only@example.com";
 const ARGON_ONLY = "argon-only@example.com";
 const UNVERIFIED = "unverified@example.com";
+const INELIGIBLE = {
+  offline: {
+    email: "offline@example.com",
+    answer: 'Eligibility check failed: Post "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist": EOF',
+  },
+  location: {
+    email: "location@example.com",
+    answer:
+      "Eligibility check failed: Your current account is not eligible, because it is not currently available in your location.",
+  },
+};
 const VERIFY_LINK_TOKEN = "fake-one-time-token";
 const USAGE_COMMAND = "usage-command@example.com";
 const SAVED_KEY = "fake-gemini-key";
@@ -214,6 +226,10 @@ if (process.argv[2] === "-p" || process.argv[2] === "usage") {
     process.stderr.write("https://accounts.google.com/v3/signin/continue?plt=${VERIFY_LINK_TOKEN}" + NL);
     if (command) process.exit(1);
     setInterval(() => {}, 1000);
+  } else if (typeof answer === "string" && answer.startsWith("Eligibility check failed")) {
+    process.stderr.write("Error: " + answer + NL);
+    if (command) process.exit(1);
+    setInterval(() => {}, 1000);
   } else if (command && (answer === undefined || answer === "signin")) {
     process.stderr.write("Error: Please sign in to view account usage. Launch the CLI without arguments to sign in." + NL);
     process.exit(1);
@@ -307,6 +323,11 @@ interface Report {
   prompted?: UsageCase & { later: UsageCase };
   unverified?: UsageCase & { logged: boolean };
   unverifiedOldCli?: UsageCase;
+  ineligible?: UsageCase[];
+  failedRows?: Record<
+    "verify" | "other",
+    { row: string | null; tool: ReturnType<typeof usageToolPayload>["accounts"][number] | undefined }
+  >;
   signedOutCommand?: UsageCase;
   unifiedOnly?: UsageCase;
   unifiedOverLegacy?: UsageCase;
@@ -333,6 +354,7 @@ await writeFile(
     [SIGNED_OUT]: "signin",
     [PROMPTED]: "prompt",
     [UNVERIFIED]: "verify",
+    ...Object.fromEntries(Object.values(INELIGIBLE).map(({ email, answer }) => [email, answer])),
     [USAGE_COMMAND]: RECORDED_USAGE_COMMAND_1_5_22,
   }),
 );
@@ -695,6 +717,44 @@ try {
   assertNoReading(report.unverifiedOldCli, 1);
   assert.equal(report.unverifiedOldCli.readings[0]?.failedReason, "accountVerification");
   assert.ok(report.unverifiedOldCli.elapsedMs < 10_000, "a verification prompt stops /usage at once");
+
+  report.ineligible = [];
+  for (const [name, { email }] of Object.entries(INELIGIBLE))
+    for (const version of [cli, commandCli]) {
+      const label = `${name} eligibility failure, CLI ${version.version}`;
+      process.env.GEMINI_HOME = (await signedInHome(`${name}-${version.version}-gemini`, email)).home;
+      const ineligible = await readUsage(version, label, [null]);
+      report.ineligible.push(ineligible);
+      assertNoReading(ineligible, 1);
+      assert.equal(ineligible.readings[0]?.failedReason, "other", `${label} is not a verification request`);
+      assert.ok(ineligible.elapsedMs < 10_000, `${label} stops the command at once`);
+    }
+
+  const failedRow = (reason: "accountVerification" | null) => {
+    const usage = { limits: [readFailedUsageLimit("antigravity", { reason, readCause: null })] };
+    const [tool] = usageToolPayload({
+      usage,
+      statuses: [],
+      reader: { provider: "antigravity" },
+      onlyAccountsOf: null,
+    }).accounts;
+    return { row: planLimitRows(usage)[0]?.readFailedReason ?? null, tool };
+  };
+  report.failedRows = { verify: failedRow("accountVerification"), other: failedRow(null) };
+  assert.equal(report.failedRows.verify.row, "accountVerification", "the phone row keeps the verification reason");
+  assert.deepEqual(
+    report.failedRows.verify.tool,
+    {
+      provider: "antigravity",
+      providerAccountId: "default",
+      yours: true,
+      unavailable: "readFailed",
+      reason: "accountVerification",
+    },
+    "read_usage says that Google must verify the account",
+  );
+  assert.equal(report.failedRows.other.row, null);
+  assert.ok(!("reason" in (report.failedRows.other.tool ?? {})), "read_usage gives no reason for another failure");
 
   process.env.GEMINI_HOME = (await signedInHome("signed-out-command-gemini", SIGNED_OUT)).home;
   report.signedOutCommand = await readUsage(commandCli, "signed out, CLI 1.5.22", [null]);

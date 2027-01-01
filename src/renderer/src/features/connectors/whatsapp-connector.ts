@@ -304,6 +304,9 @@ export function createWhatsAppConnector(
         get noticeLanguageUz() {
           return overview()?.noticeLanguageUz === true;
         },
+        get noticeLanguageCs() {
+          return overview()?.noticeLanguageCs === true;
+        },
         get accounts() {
           return overview()?.accounts ?? [];
         },

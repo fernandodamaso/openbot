@@ -45,6 +45,27 @@ function outboxList(path: string) {
   };
 }
 
+export async function storeAttachment(directory: string, file: ChatAttachment): Promise<OutboxFile> {
+  await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+  const fileName = randomFileName(file.name, "bin");
+  const target = `${directory}${fileName}`;
+  try {
+    if (file.file) await FileSystem.copyAsync({ from: file.file.ref, to: target });
+    else await FileSystem.writeAsStringAsync(target, file.base64, { encoding: FileSystem.EncodingType.Base64 });
+  } catch (error) {
+    await FileSystem.deleteAsync(target, { idempotent: true }).catch(() => undefined);
+    throw error;
+  }
+  return {
+    id: file.id,
+    name: file.name,
+    mimeType: file.mimeType,
+    size: file.size,
+    fileName,
+    ...(file.dimensions ? { dimensions: file.dimensions } : {}),
+  };
+}
+
 export function createOutboxFiles(scope: string): OutboxStorage | null {
   if (!FileSystem.documentDirectory) return null;
   const root = `${FileSystem.documentDirectory}outbox/${encodeURIComponent(scope)}/`;
@@ -75,25 +96,8 @@ export function createOutboxFiles(scope: string): OutboxStorage | null {
       await large.keepUnreadable();
     },
     writeFiles: async (clientMessageId, files: readonly ChatAttachment[]) => {
-      const directory = filesOf(clientMessageId);
-      await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
       const stored: OutboxFile[] = [];
-      for (const file of files) {
-        const fileName = randomFileName(file.name, "bin");
-        if (file.file) await FileSystem.copyAsync({ from: file.file.ref, to: `${directory}${fileName}` });
-        else
-          await FileSystem.writeAsStringAsync(`${directory}${fileName}`, file.base64, {
-            encoding: FileSystem.EncodingType.Base64,
-          });
-        stored.push({
-          id: file.id,
-          name: file.name,
-          mimeType: file.mimeType,
-          size: file.size,
-          fileName,
-          ...(file.dimensions ? { dimensions: file.dimensions } : {}),
-        });
-      }
+      for (const file of files) stored.push(await storeAttachment(filesOf(clientMessageId), file));
       return stored;
     },
     readFile: (clientMessageId, file) =>

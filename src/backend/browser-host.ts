@@ -57,6 +57,7 @@ import {
   Menu,
   type NativeImage,
   nativeImage,
+  type OnCompletedListenerDetails,
   type OnHeadersReceivedListenerDetails,
   type Rectangle,
   type Session,
@@ -85,6 +86,7 @@ import {
   SUBMIT_BUTTON_WAIT_MS,
 } from "./browser-cdp";
 import { CardValueScrub } from "./browser-cdp-snapshot";
+import type { BrowserConnection } from "./browser-challenge";
 import { refuseCookieBanners, stopCookieBanners } from "./browser-consent";
 import { BrowserControlSessions } from "./browser-control-sessions";
 import { browserViewCursor } from "./browser-cursor";
@@ -152,6 +154,7 @@ import {
   type RelayExit,
   type RelayExitFailure,
   type RelaySiteRefusal,
+  serverFallbackExit,
   socksExit,
 } from "./browser-profiles/browser-proxy-relay";
 import type { BrowserProxyConnection } from "./browser-profiles/browser-proxy-store";
@@ -203,6 +206,7 @@ import {
   BrowserDialogTurn,
   type BrowserFillFieldsResult,
   BrowserSiteMemories,
+  BrowserTabConnection,
   BrowserToolHold,
   BrowserToolQueueWait,
   BrowserUserControlHeld,
@@ -246,7 +250,7 @@ import {
   parseBrowserToolArguments,
   parseBrowserToolCall,
 } from "./browser-tools";
-import { pageHoldsUnsentText, watchUserEdits } from "./browser-unsent-text";
+import { pageHoldsUnsentText, releaseSentText, watchUserEdits } from "./browser-unsent-text";
 import { coalescedPasses } from "./coalesced-passes";
 import { downloadFileName, uniqueDownloadPath } from "./download-path";
 import { runCauseEffect } from "./effect-boundary";
@@ -509,8 +513,15 @@ function proxyRules(proxy: Extract<BrowserProxyConnection, { kind: "address" }>)
   return `${proxy.scheme}://${proxy.host}:${proxy.port}`;
 }
 
+function sentThroughEveryProfileComputer(proxy: BrowserProxyConnection | null): boolean {
+  return proxy?.kind === "computer" && proxy.everyProfile === true;
+}
+
+type ComputerProxy = Extract<BrowserProxyConnection, { kind: "computer" }>;
+
 interface AppliedProxy {
   key: string;
+  tabSession: BrowserTabSession | undefined;
   proxy: BrowserProxyConnection | null;
   signIn: { host: string; port: number; username: string; password: string } | null;
   relay: BrowserProxyRelay | null;
@@ -745,6 +756,20 @@ function tabStorageOrigins(tab: BrowserHostTab): Set<string> {
   );
 }
 
+function confirmsSave({ method, statusCode, responseHeaders }: OnCompletedListenerDetails): boolean {
+  const names = new Set(Object.keys(responseHeaders ?? {}).map((name) => name.toLowerCase()));
+  if (names.has("precognition") || names.has("precognition-success")) return false;
+  if (statusCode === 201) return names.has("location");
+  return (statusCode === 204 || statusCode === 205) && (method === "PUT" || method === "PATCH");
+}
+
+function ownSiteRequest(tab: BrowserHostTab, url: string): boolean {
+  if (tab.contents.isDestroyed()) return false;
+  const page = webPageOrigin(tab.contents.getURL());
+  const target = webPageOrigin(url);
+  return page !== null && target !== null && originSite(page) === originSite(target);
+}
+
 function originSite(origin: string): string {
   const { protocol, hostname } = new URL(origin);
   return `${protocol}//${getDomain(hostname, { allowPrivateDomains: true }) ?? hostname}`;
@@ -872,6 +897,8 @@ export class BrowserHost {
   readonly #agentChat: (threadId: string) => BrowserAgentChat | null;
   readonly #profileProxy: (profileId: string) => BrowserProxyConnection | null;
   readonly #onProxyStatusChanged: () => void;
+  readonly #everyProfileComputer: () => ComputerProxy | null;
+  readonly #serverHost: boolean;
   readonly #computerExit: (memberId: string) => RelayExit;
   readonly #computerOnline: (memberId: string) => boolean;
   readonly #computerName: (memberId: string) => string | null;
@@ -1014,6 +1041,8 @@ export class BrowserHost {
       agentChat?: (threadId: string) => BrowserAgentChat | null;
       profileProxy?: (profileId: string) => BrowserProxyConnection | null;
       onProxyStatusChanged?: () => void;
+      everyProfileComputer?: () => ComputerProxy | null;
+      serverHost?: boolean;
       computerExit?: (memberId: string) => RelayExit;
       computerOnline?: (memberId: string) => boolean;
       computerName?: (memberId: string) => string | null;
@@ -1075,6 +1104,8 @@ export class BrowserHost {
     this.#agentChat = options.agentChat ?? (() => null);
     this.#profileProxy = options.profileProxy ?? (() => null);
     this.#onProxyStatusChanged = options.onProxyStatusChanged ?? (() => {});
+    this.#everyProfileComputer = options.everyProfileComputer ?? (() => null);
+    this.#serverHost = options.serverHost ?? false;
     this.#computerExit = options.computerExit ?? (() => () => Promise.reject(new Error("No computer exit")));
     this.#computerOnline = options.computerOnline ?? (() => true);
     this.#computerName = options.computerName ?? (() => null);
@@ -1230,7 +1261,7 @@ export class BrowserHost {
           yield* this.#persistState().pipe(Effect.ignore);
           return yield* browserFailure(new Error(sourceText("error.backend.browserProfileMissing")));
         }
-        yield* this.#applyProfileProxy(dormant.tabSession).pipe(
+        yield* this.#applySessionProxy(dormant.tabSession).pipe(
           Effect.timeoutOrElse({
             duration: PROFILE_PROXY_TIMEOUT_MS,
             orElse: () => Effect.fail(pageLoadFailure(navigationTimeoutBeforeCommit())),
@@ -2107,12 +2138,13 @@ export class BrowserHost {
     }
     const normalizedUrl = yield* browserSync(() => normalizeBrowserUrl(url));
     const tabSession = privateSession || !ownerAgentId ? undefined : yield* this.#agentTabSession(ownerAgentId);
-    yield* this.#applyProfileProxy(tabSession).pipe(
-      Effect.timeoutOrElse({
-        duration: PROFILE_PROXY_TIMEOUT_MS,
-        orElse: () => Effect.fail(pageLoadFailure(navigationTimeoutBeforeCommit())),
-      }),
-    );
+    if (!privateSession)
+      yield* this.#applySessionProxy(tabSession).pipe(
+        Effect.timeoutOrElse({
+          duration: PROFILE_PROXY_TIMEOUT_MS,
+          orElse: () => Effect.fail(pageLoadFailure(navigationTimeoutBeforeCommit())),
+        }),
+      );
     if (!this.#hasTabCapacity(ownerThreadId, ownerAgentId))
       yield* this.#makeRoom(ownerThreadId, ownerAgentId, openedBy);
     if (!this.#hasTabCapacity(ownerThreadId, ownerAgentId)) {
@@ -4844,7 +4876,7 @@ export class BrowserHost {
                 ),
           currentUrl: () => {
             const tab = this.#tabs.get(tabId);
-            return tab ? tab.engine.scrubText(currentTabUrl(tab)) : undefined;
+            return tab && !tab.contents.isDestroyed() ? tab.engine.scrubText(currentTabUrl(tab)) : undefined;
           },
         });
         const crashKept = run.status === "page_crashed" && this.#tabs.get(tabId)?.pendingRestore === undefined;
@@ -4885,7 +4917,7 @@ export class BrowserHost {
               ...boundedScriptValue(result.value),
               ...(result.error === undefined ? {} : { error: redactText(result.error) }),
               ...(snapshotError === undefined ? {} : { snapshotError }),
-              ...(tab ? { url: tab.engine.scrubText(currentTabUrl(tab)) } : {}),
+              ...(tab && !tab.contents.isDestroyed() ? { url: tab.engine.scrubText(currentTabUrl(tab)) } : {}),
               ...(snapshot ? { snapshot } : {}),
             }),
             success: result.status === "completed",
@@ -4991,6 +5023,9 @@ export class BrowserHost {
         Effect.provideService(BrowserToolQueueWait, TOOL_QUEUE_WAIT_MS),
         Effect.provideService(BrowserDialogTurn, { threadId: params.threadId, turnId: params.turnId }),
         Effect.provideService(BrowserSiteMemories, this.#siteRecall(params)),
+        Effect.provideService(BrowserTabConnection, (tab) =>
+          tab.privateSession ? null : this.#connection(this.#tabProxy(tab)),
+        ),
         Effect.catch((operationFailure) =>
           Effect.sync((): { result: DynamicToolResult } | { heldTabId: string } => {
             const error = operationFailure.cause;
@@ -5686,7 +5721,10 @@ export class BrowserHost {
       return;
     const target = this.#tabSessions.get(partition) ?? session.fromPartition(`persist:${partition}`, { cache: true });
     this.#tabSessions.delete(partition);
-    yield* this.#dropAppliedProxy(partition);
+    if (this.#appliedProxies.has(partition)) {
+      yield* this.#dropAppliedProxy(partition);
+      yield* browserCall(() => target.setProxy({ mode: "system" }));
+    }
     yield* browserCall(() => target.clearStorageData());
     this.#scriptedCaches.delete(target);
     yield* browserCall(() => target.clearCache());
@@ -5728,30 +5766,77 @@ export class BrowserHost {
     return { kind: "profile", profileId: profile.profileId };
   }).bind(this);
 
-  readonly #applyProfileProxy = Effect.fn("BrowserHost.applyProfileProxy")(function* (
+  readonly #applySessionProxy = Effect.fn("BrowserHost.applySessionProxy")(function* (
     this: BrowserHost,
     tabSession: BrowserTabSession | undefined,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    if (tabSession?.kind !== "profile") return;
     yield* this.#proxyLock.withPermit(this.#setSessionProxy(tabSession));
   }).bind(this);
 
+  readonly refreshEveryProfileComputer = Effect.fn("BrowserHost.refreshEveryProfileComputer")(function* (
+    this: BrowserHost,
+  ): Effect.fn.Return<void, BrowserOperationError> {
+    yield* this.#proxyLock.withPermit(
+      Effect.gen({ self: this }, function* () {
+        if (this.#destroying) return;
+        const sessions = new Map<string, BrowserTabSession | undefined>([[SHARED_BROWSER_PARTITION, undefined]]);
+        for (const [partition, { tabSession }] of this.#appliedProxies) sessions.set(partition, tabSession);
+        for (const { tabSession } of this.#tabs.values())
+          if (tabSession) sessions.set(browserTabPartition(tabSession), tabSession);
+        const results = yield* Effect.forEach(sessions.values(), (tabSession) =>
+          Effect.exit(this.#setSessionProxy(tabSession)),
+        );
+        const failure = results.find(Exit.isFailure);
+        if (failure) return yield* Effect.failCause(failure.cause);
+      }),
+    );
+  }).bind(this);
+
+  #sessionProxy(tabSession: BrowserTabSession | undefined): BrowserProxyConnection | null {
+    const own = tabSession?.kind === "profile" ? this.#profileProxy(tabSession.profileId) : null;
+    if (own !== null) return own;
+    const computer = this.#everyProfileComputer();
+    return computer !== null && this.#computerOnline(computer.memberId) ? computer : null;
+  }
+
+  #connection(proxy: BrowserProxyConnection | null): BrowserConnection {
+    if (sentThroughEveryProfileComputer(proxy)) return "member-online";
+    if (proxy !== null) return "own-proxy";
+    if (this.#everyProfileComputer() !== null) return "member-offline";
+    return this.#serverHost ? "server" : "this-computer";
+  }
+
+  agentConnection(agentId: string): BrowserConnection {
+    const profile = this.#browserProfile(agentId);
+    return this.#connection(
+      this.#sessionProxy(profile.kind === "profile" ? { kind: "profile", profileId: profile.profileId } : undefined),
+    );
+  }
+
   readonly #setSessionProxy = Effect.fn("BrowserHost.setSessionProxy")(function* (
     this: BrowserHost,
-    tabSession: Extract<BrowserTabSession, { kind: "profile" }>,
+    tabSession: BrowserTabSession | undefined,
   ): Effect.fn.Return<void, BrowserOperationError> {
-    const proxy = yield* browserSync(() => this.#profileProxy(tabSession.profileId));
-    const partition = browserTabPartition(tabSession);
+    const proxy = yield* browserSync(() => this.#sessionProxy(tabSession));
+    const partition = tabSession ? browserTabPartition(tabSession) : SHARED_BROWSER_PARTITION;
     const key = JSON.stringify(proxy);
     const previous = this.#appliedProxies.get(partition);
     if (previous?.key === key) return;
-    const target = this.#persistentTabSession(tabSession);
-    this.#appliedProxies.delete(partition);
+    if (previous === undefined && proxy === null && tabSession?.kind !== "profile") return;
+    const target = tabSession ? this.#persistentTabSession(tabSession) : this.#session;
+    const everyProfile = sentThroughEveryProfileComputer(proxy);
+    const keepsConnections =
+      (everyProfile || proxy === null) &&
+      (previous === undefined
+        ? tabSession?.kind !== "profile"
+        : previous.proxy === null || sentThroughEveryProfileComputer(previous.proxy));
     const computerExit = this.#computerExit;
     const applied = yield* Effect.gen(function* () {
       const exit =
         proxy?.kind === "computer"
-          ? computerExit(proxy.memberId)
+          ? everyProfile
+            ? serverFallbackExit(computerExit(proxy.memberId))
+            : computerExit(proxy.memberId)
           : proxy?.scheme === "socks5" && proxy.username !== null
             ? socksExit({
                 host: proxy.host,
@@ -5767,6 +5852,7 @@ export class BrowserHost {
         yield* browserCall(() =>
           target.setProxy(rules === null ? { mode: "system" } : { mode: "fixed_servers", proxyRules: rules }),
         );
+        if (keepsConnections) return;
         yield* browserCall(() => target.closeAllConnections());
         yield* browserCall(() => target.clearAuthCache());
       }).pipe(Effect.onError(() => relay?.close ?? Effect.void));
@@ -5775,9 +5861,21 @@ export class BrowserHost {
         (proxy?.kind !== "address" || proxy.username === null
           ? null
           : { host: proxy.host, port: proxy.port, username: proxy.username, password: proxy.password ?? "" });
-      return { key, proxy, signIn, relay } satisfies AppliedProxy;
-    }).pipe(Effect.ensuring(previous?.relay?.close ?? Effect.void));
+      return { key, tabSession, proxy, signIn, relay } satisfies AppliedProxy;
+    }).pipe(
+      Effect.onError(() =>
+        Effect.sync(() =>
+          this.#appliedProxies.set(partition, {
+            ...(previous ?? { proxy: null, signIn: null, relay: null }),
+            key: "",
+            tabSession,
+          }),
+        ),
+      ),
+    );
     this.#appliedProxies.set(partition, applied);
+    for (const tab of this.#tabs.values()) if (this.#appliedProxy(tab) === applied) this.#setWebRtcPolicy(tab);
+    if (previous?.relay) yield* previous.relay.close;
   }).bind(this);
 
   readonly #dropAppliedProxy = Effect.fn("BrowserHost.dropAppliedProxy")(function* (
@@ -5803,7 +5901,7 @@ export class BrowserHost {
       Effect.gen({ self: this }, function* () {
         const applied = this.#appliedProxies.get(partition);
         if (applied === undefined || this.tabIdsInSession(tabSession).length > 0) return;
-        const proxy = yield* browserSync(() => this.#profileProxy(profileId));
+        const proxy = yield* browserSync(() => this.#sessionProxy(tabSession));
         if (applied.key === JSON.stringify(proxy)) return;
         this.#appliedProxies.delete(partition);
         if (applied.relay) yield* applied.relay.close;
@@ -5811,19 +5909,31 @@ export class BrowserHost {
     );
   }).bind(this);
 
-  #tabProxySignIn(tab: Pick<BrowserHostTab, "tabSession">): AppliedProxy["signIn"] {
-    if (tab.tabSession?.kind !== "profile") return null;
-    return this.#appliedProxies.get(browserTabPartition(tab.tabSession))?.signIn ?? null;
+  #appliedProxy(tab: Pick<BrowserHostTab, "privateSession" | "tabSession">): AppliedProxy | undefined {
+    if (tab.privateSession) return undefined;
+    return this.#appliedProxies.get(tab.tabSession ? browserTabPartition(tab.tabSession) : SHARED_BROWSER_PARTITION);
   }
 
-  #tabProxy(tab: Pick<BrowserHostTab, "tabSession">): BrowserProxyConnection | null {
-    if (tab.tabSession?.kind !== "profile") return null;
-    return this.#appliedProxies.get(browserTabPartition(tab.tabSession))?.proxy ?? null;
+  #tabProxySignIn(tab: BrowserHostTab): AppliedProxy["signIn"] {
+    return this.#appliedProxy(tab)?.signIn ?? null;
   }
 
-  #tabRelay(tab: Pick<BrowserHostTab, "tabSession">): BrowserProxyRelay | null {
-    if (tab.tabSession?.kind !== "profile") return null;
-    return this.#appliedProxies.get(browserTabPartition(tab.tabSession))?.relay ?? null;
+  #tabProxy(tab: BrowserHostTab): BrowserProxyConnection | null {
+    return this.#appliedProxy(tab)?.proxy ?? null;
+  }
+
+  #tabRelay(tab: BrowserHostTab): BrowserProxyRelay | null {
+    return this.#appliedProxy(tab)?.relay ?? null;
+  }
+
+  #proxyReadsHttpSignIn(tab: BrowserHostTab, url: URL): boolean {
+    const proxy = this.#tabProxy(tab);
+    return url.protocol === "http:" && proxy !== null && !sentThroughEveryProfileComputer(proxy);
+  }
+
+  #setWebRtcPolicy(tab: BrowserHostTab): void {
+    if (tab.contents.isDestroyed()) return;
+    tab.contents.setWebRTCIPHandlingPolicy(this.#tabProxy(tab) ? "disable_non_proxied_udp" : "default");
   }
 
   #tabProxyFailure(tab: BrowserHostTab, error: BrowserProxyFailure): RelayExitFailure {
@@ -5833,7 +5943,8 @@ export class BrowserHost {
 
   #noteProxyLoad(tab: BrowserHostTab, failure: BrowserProxyFailure | null): void {
     const proxy = this.#tabProxy(tab);
-    if (proxy === null || (this.#proxyFailures.get(proxy.proxyId)?.failure ?? null) === failure) return;
+    if (proxy === null || sentThroughEveryProfileComputer(proxy)) return;
+    if ((this.#proxyFailures.get(proxy.proxyId)?.failure ?? null) === failure) return;
     if (failure === null) this.#proxyFailures.delete(proxy.proxyId);
     else
       this.#proxyFailures.set(proxy.proxyId, {
@@ -5855,7 +5966,7 @@ export class BrowserHost {
     const route = yield* Effect.tryPromise(() => this.#tabSession(tab).resolveProxy(url)).pipe(
       Effect.orElseSucceed(() => "DIRECT"),
     );
-    if (!PROXY_ROUTE.test(route.trim())) return failure;
+    if (!PROXY_ROUTE.test(route.trim()) || sentThroughEveryProfileComputer(this.#tabProxy(tab))) return failure;
     return browserFailure(
       new Error(
         sourceText(
@@ -5875,6 +5986,12 @@ export class BrowserHost {
       return this.#usesComputerProxySettings(tab)
         ? browserFailure(new Error(sourceText("error.backend.browserSystemProxyFailed")))
         : failure;
+    if (sentThroughEveryProfileComputer(proxy))
+      return browserFailure(
+        new Error(
+          this.#siteRefusal(tab, url) === "lookup" ? "ERR_NAME_NOT_RESOLVED (-105)" : "ERR_CONNECTION_FAILED (-104)",
+        ),
+      );
     if (proxy.kind === "computer")
       return browserFailure(new Error(this.#computerFailureText(tab, proxy.memberId, url)));
     const reason = this.#proxyFailures.get(proxy.proxyId)?.failure ?? this.#tabProxyFailure(tab, proxyError);
@@ -5911,6 +6028,7 @@ export class BrowserHost {
 
   #proxyDoesNotAnswer(tab: BrowserHostTab, error: string): boolean {
     const proxy = this.#tabProxy(tab);
+    if (sentThroughEveryProfileComputer(proxy)) return false;
     if (proxy?.kind === "computer") return !this.#computerOnline(proxy.memberId);
     const relay = this.#tabRelay(tab);
     return relay === null ? error === PROXY_NOT_REACHED_ERROR : !relay.proxyReached();
@@ -6062,7 +6180,11 @@ export class BrowserHost {
     target.setUserAgent(sessionBrowserUserAgent(target.getUserAgent()), preferredBrowserLanguageCodes());
     const hintRequests = new BrowserHintRequests();
     target.webRequest.onBeforeSendHeaders((details, callback) => {
-      this.#pageRequests.started(details);
+      const sender = [...this.#tabs.values()].find((tab) => tab.contents.id === details.webContentsId);
+      const agentSends = Boolean(
+        sender?.activeToolTurns?.size && this.#agentRunsTab(sender) && ownSiteRequest(sender, details.url),
+      );
+      this.#pageRequests.started(details, agentSends);
       const contents = details.webContents;
       const pageUrl =
         details.resourceType === "mainFrame"
@@ -6084,8 +6206,11 @@ export class BrowserHost {
       this.#answerWhenSiteCleared(target, details, () => callback(responseHeaders ? { responseHeaders } : {}));
     });
     target.webRequest.onCompleted((details) => {
+      const sent = this.#pageRequests.body(details);
       this.#pageRequestEnded(details);
       const tab = [...this.#tabs.values()].find((candidate) => candidate.contents.id === details.webContentsId);
+      if (tab && sent && confirmsSave(details) && this.#agentRunsTab(tab) && ownSiteRequest(tab, details.url))
+        releaseSentText(tab.contents, sent);
       if (tab && details.resourceType === "mainFrame")
         this.#noteProxyLoad(tab, details.statusCode === 407 ? "signIn" : null);
       if (!tab || tab.secret || tab.keptSecrets) return;
@@ -6290,7 +6415,7 @@ export class BrowserHost {
       tab.httpSignInQuietOrigin === origin ||
       origin !== webPageOrigin(tab.contents.getURL()) ||
       !isHttpSignInOrigin(url) ||
-      (url.protocol === "http:" && this.#tabProxy(tab) !== null) ||
+      this.#proxyReadsHttpSignIn(tab, url) ||
       (open && (!open.held || open.origin !== origin || open.realm !== realm)) ||
       (open?.held && open.held.requests.size >= MAX_HELD_SIGN_IN_REQUESTS)
     )
@@ -6332,7 +6457,7 @@ export class BrowserHost {
       return;
     }
     if (details.url !== tab.mainFrameRequestUrl || tab.secret) return;
-    if (!isHttpSignInOrigin(url) || (url.protocol === "http:" && this.#tabProxy(tab) !== null)) {
+    if (!isHttpSignInOrigin(url) || this.#proxyReadsHttpSignIn(tab, url)) {
       if (url.protocol === "http:") tab.insecureHttpSignIn = true;
       return;
     }
@@ -6361,8 +6486,9 @@ export class BrowserHost {
       tab.diagnostics.add({ kind: "console", level: "warning", message: `${PAGE_ALERT_ACCEPTED}${message}` });
       return true;
     });
-    if (this.#tabProxy(tab)) contents.setWebRTCIPHandlingPolicy("disable_non_proxied_udp");
+    if (this.#tabProxy(tab)) this.#setWebRtcPolicy(tab);
     let proxySignIns = 0;
+    let answeredSignIn: AppliedProxy["signIn"] = null;
     contents.on("login", (event, details, authInfo, callback) => {
       if (!authInfo.isProxy) {
         this.#siteSignIn(tab, details, authInfo, event, callback);
@@ -6370,6 +6496,8 @@ export class BrowserHost {
       }
       event.preventDefault();
       const signIn = this.#tabProxySignIn(tab);
+      if (signIn !== answeredSignIn) proxySignIns = 0;
+      answeredSignIn = signIn;
       if (
         signIn === null ||
         proxySignIns >= PROXY_SIGN_IN_ANSWERS ||
@@ -7663,6 +7791,7 @@ export class BrowserHost {
   ): Effect.fn.Return<BrowserJsonValue, BrowserOperationError> {
     const tab = yield* this.#requireTab(tabId);
     const markScripted = () => {
+      if (tab.contents.isDestroyed()) return;
       for (const origin of new Set([urlOrigin(currentTabUrl(tab)), frameOrigins(tab.contents)[0]])) {
         if (!origin) continue;
         markScriptedOrigin(tab, origin);

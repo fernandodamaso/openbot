@@ -111,6 +111,7 @@ export const messages = {
   "agentSettings.groups.brain": "Otak",
   "agentSettings.groups.knows": "Pengetahuan",
   "agentSettings.groups.does": "Tindakan",
+  "agentSettings.groups.browser": "Browser",
   "agentSettings.groups.rules": "Aturan",
   "agentSettings.saveFailed": "Gagal menyimpan pengaturan agen.",
   "agentSettings.voice.title": "Suara",
@@ -161,6 +162,7 @@ export const messages = {
   "agentSettings.avatar.style": "Gaya avatar",
   "agentSettings.avatar.stylePlush": "Boneka",
   "agentSettings.avatar.styleFlat": "Datar",
+  "agentSettings.avatar.styleGlow": "Bercahaya",
   "agentSettings.avatar.shapes": "Bentuk avatar",
   "agentSettings.avatar.shapeOption": "Bentuk {number}",
   "agentSettings.avatar.eyes": "Mata",
@@ -325,6 +327,19 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "Masukkan alamat server http:// atau https://.",
   "agentSettings.memorySource.bankInvalid": "Gunakan nama bank memori yang lebih pendek.",
   "agentSettings.memorySource.readFailed": "Gagal membaca pengaturan memori.",
+  "agentSettings.browserComputer.label": "Jelajahi lewat komputer saya",
+  "agentSettings.browserComputer.memberLabel": "Jelajahi lewat komputer anggota",
+  "agentSettings.browserComputer.off":
+    "Agen menjelajah dari server. Aktifkan agar semua agen di server ini menjelajah lewat koneksi internet komputer ini selama OpenBot terbuka.",
+  "agentSettings.browserComputer.online":
+    "{computer} sedang online. Semua agen di server ini menjelajah lewat komputer tersebut.",
+  "agentSettings.browserComputer.offline":
+    "{computer} sedang offline. Agen menjelajah dari server sampai komputer itu online lagi.",
+  "agentSettings.browserComputer.desktopOnly":
+    "Agen menjelajah dari server. Untuk memakai komputer Anda, aktifkan ini di aplikasi desktop OpenBot.",
+  "agentSettings.browserComputer.ownProxy":
+    "Profil browser ini punya proksi sendiri, {proxy}. Profil ini tidak memakai komputer tersebut.",
+  "agentSettings.browserComputer.failed": "Gagal mengubah koneksi browser.",
   "agentSettings.browserProfile.label": "Profil browser",
   "agentSettings.browserProfile.shared": "Bersama",
   "agentSettings.browserProfile.agent": "Hanya agen ini",

@@ -241,6 +241,11 @@ export function ComposeEditor({
     source.replyAll.length > 0 &&
     source.replyAll.every((address) => ccList.some((entry) => entry.toLowerCase() === address.toLowerCase()));
 
+  const replyNames =
+    toList
+      .map((entry) => (entry.toLowerCase() === source.initial.to.toLowerCase() ? source.replyName : entry))
+      .join(", ") || source.replyName;
+
   const files = useComposeFiles(host, initial.attachments);
   const hasAttachments = files.attached.length > 0;
   const draftOmitsAttachments = hasAttachments || files.uploads.length > 0;
@@ -321,8 +326,8 @@ export function ComposeEditor({
 
   const typed =
     hasMailText(text, signature) ||
-    cc.trim() !== "" ||
-    bcc.trim() !== "" ||
+    (cc.trim() !== "" && (compose || cc !== initial.cc)) ||
+    (bcc.trim() !== "" && (compose || bcc !== initial.bcc)) ||
     (compose && (to.trim() !== "" || subject.trim() !== ""));
   const openedKey = useRef(contentKey);
   const changed = reopened || contentKey !== openedKey.current;
@@ -586,11 +591,14 @@ export function ComposeEditor({
     requestAnimationFrame(show);
   };
   const toggleReplyAll = () => {
-    const next = replyingAll
-      ? ccList.filter((entry) => !source.replyAll.some((address) => entry.toLowerCase() === address.toLowerCase()))
-      : withRecipients(ccList, source.replyAll);
-    setCc(next.join(", "));
-    setCcShown(next.length > 0);
+    const senderOnly = ccList.length === 0 && bccList.length === 0;
+    const nextCc = replyingAll ? [] : withRecipients(ccList, source.replyAll);
+    const nextBcc = replyingAll ? [] : senderOnly && access.bcc ? source.inheritedBcc : bccList;
+    setChecked(false);
+    setCc(nextCc.join(", "));
+    setCcShown(nextCc.length > 0);
+    setBcc(nextBcc.join(", "));
+    setBccShown(nextBcc.length > 0);
   };
 
   const designName = (design: EmailTemplateDesign) => t(EMAIL_DESIGN_KEYS[design]);
@@ -672,7 +680,7 @@ export function ComposeEditor({
           ccShown={ccShown}
           subject={subject}
           replyAll={source.replyAll}
-          replyingAll={replyingAll}
+          replyOnlyTo={replyingAll ? replyNames : null}
           bcc={access.bcc ? bcc : null}
           bccShown={bccShown}
           editable={source.editable && !busy}

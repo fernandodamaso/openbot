@@ -37,6 +37,8 @@ export const messages = {
     "{provider} OpenBot vositalarini yuklamadi, shuning uchun bu agent ulardan foydalana olmaydi va jamoadoshlariga ulana olmaydi. {provider} jamoa siyosati mahalliy MCP serverlarini bloklashi mumkin. Jamoa maʼmuridan ularga ruxsat berishini soʻrang, soʻng qayta urinib koʻring.",
   "error.provider.acpToolsNotLoaded":
     "{provider} ushbu xabarni OpenBot vositalarisiz bajardi, shuning uchun agent jamoadoshlariga ulana olmadi, brauzerdan foydalana olmadi va fayl biriktira olmadi. Qayta urinib koʻring.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} OpenBot vositalarini yuklay olmadi, shuning uchun bu xabar boshlanmadi va hech qanday ish bajarilmadi. Bir oz kuting, soʻng qayta urinib koʻring.",
   "error.provider.acpToolsMissingInChat":
     "{provider} ushbu chatda OpenBot vositalarini yuklamadi, shuning uchun agent bu yerda jamoadoshlariga ulana olmaydi, brauzerdan foydalana olmaydi va fayl biriktira olmaydi. Ularni qayta yuklash uchun yangi chat boshlang.",
   "error.provider.acpRefusesOpenBotTools":
@@ -202,6 +204,8 @@ export const messages = {
   "error.provider.codexManagedNotStarted":
     "ChatGPT yuklab olindi, ammo uni ishga tushirib boʻlmadi. Uni OpenBotda qayta yuklab oling.",
   "error.provider.codexMissing": "ChatGPT yuklab olinmagan. Davom etish uchun uni OpenBotda yuklab oling.",
+  "error.provider.codexToolHostMissing":
+    "Codexda buyruqlarni bajarish uchun kerakli qism yoʻq. Server sozlamalari > Provayderlar > ChatGPT boʻlimida OpenBot versiyasidan foydalaning yoki Codexni qayta oʻrnating. Keyin xabarni yana yuboring. Serverda buni egasi yoki administrator bajaradi.",
   "error.provider.claudeOutdated":
     "Claude Code {version} juda eski. OpenBot 2.1.232 yoki yangiroq versiyani talab qiladi.",
   "error.provider.claudeNotStarted": "Claude CLI topildi, ammo uni ishga tushirib boʻlmadi.",
@@ -249,6 +253,8 @@ export const messages = {
     "{provider} oʻz xizmatiga ulana olmayapti. Internet aloqangizni tekshiring, soʻng provayderlarni yangilang.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} oʻz xizmatiga ulana olmayapti. Internet aloqangizni tekshiring, soʻng qayta urinib koʻring.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} oʻz xizmatiga ulana olmayapti. Bu agent ishlayotgan kompyuterning internet aloqasini hamda undagi VPN, proksi yoki brandmauerni tekshiring. Soʻng qayta urinib koʻring.\n{detail}",
   "error.provider.acpStartTimedOut":
     "{provider} {seconds} soniya ichida ishga tushmadi. Kompyuter band boʻlishi mumkin.",
   "error.provider.acpModelsTimedOut":

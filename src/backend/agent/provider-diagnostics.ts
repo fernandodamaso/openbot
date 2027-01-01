@@ -52,7 +52,8 @@ export type CodexMcpFailureKind =
   | "refused_answer"
   | "access_refused"
   | "sign_in_not_renewed"
-  | "address_unusable";
+  | "address_unusable"
+  | "stopped";
 
 const SIGN_IN_PROXY_FAILURES = [
   ["error.backend.mcpOAuthSignInNeeded", "sign_in"],
@@ -72,6 +73,7 @@ export function codexMcpFailureKind(message: string): CodexMcpFailureKind {
   if (/\bunexpected server response: HTTP 403\b/i.test(message)) return "access_refused";
   if (/\bunexpected server response: HTTP (?:404|410)\b|\bUnexpected content type\b/i.test(message))
     return "address_unusable";
+  if (/\bconnection closed: initialize response\b/i.test(message)) return "stopped";
   return isCodexRefusedAnswerDiagnostic(message) ? "refused_answer" : kind;
 }
 
@@ -95,12 +97,17 @@ export const MCP_PROVIDER_FAILURE_TEXT = {
   access_refused: "error.backend.mcpServerAccessRefusedInProvider",
   sign_in_not_renewed: "error.backend.mcpServerSignInNotRenewedInProvider",
   address_unusable: "error.backend.mcpServerAddressUnusableInProvider",
+  stopped: "error.backend.mcpServerFailedForProvider",
   failed: "error.backend.mcpServerFailedInProvider",
 } as const;
 
 export function codexMcpFailureText(kind: CodexMcpFailureKind, name: string): string {
   const key = kind === "failed" ? "error.backend.mcpServerNotStartedInProvider" : MCP_PROVIDER_FAILURE_TEXT[kind];
   return sourceText(key, { provider: agentProviderName("codex"), name });
+}
+
+export function codexMcpStartReason(kind: CodexMcpFailureKind, name: string): string {
+  return codexMcpFailureText(kind === "stopped" ? "failed" : kind, name);
 }
 
 function isCodexToolListError(message: string): boolean {
@@ -117,6 +124,12 @@ function isCodexRefusedAnswerDiagnostic(message: string): boolean {
   return /\bhandshaking with MCP server failed: (?:invalid initialize result at \S|no compatible protocol version \()/i.test(
     message,
   );
+}
+
+const CODEX_TOOL_HOST_MISSING = /^Code Mode is unavailable because .*\bCode mode will fail closed\b/s;
+
+export function isCodexToolHostMissing(message: string): boolean {
+  return CODEX_TOOL_HOST_MISSING.test(message);
 }
 
 function isMcpRateLimitDiagnostic(message: string): boolean {

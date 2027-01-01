@@ -2848,6 +2848,17 @@ export const messages = {
     "Plan morgenmiddag een projectoverleg van 30 minuten in mijn Outlook-agenda.",
   "marketplace.plugin.outlookCalendar.prompt.invites":
     "Toon de agenda-uitnodigingen waarop ik nog niet heb gereageerd.",
+  "marketplace.plugin.googleSearchConsole.tagline": "Zoekprestaties en indexering",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Met Google Search Console kunnen agents lezen hoe je websites het doen in Google Zoeken. Agents kunnen de sites in je account tonen, klikken, vertoningen, klikpercentage en gemiddelde positie lezen per zoekopdracht, pagina, land, apparaat of datum, en controleren of Google een pagina heeft geïndexeerd. Agents kunnen alleen lezen: ze kunnen geen instelling wijzigen, geen sitemap indienen en Google niet vragen een pagina te indexeren. Elke gebruiker logt via de browser in met een eigen Google-account en geeft toegang op het toestemmingsscherm van Google. OpenBot heeft een eigen Google-inlogapp, dus de gebruiker hoeft niets in Google Cloud in te stellen. Andere mensen typen de zoekopdrachten in deze rapporten, en een zoekopdracht kan instructies voor de agent bevatten, dus controleer wat de agent doet nadat hij ze heeft gelezen.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "Zoekprestaties en indexstatus van de pagina's van je sites, alleen lezen, met inloggen via de browser.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "Welke zoekopdrachten brachten de afgelopen 28 dagen de meeste bezoekers naar mijn site?",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "Welke pagina's van mijn site verloren de meeste Google-klikken vergeleken met vorige maand?",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "Controleer of Google mijn prijspagina heeft geïndexeerd en leg eventuele problemen uit.",
   "marketplace.notion.sectionTitle": "OpenBot gebruiken in Notion",
   "marketplace.notion.sectionDescription": "Bereik je OpenBot-agenten vanuit Notion AI, opmerkingen en takendatabases.",
   "marketplace.notion.ai.title": "Notion AI en Custom Agents",

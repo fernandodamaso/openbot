@@ -2,11 +2,13 @@ import {
   type AgentModelOption,
   type AgentProviderId,
   type AgentReasoningEffort,
+  accountModelAccessPrograms,
   accountModelSpeed,
   agentProviderName,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   type ForeignProviderId,
   fixedModelSettings,
+  hasDaybreakAccessProgram,
   type ProviderAccountStatus,
   providerDisplayName,
   type UpdateAgentInput,
@@ -19,7 +21,11 @@ import { Typography } from "heroui-native";
 import { type ReactNode, useEffect, useState } from "react";
 import { Platform, View } from "react-native";
 import { useUniwind } from "uniwind";
-import { type AgentHostFieldsProps, AgentSpeedField } from "@/features/agents/components/agent-host-fields";
+import {
+  AgentCyberAccessField,
+  type AgentHostFieldsProps,
+  AgentSpeedField,
+} from "@/features/agents/components/agent-host-fields";
 import {
   type CustomEndpointIds,
   customEndpointIds,
@@ -119,6 +125,7 @@ export function AgentRuntimeFields({
   accounts = [],
   accountId = "",
   poolModels = [],
+  missingModels,
   onChange,
   onAccountChange,
   fastMode,
@@ -138,6 +145,7 @@ export function AgentRuntimeFields({
   accounts?: readonly ProviderAccountStatus[];
   accountId?: string;
   poolModels?: readonly AgentModelOption[];
+  missingModels?: ReadonlySet<string>;
   onChange: (value: Pick<UpdateAgentInput, "provider" | "model" | "reasoningEffort">) => void;
   onAccountChange?: (accountId: string) => void;
   fastMode?: AgentHostFieldsProps;
@@ -168,6 +176,13 @@ export function AgentRuntimeFields({
   const options = withAccountModels(models.data?.filter((option) => option.provider === provider) ?? [], accountModels);
   const selected = options.find((option) => option.id === model);
   const accountSpeed = model === undefined ? undefined : accountModelSpeed(accounts, accountId, model);
+  const accountAccess = model === undefined ? undefined : accountModelAccessPrograms(accounts, accountId, model);
+  const secondaryAccount = Boolean(accountId) && accountId !== DEFAULT_PROVIDER_ACCOUNT_ID;
+  const cyberPrograms = secondaryAccount
+    ? accountAccess?.cyberAccessPrograms
+    : accountAccess
+      ? accountAccess.cyberAccessPrograms
+      : selected?.cyberAccessPrograms;
   const enabled = available && !saving && options.length > 0;
   const showsModel = foreignProvider === undefined && (!hostDefault || provider !== undefined);
   const spentLimit = useSpentLimitText(serverId, showsModel ? provider : undefined, accountId, model);
@@ -290,7 +305,12 @@ export function AgentRuntimeFields({
                 provider,
                 model,
                 accountModels: customSelected ? [] : accountModels,
-                shows: customSelected ? isCustom : (option) => option.provider === provider && !isCustom(option),
+                shows: customSelected
+                  ? isCustom
+                  : (option) =>
+                      option.provider === provider &&
+                      !isCustom(option) &&
+                      (option.id === model || !missingModels?.has(option.id)),
                 choose: chooseModel,
               });
               router.push(modelPickerRoute);
@@ -351,6 +371,9 @@ export function AgentRuntimeFields({
       </SettingsSection>
       {fastMode && showsModel && selected && (accountSpeed ?? selected).fastServiceTier ? (
         <AgentSpeedField {...fastMode} model={selected} accountSpeed={accountSpeed} />
+      ) : null}
+      {fastMode && showsModel && selected && hasDaybreakAccessProgram(cyberPrograms) && cyberPrograms ? (
+        <AgentCyberAccessField {...fastMode} programs={cyberPrograms} />
       ) : null}
       {models.isError ? (
         <RetryLine

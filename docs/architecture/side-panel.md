@@ -75,6 +75,8 @@ The panel keeps its tabs while it is collapsed. Each agent and each channel has 
 The panel stays open or closed when the user opens another agent or channel on the same server
 (`keepSidePanelShown` in `conversation-scope.ts`). An open panel shows the last tab of the new chat,
 or the pane list when that chat has no tab.
+`activeRightPanel` in `panels-store.ts` applies this rule from the first draw of the new chat, so the
+chat does not change its width after it shows.
 
 ### Verification
 
@@ -92,7 +94,7 @@ these in the real app:
 - Right-click each kind of tab: Close tab closes it, and Open in the chat moves a side thread to the chat.
 
 `scripts/side-panel-panes-e2e.ts` checks the launcher and Add menu order, selection, close, collapse,
-maximize, an agent change with the panel open and closed, and the side question release in the
+maximize, an agent change with the panel open and closed, the chat width in that change, and the side question release in the
 `App/Playground` story.
 
 An agent change closes Agent settings, Files, and a file preview (`resetPanelsForAgent` in

@@ -240,6 +240,7 @@ diff does not send the delete, because the key was not in `have`.
 | Name | Kind | Key | Row | Capability | Host reload event |
 | --- | --- | --- | --- | --- | --- |
 | `channels.v1` | collection | channel ID | `ChannelSummary`, an item of `GET /v1/channels` | `channel-chats-v1` | `channels-changed` |
+| `channel-threads.v1` | collection | thread ID | `ChannelSideThread`, an item of `threads` in `POST /v1/channel-threads/list` (all pages) | `channel-chats-v1` and `channel-threads-v1` | `channels-changed` |
 | `agents.v1` | collection | agent ID | `ClientAgentSummary`, an item of `GET /v1/agents` | none | `agents-changed` |
 | `hidden-agents.v1` | collection | `snapshot` | `HiddenAgentsSnapshot`, the body of `POST /v1/hidden-agents` | `agent-hidden-v1` | `hidden-agents-changed` |
 | `sidebar-pins.v1` | collection | `snapshot` | `SidebarPinsSnapshot`, the body of `POST /v1/sidebar-pins` | `sidebar-pins-v1` | `sidebar-pins-changed` |

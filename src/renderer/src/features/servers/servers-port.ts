@@ -3,6 +3,7 @@ import type { OpenBotDesktopApi, ServerSummary } from "@openbot/contracts/ipc";
 export interface ServersPort {
   agent: Pick<
     OpenBotDesktopApi["agent"],
+    | "getNotificationRules"
     | "getStatus"
     | "listAgents"
     | "listConversationReads"
@@ -10,6 +11,8 @@ export interface ServersPort {
     | "listAgentNotificationLevels"
     | "listModels"
     | "onScopedEvent"
+    | "removeNotificationException"
+    | "setNotificationException"
   >;
   auth: Pick<OpenBotDesktopApi["auth"], "onEvent">;
   browser: Pick<OpenBotDesktopApi["browser"], "setVisible">;

@@ -16,17 +16,30 @@ and playback continues. You can change the shortcut, the voice model and its voi
 set the speed from 0.75× to 2×. A speed change takes effect immediately. A change of the model
 or the voice starts the current part again. A part can contain several short sentences.
 
-The reader uses the same model list as the spoken replies in Voice settings: Supertonic 3 on this
-computer, and the ElevenLabs and xAI models. Supertonic 3 is the default, also when the chat uses
-a cloud model. The reader and the chat share the saved API keys, but not the choice of the model.
+The reader uses the same model list as the spoken replies in Voice settings: Pokka Mini, Pokka and
+Supertonic 3 on this computer, and the ElevenLabs and xAI models. A local model is the default, also
+when the chat uses a cloud model. The reader and the chat share the saved API keys, but not the
+choice of the model.
 
-Supertonic 3 stays in memory for 60 seconds after a reading, or for 10 minutes after 3 readings
+`createSpeechDefaults` selects the default local model for the chat and the reader from the first
+three preferred languages:
+
+| Languages | Mac with Apple silicon | Other computers |
+| --- | --- | --- |
+| Pokka Mini reads all of them | Pokka Mini | Pokka Mini |
+| Polish or another language that only Pokka adds | Pokka | Supertonic 3, if it reads the language |
+| A first language that only Supertonic 3 reads | Supertonic 3 | Supertonic 3 |
+
+A saved model does not change. A computer that has only the Supertonic 3 files when OpenBot starts
+keeps Supertonic 3, so an update does not start a new download.
+
+The local model stays in memory for 60 seconds after a reading, or for 10 minutes after 3 readings
 in 10 minutes. Turn on **Keep the model loaded** to load it when OpenBot starts and to keep it in
 memory while the reader is on. The switch is not shown for a cloud model.
 
 While the reader is on, Settings > Keyboard also lists its shortcut.
 
-The reader starts with Supertonic 3 and the speed and voices in Voice settings. When you change
+The reader starts with the default local model and the speed and voices in Voice settings. When you change
 a value, OpenBot saves the model, voices and speed on this computer for selected text only.
 The controls do not change how OpenBot reads chat replies.
 
@@ -56,10 +69,10 @@ Only a click on Read aloud or the global shortcut starts a text request. For a c
 the main process checks that the selection still matches the pop-up. OpenBot does not
 simulate Copy or read the regular clipboard. You can select up to 100,000 characters
 (measured in UTF-16 code units). For a longer selection, OpenBot asks you to select less text.
-OpenBot masks secrets and detects the language. With Supertonic 3, the reader stops and shows a
-message if the language is unsupported. If the model is missing, OpenBot downloads and verifies it
+OpenBot masks secrets and detects the language. With a local model, the reader stops and shows a
+message if the model does not read the language. If the model is missing, OpenBot downloads and verifies it
 before it sends the text to the main window. With a cloud model, the provider can read languages
-that Supertonic 3 does not know. If the API key is missing, the reader stops and shows a message.
+that the local model does not know. If the API key is missing, the reader stops and shows a message.
 
 OpenBot starts playback as soon as the first part is ready. It groups short sentences
 and divides long ones at punctuation or spaces where possible. It prepares one part at
@@ -70,7 +83,7 @@ audio for each part after playback.
 
 Each `selectionSpeech.speak` request must have the active reading ID. The main process uses
 the selected model and voice and the detected language. `VoiceSpeechService.speakLocal` reads with
-Supertonic 3. For a cloud model, the main process masks secrets in each part again and
+the local model. For a cloud model, the main process masks secrets in each part again and
 `VoiceSpeechService.speakCloud` sends it to the provider. The API key stays in the main process:
 `selectionSpeech.keys` tells the main window only if a key is saved. A model or voice
 change cancels pending requests and assigns a new reading ID. The window discards
@@ -268,8 +281,19 @@ independent actions. If the next action depends on a change, Glide needs a new p
 
 - The client checks the target process, window, title and bounds. If the target changes, the
   client can discard the plan and ask for a new decision. It limits retries and stops after
-  repeated inputs with no visible effect.
+  repeated inputs with no visible effect. A step that works gives the retries back, up to 6 for
+  each request.
+- When the driver refuses an action, `driverRefusal` decides if the input was sent, was possibly sent
+  or was not sent. The model gets this and a fixed advice text, and never the text of the driver.
+- After input, `#settle` compares small areas of the screen. Glide continues before the end of the
+  planned wait when a large part changed and then stayed the same for 350 ms. It compares with a
+  picture from just before the input, so a change while the model thinks does not count. It can pass
+  the planned end only by the time of one picture.
 - The client refuses password managers, terminals, System Settings and OpenBot as input targets.
+  It then tells the user that it cannot control these apps and that the user must do the step.
+  The prompt tells the model about these apps before it plans, and also when the front app is one
+  of them. If the model still plans such a step, the model gets the reason and one more try for
+  each request.
   It blocks system shortcuts and text that contains a secret. The `open` action accepts only
   HTTPS addresses without credentials. A system permission prompt requires the user to act.
 - On Mac, the client can read buttons through Accessibility. It ignores incomplete trees.
@@ -350,8 +374,10 @@ temporary thread for up to eight steps with the same `taskId`. Accounts do not s
 
 Automatic selection prefers available Claude, Codex and Gemini models in that order. The host can
 try one other provider after an eligible failure, such as a usage limit, before it streams a
-preview. An explicit model choice keeps the same provider. Fast mode applies only to Codex models
-that support that tier.
+preview. An explicit model choice keeps the same provider. The speed applies only to Codex models
+that support that tier. Ultrafast applies only to a model that the user chose and that has the tier.
+Otherwise Glide runs at Fast. The client sends `ultrafast` only to a host with `glide-speed-v1`,
+because an older host refuses the unknown field.
 
 `ScreenProviderHealth` gives preference to other providers during these delays.
 
@@ -413,6 +439,11 @@ The user can hold the key in another app or hold the global Glide shortcut to ta
 focus cancels a hold that started in the panel. A global hold continues until release.
 On Linux, the global shortcut opens and closes Glide.
 
+Windows and X11 send a global shortcut again and again while the user holds the keys. Without a
+guard, Glide opened and closed many times in one press. `DesktopShortcut` counts a held shortcut one
+time. On Windows, it reads the key state until the release. When it cannot read the key, which is always
+the case on Linux, it ignores events for 700 ms after the press and for 120 ms after each repeat.
+
 With an open microphone, an AudioWorklet supplies `voice-tap.ts` with up to 20 seconds of mono
 audio at 16 kHz in memory. The local Silero detector checks for speech and can extend a turn for
 quiet speech. If the detector is unavailable, the renderer uses loudness. Local dictation can
@@ -464,7 +495,7 @@ the app is not there, or when there is no list. macOS connects the captures to O
 `CuaDriver.app`, and `cua-driver permissions grant` does not count for an embedded driver (#42790,
 v0.96.8). Thus the daemon gets `CUA_DRIVER_ALLOW_CAPTURE_CONSENT_ALERT=1` on macOS, which turns off only
 this check, as with the bare binary. macOS can then show its own question about screen capture at the
-first screenshot. Drivers 0.84.1 to 0.88.0 have this check. Only the daemon gets the variable, not the
+first screenshot. Drivers 0.84.1 to 0.91.1 have this check. Only the daemon gets the variable, not the
 `mcp` proxies.
 
 The daemon gets `CUA_DRIVER_RS_HOME` set to `cua-driver-home` in the OpenBot profile, also when the
@@ -1068,8 +1099,8 @@ can ask for a terminal window.
 On Windows, the driver sends a foreground click and then checks which window is in front. It accepts
 the target, or a window that Windows links to the target as its owner. A dropdown or a dialog with no
 such link gives `foreground_unavailable: ... was not foreground after the click`, although the click
-worked (#9666, upstream trycua/cua#2681). Drivers 0.87.0 and 0.88.0 say in that message that the click was sent, so
-OpenBot adds no text of its own.
+worked (#9666, upstream trycua/cua#2681). Drivers from 0.87.0 say in that message that the click was sent, so
+OpenBot adds no text of its own. Glide reads this in `driverRefusal` (`screen-assistant-refusal.ts`).
 
 On macOS, `bring_to_front` answers "activated" when the window is the focused window of the front app.
 A window of another app can still cover it (#8153). Drivers from 0.69.1 name that window
@@ -1154,7 +1185,7 @@ name on a separate connection when a named call starts, each 20 s while it runs,
 session thus never ends before a named session of the same connection. `get_session` and
 `list_sessions` do not keep a session in use, and `start_session` starts one again that a stop ended. The tap does not add a name to
 the agent's calls: a recording that starts with no name keeps the actions of all sessions of its
-connection, and with a name it keeps only its own. The pinned driver, 0.88.0, no longer needs
+connection, and with a name it keeps only its own. The pinned driver, 0.91.1, no longer needs
 `#keepConnectionSession`. It does no harm there, and can go in a change of its own.
 
 When the user turns off Computer Use in the agent's settings, `AgentService` sends the same stop
@@ -1166,7 +1197,7 @@ A stop stays on the host. A joined server's agent uses the server's display, whi
 does not see. The chat Stop of the client already stops that turn through the Team API. A client
 tray item would need a new Team API capability for a display that the client does not show.
 
-The pinned driver is 0.88.0. On Windows, drivers before 0.76.1 wait with no limit for the app to answer
+The pinned driver is 0.91.1. On Windows, drivers before 0.76.1 wait with no limit for the app to answer
 a click on an element. An app that does not answer holds the driver's one input lane, so each later
 click or key also times out after 150 s (#35846). Since trycua/cua#9434 the click waits at most 4 s.
 `invoke_menu` still has no limit (#19136).
@@ -1311,7 +1342,7 @@ click with no `x,y`, or for a failed `click` step that names its element.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 When the target app opens a menu, the driver refuses all later input of the same request with `input
-interrupted: target opened a menu` (#41401, drivers 0.84.1 to 0.88.0, not 0.78.0). One `run_steps` is one
+interrupted: target opened a menu` (#41401, drivers 0.84.1 to 0.91.1, not 0.78.0). One `run_steps` is one
 request, and `invoke_menu` is not available there. When the window was already in front, the menu stays open
 and a separate call can choose the item. When it was not, Windows can close the menu, and the text also covers
 that. `withStoppedInputLead` (`src/main/cua-driver-structured-text.ts`) puts text before the driver message:
@@ -1324,7 +1355,7 @@ before the menu opened can hit a wrong item. Remove the text when the pinned dri
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
 When the target window was not in front, the driver only borrows the focus for a foreground `run_steps`
-(#43512, drivers 0.84.1 to 0.88.0, not 0.78.0). It ends that focus after 250 ms without input,
+(#43512, drivers 0.84.1 to 0.91.1, not 0.78.0). It ends that focus after 250 ms without input,
 or after 2 s in total, and refuses the next input with `input interrupted: borrowed focus expired`. But
 `delay_ms` can be up to 2000, so a list with a longer wait stops after its first step. A window that is
 already in front has no such limit. `WINDOWS_COMPUTER_USE_TURN_NOTE` (`src/backend/agent/client-computer-tools.ts`)
@@ -1349,7 +1380,7 @@ refuses the step again. OpenBot does not raise the window or send the input agai
 cannot say that nothing was sent. Remove the text when the pinned driver brings such a window forward.
 `bun scripts/computer-use-locked-screen-e2e.ts` checks the answers.
 
-On Windows, `launch_app` waits 15 s for the shell to start the app (#42740, drivers 0.84.1 to 0.88.0). Then
+On Windows, `launch_app` waits 15 s for the shell to start the app (#42740, drivers 0.84.1 to 0.91.1). Then
 the driver stops waiting, but it cannot cancel the launch: the app can be open already, or open later. Its
 error still says `aborted` and names a missing handler, so an agent could launch the app again and open it
 twice. When the driver runs as administrator, a helper process starts the app. The driver ends the helper
@@ -1659,6 +1690,14 @@ connection (another agent) during the wake waits for the same wake. Later calls 
 do not wait again. `scripts/computer-use-display-wake-e2e.ts` drives the real tap with a fake
 daemon and a fake lock state for these cases.
 
+A screen saver also marks the session as locked, also when the Mac needs no password, and `caffeinate -u`
+does not end it (trycua/cua#5482). Driver 0.87.0 still sent a desktop `hover`, which ended it. From 0.88.0 the
+driver checks the lock before each input and state read, so nothing ended the screen saver (#46584). So
+`wakeMacScreen` also posts one small `MouseMoved` pair to the HID event tap: some points to the side and back.
+It posts only when the session is locked and OpenBot has the Accessibility permission, with no prompt, click or
+key. A Mac that asks for a password then shows its password field and stays locked. Control Computer uses the
+same wake. An unlocked Mac gets no pointer move.
+
 Every copy OpenBot starts gets `CUA_DRIVER_RS_TELEMETRY_ENABLED=0` and
 `CUA_DRIVER_RS_UPDATE_CHECK=0`. OpenBot ships the driver, so its vendor analytics are not something
 a user chose, and OpenBot pins the version, so a release check could only offer an update OpenBot
@@ -1668,6 +1707,12 @@ The tap also hides `parse_visual_regions` from the tool list (#22739). The drive
 build, but it needs the perception extension, which installs only from a catalog that Cua signs, and Cua
 publishes none. OpenBot ships no catalog, so the tool always fails, and an agent that saw it used a step on
 it. When OpenBot ships a signed catalog with the pinned driver, the tool can show again.
+
+The tap hides `check_for_update` too. Driver 0.91.1 offers it again: it asks GitHub for a newer driver and
+gives the agent an install command. OpenBot pins the driver, so an agent must not replace it.
+
+`select_browser_tab`, new in the same driver, can bring the window to the front. So the tap counts it as
+control of the desktop, and the input watch gives it the same time limit as a click.
 
 ## Remote desktop permission checks and live tests
 

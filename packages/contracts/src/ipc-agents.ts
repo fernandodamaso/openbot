@@ -17,10 +17,12 @@ import {
   type AgentReasoningEffort,
   type AvatarColor,
   type AvatarHue,
+  type CyberAccessProgram,
   isAgentModel,
   isAvatarColor,
   isAvatarHue,
   isAvatarSeed,
+  isCyberAccessProgram,
   isReasoningEffort,
 } from "./ipc-agent-identity";
 import type { AgentMemorySource } from "./ipc-agent-memory-source";
@@ -255,6 +257,7 @@ export interface AgentUsageLimitReturn extends AgentModelChoice {
   cause?: string | undefined;
   fastMode?: boolean | undefined;
   ultrafast?: boolean | undefined;
+  cyberAccessProgram?: CyberAccessProgram | undefined;
 }
 
 export function isAgentUsageLimitReturn(value: unknown): value is AgentUsageLimitReturn {
@@ -264,7 +267,8 @@ export function isAgentUsageLimitReturn(value: unknown): value is AgentUsageLimi
     isReasoningEffort(value.reasoningEffort) &&
     (value.cause === undefined || isString(value.cause)) &&
     (value.fastMode === undefined || isBoolean(value.fastMode)) &&
-    (value.ultrafast === undefined || isBoolean(value.ultrafast))
+    (value.ultrafast === undefined || isBoolean(value.ultrafast)) &&
+    (value.cyberAccessProgram === undefined || isCyberAccessProgram(value.cyberAccessProgram))
   );
 }
 
@@ -377,9 +381,11 @@ export interface AgentSummary {
   browserProfileId?: string;
   fastMode?: boolean;
   ultrafast?: boolean;
+  cyberAccessProgram?: CyberAccessProgram;
   busyMessageMode?: BusyMessageMode;
   taskLimit?: number;
   providerAccountId?: string;
+  runnerId?: string;
   backupModels?: AgentBackupModels;
   usageLimitReturn?: AgentUsageLimitReturn;
   pendingRuntime?: AgentPendingRuntime;
@@ -445,6 +451,7 @@ function hasAgentSummaryFields(value: DynamicRecord): boolean {
     (value.browserProfileId === undefined || isBrowserProfileId(value.browserProfileId)) &&
     (value.fastMode === undefined || isBoolean(value.fastMode)) &&
     (value.ultrafast === undefined || isBoolean(value.ultrafast)) &&
+    (value.cyberAccessProgram === undefined || isCyberAccessProgram(value.cyberAccessProgram)) &&
     (value.busyMessageMode === undefined || isBusyMessageMode(value.busyMessageMode)) &&
     (value.taskLimit === undefined || isAgentTaskLimit(value.taskLimit)) &&
     (value.providerAccountId === undefined || isProviderAccountId(value.providerAccountId)) &&
@@ -523,6 +530,7 @@ export interface UpdateAgentInput {
   compactChatsAt?: number | null;
   fastMode?: boolean;
   ultrafast?: boolean;
+  cyberAccessProgram?: CyberAccessProgram;
   busyMessageMode?: BusyMessageMode | null;
   taskLimit?: number | null;
   providerAccountId?: string | null;

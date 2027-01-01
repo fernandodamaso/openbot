@@ -8,6 +8,7 @@ import {
   type ClientBrowserTarget,
   type ClientTab,
 } from "@openbot/contracts/team-protocol/client-browser-v1";
+import { createDottedFrame, type FrameBox } from "@openbot/ui/dotted-frame";
 import { type AskKind, BLANK_PAGE, type OverlayLabels, siteOf } from "./client-browser-messages";
 
 const ATTACH_IDLE_MS = 30_000;
@@ -25,6 +26,8 @@ const NETWORK_NO_BODIES = { maxTotalBufferSize: 0, maxResourceBufferSize: 0 };
 const SCREENSHOT_WAIT_MS = 15_000;
 const SEND_WAIT_MS = 20_000;
 const CLICK_ATTEMPTS = 3;
+const OVERLAY_REFRESH_MS = 15_000;
+const ASK_FOLLOW_MS = 100;
 const TAB_NOT_ANSWERING =
   "The tab did not answer in time, so OpenBot stopped this action. The action may have happened: read the page before you try again.";
 const OTHER_EXTENSION_REFUSAL = /Cannot access a chrome-extension:\/\/ URL of different extension/iu;
@@ -547,6 +550,44 @@ async function overlay(tabId: number, step: OverlayStep, x = 0, y = 0): Promise<
   });
 }
 
+async function askedBox(tabId: number, frame?: Frame, frames = new Map<string, Frame>()): Promise<FrameBox | null> {
+  const { box } = await inPage(tabId, pageAskedBox, { framed: frame !== undefined }, frame);
+  if (!frame) return boxIn(box);
+  const owner = await frameBox(tabId, frame, frames);
+  return owner && boxIn(box, owner.inset);
+}
+
+async function allowAt(
+  tabId: number,
+  frame: Frame | undefined,
+  context: CommandContext,
+  kind: AskKind,
+  url: string,
+  detail: string,
+): Promise<void> {
+  const frames = frame && (await listFrames(tabId).catch(quiet));
+  let box = await askedBox(tabId, frame, frames ?? undefined).catch(quiet);
+  const input = JSON.stringify({ box });
+  await evaluateInPage(tabId, `(${pageAskFrame.toString()})(${input}, ${createDottedFrame.toString()})`).catch(quiet);
+  let asking = true;
+  const follow = async () => {
+    for (await sleep(ASK_FOLLOW_MS); asking; await sleep(ASK_FOLLOW_MS)) {
+      const moved = await askedBox(tabId, frame, frames ?? undefined).catch(quiet);
+      if (asking && JSON.stringify(moved) !== JSON.stringify(box)) await inPage(tabId, pageAskMoved, moved);
+      box = moved;
+    }
+  };
+  if (frame) void follow().catch(() => undefined);
+  const stayShown = setInterval(() => void overlay(tabId, "show").catch(() => undefined), OVERLAY_REFRESH_MS);
+  try {
+    await context.allow(kind, url, detail);
+  } finally {
+    asking = false;
+    clearInterval(stayShown);
+    await inPage(tabId, pageAskAnswered, null).catch(() => undefined);
+  }
+}
+
 function release(tabId: number): void {
   const entry = attached.get(tabId);
   if (!entry) {
@@ -594,13 +635,16 @@ async function world(tabId: number, fresh: boolean, frame?: Frame): Promise<numb
   return created.executionContextId;
 }
 
-async function inPage<I>(tabId: number, script: (input: I) => object, input: I, frame?: Frame): Promise<DynamicRecord> {
+const inPage = <I>(tabId: number, script: (input: I) => object, input: I, frame?: Frame): Promise<DynamicRecord> =>
+  evaluateInPage(tabId, `(${script.toString()})(${JSON.stringify(input)})`, frame);
+
+async function evaluateInPage(tabId: number, expression: string, frame?: Frame): Promise<DynamicRecord> {
   const evaluate = async (fresh: boolean) =>
     send(
       tabId,
       "Runtime.evaluate",
       {
-        expression: `(${script.toString()})(${JSON.stringify(input)})`,
+        expression,
         contextId: await world(tabId, fresh, frame),
         returnByValue: true,
         awaitPromise: true,
@@ -948,9 +992,10 @@ export async function runCommand(
           const { field, frame } = await focusedIn(id);
           await allowFrame(url, frame, command.key, context);
           const site = frameSite(frame, url);
-          if (field.password === true) await context.allow("password", site, command.key);
-          else if (field.payment === true || (await focusInClosedShadow(id, frame)))
-            await context.allow("payment", site, command.key);
+          const secret = field.password === true;
+          if (secret || field.payment === true || (await focusInClosedShadow(id, frame))) {
+            await allowAt(id, frame, context, secret ? "password" : "payment", site, command.key);
+          }
         }
         agentControls(id);
         return result(`Pressed ${command.key}.`, (await afterAction(id, () => pressKey(id, command.key))).tab);
@@ -1086,7 +1131,10 @@ async function listFrames(tabId: number, onError = quiet): Promise<Map<string, F
 function ownerBox(this: Element) {
   const box = this.getBoundingClientRect();
   const style = getComputedStyle(this);
+  globalThis.openbotAsked = new WeakRef(this);
   return {
+    left: box.left,
+    top: box.top,
     x: box.left + this.clientLeft + Number.parseFloat(style.paddingLeft),
     y: box.top + this.clientTop + Number.parseFloat(style.paddingTop),
     width: this.clientWidth,
@@ -1095,7 +1143,7 @@ function ownerBox(this: Element) {
 }
 
 async function frameBox(tabId: number, frame: Frame, frames: Map<string, Frame>) {
-  const box = { x: 0, y: 0, width: 0, height: 0 };
+  const box = { x: 0, y: 0, width: 0, height: 0, inset: { x: 0, y: 0 } };
   for (let current = frame; current.parent !== undefined; ) {
     const parent = frames.get(current.parent);
     if (!parent) return null;
@@ -1125,6 +1173,7 @@ async function frameBox(tabId: number, frame: Frame, frames: Map<string, Frame>)
     }
     box.x += value.x;
     box.y += value.y;
+    if (isNumber(value.left) && isNumber(value.top)) box.inset = { x: box.x - value.left, y: box.y - value.top };
     current = parent;
   }
   return box;
@@ -1315,6 +1364,14 @@ interface Located {
   password: boolean;
   payment: boolean;
   dropdown: boolean;
+  scrolled: boolean;
+}
+
+function boxIn(value: unknown, offset = { x: 0, y: 0 }): FrameBox | null {
+  if (!isDynamicRecord(value)) return null;
+  const { x, y, width, height } = value;
+  if (!isNumber(x) || !isNumber(y) || !isNumber(width) || !isNumber(height) || width < 1 || height < 1) return null;
+  return { x: x + offset.x, y: y + offset.y, width, height };
 }
 
 async function locate(
@@ -1336,8 +1393,8 @@ async function locate(
   });
   if (value.terminal === true) throw new BrowserCommandError("failed", TERMINAL_MULTILINE_ERROR);
   if (value.found !== true) throw new BrowserCommandError("failed", isString(value.reason) ? value.reason : gone);
-  const box = frame ? await frameBox(id, frame, await listFrames(id, quietUnlessLost)).catch(quietUnlessLost) : null;
-  if (frame && !box) throw new BrowserCommandError("failed", gone);
+  const offset = frame ? await frameBox(id, frame, await listFrames(id, quietUnlessLost)).catch(quietUnlessLost) : null;
+  if (frame && !offset) throw new BrowserCommandError("failed", gone);
   const { x, y, label, href, download, password, payment, dropdown } = value;
   if (
     !isNumber(x) ||
@@ -1350,7 +1407,17 @@ async function locate(
     !isBoolean(dropdown)
   )
     throw new BrowserCommandError("failed", "The page did not answer.");
-  return { x: x + (box?.x ?? 0), y: y + (box?.y ?? 0), label, href, download, password, payment, dropdown };
+  return {
+    x: x + (offset?.x ?? 0),
+    y: y + (offset?.y ?? 0),
+    label,
+    href,
+    download,
+    password,
+    payment,
+    dropdown,
+    scrolled: value.scrolled === true,
+  };
 }
 
 async function mouseStep(
@@ -1380,7 +1447,9 @@ async function locateSame(id: number, target: ClientBrowserTarget, found: Locate
 async function clickTarget(id: number, target: ClientBrowserTarget, found: Located): Promise<void> {
   const guarded = !("x" in target);
   const frame = frameOf(id, target);
-  let point = "ref" in target ? await locateSame(id, target, found, false) : found;
+  if (found.scrolled) await inPage(id, pageScrollShown, null, frame).catch(quietUnlessLost);
+  const byRef = "ref" in target;
+  let point = byRef || found.scrolled ? await locateSame(id, target, found, !byRef) : found;
   for (let attempt = 1; ; attempt += 1) {
     await mouseStep(id, "mouseMoved", point);
     if (guarded) await inPage(id, pageGuardPress, null, frame).catch(quietUnlessLost);
@@ -1409,8 +1478,9 @@ async function click(
   await allowFrame(url, frameOf(id, target), targetWords(target), context);
   await attachForInput(id);
   const found = await locate(id, target, false, "click");
-  if (looksLikeGrant(url) || looksLikeGrant(found.href)) await context.allow("sign-in", url, found.label);
-  if (found.download) await context.allow("download", url, found.href || found.label);
+  const frame = frameOf(id, target);
+  if (looksLikeGrant(url) || looksLikeGrant(found.href)) await allowAt(id, frame, context, "sign-in", url, found.label);
+  if (found.download) await allowAt(id, frame, context, "download", url, found.href || found.label);
   await overlay(id, "click", found.x, found.y);
   agentControls(id);
   const {
@@ -1436,9 +1506,9 @@ async function focusAllowedField(
   const found = await locate(id, target, false, command.kind, multiline);
   if (command.kind === "type" && found.dropdown) throw new BrowserCommandError("failed", TYPED_AT_DROPDOWN);
   const site = frameSite(frame, url);
-  if (found.password) await context.allow("password", site, found.label);
-  else if (found.payment) await context.allow("payment", site, found.label);
-  if (looksLikeGrant(url)) await context.allow("sign-in", url, found.label);
+  if (found.password) await allowAt(id, frame, context, "password", site, found.label);
+  else if (found.payment) await allowAt(id, frame, context, "payment", site, found.label);
+  if (looksLikeGrant(url)) await allowAt(id, frame, context, "sign-in", url, found.label);
   await overlay(id, "point", found.x, found.y);
   agentControls(id);
   await locate(id, target, true, command.kind, multiline);
@@ -1601,6 +1671,7 @@ function focusedField() {
   while (field?.shadowRoot?.activeElement) field = field.shadowRoot.activeElement;
   const tokens = (field?.getAttribute("autocomplete") ?? "").split(/\s+/);
   const frame = field instanceof HTMLIFrameElement || field instanceof HTMLFrameElement;
+  globalThis.openbotAsked = field ? new WeakRef(field) : undefined;
   return {
     password: field instanceof HTMLInputElement && field.type === "password",
     payment: frame || field instanceof HTMLObjectElement || tokens.some((token) => token.startsWith("cc-")),
@@ -1805,6 +1876,7 @@ function pageOverlay(input: {
   done: string;
 }) {
   const TAG = "openbot-agent-overlay";
+  const END = "openbot-overlay-end";
   const ACCENT = "214 173 242";
   const EDGE = "217 138 201";
   const INK = "#040007";
@@ -1813,17 +1885,16 @@ function pageOverlay(input: {
   const ISLAND_SLOP_PX = 8;
   const PRESS_MS = 5_000;
   const PRESS_SLOP_PX = 2;
+  const RAISE_MS = 300;
+  const BAR_MIDDLE_PX = 32;
   const FONT = '-apple-system, BlinkMacSystemFont, "Inter Variable", "Segoe UI", sans-serif';
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let host = document.querySelector<HTMLElement>(TAG);
-  if (input.step === "remove") {
-    host?.remove();
-    return { done: true };
+  let host = globalThis.openbotOverlayHost ?? null;
+  if (!host || input.step === "remove") {
+    window.dispatchEvent(new Event(END));
+    document.querySelector(TAG)?.remove();
   }
-  if (host && globalThis.openbotOverlayHost !== host) {
-    host.remove();
-    host = null;
-  }
+  if (input.step === "remove") return { done: true };
   const queue = globalThis.openbotControlQueue ?? [];
   globalThis.openbotControlQueue = queue;
   const ask = (action: "take" | "release") => {
@@ -1836,7 +1907,7 @@ function pageOverlay(input: {
       "pointerdown",
       (event) => {
         const current = globalThis.openbotOverlayHost;
-        if (!event.isTrusted || !current?.isConnected || current.dataset.control !== "agent") return;
+        if (!event.isTrusted || !current || current.dataset.control !== "agent") return;
         if (current.style.display === "none" || event.composedPath().includes(current)) return;
         if (current.getAnimations().some((animation) => animation.id === "life" && animation.playState === "finished"))
           return;
@@ -1855,7 +1926,24 @@ function pageOverlay(input: {
     const created = document.createElement(TAG);
     host = created;
     globalThis.openbotOverlayHost = created;
-    Object.assign(created.style, { position: "fixed", inset: "0", zIndex: "2147483647", pointerEvents: "none" });
+    Object.assign(created.style, {
+      position: "fixed",
+      inset: "0",
+      boxSizing: "border-box",
+      width: "100%",
+      height: "100%",
+      maxWidth: "none",
+      maxHeight: "none",
+      margin: "0",
+      padding: "0",
+      border: "0",
+      overflow: "visible",
+      background: "transparent",
+      zIndex: "2147483647",
+      pointerEvents: "none",
+    });
+    for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "click", "keydown", "keyup"])
+      created.addEventListener(type, (event) => event.stopPropagation());
     const root = created.attachShadow({ mode: "open" });
     const glow = document.createElement("div");
     glow.id = "glow";
@@ -1970,9 +2058,18 @@ function pageOverlay(input: {
     arrow.setAttribute("stroke-linejoin", "round");
     cursor.append(arrow);
     root.append(glow, island, cursor);
-    document.documentElement.append(created);
+    window.addEventListener(
+      END,
+      () => {
+        clearInterval(globalThis.openbotOverlayRaise);
+        created.remove();
+        globalThis.openbotOverlayHost = undefined;
+      },
+      { once: true },
+    );
     if (!reduced) created.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
   }
+  if (!host.isConnected) document.documentElement.append(host);
   const root = host.shadowRoot;
   if (!root) return { done: false };
   host.style.display = input.step === "hide" ? "none" : "block";
@@ -2015,15 +2112,56 @@ function pageOverlay(input: {
   life.id = "life";
   island.style.pointerEvents = "auto";
   life.onfinish = () => {
+    clearInterval(globalThis.openbotOverlayRaise);
     island.style.pointerEvents = "none";
   };
-  const bar = island.getBoundingClientRect();
+  const box = island.getBoundingClientRect();
   const underBar =
-    input.x >= bar.left - ISLAND_SLOP_PX &&
-    input.x <= bar.right + ISLAND_SLOP_PX &&
-    input.y >= bar.top - ISLAND_SLOP_PX &&
-    input.y <= bar.bottom + ISLAND_SLOP_PX;
+    input.x >= box.left - ISLAND_SLOP_PX &&
+    input.x <= box.right + ISLAND_SLOP_PX &&
+    input.y >= box.top - ISLAND_SLOP_PX &&
+    input.y <= box.bottom + ISLAND_SLOP_PX;
   island.style.visibility = !user && input.step !== "show" && underBar ? "hidden" : "visible";
+  const bar = host;
+  const isModal = (node: Node | null | undefined) => node instanceof HTMLDialogElement && node.matches(":modal");
+  const openModals = (): Node[] => {
+    const roots: (Document | ShadowRoot)[] = [document];
+    for (const top of roots)
+      for (const element of top.querySelectorAll("*"))
+        if (element.shadowRoot && element !== bar) roots.push(element.shadowRoot);
+    return roots.flatMap((top) => [...top.querySelectorAll("dialog:modal")]);
+  };
+  const raise = () => {
+    if (!bar.isConnected) document.documentElement.append(bar);
+    if (bar.style.display === "none" || island.style.visibility === "hidden") return;
+    const at = (top: DocumentOrShadowRoot) =>
+      top.elementFromPoint(window.innerWidth / 2, window.innerHeight - BAR_MIDDLE_PX);
+    let hit = at(document);
+    while (hit?.shadowRoot && hit !== bar) {
+      const inner = at(hit.shadowRoot);
+      if (!inner || inner === hit) break;
+      hit = inner;
+    }
+    if (hit === bar) return;
+    let over: Node | null | undefined = hit;
+    while (over && !isModal(over))
+      over =
+        (over instanceof Element ? over.assignedSlot : null) ??
+        (over instanceof ShadowRoot ? over.host : over.parentNode);
+    if (!over && (!hit || hit === document.documentElement)) {
+      const modals = openModals();
+      over = modals[(modals.indexOf(bar.parentNode ?? bar) + 1) % modals.length];
+    }
+    const parent = over ?? document.documentElement;
+    if (!over && bar.parentNode === parent) return;
+    if (bar.parentNode !== parent) parent.appendChild(bar);
+    if (bar.matches(":popover-open")) bar.hidePopover();
+    bar.popover = over ? "manual" : null;
+    if (over) bar.showPopover();
+  };
+  raise();
+  clearInterval(globalThis.openbotOverlayRaise);
+  globalThis.openbotOverlayRaise = setInterval(raise, RAISE_MS);
   if (user) {
     cursor.style.display = "none";
     return { done: true };
@@ -2072,6 +2210,62 @@ function pageOverlay(input: {
           );
       press.onfinish = () => ripple.remove();
     });
+  return { done: true };
+}
+
+function pageAskedBox({ framed }: { framed: boolean }) {
+  const asked = globalThis.openbotAsked?.deref();
+  if (!asked?.isConnected) return { box: null };
+  const { x, y, width, height } = asked.getBoundingClientRect();
+  if (!framed) return { box: { x: 0, y: 0, width, height } };
+  const middle = { x: x + width / 2, y: y + height / 2 };
+  const inView = middle.x >= 0 && middle.y >= 0 && middle.x <= window.innerWidth && middle.y <= window.innerHeight;
+  return { box: inView ? { x, y, width, height } : null };
+}
+
+function pageAskFrame(input: { box: FrameBox | null }, createFrame: typeof createDottedFrame) {
+  const COLOR = "rgb(184 100 216)";
+  globalThis.openbotAskFrame?.leave();
+  globalThis.openbotAskFrame = undefined;
+  const root = globalThis.openbotOverlayHost?.shadowRoot;
+  const anchor = globalThis.openbotAsked?.deref();
+  if (!anchor || !root) return { done: false };
+  const canvas = document.createElement("canvas");
+  canvas.id = "ask-frame";
+  Object.assign(canvas.style, { position: "fixed", left: "0", top: "0", maxWidth: "none", pointerEvents: "none" });
+  root.prepend(canvas);
+  const dots = createFrame(canvas, COLOR, window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  let { box } = input;
+  let last = box ?? { x: 0, y: 0, width: 0, height: 0 };
+  globalThis.openbotAskFrame = {
+    leave: dots.leave,
+    move: (moved) => {
+      box = moved;
+      last = moved ?? last;
+    },
+  };
+  const draw = (now: number) => {
+    if (globalThis.openbotOverlayHost?.dataset.control === "user") dots.leave();
+    const rect = anchor.getBoundingClientRect();
+    const middle = { x: last.x + last.width / 2, y: last.y + last.height / 2 };
+    const inView = middle.x >= 0 && middle.y >= 0 && middle.x <= rect.width && middle.y <= rect.height;
+    canvas.style.visibility = box && inView ? "visible" : "hidden";
+    const place = { ...last, x: rect.left + last.x, y: rect.top + last.y };
+    if (anchor.isConnected && canvas.isConnected && dots.paint(place, now)) requestAnimationFrame(draw);
+    else canvas.remove();
+  };
+  requestAnimationFrame(draw);
+  return { done: true };
+}
+
+function pageAskMoved(box: FrameBox | null) {
+  globalThis.openbotAskFrame?.move(box);
+  return { done: true };
+}
+
+function pageAskAnswered(_input: null) {
+  globalThis.openbotAskFrame?.leave();
+  globalThis.openbotAskFrame = undefined;
   return { done: true };
 }
 
@@ -2191,6 +2385,14 @@ function pagePressMissed(input: { end: boolean }) {
   return { missed };
 }
 
+async function pageScrollShown(_input: null) {
+  const HIDDEN_PAGE_MS = 250;
+  const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const hiddenPage = new Promise((resolve) => setTimeout(resolve, HIDDEN_PAGE_MS));
+  await Promise.race([nextFrame().then(nextFrame), hiddenPage]);
+  return { done: true };
+}
+
 function pageLocate(input: {
   target: ClientBrowserTarget;
   focus: boolean;
@@ -2263,12 +2465,16 @@ function pageLocate(input: {
     );
   };
   const shownAt = (x: number, y: number) => {
+    const island = globalThis.openbotOverlayHost?.shadowRoot?.getElementById("island");
+    const events = island?.style.pointerEvents ?? "";
+    if (island) island.style.pointerEvents = "none";
     let shown = document.elementsFromPoint(x, y).find((found) => found.localName !== "openbot-agent-overlay") ?? null;
     while (shown?.shadowRoot) {
       const inner = shown.shadowRoot.elementFromPoint(x, y);
       if (!inner || inner === shown) break;
       shown = inner;
     }
+    if (island) island.style.pointerEvents = events;
     return shown;
   };
   let element: Element | null = null;
@@ -2362,12 +2568,15 @@ function pageLocate(input: {
   while (link && !link.matches("a[href]")) link = aboveInClickPath(link);
   let x = 0;
   let y = 0;
+  let scrolled = false;
   if ("x" in target) {
     x = target.x;
     y = target.y;
   } else {
+    const before = element.getBoundingClientRect();
     element.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     const box = element.getBoundingClientRect();
+    scrolled = box.left !== before.left || box.top !== before.top;
     x = box.left + box.width / 2;
     y = box.top + box.height / 2;
     const shown = shownAt(Math.round(x), Math.round(y));
@@ -2391,6 +2600,7 @@ function pageLocate(input: {
   }
   const role = element.getAttribute("role") ?? element.tagName.toLowerCase();
   const name = nameOf(element).slice(0, 80);
+  globalThis.openbotAsked = new WeakRef(input.purpose === "click" ? (link ?? element) : field);
   return {
     found: true,
     x: Math.round(x),
@@ -2401,5 +2611,6 @@ function pageLocate(input: {
     password: field instanceof HTMLInputElement && field.type === "password",
     dropdown: field instanceof HTMLSelectElement,
     payment: [element, field].some(opaque) || tokens.some((token) => token.startsWith("cc-")),
+    scrolled,
   };
 }

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -137,9 +137,9 @@ async function enqueue(
   );
 }
 
-async function draft(mailbox: MailboxStore, name: string): Promise<string> {
+async function draft(mailbox: MailboxStore, name: string, mimeType = "text/plain"): Promise<string> {
   const [prepared] = await runCauseEffect(
-    mailbox.prepareImportedAttachments([], [{ name, mimeType: "text/plain", bytes: Buffer.from(name) }]),
+    mailbox.prepareImportedAttachments([], [{ name, mimeType, bytes: Buffer.from(name) }]),
   );
   assert.ok(prepared);
   return prepared.id;
@@ -260,6 +260,37 @@ async function parity(root: string): Promise<void> {
     }),
   );
   await runCauseEffect(committed.revert);
+
+  const spokenDraft = await draft(mailbox, "spoken.wav", "audio/wav");
+  const spokenInput = { channelId: CHANNEL, text: "spoken", draftIds: [], voiceRecordingDraftId: spokenDraft };
+  await assert.rejects(
+    runCauseEffect(
+      mailbox.commitChannelAttachments({
+        ...spokenInput,
+        messageId: crypto.randomUUID(),
+        voiceRecordingDraftId: channelDraft,
+      }),
+    ),
+    /Invalid voice recording draft/,
+  );
+  const spoken = await runCauseEffect(
+    mailbox.commitChannelAttachments({ ...spokenInput, messageId: crypto.randomUUID() }),
+  );
+  check("channel voice recording committed", database, reference);
+  assert.deepEqual(spoken.attachments, []);
+  const spokenId = spoken.voiceRecording?.id ?? "";
+  const spokenFile = await runCauseEffect(mailbox.resolveAttachment(spokenId));
+  assert.ok(spokenFile);
+  assert.equal(readFileSync(spokenFile.path, "utf8"), "spoken.wav");
+  await runCauseEffect(spoken.revert);
+  check("channel voice recording reverted", database, reference);
+  assert.equal(existsSync(spokenFile.path), false);
+  const spokenAgain = await runCauseEffect(
+    mailbox.commitChannelAttachments({ ...spokenInput, messageId: crypto.randomUUID() }),
+  );
+  await runCauseEffect(spokenAgain.accept);
+  check("channel voice recording sent again", database, reference);
+
   await enqueue(mailbox, "channel message", { channelId: CHANNEL });
   check("channel message sent after a replayed command", database, reference);
 

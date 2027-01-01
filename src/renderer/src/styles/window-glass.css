@@ -442,10 +442,10 @@
   );
 }
 
+:root[data-openbot-window-glass] .app-window .message-entry-user .ui-bubble.message-bubble-colored > .ui-bubble-content,
 :root[data-openbot-window-glass]
   .app-window
-  .message-entry-user
-  .ui-bubble.message-bubble-colored
+  .ui-bubble.message-bubble-member.message-bubble-colored
   > .ui-bubble-content {
   background: color-mix(
     in srgb,

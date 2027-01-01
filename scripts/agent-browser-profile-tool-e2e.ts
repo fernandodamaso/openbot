@@ -54,6 +54,7 @@ try {
       forgetProxyFailure: () => undefined,
       clearTabSession: () => Effect.void,
       releaseProfileProxy: () => Effect.void,
+      refreshEveryProfileComputer: () => Effect.void,
     },
   });
   const create = (name: string) =>
@@ -113,7 +114,11 @@ try {
     assert.equal(cards.length, 0);
     assert.equal(profiles.list().profiles.length, 0, "No profile is made.");
     assert.deepEqual(view(sales.id), { kind: "shared" });
-    assert.match(String(value.error), /Advanced, Browser profile/u, "An owner or admin finds the setting there.");
+    assert.match(
+      String(value.error),
+      /settings, Browser, Browser profile/u,
+      "An owner or admin finds the setting there.",
+    );
     return value;
   });
 

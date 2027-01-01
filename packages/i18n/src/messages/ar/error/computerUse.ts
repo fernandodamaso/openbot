@@ -18,6 +18,8 @@ export const messages = {
   "error.computerUse.changed": "تغيرت النافذة المستهدفة. أخبرني بما تريد فعله الآن.",
   "error.computerUse.promptInTheWay": "تغطي رسالة من macOS هذا الموضع. استجب لها، ثم اطلب مني مجددًا.",
   "error.computerUse.backgroundDrag": "لا يمكنني السحب في هذه النافذة من دون تحريك مؤشرك. توقفت.",
+  "error.computerUse.protectedApp":
+    "لا يمكنني التحكم في OpenBot أو مديري كلمات المرور أو الطرفيات أو إعدادات النظام وأدواته. يُرجى تنفيذ هذه الخطوة بنفسك.",
   "error.computerUse.limit": "أوقفت هذه المهمة مؤقتًا. اطلب مني المتابعة.",
   "error.computerUse.noDriver": "لا يوجد على هذا الحاسوب برنامج تشغيل للتحكم في الحاسوب.",
   "error.computerUse.socketPathTooLong": "طول مسار مقبس التحكم في الحاسوب {length} حرفًا، ويسمح هذا النظام بـ {limit}.",

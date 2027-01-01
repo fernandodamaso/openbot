@@ -3,29 +3,40 @@ import {
   NOTIFICATION_AWAY_SECONDS,
   NOTIFICATION_DEVICES,
   NOTIFICATION_KINDS,
-  NOTIFICATION_RULE_LEVELS,
   NOTIFICATION_SERVER_SCOPE_ID,
   type NotificationDefaults,
-  type NotificationDevice,
   type NotificationException,
   type NotificationKind,
-  type NotificationRuleLevel,
   type NotificationRules as NotificationRuleSet,
   type NotificationScope,
   type ServerSummary,
 } from "@openbot/contracts/ipc";
 import type { AppTextKey } from "@openbot/i18n";
 import {
+  changeNotificationException,
+  choiceForKinds,
   effectiveNotificationKinds,
   findNotificationException,
   kindsForLevel,
-  notificationException,
+  NOTIFICATION_PAUSES,
+  type NotificationChoice,
+  notificationExceptionShows,
   notificationMuteActive,
+  notificationPauseEnd,
+  notificationsPausedUntil,
+  notificationTargetOf,
 } from "@openbot/team-client/notification-rules";
 import {
+  Alert,
+  AlertContent,
+  AlertDescription,
+  AlertIcon,
+  Bell,
+  BellOff,
   Button,
-  Check,
-  ChevronRight,
+  Checkbox,
+  ChevronDown,
+  ChevronsUpDown,
   Dialog,
   DropdownMenu,
   Hash,
@@ -46,16 +57,18 @@ import {
   SelectValue,
   SettingsSection,
   SwitchField,
-  Trash2,
   X,
 } from "@openbot/ui";
-import { createEffect, createSignal, For, Show } from "solid-js";
+import { SearchPicker } from "@openbot/ui/components/SearchPicker";
+import { createEffect, createSignal, createUniqueId, For, onCleanup, Show, untrack } from "solid-js";
+import { MenuMark } from "../../components/MenuMark";
 import type { AgentProfile } from "../../data";
+import { spotlight } from "../../spotlight";
 import { type TextValue, useText } from "../../text";
 import { AgentAvatar } from "../agents/AgentAvatar";
-import { serverMuteDescription } from "../servers/ServerActionItems";
+import { NOTIFICATION_PAUSE_LABELS, notificationPauseText } from "../servers/ServerActionItems";
 import { ServerMark } from "../servers/ServerRail";
-import { createNotificationChange, NotificationScopeTitle } from "./NotificationMatrix";
+import { createNotificationChange } from "./NotificationMatrix";
 
 export interface NotificationRulesAgent extends Pick<AgentProfile, "avatarSeed" | "avatarHue" | "avatarUrl"> {
   id: string;
@@ -74,16 +87,11 @@ export interface NotificationRulesServer {
   logoUrl: string | null;
   appearance: NonNullable<ServerSummary["appearance"]> | null;
   offline: boolean;
+  keepsPause: boolean;
   status: "loading" | "failed" | "ready";
   rules: NotificationRuleSet | null;
   agents: readonly NotificationRulesAgent[];
   channels: readonly NotificationRulesChannel[];
-}
-
-export interface NotificationRulesTarget {
-  serverId: string;
-  scope: NotificationScope;
-  id: string;
 }
 
 export interface NotificationRulesProps {
@@ -99,173 +107,98 @@ export interface NotificationRulesProps {
 }
 
 type KindGroup = "needs-me" | "updates";
-type MuteChoice = "current" | "off" | "1h" | "8h" | "tomorrow" | "forever";
 
 const KIND_GROUPS: readonly KindGroup[] = ["needs-me", "updates"];
-const MUTE_CHOICES: readonly MuteChoice[] = ["off", "1h", "8h", "tomorrow", "forever"];
-const TOMORROW_HOUR = 8;
-const HOUR_MS = 60 * 60_000;
+const CHOICES: readonly NotificationChoice[] = ["all", "needs-me", "nothing", "custom"];
+const LEVEL_CHOICES = ["all", "needs-me", "nothing"] as const satisfies readonly NotificationChoice[];
+const SCOPE_ORDER: readonly NotificationScope[] = ["server", "agent", "channel"];
+const SHOWN_EXCEPTIONS = 6;
+const PHONE_ALWAYS = "always";
+const PHONE_NEVER = "never";
 
 const GROUP_TITLES = {
   "needs-me": "settings.notificationRules.groupNeedsMe",
   updates: "settings.notificationRules.groupUpdates",
 } as const satisfies Record<KindGroup, AppTextKey>;
 
-const KIND_TEXT = {
-  input: { title: "settings.notificationRules.kindInput", description: "settings.notificationRules.kindInputDetail" },
-  approval: {
-    title: "settings.notificationRules.kindApproval",
-    description: "settings.notificationRules.kindApprovalDetail",
-  },
-  "sign-in": {
-    title: "settings.notificationRules.kindSignIn",
-    description: "settings.notificationRules.kindSignInDetail",
-  },
-  browser: {
-    title: "settings.notificationRules.kindBrowser",
-    description: "settings.notificationRules.kindBrowserDetail",
-  },
-  reply: { title: "settings.notificationRules.kindReply", description: "settings.notificationRules.kindReplyDetail" },
-  failed: {
-    title: "settings.notificationRules.kindFailed",
-    description: "settings.notificationRules.kindFailedDetail",
-  },
-  workflow: {
-    title: "settings.notificationRules.kindWorkflow",
-    description: "settings.notificationRules.kindWorkflowDetail",
-  },
-  channel: {
-    title: "settings.notificationRules.kindChannel",
-    description: "settings.notificationRules.kindChannelDetail",
-  },
-  thread: {
-    title: "settings.notificationRules.kindThread",
-    description: "settings.notificationRules.kindThreadDetail",
-  },
-} as const satisfies Record<NotificationKind, { title: AppTextKey; description: AppTextKey }>;
+const KIND_TITLES = {
+  input: "settings.notificationRules.kindInput",
+  approval: "settings.notificationRules.kindApproval",
+  "sign-in": "settings.notificationRules.kindSignIn",
+  browser: "settings.notificationRules.kindBrowser",
+  reply: "settings.notificationRules.kindReply",
+  failed: "settings.notificationRules.kindFailed",
+  workflow: "settings.notificationRules.kindWorkflow",
+  channel: "settings.notificationRules.kindChannel",
+  thread: "settings.notificationRules.kindThread",
+} as const satisfies Record<NotificationKind, AppTextKey>;
 
-const LEVEL_LABELS = {
-  default: "settings.notificationRules.levelDefault",
-  all: "settings.notificationRules.levelAll",
-  "needs-me": "settings.notificationRules.levelNeedsMe",
-  nothing: "settings.notificationRules.levelNothing",
-  custom: "settings.notificationRules.levelCustom",
-} as const satisfies Record<NotificationRuleLevel, AppTextKey>;
+const CHOICE_LABELS = {
+  all: "server.notificationLevel.all",
+  "needs-me": "server.notificationLevel.needsMe",
+  nothing: "server.notificationLevel.nothing",
+  custom: "settings.notificationRules.chooseKinds",
+} as const satisfies Record<NotificationChoice, AppTextKey>;
 
-const LEVEL_DETAILS: Partial<Record<NotificationRuleLevel, AppTextKey>> = {
+const CHOICE_DETAILS = {
+  all: "settings.notificationRules.levelAllDetail",
   "needs-me": "settings.notificationRules.levelNeedsMeDetail",
-  custom: "settings.notificationRules.levelCustomDetail",
-};
+  nothing: "settings.notificationRules.levelNothingDetail",
+  custom: "settings.notificationRules.chooseKindsDetail",
+} as const satisfies Record<NotificationChoice, AppTextKey>;
 
-const DEVICE_TEXT = {
-  computer: {
-    title: "settings.notificationRules.deviceComputer",
-    description: "settings.notificationRules.deviceComputerDetail",
-  },
-  phone: {
-    title: "settings.notificationRules.devicePhone",
-    description: "settings.notificationRules.devicePhoneDetail",
-  },
-} as const satisfies Record<NotificationDevice, { title: AppTextKey; description: AppTextKey }>;
-
-const MUTE_LABELS = {
-  off: "settings.notificationRules.muteOff",
-  "1h": "server.mute.for1Hour",
-  "8h": "server.mute.for8Hours",
-  tomorrow: "settings.notificationRules.muteUntilTomorrow",
-  forever: "server.mute.untilTurnedOn",
-} as const satisfies Record<Exclude<MuteChoice, "current">, AppTextKey>;
-
-const SCOPE_TEXT = {
-  server: {
-    sendTo: "settings.notificationRules.sendToServer",
-    mute: "settings.notificationRules.muteServer",
-    note: "settings.notificationRules.noteServer",
-  },
-  agent: {
-    sendTo: "settings.notificationRules.sendToAgent",
-    mute: "settings.notificationRules.muteAgent",
-    note: "settings.notificationRules.noteAgent",
-  },
-  channel: {
-    sendTo: "settings.notificationRules.sendToChannel",
-    mute: "settings.notificationRules.muteChannel",
-    note: null,
-  },
-} as const satisfies Record<NotificationScope, { sendTo: AppTextKey; mute: AppTextKey; note: AppTextKey | null }>;
+const DEVICE_TITLES = {
+  computer: "settings.notificationRules.deviceComputer",
+  phone: "settings.notificationRules.devicePhone",
+} as const satisfies Record<(typeof NOTIFICATION_DEVICES)[number], AppTextKey>;
 
 function kindsOf(group: KindGroup): NotificationKind[] {
   return NOTIFICATION_KINDS.filter((kind) => NEEDS_ME_NOTIFICATION_KINDS.includes(kind) === (group === "needs-me"));
 }
 
-function isLevel(value: string): value is NotificationRuleLevel {
-  return NOTIFICATION_RULE_LEVELS.some((level) => level === value);
+function isChoice(value: string): value is NotificationChoice {
+  return CHOICES.some((choice) => choice === value);
 }
 
-function muteUntil(choice: MuteChoice, now: number): number | null | undefined {
-  if (choice === "1h") return now + HOUR_MS;
-  if (choice === "8h") return now + 8 * HOUR_MS;
-  if (choice === "forever") return null;
-  if (choice === "tomorrow") {
-    const tomorrow = new Date(now);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    tomorrow.setHours(TOMORROW_HOUR, 0, 0, 0);
-    return tomorrow.getTime();
-  }
-  return undefined;
+function withKind(kinds: readonly NotificationKind[], kind: NotificationKind, on: boolean): NotificationKind[] {
+  return NOTIFICATION_KINDS.filter((item) => (item === kind ? on : kinds.includes(item)));
+}
+
+function kindCount(text: TextValue, kinds: readonly NotificationKind[]): string {
+  return text.t("settings.notificationRules.kindCount", {
+    on: text.format.number(kinds.length),
+    total: text.format.number(NOTIFICATION_KINDS.length),
+  });
 }
 
 function serverException(rules: NotificationRuleSet): NotificationException | undefined {
   return findNotificationException(rules, "server", NOTIFICATION_SERVER_SCOPE_ID);
 }
 
-function levelSummary(text: TextValue, exception: NotificationException): string {
-  if (exception.level !== "custom") return text.t(LEVEL_LABELS[exception.level]);
-  const kinds = NOTIFICATION_KINDS.filter((kind) => exception.kinds.includes(kind));
-  if (kinds.length === 0) return text.t("settings.notificationRules.levelNothing");
-  return text.format.list(kinds.map((kind) => text.t(KIND_TEXT[kind].title)));
+function targetKinds(rules: NotificationRuleSet, scope: NotificationScope, id: string): NotificationKind[] {
+  return effectiveNotificationKinds(rules, notificationTargetOf(scope, id));
 }
 
-function inheritedSummary(
-  text: TextValue,
-  server: NotificationRulesServer,
-  scope: NotificationScope,
-): { server: string; summary: string } | null {
-  if (scope === "server" || !server.rules) return null;
-  const inherited = serverException(server.rules);
-  if (!inherited || inherited.level === "default") return null;
-  return { server: server.name, summary: levelSummary(text, inherited) };
+function exceptionState(text: TextValue, rules: NotificationRuleSet, exception: NotificationException, now: number) {
+  if (notificationMuteActive(exception, now))
+    return notificationPauseText(exception.mute?.until ?? null, text.t, text.format);
+  if (exception.level === "default") {
+    const choice = choiceForKinds(targetKinds(rules, exception.scope, exception.id));
+    return choice === "custom"
+      ? kindCount(text, targetKinds(rules, exception.scope, exception.id))
+      : text.t(CHOICE_LABELS[choice]);
+  }
+  if (exception.level === "custom")
+    return exception.kinds.length === 0 ? text.t(CHOICE_LABELS.nothing) : kindCount(text, exception.kinds);
+  return text.t(CHOICE_LABELS[exception.level]);
 }
 
-function deviceSummary(text: TextValue, exception: NotificationException): string | null {
-  if (exception.level === "nothing") return null;
+function onlyDevice(text: TextValue, exception: NotificationException): string | null {
   const on = NOTIFICATION_DEVICES.filter((device) => exception.devices[device]);
   if (on.length === NOTIFICATION_DEVICES.length) return null;
   const [only] = on;
   if (!only) return text.t("settings.notificationRules.noDevices");
-  return text.t("settings.notificationRules.deviceOnly", { device: text.t(DEVICE_TEXT[only].title) });
-}
-
-function exceptionSummary(
-  text: TextValue,
-  server: NotificationRulesServer,
-  exception: NotificationException,
-  now: number,
-): string {
-  const parts: string[] = [];
-  if (notificationMuteActive(exception, now))
-    parts.push(serverMuteDescription({ notificationsMutedUntil: exception.mute?.until ?? null }, text.t, text.format));
-  if (exception.level === "default") {
-    const inherited = inheritedSummary(text, server, exception.scope);
-    parts.push(
-      inherited
-        ? text.t("settings.notificationRules.usesServer", inherited)
-        : text.t("settings.notificationRules.levelDefault"),
-    );
-  } else parts.push(levelSummary(text, exception));
-  const devices = deviceSummary(text, exception);
-  if (devices) parts.push(devices);
-  return parts.join(" · ");
+  return text.t("settings.notificationRules.deviceOnly", { device: text.t(DEVICE_TITLES[only]) });
 }
 
 interface TargetInfo {
@@ -354,78 +287,186 @@ function ChoiceSelect<Choice extends string>(props: {
   );
 }
 
-function KindSwitches(props: {
+function KindChoices(props: {
   kinds: readonly NotificationKind[];
-  disabled?: boolean | undefined;
   onChange: (kind: NotificationKind, on: boolean) => void;
 }) {
   const { t } = useText();
+  const id = createUniqueId();
   return (
-    <For each={KIND_GROUPS}>
-      {(group) => (
-        <div class="notification-rules-group">
-          <span class="notification-rules-group-label">{t(GROUP_TITLES[group])}</span>
-          <ItemGroup class="settings-modal-card">
+    <div class="notification-rules-kinds">
+      <For each={KIND_GROUPS}>
+        {(group) => (
+          <fieldset class="notification-rules-kind-group">
+            <legend>{t(GROUP_TITLES[group])}</legend>
             <For each={kindsOf(group)}>
               {(kind) => (
-                <SwitchField
-                  checked={props.kinds.includes(kind)}
-                  disabled={props.disabled === true}
-                  onChange={(checked) => props.onChange(kind, checked)}
-                  label={t(KIND_TEXT[kind].title)}
-                  description={t(KIND_TEXT[kind].description)}
-                />
+                <label class="notification-rules-kind" for={`${id}-${kind}`}>
+                  <Checkbox
+                    id={`${id}-${kind}`}
+                    checked={props.kinds.includes(kind)}
+                    onChange={(event) => props.onChange(kind, event.currentTarget.checked)}
+                  />
+                  <span>{t(KIND_TITLES[kind])}</span>
+                </label>
               )}
             </For>
-          </ItemGroup>
-        </div>
-      )}
-    </For>
+          </fieldset>
+        )}
+      </For>
+    </div>
   );
 }
 
-function awayName(text: TextValue, value: string): string {
-  const seconds = Number(value);
-  return seconds < 60
-    ? text.t("settings.notificationRules.awaySeconds", { seconds })
-    : text.t("settings.notificationRules.awayMinutes", { minutes: seconds / 60 });
+interface ExceptionTarget {
+  key: string;
+  serverId: string;
+  scope: NotificationScope;
+  id: string;
+}
+
+function targetKey(serverId: string, scope: NotificationScope, id: string): string {
+  return `${serverId} ${scope}:${id}`;
 }
 
 export function NotificationRules(props: NotificationRulesProps) {
   const text = useText();
   const { t } = text;
   const { run } = createNotificationChange();
-  const [open, setOpen] = createSignal<NotificationRulesTarget | null>(null);
-  let root: HTMLDivElement | undefined;
+  const [choosesKinds, setChoosesKinds] = createSignal(false);
+  const [showsAll, setShowsAll] = createSignal(false);
+  const [openRule, setOpenRule] = createSignal<string | null>(null);
+  const [kindsFor, setKindsFor] = createSignal<ExceptionTarget | null>(null);
+  const [tick, setTick] = createSignal(0);
+  const rows = new Map<string, HTMLElement>();
+  let levels: HTMLDivElement | undefined;
   let handledFocus = 0;
-  const now = () => Date.now();
+  const now = () => {
+    tick();
+    return Date.now();
+  };
 
-  function changeDefaults(change: (defaults: NotificationDefaults) => NotificationDefaults): void {
+  function changeDefaults(change: Partial<NotificationDefaults>): void {
     const current = props.defaults;
     if (!current) return;
-    run(() => props.onSetDefaults(change(current)));
+    run(() => props.onSetDefaults({ ...current, ...change }));
+  }
+
+  function resume(): void {
+    const current = props.defaults;
+    if (!current) return;
+    const { pausedUntil: _ended, ...rest } = current;
+    run(() => props.onSetDefaults(rest));
   }
 
   const readyServers = () => props.servers.filter((server) => server.status === "ready" && server.rules !== null);
+  const findServer = (serverId: string) => props.servers.find((server) => server.id === serverId);
+  const canPause = () => readyServers().some((server) => server.keepsPause && !server.offline);
+  const kinds = () => props.defaults?.kinds ?? [];
+  const choice = (): NotificationChoice | "" => {
+    if (!props.defaults) return "";
+    return choosesKinds() ? "custom" : choiceForKinds(props.defaults.kinds);
+  };
+  const pausedUntil = () => (props.defaults ? notificationsPausedUntil({ defaults: props.defaults }, now()) : null);
+  const serversWithoutPause = () => {
+    const wanted = pausedUntil() !== null || props.defaults?.phoneOff === true;
+    const time = now();
+    return readyServers().filter(
+      (server) =>
+        !server.keepsPause &&
+        !server.offline &&
+        (wanted ||
+          server.rules?.exceptions.some(({ mute }) => mute && (mute.until === null || mute.until > time)) === true),
+    );
+  };
+
+  createEffect(
+    () => {
+      const time = now();
+      const ends = readyServers().flatMap((server) =>
+        (server.rules?.exceptions ?? []).flatMap((exception) => exception.mute?.until ?? []),
+      );
+      const paused = props.defaults?.pausedUntil;
+      return Math.min(...[...ends, ...(paused === undefined ? [] : [paused])].filter((end) => end > time));
+    },
+    (end) => {
+      if (!Number.isFinite(end)) return;
+      const timer = setTimeout(() => setTick((count) => count + 1), Math.min(end - Date.now() + 1, 2_147_483_647));
+      return () => clearTimeout(timer);
+    },
+  );
+
+  function chooseLevel(value: string): void {
+    if (!isChoice(value) || value === choice()) return;
+    setChoosesKinds(value === "custom");
+    if (value !== "custom") changeDefaults({ kinds: kindsForLevel(value) });
+    else if (kinds().length === 0) changeDefaults({ kinds: [...NEEDS_ME_NOTIFICATION_KINDS] });
+  }
 
   const exceptionRows = () =>
     readyServers().flatMap((server) => {
       const rules = server.rules;
       if (!rules) return [];
-      const order: NotificationScope[] = ["server", "agent", "channel"];
       const name = (exception: NotificationException) => targetInfo(text, server, exception.scope, exception.id).name;
-      return [...rules.exceptions]
+      return rules.exceptions
+        .filter((exception) => notificationExceptionShows(exception, now()))
         .sort(
           (left, right) =>
-            order.indexOf(left.scope) - order.indexOf(right.scope) ||
+            SCOPE_ORDER.indexOf(left.scope) - SCOPE_ORDER.indexOf(right.scope) ||
             name(left).localeCompare(name(right), text.format.locale),
         )
-        .map((exception) => ({ server, exception }));
+        .map((exception) => ({
+          key: targetKey(server.id, exception.scope, exception.id),
+          server,
+          rules,
+          exception,
+        }));
     });
+  const shownRows = () => {
+    const all = exceptionRows();
+    return showsAll() || all.length <= SHOWN_EXCEPTIONS + 1 ? all : all.slice(0, SHOWN_EXCEPTIONS);
+  };
+  const hiddenRows = () => exceptionRows().length - shownRows().length;
+  const unavailableServers = () => props.servers.filter((server) => server.status !== "ready");
 
-  const unavailableServers = () => props.servers.filter((server) => server.status !== "ready" || server.offline);
+  const addable = () => {
+    const taken = new Set(exceptionRows().map((row) => row.key));
+    return readyServers()
+      .filter((server) => !server.offline)
+      .flatMap((server) => [
+        { server, scope: "server" as const, id: NOTIFICATION_SERVER_SCOPE_ID },
+        ...server.agents.map((agent) => ({ server, scope: "agent" as const, id: agent.id })),
+        ...server.channels.map((channel) => ({ server, scope: "channel" as const, id: channel.id })),
+      ])
+      .map((target) => ({ ...target, key: targetKey(target.server.id, target.scope, target.id) }))
+      .filter((target) => !taken.has(target.key));
+  };
 
-  const findServer = (serverId: string) => props.servers.find((server) => server.id === serverId);
+  function saveException(
+    target: Omit<ExceptionTarget, "key">,
+    change: Parameters<typeof changeNotificationException>[3],
+  ) {
+    const rules = findServer(target.serverId)?.rules;
+    if (!rules) return;
+    const next = changeNotificationException(rules, target.scope, target.id, change);
+    run(() =>
+      notificationExceptionShows(next, now())
+        ? props.onSetException(target.serverId, next)
+        : props.onRemoveException(target.serverId, target.scope, target.id),
+    );
+  }
+
+  function addException(target: ExceptionTarget): void {
+    const rules = findServer(target.serverId)?.rules;
+    if (!rules) return;
+    const level = targetKinds(rules, target.scope, target.id).length === 0 ? "all" : "nothing";
+    saveException(target, { level, kinds: [], mute: null });
+    setShowsAll(true);
+    requestAnimationFrame(() => {
+      rows.get(target.key)?.scrollIntoView({ block: "nearest" });
+      setOpenRule(target.key);
+    });
+  }
 
   createEffect(
     () => {
@@ -433,63 +474,167 @@ export function NotificationRules(props: NotificationRulesProps) {
       if (!request || request.nonce === handledFocus) return null;
       const server = findServer(request.serverId);
       if (server?.status === "loading") return null;
-      const hasException = server?.rules ? serverException(server.rules) !== undefined : false;
-      return { request, hasException };
+      const own = server?.rules ? serverException(server.rules) : undefined;
+      return { request, hasException: own !== undefined && notificationExceptionShows(own, Date.now()) };
     },
     (focus) => {
       if (!focus) return;
       handledFocus = focus.request.nonce;
-      if (focus.hasException) {
-        setOpen({ serverId: focus.request.serverId, scope: "server", id: NOTIFICATION_SERVER_SCOPE_ID });
-        return;
-      }
-      requestAnimationFrame(() => root?.scrollIntoView({ block: "start" }));
+      if (focus.hasException) setShowsAll(true);
+      requestAnimationFrame(() => {
+        const key = targetKey(focus.request.serverId, "server", NOTIFICATION_SERVER_SCOPE_ID);
+        const row = focus.hasException ? rows.get(key) : undefined;
+        if (!row) {
+          levels?.scrollIntoView({ block: "center" });
+          spotlight(() => levels ?? null);
+          return;
+        }
+        spotlight(() => rows.get(key) ?? null);
+        row.scrollIntoView({ block: "center" });
+        row.querySelector<HTMLElement>("button")?.focus({ preventScroll: true });
+      });
     },
   );
 
-  const awayOptions = NOTIFICATION_AWAY_SECONDS.map(String);
+  const phone = () => {
+    const defaults = props.defaults;
+    if (defaults?.phoneOff) return PHONE_NEVER;
+    return defaults?.phoneOnlyWhenAway === false ? PHONE_ALWAYS : String(defaults?.awayAfterSeconds ?? 30);
+  };
+  const phoneOptions = () => [
+    PHONE_ALWAYS,
+    ...NOTIFICATION_AWAY_SECONDS.map(String),
+    ...(canPause() || phone() === PHONE_NEVER ? [PHONE_NEVER] : []),
+  ];
+  const phoneName = (value: string) => {
+    if (value === PHONE_ALWAYS) return t("settings.notificationRules.phoneAlways");
+    if (value === PHONE_NEVER) return t("settings.notificationRules.phoneNever");
+    const seconds = Number(value);
+    return seconds < 60
+      ? t("settings.notificationRules.phoneAfterSeconds", { count: seconds })
+      : t("settings.notificationRules.phoneAfterMinutes", { count: seconds / 60 });
+  };
+  const phoneDetail = () => {
+    if (phone() === PHONE_ALWAYS) return t("settings.notificationRules.phoneAlwaysDetail");
+    if (phone() === PHONE_NEVER) return t("settings.notificationRules.phoneNeverDetail");
+    return t("settings.notificationRules.phoneAwayDetail");
+  };
+  function choosePhone(value: string): void {
+    if (value === phone()) return;
+    if (value === PHONE_NEVER) changeDefaults({ phoneOff: true });
+    else if (value === PHONE_ALWAYS) changeDefaults({ phoneOff: false, phoneOnlyWhenAway: false });
+    else changeDefaults({ phoneOff: false, phoneOnlyWhenAway: true, awayAfterSeconds: Number(value) });
+  }
 
   return (
-    <div
-      class="notification-rules"
-      ref={(element) => {
-        root = element;
-      }}
-    >
+    <div class="notification-rules">
+      <Show when={pausedUntil()}>
+        {(until) => (
+          <Alert tone="neutral" class="notification-rules-paused">
+            <AlertIcon>
+              <BellOff aria-hidden="true" />
+            </AlertIcon>
+            <AlertContent>
+              <AlertDescription>
+                {t("settings.notificationRules.pausedDetail", {
+                  state: notificationPauseText(until(), t, text.format),
+                })}
+              </AlertDescription>
+            </AlertContent>
+            <Button type="button" size="sm" variant="ghost" onClick={resume}>
+              {t("server.pause.resume")}
+            </Button>
+          </Alert>
+        )}
+      </Show>
       <SettingsSection
-        data-settings-row="settings.notifications.whatYouHear"
-        title={
-          <NotificationScopeTitle
-            title={t("settings.notifications.whatYouHear")}
-            scope="settings.notifications.allDevices"
-          />
+        data-settings-row="settings.notificationRules.notifyAbout"
+        title={t("settings.notificationRules.notifyAbout")}
+        description={t("settings.notificationRules.notifyAboutDetail")}
+        actions={
+          <Show when={canPause() && pausedUntil() === null}>
+            <DropdownMenu.Root placement="bottom-end" gutter={4} modal={false}>
+              <DropdownMenu.Trigger class="ui-button ui-button-variant-ghost ui-button-size-sm">
+                <BellOff aria-hidden="true" />
+                {t("server.pause.pause")}
+              </DropdownMenu.Trigger>
+              <DropdownMenu.Portal mount={props.menuMount ?? document.body}>
+                <DropdownMenu.Content>
+                  <For each={NOTIFICATION_PAUSES}>
+                    {(pause) => (
+                      <DropdownMenu.Item
+                        onSelect={() => changeDefaults({ pausedUntil: notificationPauseEnd(pause, Date.now()) })}
+                      >
+                        <span>{t(NOTIFICATION_PAUSE_LABELS[pause])}</span>
+                      </DropdownMenu.Item>
+                    )}
+                  </For>
+                </DropdownMenu.Content>
+              </DropdownMenu.Portal>
+            </DropdownMenu.Root>
+          </Show>
         }
-        description={t("settings.notificationRules.defaultsDescription")}
       >
         <div class="notification-rules-stack">
-          <KindSwitches
-            kinds={props.defaults?.kinds ?? []}
-            disabled={!props.defaults}
-            onChange={(kind, on) =>
-              changeDefaults((defaults) => ({
-                ...defaults,
-                kinds: NOTIFICATION_KINDS.filter((item) => (item === kind ? on : defaults.kinds.includes(item))),
-              }))
-            }
-          />
+          <div
+            class="ui-item-group settings-modal-card"
+            ref={(element) => {
+              levels = element;
+            }}
+          >
+            <RadioGroup.Root
+              class="notification-rules-levels"
+              aria-label={t("settings.notificationRules.notifyAbout")}
+              value={choice()}
+              disabled={!props.defaults}
+              onChange={chooseLevel}
+            >
+              <For each={CHOICES}>
+                {(item) => (
+                  <RadioGroup.Item value={item} class="notification-rules-level">
+                    <RadioGroup.ItemInput class="sr-only notification-rules-level-input" />
+                    <MenuMark on={choice() === item} />
+                    <span class="notification-rules-level-copy">
+                      <RadioGroup.ItemLabel class="notification-rules-level-label">
+                        {t(CHOICE_LABELS[item])}
+                      </RadioGroup.ItemLabel>
+                      <RadioGroup.ItemDescription class="notification-rules-detail">
+                        {item === "custom" && choice() === "custom"
+                          ? kindCount(text, kinds())
+                          : t(CHOICE_DETAILS[item])}
+                      </RadioGroup.ItemDescription>
+                    </span>
+                  </RadioGroup.Item>
+                )}
+              </For>
+            </RadioGroup.Root>
+            <Show when={choice() === "custom"}>
+              <KindChoices
+                kinds={kinds()}
+                onChange={(kind, on) => {
+                  setChoosesKinds(true);
+                  changeDefaults({ kinds: withKind(kinds(), kind, on) });
+                }}
+              />
+            </Show>
+          </div>
           <Show when={props.onlyMyAgentsAvailable}>
-            <div class="notification-rules-group">
-              <span class="notification-rules-group-label">{t("settings.notificationRules.groupAgents")}</span>
-              <ItemGroup class="settings-modal-card">
-                <SwitchField
-                  checked={props.defaults?.onlyMyAgents === true}
-                  disabled={!props.defaults}
-                  onChange={(checked) => changeDefaults((defaults) => ({ ...defaults, onlyMyAgents: checked }))}
-                  label={t("settings.notificationRules.onlyMyAgents")}
-                  description={t("settings.notificationRules.onlyMyAgentsDetail")}
-                />
-              </ItemGroup>
-            </div>
+            <ItemGroup class="settings-modal-card">
+              <SwitchField
+                checked={props.defaults?.onlyMyAgents === true}
+                disabled={!props.defaults}
+                onChange={(checked) => changeDefaults({ onlyMyAgents: checked })}
+                label={t("settings.notificationRules.onlyMyAgents")}
+                description={t("settings.notificationRules.onlyMyAgentsDetail")}
+              />
+            </ItemGroup>
+          </Show>
+          <Show when={serversWithoutPause().length > 0}>
+            <p class="notification-rules-detail notification-rules-note">
+              {t("settings.notificationRules.updateForPause", {
+                servers: text.format.list(serversWithoutPause().map((server) => server.name)),
+              })}
+            </p>
           </Show>
         </div>
       </SettingsSection>
@@ -499,42 +644,87 @@ export function NotificationRules(props: NotificationRulesProps) {
         description={t("settings.notificationRules.exceptionsDescription")}
       >
         <ItemGroup class="settings-modal-card">
-          <For each={exceptionRows()} keyed={(row) => `${row.server.id} ${row.exception.scope}:${row.exception.id}`}>
+          <For each={shownRows()} keyed={(row) => row.key}>
             {(row) => {
+              const key = untrack(() => row().key);
+              onCleanup(() => rows.delete(key));
               const info = () => targetInfo(text, row().server, row().exception.scope, row().exception.id);
+              const target = (): ExceptionTarget => ({
+                key,
+                serverId: row().server.id,
+                scope: row().exception.scope,
+                id: row().exception.id,
+              });
+              const where = () =>
+                row().exception.scope === "server" ? t("settings.notificationRules.kindServer") : row().server.name;
+              const detail = () =>
+                row().server.offline
+                  ? t("settings.notificationRules.offline")
+                  : [where(), onlyDevice(text, row().exception)].filter(Boolean).join(" · ");
               return (
-                <Item class="settings-modal-row" size="compact">
+                <Item
+                  class="settings-modal-row notification-rules-row"
+                  size="compact"
+                  data-quiet={pausedUntil() !== null ? "" : undefined}
+                  ref={(element) => {
+                    rows.set(key, element);
+                  }}
+                >
                   <ItemMedia class="notification-rules-media">
                     <TargetFace server={row().server} scope={row().exception.scope} agent={info().agent} />
                   </ItemMedia>
                   <ItemContent>
                     <ItemTitle>{info().name}</ItemTitle>
-                    <ItemDescription class="notification-rules-summary">
-                      {row().server.offline
-                        ? t("settings.notificationRules.offline")
-                        : exceptionSummary(text, row().server, row().exception, now())}
-                    </ItemDescription>
+                    <ItemDescription class="notification-rules-summary">{detail()}</ItemDescription>
                   </ItemContent>
                   <ItemActions>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
+                    <RuleMenu
+                      name={info().name}
+                      state={exceptionState(text, row().rules, row().exception, now())}
+                      exception={row().exception}
+                      paused={notificationMuteActive(row().exception, now())}
                       disabled={row().server.offline}
-                      aria-haspopup="dialog"
-                      aria-label={t("settings.notificationRules.editFor", { name: info().name })}
-                      onClick={() =>
-                        setOpen({ serverId: row().server.id, scope: row().exception.scope, id: row().exception.id })
-                      }
+                      open={openRule() === key}
+                      onOpenChange={(open) => setOpenRule(open ? key : null)}
+                      menuMount={props.menuMount}
+                      onChange={(change) => saveException(target(), change)}
+                      onChooseKinds={() => {
+                        const exception = row().exception;
+                        const shown = targetKinds(row().rules, exception.scope, exception.id);
+                        saveException(target(), {
+                          level: "custom",
+                          kinds:
+                            exception.level === "custom" || shown.length > 0 ? shown : [...NEEDS_ME_NOTIFICATION_KINDS],
+                          mute: null,
+                        });
+                        setKindsFor(target());
+                      }}
+                    />
+                    <IconButton
+                      label={t("settings.notificationRules.removeFor", { name: info().name })}
+                      variant="ghost"
+                      size="icon-sm"
+                      disabled={row().server.offline}
+                      onClick={() => {
+                        const { serverId, scope, id } = target();
+                        run(() => props.onRemoveException(serverId, scope, id));
+                      }}
                     >
-                      {t("common.edit")}
-                      <ChevronRight aria-hidden="true" />
-                    </Button>
+                      <X />
+                    </IconButton>
                   </ItemActions>
                 </Item>
               );
             }}
           </For>
+          <Show when={hiddenRows() > 0}>
+            <Item class="settings-modal-row" size="compact">
+              <Button type="button" size="sm" variant="ghost" onClick={() => setShowsAll(true)}>
+                <ChevronDown aria-hidden="true" />
+                {t("settings.notificationRules.showMore", { count: hiddenRows() })}
+              </Button>
+            </Item>
+          </Show>
           <For each={unavailableServers()} keyed={(server) => server.id}>
             {(server) => (
               <Item class="settings-modal-row" size="compact">
@@ -563,52 +753,62 @@ export function NotificationRules(props: NotificationRulesProps) {
               </Item>
             )}
           </For>
-          <AddExceptionMenu
-            servers={readyServers().filter((server) => !server.offline)}
-            menuMount={props.menuMount}
-            onChoose={(target) => {
-              const server = findServer(target.serverId);
-              if (server?.rules) {
-                const kinds = effectiveNotificationKinds(server.rules, {
-                  agentId: target.scope === "agent" ? target.id : null,
-                  channelId: target.scope === "channel" ? target.id : null,
-                });
-                run(() =>
-                  props.onSetException(
-                    target.serverId,
-                    notificationException(target.scope, target.id, "custom", kinds),
-                  ),
-                );
+          <Show when={addable().length > 0}>
+            <SearchPicker
+              options={addable()}
+              optionKey={(target) => target.key}
+              optionName={(target) => targetInfo(text, target.server, target.scope, target.id).name}
+              onChange={(target) =>
+                addException({ key: target.key, serverId: target.server.id, scope: target.scope, id: target.id })
               }
-              setOpen(target);
-            }}
-          />
+              label={t("settings.notificationRules.addException")}
+              searchLabel={t("settings.notificationRules.searchTargets")}
+              emptyText={() => t("common.noMatches")}
+              menuClass="notification-rules-picker"
+              leading={(target) => (
+                <TargetFace
+                  server={target.server}
+                  scope={target.scope}
+                  agent={targetInfo(text, target.server, target.scope, target.id).agent}
+                />
+              )}
+              trailing={(target) => (
+                <span class="ui-menu-trailing">
+                  {target.scope === "server" ? t("settings.notificationRules.kindServer") : target.server.name}
+                </span>
+              )}
+              triggerClass="notification-matrix-add"
+              triggerLabel={t("settings.notificationRules.addException")}
+            >
+              <span class="notification-matrix-add-icon">
+                <Plus aria-hidden="true" />
+              </span>
+              <span>{t("settings.notificationRules.addException")}</span>
+            </SearchPicker>
+          </Show>
         </ItemGroup>
       </SettingsSection>
 
-      <SettingsSection title={t("settings.notificationRules.betweenDevices")}>
+      <SettingsSection
+        data-settings-row="settings.notificationRules.phoneTitle"
+        title={t("settings.notificationRules.phoneTitle")}
+        description={t("settings.notificationRules.phoneDetail")}
+      >
         <ItemGroup class="settings-modal-card">
-          <SwitchField
-            checked={props.defaults?.phoneOnlyWhenAway ?? false}
-            disabled={!props.defaults}
-            onChange={(checked) => changeDefaults((defaults) => ({ ...defaults, phoneOnlyWhenAway: checked }))}
-            label={t("settings.notificationRules.phoneWhenAway")}
-            description={t("settings.notificationRules.phoneWhenAwayDetail")}
-          />
           <Item class="settings-modal-row">
             <ItemContent>
-              <ItemTitle>{t("settings.notificationRules.awayAfter")}</ItemTitle>
-              <ItemDescription>{t("settings.notificationRules.awayAfterDetail")}</ItemDescription>
+              <ItemTitle>{t("settings.notificationRules.phoneSend")}</ItemTitle>
+              <ItemDescription class="notification-rules-summary">{phoneDetail()}</ItemDescription>
             </ItemContent>
             <ItemActions>
               <ChoiceSelect
-                label={t("settings.notificationRules.awayAfter")}
-                options={awayOptions}
-                value={String(props.defaults?.awayAfterSeconds ?? NOTIFICATION_AWAY_SECONDS[0])}
-                name={(value) => awayName(text, value)}
-                disabled={!props.defaults?.phoneOnlyWhenAway}
+                label={t("settings.notificationRules.phoneSend")}
+                options={phoneOptions()}
+                value={phone()}
+                name={phoneName}
+                disabled={!props.defaults}
                 mount={props.menuMount}
-                onChange={(value) => changeDefaults((defaults) => ({ ...defaults, awayAfterSeconds: Number(value) }))}
+                onChange={choosePhone}
               />
             </ItemActions>
           </Item>
@@ -617,24 +817,24 @@ export function NotificationRules(props: NotificationRulesProps) {
 
       <Show
         when={(() => {
-          const target = open();
+          const target = kindsFor();
           const server = target ? findServer(target.serverId) : undefined;
-          return target && server?.rules && !server.offline ? { target, server } : undefined;
+          const exception = target && server?.rules && findNotificationException(server.rules, target.scope, target.id);
+          return target && server && !server.offline && exception ? { target, server, exception } : undefined;
         })()}
       >
-        {(panel) => (
-          <ExceptionPanel
-            server={panel().server}
-            target={panel().target}
-            defaults={props.defaults}
-            now={now()}
-            onChange={(exception) => run(() => props.onSetException(panel().server.id, exception))}
-            onRemove={() => {
-              const target = panel().target;
-              run(() => props.onRemoveException(target.serverId, target.scope, target.id));
-              setOpen(null);
+        {(shown) => (
+          <KindsDialog
+            name={targetInfo(text, shown().server, shown().target.scope, shown().target.id).name}
+            kinds={shown().exception.kinds}
+            onChange={(kind, on) =>
+              saveException(shown().target, { level: "custom", kinds: withKind(shown().exception.kinds, kind, on) })
+            }
+            onClose={() => {
+              const key = shown().target.key;
+              setKindsFor(null);
+              requestAnimationFrame(() => rows.get(key)?.querySelector<HTMLElement>("button")?.focus());
             }}
-            onClose={() => setOpen(null)}
           />
         )}
       </Show>
@@ -642,296 +842,111 @@ export function NotificationRules(props: NotificationRulesProps) {
   );
 }
 
-function AddExceptionMenu(props: {
-  servers: readonly NotificationRulesServer[];
+function RuleMenu(props: {
+  name: string;
+  state: string;
+  exception: NotificationException;
+  paused: boolean;
+  disabled: boolean;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   menuMount: HTMLElement | undefined;
-  onChoose: (target: NotificationRulesTarget) => void;
+  onChange: (change: Parameters<typeof changeNotificationException>[3]) => void;
+  onChooseKinds: () => void;
 }) {
   const { t } = useText();
-  const has = (server: NotificationRulesServer, scope: NotificationScope, id: string) =>
-    server.rules ? findNotificationException(server.rules, scope, id) !== undefined : false;
-  const groups = () =>
-    props.servers
-      .map((server) => ({
-        server,
-        whole: !has(server, "server", NOTIFICATION_SERVER_SCOPE_ID),
-        agents: server.agents.filter((agent) => !has(server, "agent", agent.id)),
-        channels: server.channels.filter((channel) => !has(server, "channel", channel.id)),
-      }))
-      .filter((group) => group.whole || group.agents.length > 0 || group.channels.length > 0);
+  const checked = () => (props.paused ? "" : props.exception.level);
   return (
-    <Show when={groups().length > 0}>
-      <DropdownMenu.Root placement="bottom-start" gutter={4} modal={false}>
-        <DropdownMenu.Trigger class="notification-matrix-add">
-          <span class="notification-matrix-add-icon">
-            <Plus aria-hidden="true" />
-          </span>
-          <span>{t("settings.notificationRules.addException")}</span>
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Portal mount={props.menuMount ?? document.body}>
-          <DropdownMenu.Content class="notification-rules-menu">
-            <For each={groups()} keyed={(group) => group.server.id}>
-              {(group) => (
-                <DropdownMenu.Sub>
-                  <DropdownMenu.SubTrigger>
-                    <TargetFace server={group().server} scope="server" />
-                    <span>{group().server.name}</span>
-                    <ChevronRight class="notification-rules-menu-chevron size-4" aria-hidden="true" />
-                  </DropdownMenu.SubTrigger>
-                  <DropdownMenu.Portal mount={props.menuMount ?? document.body}>
-                    <DropdownMenu.SubContent
-                      class="ui-action-menu notification-rules-menu"
-                      aria-label={group().server.name}
-                    >
-                      <Show when={group().whole}>
-                        <DropdownMenu.Item
-                          onSelect={() =>
-                            props.onChoose({
-                              serverId: group().server.id,
-                              scope: "server",
-                              id: NOTIFICATION_SERVER_SCOPE_ID,
-                            })
-                          }
-                        >
-                          <TargetFace server={group().server} scope="server" />
-                          <span>{t("settings.notificationRules.wholeServer")}</span>
-                        </DropdownMenu.Item>
-                      </Show>
-                      <For each={group().agents} keyed={(agent) => agent.id}>
-                        {(agent) => (
-                          <DropdownMenu.Item
-                            onSelect={() =>
-                              props.onChoose({ serverId: group().server.id, scope: "agent", id: agent().id })
-                            }
-                          >
-                            <TargetFace server={group().server} scope="agent" agent={agent()} />
-                            <span>{agent().name}</span>
-                          </DropdownMenu.Item>
-                        )}
-                      </For>
-                      <Show when={group().channels.length > 0 && (group().whole || group().agents.length > 0)}>
-                        <DropdownMenu.Separator />
-                      </Show>
-                      <For each={group().channels} keyed={(channel) => channel.id}>
-                        {(channel) => (
-                          <DropdownMenu.Item
-                            onSelect={() =>
-                              props.onChoose({ serverId: group().server.id, scope: "channel", id: channel().id })
-                            }
-                          >
-                            <TargetFace server={group().server} scope="channel" />
-                            <span>#{channel().name}</span>
-                          </DropdownMenu.Item>
-                        )}
-                      </For>
-                    </DropdownMenu.SubContent>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Sub>
+    <DropdownMenu.Root
+      open={props.open}
+      onOpenChange={props.onOpenChange}
+      placement="bottom-end"
+      gutter={4}
+      modal={false}
+    >
+      <DropdownMenu.Trigger
+        class="ui-select-trigger notification-rules-trigger"
+        data-size="sm"
+        disabled={props.disabled}
+        aria-label={`${t("settings.notificationRules.levelsOf", { name: props.name })}: ${props.state}`}
+      >
+        <span class="ui-select-value">{props.state}</span>
+        <span class="ui-select-trigger-icon" aria-hidden="true">
+          <ChevronsUpDown />
+        </span>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal mount={props.menuMount ?? document.body}>
+        <DropdownMenu.Content>
+          <Show when={props.paused}>
+            <DropdownMenu.Item onSelect={() => props.onChange({ mute: null })}>
+              <Bell class="agent-context-icon size-4" aria-hidden="true" />
+              <span>{t("server.pause.resumeNow")}</span>
+            </DropdownMenu.Item>
+            <DropdownMenu.Separator />
+          </Show>
+          <DropdownMenu.RadioGroup
+            value={checked()}
+            onChange={(value: string) => {
+              const level = LEVEL_CHOICES.find((candidate) => candidate === value);
+              if (level && level !== checked()) props.onChange({ level, kinds: [], mute: null });
+            }}
+          >
+            <For each={LEVEL_CHOICES}>
+              {(level) => (
+                <DropdownMenu.RadioItem closeOnSelect value={level}>
+                  <MenuMark on={checked() === level} />
+                  <span>{t(CHOICE_LABELS[level])}</span>
+                </DropdownMenu.RadioItem>
               )}
             </For>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
-      </DropdownMenu.Root>
-    </Show>
+          </DropdownMenu.RadioGroup>
+          <DropdownMenu.Item onSelect={() => props.onChooseKinds()}>
+            <MenuMark on={checked() === "custom"} />
+            <span>{t(CHOICE_LABELS.custom)}…</span>
+          </DropdownMenu.Item>
+          <DropdownMenu.Separator />
+          <For each={NOTIFICATION_PAUSES}>
+            {(pause) => (
+              <DropdownMenu.Item
+                onSelect={() =>
+                  props.onChange({ mute: { until: notificationPauseEnd(pause, Date.now()), silent: true } })
+                }
+              >
+                <span>{t(NOTIFICATION_PAUSE_LABELS[pause])}</span>
+              </DropdownMenu.Item>
+            )}
+          </For>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }
 
-function ExceptionPanel(props: {
-  server: NotificationRulesServer;
-  target: NotificationRulesTarget;
-  defaults: NotificationDefaults | null;
-  now: number;
-  onChange: (exception: NotificationException) => void;
-  onRemove: () => void;
+function KindsDialog(props: {
+  name: string;
+  kinds: readonly NotificationKind[];
+  onChange: (kind: NotificationKind, on: boolean) => void;
   onClose: () => void;
 }) {
-  const text = useText();
-  const { t } = text;
-  const [panel, setPanel] = createSignal<HTMLElement>();
-  const own = () =>
-    props.server.rules ? findNotificationException(props.server.rules, props.target.scope, props.target.id) : undefined;
-  const current = (): NotificationException =>
-    own() ?? notificationException(props.target.scope, props.target.id, "default");
-  const level = () => current().level;
-  const info = () => targetInfo(text, props.server, props.target.scope, props.target.id);
-  const inherited = () => inheritedSummary(text, props.server, props.target.scope);
-  const shownKinds = (): readonly NotificationKind[] => {
-    const exception = current();
-    if (exception.level === "custom") return exception.kinds;
-    if (exception.level === "default") {
-      const parent = props.server.rules ? serverException(props.server.rules) : undefined;
-      if (props.target.scope !== "server" && parent && parent.level !== "default") {
-        return parent.level === "custom" ? parent.kinds : kindsForLevel(parent.level);
-      }
-      return props.defaults?.kinds ?? [];
-    }
-    return kindsForLevel(exception.level);
-  };
-  const mute = (): MuteChoice => {
-    const exception = current();
-    if (!notificationMuteActive(exception, props.now)) return "off";
-    return exception.mute?.until === null ? "forever" : "current";
-  };
-  const muteOptions = (): MuteChoice[] => (mute() === "current" ? ["current", ...MUTE_CHOICES] : [...MUTE_CHOICES]);
-  const muteName = (choice: MuteChoice) =>
-    choice === "current"
-      ? serverMuteDescription({ notificationsMutedUntil: current().mute?.until ?? null }, t, text.format)
-      : t(MUTE_LABELS[choice]);
-  const kindLine = () => {
-    if (props.target.scope === "server") return t("settings.notificationRules.kindServer");
-    return props.target.scope === "agent"
-      ? t("settings.notificationRules.kindAgentOn", { server: props.server.name })
-      : t("settings.notificationRules.kindChannelOn", { server: props.server.name });
-  };
-  const update = (change: Partial<NotificationException>) => props.onChange({ ...current(), ...change });
-  let content: HTMLElement | undefined;
+  const { t } = useText();
   return (
-    <Dialog.Root open onOpenChange={(isOpen) => !isOpen && props.onClose()}>
+    <Dialog.Root open onOpenChange={(open) => !open && props.onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay class="notification-rules-panel-overlay">
-          <Dialog.Content
-            as="section"
-            class="custom-provider-dialog notification-rules-panel"
-            tabindex={-1}
-            ref={(element) => {
-              content = element;
-              setPanel(element);
-            }}
-            onOpenAutoFocus={(event) => {
-              event.preventDefault();
-              content?.focus({ preventScroll: true });
-            }}
-          >
+        <Dialog.Overlay>
+          <Dialog.Content as="section" class="custom-provider-dialog notification-rules-dialog">
             <header class="custom-provider-header">
-              <TargetFace server={props.server} scope={props.target.scope} agent={info().agent} />
-              <span class="notification-rules-panel-heading">
-                <Dialog.Title as="h2" class="notification-rules-panel-title">
-                  {info().name}
+              <span class="notification-rules-dialog-heading">
+                <Dialog.Title as="h2" class="notification-rules-dialog-title">
+                  {props.name}
                 </Dialog.Title>
                 <Dialog.Description as="span" class="notification-rules-detail">
-                  {kindLine()}
+                  {t("settings.notificationRules.chooseKindsDetail")}
                 </Dialog.Description>
               </span>
-              <IconButton
-                class="custom-provider-close"
-                label={t("common.close")}
-                variant="ghost"
-                onClick={() => props.onClose()}
-              >
-                <X />
-              </IconButton>
             </header>
-            <div class="notification-rules-panel-body">
-              <SettingsSection
-                title={t("settings.notificationRules.notifications")}
-                description={(() => {
-                  const parent = inherited();
-                  return parent
-                    ? t("settings.notificationRules.defaultUses", parent)
-                    : t("settings.notificationRules.defaultFollows");
-                })()}
-              >
-                <RadioGroup.Root
-                  class="settings-modal-card notification-rules-levels"
-                  aria-label={t("settings.notificationRules.levelsOf", { name: info().name })}
-                  value={level()}
-                  onChange={(value: string) => {
-                    if (!isLevel(value) || value === level()) return;
-                    update({ level: value, kinds: value === "custom" ? [...shownKinds()] : [] });
-                  }}
-                >
-                  <For each={NOTIFICATION_RULE_LEVELS}>
-                    {(item) => (
-                      <RadioGroup.Item value={item} class="notification-rules-level">
-                        <RadioGroup.ItemInput class="sr-only notification-rules-level-input" />
-                        <span class="notification-rules-level-copy">
-                          <RadioGroup.ItemLabel class="notification-rules-level-label">
-                            {item === "default" ? t("settings.notificationRules.useDefault") : t(LEVEL_LABELS[item])}
-                          </RadioGroup.ItemLabel>
-                          <Show when={LEVEL_DETAILS[item]}>
-                            {(detail) => (
-                              <RadioGroup.ItemDescription class="notification-rules-detail">
-                                {t(detail())}
-                              </RadioGroup.ItemDescription>
-                            )}
-                          </Show>
-                        </span>
-                        <RadioGroup.ItemIndicator class="notification-rules-level-check">
-                          <Check aria-hidden="true" />
-                        </RadioGroup.ItemIndicator>
-                      </RadioGroup.Item>
-                    )}
-                  </For>
-                </RadioGroup.Root>
-              </SettingsSection>
-              <Show when={level() === "custom"}>
-                <div class="notification-rules-stack">
-                  <KindSwitches
-                    kinds={shownKinds()}
-                    onChange={(kind, on) =>
-                      update({
-                        kinds: NOTIFICATION_KINDS.filter((item) =>
-                          item === kind ? on : current().kinds.includes(item),
-                        ),
-                      })
-                    }
-                  />
-                </div>
-              </Show>
-              <SettingsSection
-                title={t("settings.notificationRules.sendTo")}
-                description={t(SCOPE_TEXT[props.target.scope].sendTo)}
-              >
-                <ItemGroup class="settings-modal-card">
-                  <For each={NOTIFICATION_DEVICES}>
-                    {(device) => (
-                      <SwitchField
-                        checked={current().devices[device]}
-                        disabled={level() === "nothing"}
-                        onChange={(checked) => update({ devices: { ...current().devices, [device]: checked } })}
-                        label={t(DEVICE_TEXT[device].title)}
-                        description={t(DEVICE_TEXT[device].description)}
-                      />
-                    )}
-                  </For>
-                </ItemGroup>
-              </SettingsSection>
-              <SettingsSection
-                title={t("settings.notificationRules.mute")}
-                description={t(SCOPE_TEXT[props.target.scope].mute)}
-              >
-                <ItemGroup class="settings-modal-card">
-                  <Item class="settings-modal-row">
-                    <ItemContent>
-                      <ItemTitle>{t("settings.notificationRules.mute")}</ItemTitle>
-                    </ItemContent>
-                    <ItemActions>
-                      <ChoiceSelect<MuteChoice>
-                        label={t("settings.notificationRules.muteFor", { name: info().name })}
-                        options={muteOptions()}
-                        value={mute()}
-                        name={muteName}
-                        mount={panel()}
-                        onChange={(choice) => {
-                          if (choice === "current" || choice === mute()) return;
-                          const until = muteUntil(choice, Date.now());
-                          update({ mute: until === undefined ? null : { until } });
-                        }}
-                      />
-                    </ItemActions>
-                  </Item>
-                </ItemGroup>
-              </SettingsSection>
-              <Show when={SCOPE_TEXT[props.target.scope].note}>
-                {(note) => <p class="notification-rules-detail notification-rules-panel-note">{t(note())}</p>}
-              </Show>
-            </div>
-            <footer class="notification-rules-panel-footer">
-              <Button type="button" variant="destructive-ghost" disabled={!own()} onClick={() => props.onRemove()}>
-                <Trash2 aria-hidden="true" />
-                {t("settings.notificationRules.removeException")}
-              </Button>
-              <Button type="button" variant="outline" onClick={() => props.onClose()}>
+            <KindChoices kinds={props.kinds} onChange={props.onChange} />
+            <footer class="notification-rules-dialog-footer">
+              <Button type="button" onClick={() => props.onClose()}>
                 {t("common.done")}
               </Button>
             </footer>

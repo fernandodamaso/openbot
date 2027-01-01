@@ -43,7 +43,7 @@ export function ServerSkillLearningSetting(
   return (
     <ServerChoiceSetting
       labelId="server-settings-skill-learning-label"
-      title={t("server.settings.skillLearning")}
+      row="server.settings.skillLearning"
       description={loadError() ?? t("server.settings.skillLearningDescription")}
       setting={choice()}
       label={label}

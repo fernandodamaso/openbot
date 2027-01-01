@@ -5,6 +5,8 @@ export interface SlotHead {
 
 export interface TurnSlotsOptions {
   limit(): number | null;
+  takesSlot(lane: string): boolean;
+  startsWaitForReading(lane: string): boolean;
   lanes(): readonly string[];
   isRunning(lane: string): boolean;
   isWaiting(lane: string): boolean;
@@ -29,6 +31,7 @@ export class TurnSlots {
     const reads: RoundReads = {
       lanes: null,
       running: new Map(),
+      takesSlot: new Map(),
       waiting: new Map(),
       heads: new Map(),
       free: undefined,
@@ -65,6 +68,8 @@ export class TurnSlots {
   }
 
   #mayStart(lane: string, reads: RoundReads): boolean {
+    if (this.#options.startsWaitForReading(lane) && this.#head(lane, reads)?.fromPerson === false) return false;
+    if (!this.#takesSlot(lane, reads)) return true;
     const free = this.#freeSlots(reads);
     if (free === null) return true;
     if (free <= 0) return false;
@@ -88,7 +93,7 @@ export class TurnSlots {
     }
     let running = 0;
     for (const id of this.#lanes(reads)) {
-      if (this.#isRunning(id, reads)) {
+      if (this.#isRunning(id, reads) && this.#takesSlot(id, reads)) {
         running += 1;
         if (running >= limit) {
           reads.free = 0;
@@ -106,7 +111,7 @@ export class TurnSlots {
     for (const lane of this.#lanes(reads)) {
       if (this.#isRunning(lane, reads)) continue;
       const head = this.#head(lane, reads);
-      if (head) candidates.push({ lane, head });
+      if (head && this.#takesSlot(lane, reads)) candidates.push({ lane, head });
     }
     if (candidates.length < free) {
       reads.cutoff = null;
@@ -135,6 +140,10 @@ export class TurnSlots {
     return readOnce(reads.running, lane, (key) => this.#options.isRunning(key));
   }
 
+  #takesSlot(lane: string, reads: RoundReads): boolean {
+    return readOnce(reads.takesSlot, lane, (key) => this.#options.takesSlot(key));
+  }
+
   #isWaiting(lane: string, reads: RoundReads): boolean {
     return readOnce(reads.waiting, lane, (key) => this.#options.isWaiting(key));
   }
@@ -147,6 +156,7 @@ export class TurnSlots {
 interface RoundReads {
   lanes: readonly string[] | null;
   running: Map<string, boolean>;
+  takesSlot: Map<string, boolean>;
   waiting: Map<string, boolean>;
   heads: Map<string, SlotHead | null>;
   free: number | null | undefined;

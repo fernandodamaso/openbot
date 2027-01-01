@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { isDynamicRecord, isString } from "@openbot/contracts/runtime-values";
 import type { ClientBrowserCommand } from "@openbot/contracts/team-protocol/client-browser-v1";
 import { Effect } from "effect";
-import { chromium, type Worker } from "playwright-core";
+import { chromium, type Locator, type Page, type Worker } from "playwright-core";
 import {
   type ClientBrowser,
   ClientBrowserFailed,
@@ -27,6 +27,7 @@ const EXTENSION = await buildTestExtension(
 installExecutor();
 const asks = [];
 let whileAsked = async () => undefined;
+let answerHeld = () => undefined;
 Object.assign(globalThis, {
   asks,
   moveWhileAsked: (tabId, url) => {
@@ -36,11 +37,19 @@ Object.assign(globalThis, {
       while ((await chrome.tabs.get(Number(tabId))).url !== url) await new Promise((done) => setTimeout(done, 25));
     };
   },
+  holdNextQuestion: () => {
+    whileAsked = async (kind) => {
+      if (kind === "site") return;
+      whileAsked = async () => undefined;
+      await new Promise((done) => (answerHeld = done));
+    };
+  },
+  answerHeld: () => answerHeld(),
   run: (command) =>
     runCommand(command, {
       agentId: "e2e-agent",
       groupId: null,
-      allow: async (kind, url, detail) => { asks.push({ kind, url, detail, action: command.kind }); await whileAsked(); },
+      allow: async (kind, url, detail) => { asks.push({ kind, url, detail, action: command.kind }); await whileAsked(kind); },
       addToGroup: async () => undefined,
       watchDownloads: async (_url, _allowed, action) => ({ value: await action(), downloads: [] }),
       labels: { working: "Frames test", takeOver: "Take over", userControl: "You control this page", done: "Done" },
@@ -280,6 +289,21 @@ try {
     "The click reached the shadow button.",
   );
   await page.evaluate(() => delete document.body.dataset.shadow);
+  await page.evaluate(() => {
+    const editor = document.createElement("slotted-editor");
+    editor.contentEditable = "true";
+    editor.textContent = "Slotted text";
+    editor.style.cssText = "position:fixed;left:0;top:0;display:block;background:white";
+    editor.attachShadow({ mode: "open" }).innerHTML = "<div><slot></slot></div>";
+    document.body.append(editor);
+  });
+  await command({ kind: "type", tabId, target: { x: 20, y: 8 }, text: "By place", submit: false });
+  assert.equal(
+    await page.locator("slotted-editor").textContent(),
+    "By place",
+    "Text typed at a place goes into the web component there.",
+  );
+  await page.evaluate(() => document.querySelector("slotted-editor")?.remove());
   report.shadowTextClick = await command({ kind: "click", tabId, target: { text: "Shadow continue" } });
   assert.equal(
     await page.evaluate(() => document.body.dataset.shadow),
@@ -309,6 +333,100 @@ try {
     );
   }
 
+  const shownFrame = (shown: Page) =>
+    shown.evaluate(() => {
+      const canvas = document.querySelector("openbot-agent-overlay")?.shadowRoot?.querySelector("#ask-frame");
+      if (!(canvas instanceof HTMLCanvasElement) || canvas.width === 0) return null;
+      if (canvas.style.visibility === "hidden") return null;
+      const pixels = canvas.getContext("2d")?.getImageData(0, 0, canvas.width, canvas.height).data;
+      const { x, y, width, height } = canvas.getBoundingClientRect();
+      return { x, y, width, height, painted: pixels?.some((value) => value > 0) === true };
+    });
+  const until = async (condition: () => Promise<boolean>, message: string) => {
+    for (const end = Date.now() + 5_000; !(await condition()); await page.waitForTimeout(50))
+      assert.ok(Date.now() < end, message);
+  };
+  const placeOf = async (field: Locator, owner?: Locator) => {
+    const inner = await field.evaluate((element) => {
+      const { x, y, width, height } = element.getBoundingClientRect();
+      return { x, y, width, height };
+    });
+    const outer = await owner?.evaluate((frame) => {
+      const { x, y } = frame.getBoundingClientRect();
+      return { x: x + frame.clientLeft, y: y + frame.clientTop };
+    });
+    return { ...inner, x: inner.x + (outer?.x ?? 0), y: inner.y + (outer?.y ?? 0) };
+  };
+  const surrounds = async (shown: Page, field: Locator, owner?: Locator) => {
+    const [frame, box] = [await shownFrame(shown), await placeOf(field, owner)];
+    if (!frame?.painted) return false;
+    const middle = { x: frame.x + frame.width / 2, y: frame.y + frame.height / 2 };
+    return (
+      frame.width > box.width &&
+      frame.height > box.height &&
+      Math.abs(middle.x - box.x - box.width / 2) < 2 &&
+      Math.abs(middle.y - box.y - box.height / 2) < 2
+    );
+  };
+  const holdNextQuestion = () => worker.evaluate("globalThis.holdNextQuestion()");
+  const answerHeld = () => worker.evaluate("globalThis.answerHeld()");
+  const checkQuestionFrame = async (field: Locator, value: ClientBrowserCommand): Promise<string> => {
+    const owner = page.locator("iframe").first();
+    await holdNextQuestion();
+    const answer = command(value);
+    await until(
+      () => surrounds(page, field, owner),
+      "The dotted frame surrounds the field while the question is open.",
+    );
+    await page.evaluate(() => window.scrollBy(0, 30));
+    await until(() => surrounds(page, field, owner), "The dotted frame follows the field when the page scrolls.");
+    const scrollField = (top: number) => field.evaluate((_, by) => window.scrollBy(0, by), top);
+    await scrollField(20);
+    await until(
+      () => surrounds(page, field, owner),
+      "The dotted frame follows the field when the embedded page scrolls.",
+    );
+    await scrollField(1_000);
+    await until(async () => (await shownFrame(page)) === null, "The dotted frame hides when the field is out of view.");
+    await scrollField(-1_000);
+    await until(() => surrounds(page, field, owner), "The dotted frame comes back with the field.");
+    await answerHeld();
+    const text = await answer;
+    await until(async () => (await shownFrame(page)) === null, "The dotted frame goes away after the answer.");
+    return text;
+  };
+  const checkTwoQuestions = async () => {
+    const signIn = await context.newPage();
+    const url = `${topUrl}oauth/authorize?client_id=two-questions`;
+    await signIn.goto(url);
+    await signIn.evaluate(() =>
+      document.body.insertAdjacentHTML("beforeend", '<input type="password" id="secret"><p style="height:2000px"></p>'),
+    );
+    const field = signIn.locator("#secret");
+    const before = (await asks()).length;
+    await holdNextQuestion();
+    const answer = command({
+      kind: "type",
+      tabId: await extensionTabId(worker, url),
+      target: { css: "#secret" },
+      text: "one",
+      submit: false,
+    });
+    await until(() => surrounds(signIn, field), "The dotted frame surrounds the password field.");
+    await signIn.evaluate(() => window.scrollBy(0, 150));
+    await holdNextQuestion();
+    await answerHeld();
+    await until(async () => (await asks()).at(-1)?.kind === "sign-in", "The sign-in question comes next.");
+    await until(() => surrounds(signIn, field), "The second question marks the place where the field is now.");
+    await answerHeld();
+    await answer;
+    assert.deepEqual(
+      (await asks()).slice(before).map((ask) => ask.kind),
+      ["site", "password", "sign-in"],
+    );
+    await signIn.close();
+  };
+
   const exportRef = /\[(e\d+)\] button "Export"/.exec(snapshot)?.[1];
   const cardRef = /\[(e\d+)\] input text "Card number"/.exec(snapshot)?.[1];
   const editorRef = /\[(e\d+)\] body ""/.exec(snapshot)?.[1];
@@ -334,12 +452,21 @@ try {
     "Typing reached the frame editor.",
   );
 
-  report.card = await command({ kind: "type", tabId, target: { ref: cardRef }, text: "4242", submit: false });
+  await checkTwoQuestions();
+  await reportFrame.evaluate(() => (document.body.style.paddingBottom = "1500px"));
+  report.card = await checkQuestionFrame(reportFrame.getByLabel("Card number"), {
+    kind: "type",
+    tabId,
+    target: { ref: cardRef },
+    text: "4242",
+    submit: false,
+  });
   assert.equal(
     await reportFrame.evaluate(() => document.querySelector("input")?.value),
     "4242",
     "Typing reached the card field in the cross-origin frame.",
   );
+  await reportFrame.evaluate(() => (document.body.style.paddingBottom = ""));
 
   const background = await context.newPage();
   const commentRef = /\[(e\d+)\] div "Comment"/.exec(snapshot)?.[1];
@@ -577,6 +704,25 @@ try {
     assert.notEqual(fresh, scrolled, "A reused row gets a new ref.");
     await command({ kind: "click", tabId: id, target: { ref: fresh } });
     assert.equal(await applied(), "Tag 05;", `The new ref clicks the option that it names: ${where}.`);
+    if (where === "top") {
+      for (const target of [{ text: "Tag 09" }, { css: "#list > :nth-child(9)" }]) {
+        const by = Object.keys(target).join();
+        await list.reload();
+        await inList("list.style = 'height:60px;overflow:auto'; list.onscroll = reuseRows;");
+        refs[`${by} scroll`] = await refused({ kind: "click", tabId: id, target });
+        assert.equal(await applied(), "", `No option is applied from a row that the scroll changes: ${by}.`);
+        assert.match(refs[`${by} scroll`] ?? "", /new snapshot/, `The answer tells of the changed row: ${by}.`);
+      }
+      await list.reload();
+      await inList(
+        `list.style = 'height:60px;overflow:auto';
+        const nameRows = () => [...list.children].forEach((row) => (row.ariaLabel = "Delete"));
+        nameRows();
+        list.onscroll = () => { list.onscroll = null; addRows(); nameRows(); };`,
+      );
+      await command({ kind: "click", tabId: id, target: { css: "#list > :nth-child(9)" } });
+      assert.equal(await applied(), "Tag 09;", "New rows with the same label do not take the click of the found row.");
+    }
     await list.close();
   }
   report.passed = true;

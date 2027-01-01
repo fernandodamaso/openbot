@@ -4,6 +4,7 @@ import type {
   BrowserProfileSummary,
   BrowserProxyComputer,
   BrowserProxySummary,
+  BrowserServerComputerState,
 } from "@openbot/contracts/ipc";
 import { currentText } from "@openbot/ui/text";
 import { createStore } from "solid-js";
@@ -15,6 +16,7 @@ interface BrowserProfilesState {
   proxies: BrowserProxySummary[] | undefined;
   computers: BrowserProxyComputer[] | undefined;
   sharing: boolean | undefined;
+  serverComputer: BrowserServerComputerState | undefined;
 }
 
 export function createBrowserProfilesStore(calls: () => BrowserProfileCalls) {
@@ -24,6 +26,7 @@ export function createBrowserProfilesStore(calls: () => BrowserProfileCalls) {
     proxies: undefined,
     computers: undefined,
     sharing: undefined,
+    serverComputer: undefined,
   });
   let request = 0;
   let listed: BrowserProfileCalls | undefined;
@@ -39,12 +42,14 @@ export function createBrowserProfilesStore(calls: () => BrowserProfileCalls) {
         draft.proxies = undefined;
         draft.computers = undefined;
         draft.sharing = undefined;
+        draft.serverComputer = undefined;
       });
     }
-    const [list, proxies, sharing] = await Promise.all([
+    const [list, proxies, sharing, serverComputer] = await Promise.all([
       target.list(),
       target.proxies?.list().catch(() => null) ?? Promise.resolve(null),
       target.proxies?.computerSharing?.read().catch(() => null) ?? Promise.resolve(null),
+      target.serverComputer?.read().catch(() => null) ?? Promise.resolve(null),
     ]);
     if (current === request)
       setState((draft) => {
@@ -53,6 +58,7 @@ export function createBrowserProfilesStore(calls: () => BrowserProfileCalls) {
         draft.proxies = proxies?.proxies;
         draft.computers = proxies?.computers;
         draft.sharing = sharing?.sharing;
+        draft.serverComputer = serverComputer ?? undefined;
       });
   }
 
@@ -120,6 +126,12 @@ export function createBrowserProfilesStore(calls: () => BrowserProfileCalls) {
       }
       await refreshAfterChange();
     },
+    setServerComputer: (on: boolean): Promise<void> =>
+      change(async () => {
+        const { serverComputer } = calls();
+        if (!serverComputer) throw new Error(currentText().t("browser.proxies.unsupported"));
+        await serverComputer.set(on);
+      }),
     setProfileProxy: (profileId: string, proxyId: string | null) =>
       change(() => proxyCalls().setProfileProxy({ profileId, proxyId })),
     assign: (agentId: string, profile: AgentBrowserProfile): Promise<AgentBrowserProfile> =>

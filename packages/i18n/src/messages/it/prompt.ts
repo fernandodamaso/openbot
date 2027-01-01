@@ -22,8 +22,11 @@ export const messages = {
   "prompt.approval.grantFailed": "Impossibile salvare l’approvazione permanente. Riprova.",
   "prompt.approval.files": "File",
   "prompt.approval.agentWorkspace": "Workspace dell'agente",
+  "prompt.approval.outsideWorkspace":
+    "Questa posizione è fuori dal workspace dell’agente, dalla cartella condivisa e dalle cartelle temporanee.",
   "prompt.approval.allow": "Consenti",
   "prompt.approval.alwaysAllow": "Consenti ogni volta",
+  "prompt.approval.alwaysAllowScope": "{name} ottiene l’Accesso completo e non chiede più.",
   "prompt.approval.allowForRequest": "Consenti per questa richiesta",
   "prompt.approval.deny": "Rifiuta",
   "prompt.approval.cut":
@@ -61,7 +64,9 @@ export const messages = {
   "prompt.approval.title.fileChange": "Modifica i file",
   "prompt.approval.title.permissions": "Concedi i permessi",
   "prompt.approval.title.appTool": "{app}: {tool}",
-  "prompt.approval.appTool.agentAsks": "{agent} vuole usare questo strumento dell’app.",
+  "prompt.approval.ask.command": "Consentire a {name} di eseguire un comando?",
+  "prompt.approval.ask.fileChange": "Consentire a {name} di modificare i file?",
+  "prompt.approval.ask.permissions": "Dare più accesso a {name}?",
   "prompt.approval.appTool.asks": "L’agente vuole usare questo strumento dell’app.",
   "prompt.approval.appTool.input": "Dati dello strumento",
   "prompt.approval.permissions": "Permessi che servono",
@@ -85,7 +90,6 @@ export const messages = {
   "prompt.browser.pageFallback": "Pagina web",
   "prompt.browser.hostFallback": "il browser",
   "prompt.browser.signInBlocked.title": "{host} ha bloccato l’accesso da {server}",
-  "prompt.browser.signInBlocked.cancelledTitle": "Accesso a {host} annullato",
   "prompt.browser.signInBlocked.body":
     "Accedi su questo computer. OpenBot invia solo l’accesso a {host} a {server}, e {name} continua.",
   "prompt.browser.signInBlocked.desktopBody":

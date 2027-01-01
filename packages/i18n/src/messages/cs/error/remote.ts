@@ -1,0 +1,273 @@
+import type { PartialTranslation } from "../../../message";
+import type { messages as source } from "../../en/error/remote";
+
+export const messages = {
+  "error.remote.desktopSetupClientUpdate": "Aktualizujte klienta, abyste mohli používat nastavení vzdálené plochy.",
+  "error.remote.desktopSetupUnavailable": "Nastavení vzdálené plochy není k dispozici.",
+  "error.remote.desktopTestUnavailable": "Testování vzdálené plochy není k dispozici.",
+  "error.remote.controlUnavailable": "Vzdálené ovládání není k dispozici.",
+  "error.remote.controlSessionNotFound": "Relace vzdáleného ovládání nebyla nalezena.",
+  "error.remote.controlNotAllowed": "Vlastník tohoto počítače nepovoluje vaší roli jeho ovládání.",
+  "error.remote.controlDeclined": "Osoba u tohoto počítače nepovolila vzdálené ovládání.",
+  "error.remote.controlAskUnavailable":
+    "Tento server nemá okno, ve kterém by se mohl zeptat, takže nemůže před vzdáleným ovládáním požádat o souhlas.",
+  "error.remote.controlAskLocalOnly": "Tento dotaz může vypnout pouze osoba u tohoto počítače.",
+  "error.remote.testRuntimeUpdate":
+    "Pro spuštění tohoto testu aktualizujte běhové prostředí vzdálené plochy pro macOS.",
+  "error.remote.testOtherSessions": "Před zahájením testu ukončete ostatní relace vzdálené plochy.",
+  "error.remote.testPermissions": "Před zahájením testu zkontrolujte oprávnění a grafickou relaci na hostiteli.",
+  "error.remote.controlSessionEnded": "Relace vzdáleného ovládání skončila.",
+  "error.remote.testPanelFailed": "Hostitel nemohl otevřít testovací panel.",
+  "error.remote.sessionCapacity": "Hostitel už má čtyři aktivní relace.",
+  "error.remote.linuxNeedsX11": "Vzdálená plocha na Linuxu vyžaduje relaci X11. Wayland není podporován.",
+  "error.remote.macosUpdateRequired":
+    "Vzdálená plocha vyžaduje na hostiteli macOS {version} nebo novější. Aktualizujte macOS na hostiteli a zkuste to znovu.",
+  "error.remote.runtimeMissing":
+    "Běhové prostředí Sunshine a Moonlight Web chybí nebo není na tomto hostiteli podporováno. Nainstalujte plnou verzi OpenBot na Mac, hostitele Windows x64 nebo Linux x64 a poté OpenBot restartujte.",
+  "error.remote.testActive": "Probíhá test vzdálené plochy. Zkuste to znovu, až skončí.",
+  "error.remote.screenRecordingDenied":
+    "Hostitel nepovolil aplikaci OpenBot záznam obrazovky. Udělte oprávnění k záznamu obrazovky na hostiteli a zkuste to znovu.",
+  "error.remote.windowsSessionDisconnected":
+    "Relace Windows na hostiteli je odpojená, takže nemá žádnou obrazovku ke sdílení. Přihlaste se do Windows přímo u hostitele a zkuste to znovu.",
+  "error.remote.windowsCaptureDenied":
+    "Windows na hostiteli nedovoluje aplikaci OpenBot zaznamenávat obrazovku. Odemkněte Windows přímo u hostitele a zavřete případnou výzvu správce, pak to zkuste znovu. Pokud problém přetrvává, hostitele restartujte.",
+  "error.remote.macScreenLocked":
+    "Mac je uzamčený, takže nemůže sdílet obrazovku. Odemkněte Mac přímo u jeho obrazovky a zkuste to znovu.",
+  "error.remote.streamTooSlowLowerQuality":
+    "Připojení k hostiteli je pro přenos obrazu příliš pomalé. Zkuste to znovu: příští připojení použije nižší kvalitu.",
+  "error.remote.streamTooSlow":
+    "Připojení k hostiteli je pro přenos obrazu příliš pomalé. Použijte rychlejší síť a zkuste to znovu.",
+  "error.remote.noPictureSwitchEncoder":
+    "Hostitel neposlal žádný obraz. Zkuste to znovu: příští připojení použije nastavení videa, které funguje na více počítačích.",
+  "error.remote.teamSessionExpired": "Platnost týmové relace vypršela.",
+  "error.remote.finishTestBeforeSwitch": "Před přepnutím obrazovek dokončete test vzdálené plochy.",
+  "error.remote.displayNotFound": "Vzdálená obrazovka nebyla nalezena.",
+  "error.remote.displaySwitchInProgress": "Probíhá přepínání obrazovky.",
+  "error.remote.localTestListenerUnavailable": "Místní testovací posluchač není k dispozici.",
+  "error.remote.localTestNotFound": "Místní testovací relace nebyla nalezena.",
+  "error.remote.runtimeUnavailable": "Běhové prostředí vzdálené plochy není k dispozici.",
+  "error.remote.sunshineStartFailed":
+    "Sunshine se na hostiteli nespustil. Zkontrolujte protokoly vzdálené plochy na hostiteli a zkuste to znovu.",
+  "error.remote.moonlightStartFailed":
+    "Moonlight Web se na hostiteli nespustil. Zkontrolujte protokoly vzdálené plochy na hostiteli a zkuste to znovu.",
+  "error.remote.pairingFailed":
+    "Moonlight se nemohl spárovat se Sunshine na hostiteli. Zkuste to znovu. Pokud problém přetrvává, restartujte OpenBot na hostiteli.",
+  "error.remote.runtimeStartFailed":
+    "Běhové prostředí vzdálené plochy se na hostiteli nespustilo. Zkontrolujte protokoly vzdálené plochy na hostiteli a zkuste to znovu.",
+  "error.remote.hostUnreachable": "Hostitel není dostupný.",
+  "error.remote.signInToHostAgain": "Přihlaste se k tomuto hostiteli znovu.",
+  "error.remote.invalidData": "Hostitel vrátil neplatná data.",
+  "error.remote.unsafeData": "Hostitel vrátil data, která tato aplikace nemohla bezpečně použít.",
+  "error.remote.requestFailedStatus": "Požadavek na vzdálený server se nezdařil ({status}).",
+  "error.remote.appUpdateRequired": "Před připojením k hostiteli aktualizujte tuto aplikaci OpenBot.",
+  "error.remote.identityNotVerified": "Identitu serveru se nepodařilo ověřit.",
+  "error.remote.webRtcUnavailable": "Přenos WebRTC není k dispozici.",
+  "error.remote.invalidCompatibility": "Hostitel vrátil neplatné informace o kompatibilitě.",
+  "error.remote.serverListUnreadable": "Seznam vzdálených serverů je ve formátu, který tato verze neumí přečíst.",
+  "error.remote.serverNotFound": "Vzdálený server nebyl nalezen.",
+  "error.remote.binaryEvent": "Hostitel odeslal binární událost.",
+  "error.remote.eventTooLarge": "Událost hostitele byla příliš velká.",
+  "error.remote.invalidKnownEvent": "Hostitel vrátil neplatnou známou událost.",
+  "error.remote.invalidJson": "Hostitel vrátil neplatný JSON.",
+  "error.remote.eventsUnavailable": "Vzdálené události nejsou k dispozici.",
+  "error.remote.signInAgain": "Přihlaste se znovu.",
+  "error.remote.emailDeliveryUnavailable": "Doručování e-mailů není k dispozici.",
+  "error.remote.inviteHostMismatch": "Hostitel pozvánky neodpovídá jejímu tokenu.",
+  "error.remote.inviteIdentityMismatch": "Identita hostitele pozvánky neodpovídá jejímu tokenu.",
+  "error.remote.inviteAcceptedOtherHost": "Účtová služba přijala jiného hostitele.",
+  "error.remote.inviteIdentityChanged": "Identita hostitele pozvánky se během přijetí změnila.",
+  "error.remote.localServerRemove": "Místní server nelze odebrat.",
+  "error.remote.localServerTrashFailed":
+    "OpenBot nemůže přesunout soubory tohoto serveru do koše. Zavřete programy, které tyto soubory používají, nebo restartujte počítač a zkuste to znovu.",
+  "error.remote.desktopSetupHostUpdate":
+    "Aktualizujte OpenBot na hostiteli, abyste mohli zkontrolovat nastavení vzdálené plochy.",
+  "error.remote.desktopTestHostUpdate":
+    "Aktualizujte OpenBot na hostiteli, abyste mohli otestovat nastavení vzdálené plochy.",
+  "error.remote.viewerProxyUnavailable": "Místní proxy vzdáleného prohlížeče plochy není k dispozici.",
+  "error.remote.viewerTransportInvalid": "Přenos vzdáleného prohlížeče plochy je neplatný.",
+  "error.remote.viewerProxyNoPort": "Místní proxy vzdáleného prohlížeče plochy nezískal port.",
+  "error.remote.inviteNeedsConnection": "Hostitel se musí alespoň jednou připojit, než může vytvářet pozvánky.",
+  "error.remote.permanentInviteUnsupported": "Toto připojení k serveru nepodporuje trvalé odkazy pozvánek.",
+  "error.remote.bridgeStartFailed": "Most Team WebRTC se nepodařilo spustit.",
+  "error.remote.bridgeStopped": "Most Team WebRTC se zastavil.",
+  "error.remote.bridgeDidNotStart": "Most Team WebRTC se nespustil.",
+  "error.remote.bridgeNotReady": "Most Team WebRTC není připraven.",
+  "error.remote.bridgeCommandTimeout": "Vypršel časový limit příkazu Team WebRTC {command}.",
+  "error.remote.bridgeCommandFailed": "Příkaz Team WebRTC selhal.",
+  "error.remote.webRtcFailed": "WebRTC selhalo.",
+  "error.remote.ownerCannotLeave": "Vlastník nemůže tohoto hostitele opustit.",
+  "error.remote.ownerOnlyRemove": "Tento server může odebrat pouze vlastník.",
+  "error.remote.requestTimeout": "Vypršel časový limit vzdáleného požadavku.",
+  "error.remote.requestFailed": "Vzdálený požadavek se nezdařil.",
+  "error.remote.hostKeyMissing":
+    "OpenBot nemůže tento server ověřit, protože jeho bezpečnostní klíč chybí nebo se změnil. Požádejte vlastníka serveru o kontrolu serveru.",
+  "error.remote.connectionNotStarted":
+    "OpenBot nemohl zahájit připojení k tomuto serveru. Pokud problém přetrvává, ukončete OpenBot a znovu jej otevřete.",
+  "error.remote.connectionServiceUnreachable":
+    "Tento počítač se nemůže spojit se službou připojení OpenBot. Zkontrolujte připojení k internetu. OpenBot se znovu připojí automaticky.",
+  "error.remote.deviceConnectionServiceUnreachable":
+    "Toto zařízení se nemůže spojit se službou připojení OpenBot. Zkontrolujte připojení k internetu a VPN. OpenBot se znovu připojí automaticky.",
+  "error.remote.serverAnswerTimeout": "Server neodpověděl včas. OpenBot se znovu připojí automaticky.",
+  "error.remote.signInConnectionClosed":
+    "Připojení k serveru se během přihlašování ukončilo. Pokud problém přetrvává, zkontrolujte správnost data a času na serveru i na tomto zařízení.",
+  "error.remote.connectionCancelled": "Vzdálené připojení bylo zrušeno.",
+  "error.remote.hostDisconnected":
+    "Připojení k serveru bylo ztraceno. Zkontrolujte, zda se akce dokončila, a zkuste to znovu.",
+  "error.remote.eventGap": "V pořadí událostí hostitele je mezera.",
+  "error.remote.malformedKnownEvent": "Hostitel vrátil poškozenou známou událost.",
+  "error.remote.fileTransportIsStopped": "Přenos souborů WebRTC je zastaven.",
+  "error.remote.fileTooLarge": "Soubor je větší než 100 MB.",
+  "error.remote.fileSetTooLarge": "Aktivní sada souborů je větší než 250 MB.",
+  "error.remote.fileSetBusy":
+    "Současně se přenáší příliš mnoho velkých souborů. Počkejte, až se dokončí, a zkuste to znovu.",
+  "error.remote.fileTransferTimeout": "Vypršel časový limit přenosu souboru přes WebRTC.",
+  "error.remote.fileTransferFailed": "Přenos souboru přes WebRTC se nezdařil.",
+  "error.remote.fileResumeFailed": "Přenos souboru přes WebRTC nebylo možné obnovit před vypršením lhůty.",
+  "error.remote.fileTransportStopped": "Přenos souborů WebRTC se zastavil.",
+  "error.remote.downloadStopped": "Stahování bylo zastaveno.",
+  "error.remote.fileResumeExpired": "Vypršela lhůta pro obnovení přenosu souboru přes WebRTC.",
+  "error.remote.hostRequestFailed": "Hostitel nemohl požadavek dokončit.",
+  "error.remote.responseTooLarge": "Odpověď hostitele je příliš velká na odeslání do tohoto zařízení.",
+  "error.remote.sessionNotReady": "Vzdálená relace není připravena.",
+  "error.remote.peerDisconnected": "Protějšek WebRTC se odpojil.",
+  "error.remote.tooManyStreams": "Je otevřeno příliš mnoho proudů hostitele.",
+  "error.remote.streamSocketFailed": "Socket proudu hostitele selhal.",
+  "error.remote.signalRecoveryFailed": "Obnovení vzdáleného připojení Signal se nezdařilo.",
+  "error.remote.hostConnectionServiceTimeout":
+    "Tento počítač se nemohl včas připojit ke službě připojení OpenBot. Zkontrolujte připojení k internetu, VPN nebo proxy a zkuste to znovu.",
+  "error.remote.signalTimeout": "Vypršel časový limit připojení k Remote Signal.",
+  "error.remote.serverConnectionReplaced": "Připojení k serveru bylo nahrazeno.",
+  "error.remote.selectedServerOffline": "Vybraný server je offline.",
+  "error.remote.hostConnectionOffline": "Připojení hostitele je offline.",
+  "error.remote.appInBackground": "Aplikace je na pozadí.",
+  "error.remote.desktopRestoreNeeded": "Připojení k počítači je potřeba obnovit.",
+  "error.remote.desktopOffline": "Počítač přešel do režimu offline.",
+  "error.remote.operationFailed": "Vzdálená operace se nezdařila.",
+  "error.remote.connectionReplaced": "Připojení bylo nahrazeno.",
+  "error.remote.desktopDidNotConnect": "Počítač se nepřipojil.",
+  "error.remote.connectionDropped": "Server už toto připojení nemá. Připojování znovu.",
+  "error.remote.dataBeforeAuth": "Hostitel odeslal data před ověřením.",
+  "error.remote.eventStreamGap": "V proudu událostí hostitele je mezera.",
+  "error.remote.malformedEvent": "Hostitel vrátil poškozenou událost.",
+  "error.remote.desktopIdentityNotVerified": "Identitu počítače se nepodařilo ověřit.",
+  "error.remote.attachmentConnectionChanged": "Připojení pro přílohy se změnilo.",
+  "error.remote.desktopRequestTimeout": "Vypršel časový limit požadavku na počítač.",
+  "error.remote.requestNotSent": "Požadavek se nepodařilo odeslat.",
+  "error.remote.channelNotOpen": "Kanál WebRTC není otevřený.",
+  "error.remote.channelBackpressure": "Kanál WebRTC zůstal zahlcený.",
+  "error.remote.signalOffline": "Signal je offline.",
+  "error.remote.webRtcConnectionFailed": "Připojení WebRTC se nezdařilo.",
+  "error.remote.serverDisconnected": "Server se odpojil.",
+  "error.remote.preferencesUnreadable": "Uložené předvolby chatu se nepodařilo přečíst.",
+  "error.remote.accountAuthRequired": "Je vyžadováno ověření účtu.",
+  "error.remote.pairedIdentityChanged":
+    "Identita spárovaného počítače chybí nebo se změnila. Naskenujte nový kód z daného počítače.",
+  "error.remote.permanentInviteNoEmail": "Trvalé pozvánky nelze posílat e-mailem.",
+  "error.remote.selfHostedInviteNoEmail":
+    "Pozvánku z vlastního účtového serveru nelze posílat e-mailem. Zkopírujte odkaz.",
+  "error.remote.inviteOtherService": "Tato pozvánka patří jiné službě OpenBot.",
+  "error.remote.inviteFingerprintMismatch": "Identita hostitele pozvánky neodpovídá jejímu otisku.",
+  "error.remote.inviteHostKeyMissing": "Klíč hostitele pozvánky chybí.",
+  "error.remote.inviteKeyConflict": "Pozvánka je v rozporu s důvěryhodným klíčem hostitele.",
+  "error.remote.serviceRequestFailed": "Požadavek na službu OpenBot se nezdařil.",
+  "error.remote.downloadTimeout": "Vypršel časový limit stahování přílohy. Zkuste to znovu.",
+  "error.remote.attachmentConnectionClosed": "Připojení pro přílohu bylo ukončeno.",
+  "error.remote.tooManyDownloads": "Příliš mnoho stahování příloh najednou.",
+  "error.remote.downloadIncompleteRetry": "Stažení přílohy není úplné. Zkuste to znovu.",
+  "error.remote.downloadIncomplete": "Stažení přílohy není úplné.",
+  "error.remote.downloadDamaged": "Stažená příloha je poškozená. Zkuste to znovu.",
+  "error.remote.browserViewChanged": "Zobrazení prohlížeče se změnilo.",
+  "error.remote.browserViewNotConnected": "Zobrazení prohlížeče není připojeno.",
+  "error.remote.uploadCancelled": "Nahrávání přílohy bylo zrušeno.",
+  "error.remote.attachmentRejected": "Hostitel přílohu odmítl.",
+  "error.remote.attachmentTooLarge": "Přílohy mohou mít nejvýše 10 MB.",
+  "error.remote.attachmentBusy": "Počkejte na dokončení aktuální přílohy.",
+  "error.remote.attachmentChanged": "Soubor se změnil nebo není k dispozici. Vyberte jej znovu.",
+  "error.remote.uploadTimeout": "Vypršel časový limit nahrávání přílohy.",
+  "error.remote.uploadStopped": "Nahrávání se zastavilo. Zkontrolujte připojení a zkuste to znovu.",
+  "error.remote.hostSessionActive": "Hostitel už má aktivní vzdálenou relaci.",
+  "error.remote.tooManyConnections": "Příliš mnoho aktivních vzdálených připojení.",
+  "error.remote.serverRequestFailed": "Požadavek na server se nezdařil.",
+  "error.remote.sessionNotActive": "Vzdálená relace není aktivní.",
+  "error.remote.accountSessionEnded": "Relace účtu skončila.",
+  "error.remote.hostOffline": "Hostitel je offline.",
+  "error.remote.ownerSignedOutHere":
+    "Tento server je na tomto počítači. Běží jen tehdy, když je zde v OpenBot přihlášen účet jeho vlastníka. Přihlaste se účtem vlastníka, abyste jej otevřeli.",
+  "error.remote.sessionEnded": "Vzdálená relace skončila.",
+  "error.remote.ticketInvalidOrExpired": "Vzdálený lístek je neplatný nebo vypršel.",
+  "error.remote.signalInvalidMessage": "Signal vrátil neplatnou zprávu.",
+  "error.remote.sessionInvalid": "Vzdálená relace je neplatná.",
+  "error.remote.ticketInvalid": "Připojovací lístek je neplatný.",
+  "error.remote.mobileUpdateRequired": "Před připojením aktualizujte OpenBot Mobile nebo počítačovou aplikaci.",
+  "error.remote.connectionStepFailed": "Tento krok připojení se nepodařilo dokončit.",
+  "error.remote.signalNotConnected": "Signal není připojen.",
+  "error.remote.signalFrameUnreadable": "Signal poslal rámec, který tento protějšek neumí přečíst.",
+  "error.remote.webRtcCommandFailed": "Příkaz WebRTC selhal.",
+  "error.remote.dataChannelFailed": "Kanál {kind} selhal.",
+  "error.remote.hostBusy": "Hostitel je zaneprázdněný jiným připojením. Zkuste to za chvíli znovu.",
+  "error.remote.signalPermissionDenied": "Váš účet nemá k tomuto hostiteli přístup. Požádejte vlastníka o přístup.",
+  "error.remote.signalRateLimited": "Příliš mnoho pokusů o připojení. OpenBot to zkusí znovu za {seconds} sekund.",
+  "error.remote.signalProtocolError":
+    "Signal a tato aplikace se neshodují na protokolu připojení. Aktualizujte OpenBot a zkuste to znovu.",
+  "error.remote.signalRefused": "Signal připojení odmítl.",
+  "error.remote.signalClosed": "Připojení k Signal se ukončilo dříve, než hostitel odpověděl.",
+  "error.remote.relayUnavailable":
+    "Signal pro toto připojení neposlal žádné přenosové servery. Zkuste to později znovu.",
+  "error.remote.iceFailed":
+    "Přímé připojení k hostiteli se nepodařilo navázat. Může jej blokovat firewall, VPN nebo proxy.",
+  "error.remote.hostPrivateNetwork":
+    "Hostitel nabídl pouze adresy soukromé sítě (Tailscale nebo stejná Wi-Fi) a toto zařízení na ně nedosáhne. Připojte toto zařízení ke stejné síti. Pokud hostitel používá Soukromou síť, nastavte na hostiteli Mobile Connect > Jak se zařízení připojují na Přes OpenBot.",
+  "error.remote.iceDisconnected": "Přímé připojení k hostiteli bylo ztraceno.",
+  "error.remote.webrtcBlocked":
+    "Toto zařízení blokuje připojení, které OpenBot potřebuje. Pokud je zapnutý Režim blokování, vypněte jej pro OpenBot v Nastavení > Soukromí a zabezpečení > Režim blokování.",
+  "error.remote.directoryUnreachable": "OpenBot se nemohl spojit se službou OpenBot. Zkontrolujte připojení.",
+  "error.remote.directoryTimeout": "Služba OpenBot neodpověděla včas. Zkuste to znovu.",
+  "error.remote.inviteAlreadyUsed": "Tato pozvánka už byla použita. Požádejte o novou pozvánku.",
+  "error.remote.inviteNotFound": "Tato pozvánka neexistuje nebo její platnost vypršela. Požádejte o novou pozvánku.",
+  "error.remote.memberLimitReached": "Tento hostitel dosáhl limitu členů. Požádejte vlastníka o uvolnění místa.",
+  "error.remote.organizationLicenseNeeded":
+    "Tento server patří organizaci. Požádejte správce organizace, aby tuto osobu pozval.",
+  "error.remote.organizationLicensesFull":
+    "Všechny licence organizace jsou obsazené. Požádejte vlastníka o přidání licence.",
+  "error.remote.organizationMembersOnly":
+    "Tento server patří organizaci. Pro připojení požádejte jejího vlastníka nebo správce o licenci.",
+  "error.remote.hostNotRegistered": "Tento hostitel už není registrovaný u služby OpenBot.",
+  "error.remote.membershipEnded": "Už nejste členem tohoto hostitele. Požádejte vlastníka o novou pozvánku.",
+  "error.remote.membershipChanged": "Někdo tohoto člena současně změnil. Načtěte členy znovu a zkuste to znovu.",
+  "error.remote.accountSessionInactive": "Vaše přihlášení už není aktivní. Přihlaste se znovu.",
+  "error.remote.hostOtherAccount": "Tento hostitel patří jinému účtu.",
+  "error.remote.remoteNotConfigured": "Vzdálená připojení nejsou na této službě OpenBot nastavena.",
+  "error.remote.hostRefused": "Hostitel odmítl požadavek ({status}).",
+  "error.remote.formUnavailable": "Tento formulář už není k dispozici.",
+  "error.remote.hostedServerRemoval": "Hostovaný server smažete v sekci Fakturace.",
+  "error.remote.hostInUseElsewhere":
+    "Tento server nyní používá jiná kopie OpenBot. Ukončete OpenBot na druhém počítači, nebo to zkuste znovu za 10 minut.",
+  "error.remote.hostRemoved": "Vlastník tento server z účtu odebral.",
+  "error.remote.ownerTransferSelf": "Tento server už vlastníte. Zadejte e-mail nového vlastníka.",
+  "error.remote.ownerTransferHosted": "Server hostovaný službou OpenBot nemůže změnit vlastníka.",
+  "error.remote.ownerTransferInvalid":
+    "Tento převod vlastnictví už není k dispozici. Požádejte vlastníka, aby jej poslal znovu.",
+  "error.remote.channelsUnsupported": "Aktualizujte tento počítačový server, abyste mohli používat kanály.",
+  "error.remote.historyRefreshFailed": "Zpráva byla odeslána, ale historii chatu se nepodařilo obnovit.",
+  "error.remote.taskHistoryRefreshFailed": "Úloha byla změněna, ale historii chatu se nepodařilo obnovit.",
+  "error.remote.serverNotLoaded": "OpenBot nemohl server načíst. Zkuste to znovu.",
+  "error.remote.localServerNotStarted":
+    "Server na tomto počítači se nespustil. Zkuste to znovu. Pokud se nespustí, restartujte OpenBot na tomto počítači.",
+  "error.remote.localServerDatabaseDamaged":
+    "Data tohoto serveru jsou poškozená, takže server nelze spustit. OpenBot data nezměnil ani nesmazal. Vaše ostatní servery stále fungují. Pro pomoc vyberte Nápověda > Nahlásit problém.",
+  "error.remote.restoreConflict":
+    "Některé soubory serveru chybí nebo se změnily. OpenBot nemůže server bezpečně obnovit.",
+  "error.remote.localServerShared":
+    "Tento místní pracovní prostor používá jiný účet. OpenBot jej nemůže z tohoto účtu smazat.",
+  "error.remote.localServerCleanupPending":
+    "OpenBot nemohl přesunout všechny soubory serveru. Zkusí to znovu při příštím spuštění.",
+  "error.remote.localServerBusy":
+    "Počkejte, až na tomto počítači skončí agenti, workflow a přenosy souborů. Pak to zkuste znovu.",
+  "error.remote.localServerNotFound": "Tento server není na tomto počítači.",
+  "error.remote.localServerAccountRemovalFailed":
+    "Server je na svém počítači smazán, ale účet jej stále eviduje. Smažte jej znovu, aby zmizel z účtu.",
+  "error.remote.localServerLimit":
+    "Na tomto počítači můžete mít nejvýše {limit} serverů. Chcete-li vytvořit další, jeden smažte.",
+  "error.remote.localServersReadOnly":
+    "Tato verze OpenBot neumí přečíst seznam serverů na tomto počítači. Aktualizujte OpenBot.",
+} as const satisfies PartialTranslation<typeof source>;

@@ -165,6 +165,14 @@ export interface MarketplaceNotionConnect {
   };
 }
 
+export interface MarketplaceServerTest {
+  running: () => boolean;
+  message: () => string | undefined;
+  note: () => string | null;
+  run: () => void;
+  clear: () => void;
+}
+
 export interface MarketplaceServerSlots {
   form: (props: {
     id: string | null;
@@ -172,6 +180,7 @@ export interface MarketplaceServerSlots {
     onClose: (saved: McpServerConfig | null) => void;
   }) => JSX.Element;
   controls: (props: { id: string }) => JSX.Element;
+  test: (id: () => string | undefined) => MarketplaceServerTest;
 }
 
 export interface MarketplaceModel {

@@ -153,21 +153,6 @@
   }
 }
 
-.marketplace-suggestion-unavailable {
-  display: flex;
-  margin: 0;
-  gap: var(--openbot-space-2);
-  color: var(--openbot-text-secondary);
-}
-
-.marketplace-suggestion-unavailable svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  flex: 0 0 auto;
-  margin-top: var(--openbot-space-0-5);
-  color: var(--openbot-text-muted);
-}
-
 .marketplace-suggestion-dismissed {
   display: flex;
   align-items: center;

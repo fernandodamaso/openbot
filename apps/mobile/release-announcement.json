@@ -1,10 +1,10 @@
 {
   "version": "1.4.20",
   "highlights": [
+    "Talk with your agents from Apple Watch: tap Talk on an agent or a channel and speak, and hear the reply on the watch. Keep your iPhone near.",
+    "Dictate to an agent without opening the app: put the new Dictate to Agent shortcut on the Action Button. Dictation shows in the Dynamic Island and on the Lock Screen.",
     "Voice mode answers sooner and starts to speak with the first words of the reply. You can also turn on Gemini live voice in Settings > Voice.",
-    "Live voice on Wear OS: tap Talk on an agent or a channel on your watch and speak. It will be available after Google approves the watch app.",
     "Schedule shows a full month: see which agents run on each day, find failed runs, and filter by agent or status.",
-    "Dictation continues when you leave the chat, with buttons to mute, cancel and send at the edge of the screen.",
-    "The app starts faster, opens saved chats sooner, and stays smooth while many agents work."
+    "The app starts faster, opens saved chats sooner, and no longer freezes on iOS 27 after you use a search field."
   ]
 }

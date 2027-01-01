@@ -6,6 +6,7 @@ import {
   type AgentAutomationLevel,
   type AgentBuiltinMemorySettings,
   type AgentCompactionSizeSettings,
+  type AgentCyberAccessSettings,
   type AgentEmailSendSettings,
   type AgentHostSettings,
   type AgentModelOption,
@@ -18,9 +19,11 @@ import {
   agentProviderName,
   automationLevelFields,
   type BusyMessageMode,
+  type CyberAccessProgram,
   canAdministerServer,
   claudeCompactWindowSizes,
   isContextCompactionSizeProvider,
+  type UpdateAgentCyberAccessInput,
   type UpdateAgentHostSettingsInput,
   type UpdateAgentSpeedInput,
 } from "@openbot/contracts/ipc";
@@ -95,7 +98,8 @@ export function useAgentHostRecord<Settings extends object, Input extends Partia
     | "builtin-memory"
     | "memory-source"
     | "backup-models"
-    | "fast-mode",
+    | "fast-mode"
+    | "cyber-access",
   load: (agentId: string, serverId: string) => Promise<Settings | null>,
   update: (input: Input & { agentId: string }, serverId: string) => Promise<Settings>,
   members = false,
@@ -555,6 +559,50 @@ export function AgentSpeedField(
           }
         >
           <Typography.Paragraph>{t("mobile.agent.fastMode.speed")}</Typography.Paragraph>
+        </SettingsRow>
+      </SettingsSection>
+      <SaveError error={error} cause={errorCause} />
+    </>
+  );
+}
+
+const CYBER_ACCESS_LABEL = {
+  standard: "mobile.agent.daybreak.standard",
+  daybreakBlue: "mobile.agent.daybreak.daybreakBlue",
+  daybreakRed: "mobile.agent.daybreak.daybreakRed",
+} as const satisfies Record<CyberAccessProgram, MobileTextKey>;
+
+export function AgentCyberAccessField(props: AgentHostFieldsProps & { programs: readonly CyberAccessProgram[] }) {
+  const { t } = useText();
+  const { theme } = useUniwind();
+  const workspace = useMobileWorkspaceActions();
+  const { current, enabled, error, errorCause, save } = useAgentHostRecord<
+    AgentCyberAccessSettings,
+    Omit<UpdateAgentCyberAccessInput, "agentId">
+  >(props, "cyber-access", workspace.loadAgentCyberAccess, workspace.updateAgentCyberAccess, true);
+  if (!current) return null;
+  const settings = current;
+  const saved = settings.cyberAccessProgram ?? "standard";
+  const value: CyberAccessProgram = props.programs.includes(saved) ? saved : "standard";
+
+  return (
+    <>
+      <SettingsSection footer={t("mobile.agent.daybreak.footer")}>
+        <SettingsRow
+          trailing={
+            <SettingsPicker<CyberAccessProgram>
+              value={value}
+              options={props.programs.map((program) => ({ value: program, label: t(CYBER_ACCESS_LABEL[program]) }))}
+              enabled={enabled}
+              dark={theme === "dark"}
+              label={t("mobile.agent.daybreak.title")}
+              onChange={(cyberAccessProgram) => {
+                if (cyberAccessProgram !== value) void save(settings, { cyberAccessProgram });
+              }}
+            />
+          }
+        >
+          <Typography.Paragraph>{t("mobile.agent.daybreak.title")}</Typography.Paragraph>
         </SettingsRow>
       </SettingsSection>
       <SaveError error={error} cause={errorCause} />

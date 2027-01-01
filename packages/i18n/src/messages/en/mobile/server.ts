@@ -1417,6 +1417,40 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.telegram.disconnectDeleted":
     "This is the last chat, so the Telegram Orchestrator and its conversations are deleted from OpenBot.",
   "mobile.server.connectors.whatsapp.title": "WhatsApp",
+  "mobile.server.connectors.whatsapp.whoCanWrite": "Who can write",
+  "mobile.server.connectors.whatsapp.whoAnswers": "Who answers",
+  "mobile.server.connectors.whatsapp.addSender": "Add a person or group",
+  "mobile.server.connectors.whatsapp.onlyYou": "Only you",
+  "mobile.server.connectors.whatsapp.requestsNote": "Approve only when the person gave you the same code.",
+  "mobile.server.connectors.whatsapp.otherPeople": "Other people",
+  "mobile.server.connectors.whatsapp.otherNoReply": "No reply",
+  "mobile.server.connectors.whatsapp.otherCode": "Get a code",
+  "mobile.server.connectors.whatsapp.replies": "Replies",
+  "mobile.server.connectors.whatsapp.workingMessageDescription": "Only your “Message yourself” chat gets it.",
+  "mobile.server.connectors.whatsapp.statusReactions": "React with 👀 and ✅",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Send group failures only to me",
+  "mobile.server.connectors.whatsapp.sendersEmpty": "Only you can write.",
+  "mobile.server.connectors.whatsapp.note": "You write in your “Message yourself” chat.",
+  "mobile.server.connectors.whatsapp.replyDetail": "Agents answer this person.",
+  "mobile.server.connectors.whatsapp.mentionsDetail": "Answers when someone mentions the number or replies to it.",
+  "mobile.server.connectors.whatsapp.senderSearch": "Search people and groups",
+  "mobile.server.connectors.whatsapp.senderGone": "This person or group is no longer in the list.",
+  "mobile.server.connectors.whatsapp.sendersNoMatch": "No person or group has this name.",
+  "mobile.server.connectors.whatsapp.numberGone": "This number is no longer linked.",
+  "mobile.server.connectors.whatsapp.statusMessagesOther":
+    "When other people get a code, their direct chats also get your own “Assigned to a teammate” text, and a short message when a request stops or ends without an answer.",
+  "mobile.server.connectors.whatsapp.accessReply": "Can give work",
+  "mobile.server.connectors.whatsapp.accessMentions": "Mentions only",
+  "mobile.server.connectors.whatsapp.accessEvery": "Every message",
+  "mobile.server.connectors.whatsapp.accessRead": "Read only",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "The agent reads each message in this group and answers requests.",
+  "mobile.server.connectors.whatsapp.readOnlyDetail": "Agents can read this chat, and OpenBot never writes in it.",
+  "mobile.server.connectors.whatsapp.chats": { one: "{count} chat", other: "{count} chats" },
+  "mobile.server.connectors.whatsapp.waiting": {
+    one: "{count} person wants to write",
+    other: "{count} people want to write",
+  },
   "mobile.server.connectors.whatsapp.description":
     "Link a WhatsApp number to this server. The WhatsApp Orchestrator asks the right agent and answers.",
   "mobile.server.connectors.whatsapp.attention": {
@@ -1425,10 +1459,6 @@ export const messages = defineMessages("mobile.server", {
   },
   "mobile.server.connectors.whatsapp.numbersTitle": "Numbers",
   "mobile.server.connectors.whatsapp.linkNumber": "Link a number",
-  "mobile.server.connectors.whatsapp.ownNumberNote":
-    "Your “Message yourself” chat and the people you allow reach OpenBot.",
-  "mobile.server.connectors.whatsapp.dedicatedNote":
-    "Your “Message yourself” chat and the people you allow reach OpenBot. Other people get a code to give you.",
   "mobile.server.connectors.whatsapp.helpLoggedOut":
     "WhatsApp removed this server from the linked devices. Link the number again.",
   "mobile.server.connectors.whatsapp.helpError":
@@ -1439,26 +1469,12 @@ export const messages = defineMessages("mobile.server", {
     "OpenBot cannot read the saved keys of this number. Link the number again.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp asked OpenBot to wait. It tries again at {time}.",
   "mobile.server.connectors.whatsapp.linkAgain": "Link again",
-  "mobile.server.connectors.whatsapp.ownNumber": "Personal number",
-  "mobile.server.connectors.whatsapp.ownNumberDescription":
-    "Only your “Message yourself” chat and the people you allow can write. Other people get no reply. When it is off, OpenBot replies to unknown people with a code.",
   "mobile.server.connectors.whatsapp.workingMessage": "“Working on it…” message",
-  "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot posts it while the agent works, then replaces it with the answer. A request that waits for an earlier request gets a waiting message too. Only your “Message yourself” chat gets these messages. Other chats and groups do not get them. When “Personal number” is off, a direct chat still gets your own “Assigned to a teammate” text, and a short message when a request stops or ends without an answer. Turn off to post only the answer.",
-  "mobile.server.connectors.whatsapp.statusReactions": "Status reactions",
-  "mobile.server.connectors.whatsapp.statusReactionsDescription":
-    "OpenBot reacts with 👀 when a message arrives and with ✅ when the answer is ready. Turn off to send no reactions.",
-  "mobile.server.connectors.whatsapp.privateGroupFailures": "Send group failure notices privately",
-  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
-    "OpenBot sends the notice, group name and time to “Message yourself”. The group gets no notice or ❌ reaction.",
   "mobile.server.connectors.whatsapp.failureLanguage": "Notice language",
-  "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "This agent receives the messages for OpenBot from all your linked numbers. It answers short ones itself, gives other work to the right agent, and answers in WhatsApp.",
   "mobile.server.connectors.whatsapp.orchestratorNone": "Add the WhatsApp Orchestrator, or WhatsApp gets no answer.",
   "mobile.server.connectors.whatsapp.addAgent": "Add the WhatsApp Orchestrator",
-  "mobile.server.connectors.whatsapp.note":
-    "On your personal number, write in your “Message yourself” chat. The people you allow write to the number.",
   "mobile.server.connectors.whatsapp.linkTitle": "Link WhatsApp",
   "mobile.server.connectors.whatsapp.linkDescription":
     "Select the number, then link this server from WhatsApp on your phone.",
@@ -1506,22 +1522,11 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "This is the last number, so the WhatsApp Orchestrator and its conversations are deleted from OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Keep linked",
-  "mobile.server.connectors.whatsapp.sendersTitle": "Who can write to {number}",
-  "mobile.server.connectors.whatsapp.sendersDescription": "These contacts and groups can give work to your agents.",
-  "mobile.server.connectors.whatsapp.sendersEmpty": "Only you can write. Add a contact or a group.",
   "mobile.server.connectors.whatsapp.sendersLimit": "A number can allow up to {count} contacts and groups.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "This number is paused. To add a group, turn on “{setting}” first.",
   "mobile.server.connectors.whatsapp.senderGroup": "Group",
   "mobile.server.connectors.whatsapp.removeSender": "Remove",
-  "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Read only",
-  "mobile.server.connectors.whatsapp.makeReadOnly": "Make read only",
-  "mobile.server.connectors.whatsapp.allowWork": "Let it give work",
-  "mobile.server.connectors.whatsapp.readOnlyDetail":
-    "Read only: agents can read this chat, and OpenBot never writes in it.",
-  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · Every message",
-  "mobile.server.connectors.whatsapp.answerEveryMessage": "Answer every message",
-  "mobile.server.connectors.whatsapp.answerMentionsOnly": "Answer mentions only",
-  "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Every message: the agent reads each message in this group and answers requests. Greetings, thanks and chat between people get no answer. Mention the number to always get an answer.",
   "mobile.server.connectors.whatsapp.addContact": "Add contact",
   "mobile.server.connectors.whatsapp.addGroup": "Add group",
   "mobile.server.connectors.whatsapp.contactTitle": "Add a contact",
@@ -1538,10 +1543,6 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.connectors.whatsapp.groupsEmpty": "This number is in no group.",
   "mobile.server.connectors.whatsapp.groupsNoMatch": "No group has this name.",
   "mobile.server.connectors.whatsapp.groupAdded": "Added",
-  "mobile.server.connectors.whatsapp.requestsTitle": "Requests for {number}",
-  "mobile.server.connectors.whatsapp.requestsDescription":
-    "These people wrote to the number and got a code. Approve a person only when they gave you the same code. When you deny a request, the person can write again to get a new code.",
-  "mobile.server.connectors.whatsapp.requestsEmpty": "No requests.",
   "mobile.server.connectors.whatsapp.requestDetail": "Code {code} · {number}",
   "mobile.server.connectors.whatsapp.approve": "Approve",
   "mobile.server.connectors.whatsapp.deny": "Deny",
@@ -2126,6 +2127,7 @@ export const messages = defineMessages("mobile.server", {
   "mobile.server.planLimits.empty": "No provider has reported its limits yet.",
   "mobile.server.planLimits.notReported": "No usage reading",
   "mobile.server.planLimits.readFailed": "Could not read usage",
+  "mobile.server.planLimits.verifyAccount": "Google must verify this account. Verify it in a browser.",
   "mobile.server.planLimits.sameAccount": "Same account as {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Other people can open this chat, so some accounts are not shown here. Plan limits above the agent list shows each account you can see.",

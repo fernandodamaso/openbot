@@ -567,6 +567,7 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "يمكن لجهات الاتصال والمجموعات هذه إسناد أعمال إلى وكلائك.",
   "connector.whatsapp.sendersEmpty": "أنت فقط تستطيع الكتابة. أضف جهة اتصال أو مجموعة.",
   "connector.whatsapp.sendersLimit": "يمكن لرقم واحد أن يسمح بما يصل إلى {count} من جهات الاتصال والمجموعات.",
+  "connector.whatsapp.sendersPaused": "هذا الرقم متوقف مؤقتًا. لإضافة مجموعة، انقر على «{action}» أولًا.",
   "connector.whatsapp.senderGroup": "مجموعة",
   "connector.whatsapp.removeSender": "إزالة",
   "connector.whatsapp.senderAccess": "صلاحية {name}",

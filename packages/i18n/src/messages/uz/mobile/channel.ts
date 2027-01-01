@@ -61,6 +61,11 @@ export const messages = {
   "mobile.channel.deleted.restoreFailedBody": "Bu kanalni tiklab boʻlmadi. Qayta urinib koʻring.",
   "mobile.channel.chat.fallbackName": "Kanal",
   "mobile.channel.chat.deletedNotice": "Oʻchirilgan kanal. Faqat oldindan koʻrish.",
+  "mobile.channel.threads.draftNote":
+    "Birinchi xabaringiz yangi tarmoqni boshlaydi. {name} kanalining asosiy chati oʻzgarmaydi.",
+  "mobile.channel.threads.archivedNotice": "Arxivlangan tarmoq. Yana yozish uchun uni tiklang.",
+  "mobile.channel.threads.empty": "Hali tarmoqlar yoʻq. Bu kanalda tarmoq boshlash uchun + tugmasini bosing.",
+  "mobile.channel.threads.loadFailed": "Bu kanalning tarmoqlarini yuklab boʻlmadi.",
   "mobile.channel.chat.waitBusy": "Kutilmoqda - {name} {channel} kanalida ishlamoqda",
   "mobile.channel.chat.waitFull": "Kutilmoqda - {name} bajarilayotgan vazifa tugagach boshlanadi",
   "mobile.channel.chat.waitPlace": "Kutilmoqda - {name} joy boʻshagach boshlanadi. Hozir ishlamoqda: {working}",

@@ -6,6 +6,7 @@ export type ChatTarget =
   | {
       kind: "channel";
       id: string;
+      parentId?: string;
       serverId: string;
       name: string;
       members: MobileAgent[];

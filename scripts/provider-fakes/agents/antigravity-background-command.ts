@@ -10,6 +10,7 @@ import {
   mcpRequest,
   promptText,
   serveFakeAcpAgent,
+  toolPage,
 } from "../acp-agent";
 
 const BACKUP_MODEL = "gemini-backup";
@@ -216,6 +217,19 @@ interface OpenBotCall {
   arguments: { text?: string; name?: string; arguments?: { text: string } };
 }
 
+async function loadOpenBotTools(servers: AcpParams["mcpServers"]): Promise<void> {
+  for (const server of servers ?? []) {
+    if (!server.name.startsWith("openbot") || !server.url) continue;
+    await mcpRequest(server, "initialize", {
+      protocolVersion: "2025-06-18",
+      capabilities: {},
+      clientInfo: { name: "antigravity", version: "1.0.0" },
+    });
+    const { nextCursor } = toolPage((await mcpRequest(server, "tools/list", {}, 2)).text);
+    if (nextCursor) await mcpRequest(server, "tools/list", { cursor: nextCursor }, 3);
+  }
+}
+
 async function callOpenBot(peer: AcpPeer, sessionId: string, call: OpenBotCall): Promise<void> {
   const server = sessionServers.get(sessionId)?.find(({ name }) => name === "openbot");
   if (!server) return;
@@ -328,7 +342,7 @@ serveFakeAcpAgent(
       });
       saveStep(sessionId);
       if (chatFiles === "saved") setInterval(() => finishedCommand(sessionId), 200);
-      peer.reply(request, { sessionId, models: MODELS });
+      void loadOpenBotTools(request.params.mcpServers).then(() => peer.reply(request, { sessionId, models: MODELS }));
     },
     "session/resume": (request, peer) => {
       const sessionId = request.params.sessionId ?? "";
@@ -339,7 +353,7 @@ serveFakeAcpAgent(
           commandAt: null,
           finished: false,
         });
-      peer.reply(request, { models: MODELS });
+      void loadOpenBotTools(request.params.mcpServers).then(() => peer.reply(request, { models: MODELS }));
     },
     "session/set_model": (request, peer) => {
       const sessionId = request.params.sessionId ?? "";

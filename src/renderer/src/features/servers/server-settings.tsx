@@ -20,7 +20,7 @@ import { createSimpleContext } from "../../simple-context";
 import { useAuth } from "../account/account-context";
 import { requestKeepAwakeOffer } from "../settings/keep-awake-offer";
 import { FALLBACK_SERVER_NAME } from "./hosted-server-name";
-import type { ServerSettingsSection } from "./ServerSettingsModal";
+import type { ServerSettingsFocus, ServerSettingsSection } from "./ServerSettingsModal";
 import {
   serverCanAdminister,
   serverRoleCanAdminister,
@@ -51,6 +51,7 @@ const ServerSettings = createSimpleContext({
     const [serverSettingsShownSection, setServerSettingsShownSection] = createSignal<ServerSettingsSection | null>(
       null,
     );
+    const [serverSettingsFocus, setServerSettingsFocus] = createSignal<ServerSettingsFocus | null>(null);
     const [serverSettingsOpen, setServerSettingsOpen] = createSignal(false);
     const [serverSettingsOpenRequest, setServerSettingsOpenRequest] = createSignal(0);
     const [serverSettingsMembers, setServerSettingsMembers] = createSignal<TeamPresenceMember[]>([]);
@@ -167,9 +168,11 @@ const ServerSettings = createSimpleContext({
       serverId: string,
       trigger: HTMLElement | null,
       section: ServerSettingsSection | null = null,
+      focus: ServerSettingsFocus | null = null,
     ): void {
       serverSettingsRequest += 1;
       setServerSettingsSection(section);
+      setServerSettingsFocus(focus);
       serverSettingsRestoreTarget = trigger;
       setServerSettingsTargetId(serverId);
       setServerSettingsOpen(true);
@@ -457,6 +460,7 @@ const ServerSettings = createSimpleContext({
     return {
       serverSettingsTarget,
       serverSettingsSection,
+      serverSettingsFocus,
       serverSettingsShownSection,
       setServerSettingsShownSection,
       serverSettingsOpen,

@@ -1,5 +1,5 @@
 import { execFile, spawn } from "node:child_process";
-import { constants } from "node:fs";
+import { constants, realpathSync } from "node:fs";
 import { access, lstat, open, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, delimiter, dirname, extname, isAbsolute, join, posix, resolve, win32 } from "node:path";
@@ -48,6 +48,7 @@ interface ResolvedCli {
 
 export interface AgentCliInfo extends ResolvedCli {
   source?: "system" | "managed";
+  onRunner?: true;
 }
 
 export interface CodexCliInfo extends AgentCliInfo {
@@ -264,11 +265,32 @@ const hasCodeModeHost = Effect.fn("Cli.hasCodeModeHost")((executable: string) =>
   }).pipe(Effect.orElseSucceed(() => true)),
 );
 
+const CODEX_MARKS_KEPT = 20;
+let codexWithoutToolHost: readonly string[] = [];
+
+export function setCodexWithoutToolHost(identities: readonly string[]): void {
+  codexWithoutToolHost = identities;
+}
+
+export function markCodexWithoutToolHost(cli: Pick<AgentCliInfo, "executable" | "version">): readonly string[] {
+  codexWithoutToolHost = [...new Set([...codexWithoutToolHost, codexIdentity(cli)])].slice(-CODEX_MARKS_KEPT);
+  return codexWithoutToolHost;
+}
+
+function codexIdentity(cli: Pick<AgentCliInfo, "executable" | "version">): string {
+  let program = cli.executable;
+  try {
+    program = realpathSync(program);
+  } catch {}
+  return `${program}\n${cli.version}`;
+}
+
 export const isCompleteCodex = Effect.fn("Cli.isCompleteCodex")(function* (
-  cli: Pick<AgentCliInfo, "executable" | "source">,
+  cli: Pick<AgentCliInfo, "executable" | "source" | "version">,
   configured = configuredCliPath("codex"),
 ) {
-  return cli.source === "managed" || cli.executable === configured || (yield* hasCodeModeHost(cli.executable));
+  if (cli.source === "managed" || cli.executable === configured) return true;
+  return !codexWithoutToolHost.includes(codexIdentity(cli)) && (yield* hasCodeModeHost(cli.executable));
 });
 
 export const resolveClaudeCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolveClaudeCli")(
@@ -457,6 +479,7 @@ export const resolveCursorCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolv
     );
     const chosenPath = input.systemCandidates === undefined && configuredCliPath("cursor") !== null;
     let found = false;
+    let managedFailed = false;
     for (const candidate of candidates) {
       if (!(yield* isExecutable(candidate.executable))) continue;
       const attempt = yield* Effect.result(
@@ -467,7 +490,15 @@ export const resolveCursorCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolv
       if (Result.isSuccess(attempt)) {
         const version = cursorBuildVersion(attempt.success.stdout);
         if (version === null) {
-          if (candidate.source === "managed" || chosenPath) found = true;
+          if (candidate.source === "managed" || chosenPath) {
+            found = true;
+            managedFailed ||= candidate.source === "managed";
+            logStartFailure(
+              "cursor",
+              candidate,
+              new CodexCliError(sourceText("error.provider.cursorNotStarted"), "invalid"),
+            );
+          }
           continue;
         }
         if (olderVersion(version, OLDEST_CURSOR_ACP_BUILD)) continue;
@@ -477,6 +508,14 @@ export const resolveCursorCli: CliResolver<AgentCliInfo> = Effect.fn("Cli.resolv
       const error = attempt.failure.cause;
 
       if (endsCliSearch(error)) throw error;
+      managedFailed ||= candidate.source === "managed";
+      logStartFailure("cursor", candidate, error);
+    }
+    if (managedFailed && process.platform === "win32") {
+      throw new CodexCliError(
+        sourceText("error.provider.windowsBlockedStart", { provider: agentProviderName("cursor") }),
+        "invalid",
+      );
     }
     throw new CodexCliError(
       found ? sourceText("error.provider.cursorNotStarted") : sourceText("error.provider.cursorMissing"),
@@ -1737,6 +1776,10 @@ export const cliLaunchPath = Effect.fn("Cli.launchPath")(function* (
   if (source === "system" && !folders.includes(own)) folders.push(own);
   return folders.length > 0 ? folders.join(delimiter) : null;
 });
+
+export function claudeCommandEnvironment(cli: Pick<AgentCliInfo, "source">): Record<string, string> {
+  return cli.source === "managed" ? { DISABLE_AUTOUPDATER: "1" } : {};
+}
 
 export function cliPathEnvironment(cli: { readonly launchPath?: string }): Record<string, string> {
   if (!cli.launchPath) return {};

@@ -22,6 +22,8 @@ export const messages = {
   "error.computerUse.promptInTheWay": "Сообщение macOS закрывает это место. Ответьте на него и попросите меня снова.",
   "error.computerUse.backgroundDrag":
     "Чтобы перетащить объект в этом окне, нужно переместить ваш указатель. Я остановил действие.",
+  "error.computerUse.protectedApp":
+    "Я не могу управлять OpenBot, менеджерами паролей, терминалами, а также системными настройками и инструментами. Выполните этот шаг самостоятельно.",
   "error.computerUse.limit": "Задача приостановлена. Попросите меня продолжить.",
   "error.computerUse.noDriver": "Драйвера управления компьютером на этом компьютере нет.",
   "error.computerUse.socketPathTooLong":

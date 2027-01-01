@@ -24,6 +24,7 @@ export const messages = {
   "mobile.emailCompose.previewShow": "Koʻrib chiqishni koʻrsatish",
   "mobile.emailCompose.previewHide": "Koʻrib chiqishni yashirish",
   "mobile.emailCompose.replyAll": "Barchaga javob",
+  "mobile.emailCompose.replyOnly": "Faqat {name} ga javob berish",
   "mobile.emailCompose.subject": "Mavzu",
   "mobile.emailCompose.subjectPlaceholder": "Juma kungi uchrashuv",
   "mobile.emailCompose.message": "Xabar",

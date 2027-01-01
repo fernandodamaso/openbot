@@ -16,7 +16,10 @@ import {
 import { AGENT_PENDING_RUNTIME_CAPABILITY } from "@openbot/contracts/team-protocol/agent-pending-runtime-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { Alert, AlertContent, AlertDescription, ItemGroup, SettingsSection } from "@openbot/ui";
+import { type AvatarStyle, type AvatarStyleChange, avatarStyleChanges } from "@openbot/ui/bloub-avatar";
+import { AVATAR_STYLE_LABELS } from "@openbot/ui/features/agents/AvatarStyleTabs";
 import type { RoleAgent } from "@openbot/ui/features/servers/ServerRoles";
+import { AgentAvatarStyleSection } from "@openbot/ui/features/settings/AgentAvatarStyleSection";
 import { AgentModelsHubSection, AgentModelsPage } from "@openbot/ui/features/settings/AgentModelsPage";
 import { AgentVoicesList, type AgentVoiceValue } from "@openbot/ui/features/settings/AgentVoiceSelect";
 import {
@@ -42,10 +45,11 @@ import { actionToast } from "../../action-toast";
 import { MeetModelSetting } from "../settings/MeetModelSetting";
 import {
   agentModelTargetName,
-  sendAgentModelChanges,
+  sendAgentChanges,
   showAgentModelFailure,
   showAgentModelFailures,
   showAgentModelsChanged,
+  showAgentsChanged,
 } from "./agent-model-writes";
 import { ServerAgentLimitSetting } from "./ServerAgentLimitSetting";
 import { ServerGeminiLiveKeySetting } from "./ServerGeminiLiveKeySetting";
@@ -63,7 +67,7 @@ export type HostAgentDefaultsCalls = Pick<
 
 export type AgentModelCalls = Pick<OpenBotDesktopApi["agent"], "getStatus" | "listModels"> & {
   listAgents: (serverId: string) => Promise<readonly AgentModelsAgent[]>;
-  updateAgent: (input: AgentModelChange, serverId: string) => Promise<unknown>;
+  updateAgent: (input: AgentModelChange | AvatarStyleChange, serverId: string) => Promise<unknown>;
 };
 
 interface ServerAgentModelsOptions {
@@ -410,7 +414,7 @@ export function createServerAgentsSection(
         const current = new Map((await listAgents(serverId)).map((agent) => [agent.id, agentRuntimeKey(agent)]));
         const changes = before.filter(({ agentId }) => current.get(agentId) === written.get(agentId));
         showModelChanges(serverId, changes);
-        const { errors } = await sendAgentModelChanges(changes, (change) => updateAgent(change, serverId));
+        const { errors } = await sendAgentChanges(changes, (change) => updateAgent(change, serverId));
         showAgentModelFailures(errors);
       } catch (error) {
         showAgentModelFailures([error]);
@@ -422,7 +426,7 @@ export function createServerAgentsSection(
     const serverId = props.server.id;
     showModelChanges(serverId, [change]);
     queueModelWrites(async ({ updateAgent }) => {
-      const { errors } = await sendAgentModelChanges([change], (item) => updateAgent(item, serverId));
+      const { errors } = await sendAgentChanges([change], (item) => updateAgent(item, serverId));
       if (errors.length > 0) showAgentModelFailure(change, errors[0]);
     });
   }
@@ -440,7 +444,7 @@ export function createServerAgentsSection(
     const pooled = read.status.providers?.some((row) => row.id === target.provider && row.accountPool);
     showModelChanges(serverId, changes);
     queueModelWrites(async ({ listAgents, updateAgent }) => {
-      const { changed, errors } = await sendAgentModelChanges(changes, (change) => updateAgent(change, serverId));
+      const { changed, errors } = await sendAgentChanges(changes, (change) => updateAgent(change, serverId));
       showAgentModelFailures(errors);
       if (changed.length === 0) return;
       const saved = await listAgents(serverId).catch(() => null);
@@ -465,6 +469,57 @@ export function createServerAgentsSection(
     });
   }
 
+  function showAvatarChanges(serverId: string, changes: readonly AvatarStyleChange[]): void {
+    if (serverId !== props.server.id) return;
+    setState((draft) => {
+      for (const { agentId, ...avatar } of changes) {
+        const profile = draft.profiles.find((item) => item.id === agentId);
+        if (profile) Object.assign(profile, avatar);
+      }
+    });
+  }
+
+  function undoAvatarStyle(
+    serverId: string,
+    before: ReadonlyMap<string, AgentModelsAgent>,
+    written: readonly AvatarStyleChange[],
+  ): void {
+    queueModelWrites(async ({ listAgents, updateAgent }) => {
+      try {
+        const current = new Map((await listAgents(serverId)).map((agent) => [agent.id, agent]));
+        const changes = written.flatMap(({ agentId, avatarSeed, avatarHue }): AvatarStyleChange[] => {
+          const old = before.get(agentId);
+          const now = current.get(agentId);
+          if (!old || now?.avatarSeed !== avatarSeed) return [];
+          const hueKept = avatarHue !== undefined && now.avatarHue === avatarHue && !now.avatarColor;
+          return [{ agentId, avatarSeed: old.avatarSeed, ...(hueKept ? { avatarHue: old.avatarHue } : {}) }];
+        });
+        showAvatarChanges(serverId, changes);
+        const { errors } = await sendAgentChanges(changes, (change) => updateAgent(change, serverId));
+        showAgentModelFailures(errors);
+      } catch (error) {
+        showAgentModelFailures([error]);
+      }
+    });
+  }
+
+  function changeAvatarStyle(style: AvatarStyle): void {
+    const serverId = props.server.id;
+    const before = new Map(state.profiles.map((agent) => [agent.id, { ...agent }]));
+    const changes = avatarStyleChanges([...before.values()], style);
+    if (changes.length === 0) return;
+    showAvatarChanges(serverId, changes);
+    queueModelWrites(async ({ updateAgent }) => {
+      const { changed, errors } = await sendAgentChanges(changes, (change) => updateAgent(change, serverId));
+      showAgentModelFailures(errors);
+      if (changed.length === 0) return;
+      const written = changes.filter((change) => changed.includes(change.agentId));
+      showAgentsChanged(t("settings.agentAvatarStyle.changed", { style: t(AVATAR_STYLE_LABELS[style]) }), () =>
+        undoAvatarStyle(serverId, before, written),
+      );
+    });
+  }
+
   const scope = () => (local() ? "computer" : "server");
 
   function Panel() {
@@ -472,6 +527,14 @@ export function createServerAgentsSection(
       <>
         <Show when={defaultsAvailable() && !state.setting}>
           <AgentModels />
+        </Show>
+        <Show when={onList() && defaultsAvailable() && props.agentDefaults?.models}>
+          <AgentAvatarStyleSection
+            agents={state.profiles}
+            disabled={Boolean(busy())}
+            menuMount={host.menuMount()}
+            onChange={changeAvatarStyle}
+          />
         </Show>
         <Show when={onList() && (timezone() || turnLimits() || agentLimit())}>
           <SettingsSection title={t("server.settings.threadsCard")}>

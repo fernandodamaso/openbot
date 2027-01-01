@@ -1,6 +1,12 @@
-import type { HostProviderAccountModels, HostProviderAccountSpeeds, HostProviderAccounts } from "../ipc-agent-status";
+import type {
+  HostProviderAccountCyberAccess,
+  HostProviderAccountModels,
+  HostProviderAccountSpeeds,
+  HostProviderAccounts,
+} from "../ipc-agent-status";
 import { withHostProviderAccountModels } from "../ipc-provider-admin";
 import { isDynamicRecord } from "../runtime-values";
+import { withHostProviderAccountCyberAccess } from "./agent-cyber-access-v1";
 import {
   type ProviderAccountPoolStrategyRow,
   withProviderAccountPoolStrategies,
@@ -16,6 +22,7 @@ export const PROVIDER_ACCOUNTS_PARTS = [
   "poolStrategies",
   "liveVoice",
   "speeds",
+  "cyberAccess",
 ] as const;
 
 export type ProviderAccountsPart = (typeof PROVIDER_ACCOUNTS_PARTS)[number];
@@ -31,6 +38,7 @@ export interface HostProviderAccountParts {
   poolStrategies: ProviderAccountPoolStrategyRow[] | null;
   liveVoice: { accountId: string | null } | null;
   speeds: HostProviderAccountSpeeds | null;
+  cyberAccess: HostProviderAccountCyberAccess | null;
 }
 
 const PART_NAMES: readonly string[] = PROVIDER_ACCOUNTS_PARTS;
@@ -70,13 +78,16 @@ export function providerAccountsEvent(value: unknown): ProviderAccountsEvent | n
 export function mergeHostProviderAccountParts(parts: HostProviderAccountParts): HostProviderAccounts {
   const withModels = parts.models ? withHostProviderAccountModels(parts.accounts, parts.models) : parts.accounts;
   const withSpeeds = parts.speeds ? withHostProviderAccountSpeeds(withModels, parts.speeds) : withModels;
+  const withCyberAccess = parts.cyberAccess
+    ? withHostProviderAccountCyberAccess(withSpeeds, parts.cyberAccess)
+    : withSpeeds;
   const withPools = parts.pools
     ? {
-        ...withSpeeds,
+        ...withCyberAccess,
         pools: parts.poolStrategies
           ? withProviderAccountPoolStrategies(parts.pools, parts.poolStrategies)
           : parts.pools,
       }
-    : withSpeeds;
+    : withCyberAccess;
   return parts.liveVoice ? { ...withPools, liveVoiceAccount: parts.liveVoice.accountId } : withPools;
 }

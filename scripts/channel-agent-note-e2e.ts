@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { AGENT_PROVIDERS, type ChannelCommand, isQueuedMessageReceipt } from "@openbot/contracts/ipc";
 import { hiddenAuthor } from "../src/main/team-api/route-channels";
 import { readJsonLines } from "./complete-lines";
@@ -442,6 +443,39 @@ try {
       refused.text,
     );
   }
+  const damages = [
+    { name: "context and thread records", context: true, thread: true },
+    { name: "context record", context: true, thread: false },
+    { name: "thread record", context: false, thread: true },
+  ];
+  for (const damage of damages) {
+    const label = `A channel works again without its ${damage.name}`;
+    const damaged = await saveChannel("damaged", [lead.id]);
+    await ask(damaged, lead.id, "The lighthouse opens at nine.");
+    const { threadId } = channels().store.context(damaged, lead.id);
+    const outside = new DatabaseSync(join(userData, "openbot.db"));
+    outside.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = OFF");
+    if (damage.context) outside.prepare("DELETE FROM projection_channel_contexts WHERE channel_id = ?").run(damaged);
+    if (damage.thread) outside.prepare("DELETE FROM projection_threads WHERE thread_id = ?").run(threadId);
+    outside.close();
+    await ask(damaged, lead.id, "Continue the work.");
+    pass(
+      `${label}: each task completes`,
+      tasksOf(damaged).length === 2 && tasksOf(damaged).every((task) => task.state === "completed"),
+      JSON.stringify(tasksOf(damaged).map(({ state, error }) => ({ state, error }))),
+    );
+    pass(
+      `${label}: the agent gets the earlier message again`,
+      turnInputs().at(-1)?.includes("The lighthouse opens at nine.") === true,
+    );
+    const threadKept = () =>
+      channels().store.context(damaged, lead.id).threadId === threadId &&
+      channels().store.contextThreads(damaged).join() === threadId;
+    pass(`${label}: the thread stays the same`, threadKept());
+    channels().store.rebuild(damaged);
+    pass(`${label}: the thread stays the same after a rebuild`, threadKept());
+  }
+
   report.passed = true;
 } catch (error) {
   report.error = error instanceof Error ? (error.stack ?? error.message) : String(error);

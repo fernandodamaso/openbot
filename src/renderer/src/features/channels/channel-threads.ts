@@ -1,4 +1,10 @@
-import type { AgentApproval, AgentTask, ChannelSideThread, ChannelSummary } from "@openbot/contracts/ipc";
+import type {
+  AgentApproval,
+  AgentTask,
+  ChannelSideThread,
+  ChannelSummary,
+  ChannelThread,
+} from "@openbot/contracts/ipc";
 import {
   DRAFT_THREAD_ID,
   MAIN_THREAD_ID,
@@ -6,7 +12,7 @@ import {
   type ThreadItem,
   type ThreadStatus,
 } from "@openbot/ui/features/conversation/threads/thread-types";
-import type { SidebarAgentThreads } from "@openbot/ui/features/sidebar/sidebar-types";
+import type { SidebarAgentThreads, SidebarWaitReason } from "@openbot/ui/features/sidebar/sidebar-types";
 import { currentText } from "@openbot/ui/text";
 import { type ThreadWaits, taskWaitsFor } from "../agent-threads/conversation-threads";
 import type { ConversationThreads, SideThread } from "../conversation/conversation-types";
@@ -20,11 +26,17 @@ export interface ChannelThreadsInput {
   waits: () => ThreadWaits;
 }
 
-function threadStatus(thread: ChannelSideThread, waits: ThreadWaits): ThreadStatus {
-  for (const context of thread.threads) {
+function channelWaitsFor(threads: readonly ChannelThread[], waits: ThreadWaits): SidebarWaitReason | undefined {
+  for (const context of threads) {
     const reason = taskWaitsFor(context, waits);
-    if (reason) return { kind: "waiting", reason };
+    if (reason) return reason;
   }
+  return undefined;
+}
+
+function threadStatus(thread: ChannelSideThread, waits: ThreadWaits): ThreadStatus {
+  const reason = channelWaitsFor(thread.threads, waits);
+  if (reason) return { kind: "waiting", reason };
   if (thread.activeTasks > 0) return { kind: "working" };
   return thread.openTasks > 0 ? { kind: "queued" } : { kind: "idle" };
 }
@@ -168,6 +180,9 @@ export function channelConversationThreads(
       waits,
     ),
     activeId,
+    mainWaitsFor: input.archived
+      ? undefined
+      : channelWaitsFor(channels.state.channels.find((channel) => channel.id === channelId)?.threads ?? [], waits),
     canStartNew: !input.archived,
     onOpen: open,
     onNew: () => channels.startThread(channelId),

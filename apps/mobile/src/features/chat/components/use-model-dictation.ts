@@ -11,7 +11,12 @@ import { mobileAnalytics } from "@/features/analytics/mobile-analytics";
 import { AUTOMATIC_DICTATION_LANGUAGE, useDictationLanguage } from "@/features/settings/model/dictation-language";
 import { ElevenLabsError, scribeToken } from "@/features/voice/model/elevenlabs";
 import { GroqError, transcribeWithGroq } from "@/features/voice/model/groq";
-import { MicrophoneStartTimeout, withMicrophoneStartLimit } from "@/features/voice/model/microphone-start";
+import {
+  MicrophoneStartTimeout,
+  microphoneRefused,
+  retryMicrophoneStart,
+  withMicrophoneStartLimit,
+} from "@/features/voice/model/microphone-start";
 import { returnPhoneAudioSoon } from "@/features/voice/model/phone-audio";
 import { setRecognizerLanguage } from "@/features/voice/model/recognition-language";
 import { type LocalRecognition, loadLocalRecognizer } from "@/features/voice/model/recognition-models";
@@ -22,6 +27,7 @@ import { transcribeWithVoiceServer, useVoiceServer, VoiceServerError } from "@/f
 import { readElevenLabsKey, useVoiceSettings } from "@/features/voice/model/voice-settings";
 import { showWatchVoiceNotice, watchAudioActive } from "@/features/voice/model/watch-audio";
 import { haptics } from "@/shared/lib/haptics";
+import { isIOS } from "@/shared/lib/platform";
 import { requestMicrophoneAccess, requestRecognitionAccess, speechRecognition } from "@/shared/lib/speech-recognition";
 import { showPermissionSheet } from "@/shared/lib/state-feedback";
 import { currentText } from "@/shared/lib/text";
@@ -250,6 +256,7 @@ export function useModelDictation({
   onDraft,
   endsOnPause = false,
   background = false,
+  retriesFirstStart = false,
   speechLocale,
   readRetryDraft,
 }: {
@@ -258,6 +265,7 @@ export function useModelDictation({
   onDraft: (text: string, settled?: boolean) => void;
   endsOnPause?: boolean;
   background?: boolean;
+  retriesFirstStart?: boolean;
   speechLocale: () => Promise<string>;
   readRetryDraft?: () => string;
 }): VoiceDictation {
@@ -267,6 +275,7 @@ export function useModelDictation({
   const phaseRef = useRef<DictationPhase>("idle");
   const level = useSharedValue(0);
   const session = useRef<CaptureSession | null>(null);
+  const listenedOnce = useRef(false);
   const finished = useRef<((end: DictationEnd) => void)[]>([]);
   const stopTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onDraftRef = useRef(onDraft);
@@ -509,6 +518,7 @@ export function useModelDictation({
         cutShort: false,
       };
       session.current = current;
+      const startedAt = performance.now();
       update("starting");
       const stillCurrent = () => owner === id && session.current === current && phaseRef.current === "starting";
       void (async () => {
@@ -558,12 +568,23 @@ export function useModelDictation({
             current.scribe?.cancel();
             return;
           }
-          current.native = true;
           const mode = captureMode(engine);
-          await withMicrophoneStartLimit(
-            locale === undefined ? module.startCapture(mode) : module.startCapture(mode, locale),
-          );
+          const startMicrophone = async () => {
+            current.native = true;
+            try {
+              await withMicrophoneStartLimit(
+                locale === undefined ? module.startCapture(mode) : module.startCapture(mode, locale),
+              );
+            } catch (error) {
+              current.native = false;
+              throw error;
+            }
+          };
+          if (isIOS && retriesFirstStart && !listenedOnce.current)
+            await retryMicrophoneStart(startMicrophone, stillCurrent, startedAt);
+          else await startMicrophone();
           if (!stillCurrent()) return;
+          listenedOnce.current = true;
           current.listeningAt = performance.now();
           update("listening");
           void haptics.impact("light");
@@ -582,14 +603,19 @@ export function useModelDictation({
           else if (error instanceof MicrophoneStartTimeout) showNotice(microphoneNotStartedNotice, error);
           else if (error instanceof CodedError && error.code === "ERR_CAPTURE_PERMISSION")
             showNotice(microphoneOffNotice);
-          else if (engine !== "speech" && error instanceof Error && "code" in error && error.code === "ERR_CAPTURE")
-            showNotice(microphoneUnavailableNotice, error);
+          else if (microphoneRefused(error))
+            showNotice(
+              engine === "speech" && !recognizer.isRecognitionAvailable()
+                ? speechCaptureNotice("service-not-allowed")
+                : microphoneUnavailableNotice,
+              error,
+            );
           else showNotice(dictationFailedNotice, error);
         }
       })();
       return true;
     },
-    [engine, fail, id, settle, showText, update, speechLocale],
+    [engine, fail, id, retriesFirstStart, settle, showText, update, speechLocale],
   );
 
   const cancelNative = useCallback((current: CaptureSession) => {

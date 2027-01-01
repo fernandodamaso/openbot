@@ -109,6 +109,7 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "انتظر انتهاء الدور النشط وقائمة الانتظار قبل ضغط السياق.",
   "error.agent.waitBeforeDeleteHistory": "انتظر انتهاء الدور النشط وقائمة الانتظار قبل حذف السجل.",
   "error.agent.compactContextUnavailable": "لا يستطيع هذا الوكيل ضغط سياقه الآن.",
+  "error.agent.endpointReloadWaits": "يُعاد تشغيل {provider} بعد انتهاء مهامه الجارية. حاول مرة أخرى بعد ذلك.",
   "error.agent.compactProviderUnavailable": "مزوّد هذا الوكيل لا يعمل الآن. حدّث المزوّدين، ثم اضغط السياق مرة أخرى.",
   "error.agent.unknown": "وكيل غير معروف: {id}",
   "error.agent.onlyUserWidensSettings":
@@ -325,4 +326,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "تعذر بدء سلسلة الوكيل الفرعي.",
   "error.agent.subagentDisconnected": "انقطع اتصال مزود الوكيل الفرعي.",
   "error.agent.subagentFailed": "فشل الوكيل الفرعي.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "لا يستطيع {provider} تنفيذ مهمة للقراءة فقط باستخدام الأدوات على هذا الحاسوب. استخدم نموذج ChatGPT أو Claude للوكيل الفرعي، أو شغّله بدون أدوات، أو دع الوكيل ينفّذ المهمة بنفسه.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "لا يستطيع {provider} تنفيذ مهمة للقراءة فقط باستخدام الأدوات على هذا الحاسوب. استخدم نموذج ChatGPT أو Claude للوكيل الفرعي، أو دع الوكيل ينفّذ المهمة بنفسه.",
+  "error.agent.subagentNoAnswer": "انتهى الوكيل الفرعي بدون إجابة. ربما أنجز جزءًا من العمل بالفعل.",
 } as const satisfies PartialTranslation<typeof source>;

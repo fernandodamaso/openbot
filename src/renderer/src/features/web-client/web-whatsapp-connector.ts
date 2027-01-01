@@ -4,6 +4,7 @@ import { WHATSAPP_EVERY_MESSAGE_CAPABILITY } from "@openbot/contracts/team-proto
 import {
   WHATSAPP_FAILURE_NOTICES_CAPABILITY,
   WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_CS_CAPABILITY,
   WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
 } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import { WHATSAPP_READ_ONLY_CAPABILITY } from "@openbot/contracts/team-protocol/whatsapp-read-only-v1";
@@ -92,6 +93,7 @@ export function webHostWhatsApp(
             keepsOrchestrator: has(WHATSAPP_UNLINK_CAPABILITY),
             noticeLanguageForAll: has(WHATSAPP_NOTICE_LANGUAGE_CAPABILITY),
             noticeLanguageUz: has(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY),
+            noticeLanguageCs: has(WHATSAPP_NOTICE_LANGUAGE_CS_CAPABILITY),
           })),
         ),
       ),
@@ -121,7 +123,8 @@ export function webHostWhatsApp(
     hostSetWhatsAppStatusReactions: (input, serverId) =>
       run(serverId, (target) => whatsappConnectorSetStatusReactions(target, input)),
     hostSetWhatsAppFailureNotices: (input, serverId) =>
-      input.failureNotices.language === "uz" && !has(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY)
+      (input.failureNotices.language === "uz" && !has(WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY)) ||
+      (input.failureNotices.language === "cs" && !has(WHATSAPP_NOTICE_LANGUAGE_CS_CAPABILITY))
         ? Promise.reject(new Error(sourceText("error.team.connectorsUnsupported")))
         : run(serverId, (target) => whatsappConnectorSetFailureNotices(target, input)),
     hostSetWhatsAppSenderReadOnly: (input, serverId) =>

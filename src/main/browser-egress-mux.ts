@@ -14,7 +14,7 @@ import type { TeamWebRtcBridge } from "./team-webrtc-bridge";
 
 export type BrowserEgressFrame = string | ArrayBuffer;
 
-type BrowserEgressPeerEvent = "egressOpen" | "egressClosed" | "disconnected";
+type BrowserEgressPeerEvent = "egressOpen" | "egressClosed" | "disconnected" | "pathLost" | "pathRestored";
 type BrowserEgressPeerListener = (peerId: string) => void;
 type BrowserEgressDataListener = (peerId: string, data: BrowserEgressFrame) => void;
 

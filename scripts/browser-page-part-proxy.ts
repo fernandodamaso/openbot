@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
+import dns, { type LookupAddress, type LookupOptions } from "node:dns";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createServer as createHttpServer } from "node:http";
 import { connect, createServer, type Server, type Socket } from "node:net";
+import { networkInterfaces } from "node:os";
 import { join } from "node:path";
-import { BrowserWindow, webContents } from "electron";
+import { BrowserWindow, session, webContents } from "electron";
 import { BrowserHost } from "../src/backend/browser-host";
 import { RelayAddressRefused, type RelayExit } from "../src/backend/browser-profiles/browser-proxy-relay";
 import type { BrowserProxyConnection } from "../src/backend/browser-profiles/browser-proxy-store";
+import { OPENBOT_BROWSER_NAMESPACE } from "../src/backend/browser-tools";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 
 const NOTE_START = "A part of this page";
@@ -36,7 +39,7 @@ export async function runPagePartProxyScenario(root: string): Promise<void> {
   const stopped = createServer();
   const servers = [page, refusingProxy, socksProxy, site];
   const [pagePort, refusingPort, socksPort, sitePort, stoppedPort] = await Promise.all(
-    [...servers, stopped].map(listen),
+    [...servers, stopped].map((server) => listen(server)),
   );
   assert(pagePort && refusingPort && socksPort && sitePort && stoppedPort);
   await close(stopped);
@@ -195,6 +198,189 @@ export async function runPagePartProxyScenario(root: string): Promise<void> {
   }
 }
 
+export async function runEveryProfileComputerScenario(root: string): Promise<void> {
+  const PUBLIC_SITE = "site.example";
+  const siteOf = (name: string) =>
+    createHttpServer((request, response) => {
+      response.writeHead(200, { "cache-control": "no-store", connection: "close", "content-type": "text/html" });
+      const text = request.url === "/blocked" ? "You have been blocked" : name;
+      response.end(`<!doctype html><title>${name}</title><main>${text}</main>`);
+    });
+  const computerSite = siteOf("Computer");
+  const serverSite = siteOf("Server");
+  const stopped = createServer();
+  const [computerPort, serverPort, stoppedPort] = await Promise.all([
+    listen(computerSite),
+    listen(serverSite, "0.0.0.0"),
+    listen(stopped),
+  ]);
+  assert(computerPort && serverPort && stoppedPort);
+  await close(stopped);
+
+  const systemLookup = dns.lookup;
+  Object.assign(dns, {
+    lookup: (
+      host: string,
+      options: LookupOptions,
+      done: (error: NodeJS.ErrnoException | null, address: string | LookupAddress[], family: number) => void,
+    ) => systemLookup(host === PUBLIC_SITE ? "127.0.0.1" : host, options, done),
+  });
+
+  let turnedOn = true;
+  let online = true;
+  let answers = true;
+  const reached: string[] = [];
+  const window = new BrowserWindow({ show: false });
+  const browser = new BrowserHost(window, join(root, "downloads"), join(root, "every-profile-computer-tabs.json"), {
+    browserProfile: (agentId) =>
+      agentId === "shared" || agentId === "agent" ? { kind: agentId } : { kind: "profile", profileId: agentId },
+    profileExists: () => true,
+    profileProxy: (profileId) =>
+      profileId === "own-proxy"
+        ? {
+            kind: "address",
+            proxyId: "own",
+            scheme: "http",
+            host: "127.0.0.1",
+            port: stoppedPort,
+            username: null,
+            password: null,
+          }
+        : null,
+    everyProfileComputer: () =>
+      turnedOn ? { kind: "computer", proxyId: "computer", memberId: "member", everyProfile: true } : null,
+    computerExit: () => async (target) => {
+      reached.push(target.host);
+      if (!answers) throw new Error("closed");
+      return { stream: await connected(computerPort), early: Buffer.alloc(0) };
+    },
+    computerOnline: () => online,
+    serverHost: true,
+  });
+  const publicUrl = `http://${PUBLIC_SITE}:${serverPort}/`;
+  const load = async (tabId: string, url = publicUrl): Promise<string> => {
+    try {
+      await runCauseEffect(browser.loadUrl(tabId, url));
+      return browser.listTabs().find((tab) => tab.id === tabId)?.title ?? "closed";
+    } catch (error) {
+      return error instanceof Error ? error.message : String(error);
+    }
+  };
+  const report: Record<string, Record<string, string>> = {};
+  try {
+    const tabs = new Map<string, string>();
+    for (const agentId of ["shared", "agent", "profile", "own-proxy"]) {
+      const tab = await runCauseEffect(browser.open(`http://127.0.0.1:${serverPort}/`, agentId, agentId));
+      tabs.set(agentId, tab.id);
+    }
+    const inherited = ["shared", "agent", "profile"];
+    const loadInherited = async (step: string, matches: (result: string) => boolean) => {
+      const results: Record<string, string> = {};
+      for (const agentId of inherited) results[agentId] = await load(tabs.get(agentId) ?? "");
+      report[step] = results;
+      for (const [agentId, result] of Object.entries(results))
+        assert(matches(result), `${step}, ${agentId}: ${result}`);
+    };
+    const refresh = () => runCauseEffect(browser.refreshEveryProfileComputer());
+    const notFound = (result: string) => /ERR_NAME_NOT_RESOLVED|could not be found|does not exist/iu.test(result);
+
+    const checkBlock = async (agentId: string, connection: string, showsSwitch: boolean) => {
+      const tabId = tabs.get(agentId) ?? "";
+      await load(tabId, `http://127.0.0.1:${serverPort}/blocked`);
+      const result = await runCauseEffect(
+        browser.handleDynamicTool({
+          threadId: agentId,
+          ownerAgentId: agentId,
+          turnId: "blocked",
+          callId: `blocked-${connection}`,
+          namespace: OPENBOT_BROWSER_NAMESPACE,
+          tool: "snapshot",
+          arguments: { tabId, image: "never" },
+        }),
+      );
+      const text = result.contentItems.map((item) => (item.type === "inputText" ? item.text : "")).join("\n");
+      report[`blocked page, ${connection}`] = { [agentId]: text };
+      assert.equal(browser.agentConnection(agentId), connection);
+      assert(text.includes("The site's bot protection refuses this browser"), text);
+      assert.equal(text.includes("agent.browser-computer"), showsSwitch, `${connection}: ${text}`);
+      assert.equal(text.includes("that computer is online now"), connection === "member-online", text);
+    };
+
+    await loadInherited("computer online", (result) => result === "Computer");
+    await checkBlock("shared", "member-online", false);
+    await checkBlock("own-proxy", "own-proxy", false);
+    const ownProxy = await load(tabs.get("own-proxy") ?? "");
+    report["own proxy stopped"] = { "own-proxy": ownProxy };
+    assert(ownProxy.includes("127.0.0.1"), ownProxy);
+    assert.equal(reached.length, inherited.length);
+
+    const lanAddress = Object.values(networkInterfaces())
+      .flat()
+      .find(
+        (entry) => entry?.family === "IPv4" && !entry.internal && /^(?:10|192\.168)\./u.test(entry.address),
+      )?.address;
+    if (lanAddress) {
+      const local = await load(tabs.get("shared") ?? "", `http://${lanAddress}:${serverPort}/`);
+      report["local network"] = { shared: local };
+      assert.equal(local, "Server");
+      assert.equal(reached.length, inherited.length);
+    }
+
+    answers = false;
+    await loadInherited("computer does not answer", (result) => result === "Server");
+    answers = true;
+
+    online = false;
+    await refresh();
+    const beforeOffline = reached.length;
+    await loadInherited("computer offline", notFound);
+    assert.equal(reached.length, beforeOffline);
+    await checkBlock("shared", "member-offline", true);
+
+    online = true;
+    await refresh();
+    await loadInherited("computer online again", (result) => result === "Computer");
+
+    await runCauseEffect(browser.close(tabs.get("agent") ?? ""));
+    await runCauseEffect(browser.clearAgentSession("agent"));
+    online = false;
+    await refresh();
+    const reopened = await runCauseEffect(browser.open(`http://127.0.0.1:${serverPort}/`, "agent", "agent"));
+    tabs.set("agent", reopened.id);
+    await loadInherited("cleared while online, opened while offline", notFound);
+
+    const sharedSession = session.fromPartition("persist:openbot-browser");
+    const setProxy = sharedSession.setProxy;
+    sharedSession.setProxy = () => Promise.reject(new Error("The proxy was refused."));
+    online = true;
+    await assert.rejects(refresh());
+    sharedSession.setProxy = setProxy;
+    const others = { agent: await load(tabs.get("agent") ?? ""), profile: await load(tabs.get("profile") ?? "") };
+    report["shared session refuses the change"] = others;
+    assert.deepEqual(others, { agent: "Computer", profile: "Computer" });
+    await refresh();
+    await loadInherited("shared session accepts the change", (result) => result === "Computer");
+
+    turnedOn = false;
+    await refresh();
+    const beforeOff = reached.length;
+    await loadInherited("turned off", notFound);
+    assert.equal(reached.length, beforeOff);
+    await checkBlock("shared", "server", true);
+    process.stdout.write("BrowserHost: the computer of the server carries every profile without its own proxy.\n");
+  } finally {
+    Object.assign(dns, { lookup: systemLookup });
+    const reports = join(process.cwd(), ".openbot-build");
+    await mkdir(reports, { recursive: true });
+    await writeFile(join(reports, "browser-every-profile-computer.json"), `${JSON.stringify(report, null, 2)}\n`);
+    await runCauseEffect(browser.destroy());
+    window.destroy();
+    const closed = Promise.all([computerSite, serverSite].map(close));
+    for (const socket of sockets) socket.destroy();
+    await closed;
+  }
+}
+
 const sockets = new Set<Socket>();
 
 function answeringServer(answer: string): Server {
@@ -219,14 +405,14 @@ function answerSocks(socket: Socket): void {
   });
 }
 
-function listen(server: Server): Promise<number> {
+function listen(server: Server, host = "127.0.0.1"): Promise<number> {
   return new Promise((resolve, reject) => {
     server.once("error", reject);
     server.on("connection", (socket) => {
       sockets.add(socket);
       socket.once("close", () => sockets.delete(socket));
     });
-    server.listen(0, "127.0.0.1", () => {
+    server.listen(0, host, () => {
       const address = server.address();
       if (address === null || typeof address === "string") reject(new Error("The server has no port."));
       else resolve(address.port);

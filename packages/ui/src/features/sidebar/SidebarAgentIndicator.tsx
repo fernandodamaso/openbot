@@ -1,6 +1,8 @@
+import { GlowBadge, type GlowBadgeKind } from "@norbert_bodziony/bloub/glow";
 import { Check, Clock3, MessageCircleQuestionMark, MousePointer2, ShieldCheck, X } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, onSettled, Show, untrack } from "solid-js";
+import { useAmbientMotion } from "../../ambient-motion";
 import type { AvatarMood } from "../../bloub-avatar";
 import { TypingDots } from "../../components/TypingDots";
 import type { AgentProfile } from "../../data";
@@ -8,11 +10,41 @@ import { observeOnScreen } from "../../on-screen";
 import { useText } from "../../text";
 import { prefersReducedMotion } from "../../utils";
 import { AgentAvatar } from "../agents/AgentAvatar";
+import { showsGlowAvatar } from "../agents/glow-avatar";
 import { SidebarRowTooltip } from "./SidebarRowTooltip";
 import { SIDEBAR_WAIT_ACTION, SIDEBAR_WAIT_HINT, SIDEBAR_WAIT_TITLE } from "./sidebar-filtering";
 import type { SidebarAgentState, SidebarChannelWait, SidebarRoutinePhase, SidebarWaitReason } from "./sidebar-types";
 
 const SIDEBAR_WAIT_TOOLTIP_OPEN_DELAY = 350;
+
+const SIDEBAR_BADGE_RING = "var(--agent-avatar-outline, var(--openbot-bg-sidebar))";
+
+function glowBadgeKind(state: SidebarAgentState): GlowBadgeKind {
+  switch (state.kind) {
+    case "working":
+      return "working";
+    case "waiting":
+      return state.reason;
+    case "unread":
+      return "count";
+    case "responded":
+      return "ready";
+    case "limited":
+      return "queued";
+    case "routine":
+      return state.phase === "running" ? "working" : state.phase;
+  }
+}
+
+function isLongCount(state: SidebarAgentState, small: boolean | undefined): boolean {
+  return state.kind === "unread" && state.count > (small ? 9 : 99);
+}
+
+function glowBadgeSize(state: SidebarAgentState, small: boolean | undefined) {
+  if (state.kind === "responded") return small ? 10 : 12;
+  if (state.kind === "unread" && isLongCount(state, small)) return small ? (state.count > 99 ? 13 : 14) : 15;
+  return small ? 16 : 18;
+}
 
 type SidebarBadgePhase = "idle" | "in" | "bump" | "bump-b" | "out";
 
@@ -72,7 +104,12 @@ function runBadgeResizes(): void {
   for (const steps of batch) steps.start();
 }
 
-export function SidebarAgentIndicator(props: { state: () => SidebarAgentState | undefined }) {
+export function SidebarAgentIndicator(props: {
+  state: () => SidebarAgentState | undefined;
+  glow?: boolean;
+  small?: boolean;
+}) {
+  const ambientMotion = useAmbientMotion();
   const [gone, setGone] = createSignal<SidebarAgentState | undefined>();
   const [phase, setPhase] = createSignal<SidebarBadgePhase>("idle");
   const [previousCount, setPreviousCount] = createSignal<number | null>(null);
@@ -199,25 +236,25 @@ export function SidebarAgentIndicator(props: { state: () => SidebarAgentState | 
         const current = () => held() ?? state();
         const [onScreen, setOnScreen] = createSignal(true);
         onSettled(() => (badge ? observeOnScreen(badge, setOnScreen) : undefined));
-        return (
-          <span
-            ref={badge}
-            class={[
-              "agent-row-agent-status",
-              `agent-row-agent-status-${current().kind}`,
-              routinePhase(current()) ? `agent-row-agent-status-routine-${routinePhase(current())}` : "",
-              {
-                "agent-row-agent-status-entering": phase() === "in",
-                "agent-row-agent-status-bumping": phase() === "bump",
-                "agent-row-agent-status-bumping-b": phase() === "bump-b",
-                "agent-row-agent-status-leaving": phase() === "out",
-                "agent-row-agent-status-still": !onScreen(),
-              },
-            ]}
-            aria-hidden="true"
-            onAnimationEnd={animationEnded}
-            onAnimationCancel={animationCancelled}
-          >
+        const unreadCount = () => (
+          <Show when={current().kind === "unread"}>
+            <Show when={previousCount()}>
+              {(previous) => (
+                <span
+                  class={["agent-row-unread-count agent-row-unread-count-old", rollClass("out")]}
+                  onAnimationEnd={() => setPreviousCount(null)}
+                >
+                  {previous()}
+                </span>
+              )}
+            </Show>
+            <Show when={count() > 0}>
+              <span class={["agent-row-unread-count", rollClass("in")]}>{count()}</span>
+            </Show>
+          </Show>
+        );
+        const feltContent = () => (
+          <>
             <Show when={current().kind === "working"}>
               <TypingDots class="agent-row-thinking-dots" />
             </Show>
@@ -237,20 +274,41 @@ export function SidebarAgentIndicator(props: { state: () => SidebarAgentState | 
             <Show when={current().kind === "responded"}>
               <Check aria-hidden="true" />
             </Show>
-            <Show when={current().kind === "unread"}>
-              <Show when={previousCount()}>
-                {(previous) => (
-                  <span
-                    class={["agent-row-unread-count agent-row-unread-count-old", rollClass("out")]}
-                    onAnimationEnd={() => setPreviousCount(null)}
-                  >
-                    {previous()}
-                  </span>
-                )}
-              </Show>
-              <Show when={count() > 0}>
-                <span class={["agent-row-unread-count", rollClass("in")]}>{count()}</span>
-              </Show>
+            {unreadCount()}
+          </>
+        );
+        return (
+          <span
+            ref={badge}
+            class={[
+              "agent-row-agent-status",
+              props.glow ? "agent-row-agent-status-glow" : `agent-row-agent-status-${current().kind}`,
+              routinePhase(current()) && !props.glow ? `agent-row-agent-status-routine-${routinePhase(current())}` : "",
+              {
+                "agent-row-agent-status-glow-long": props.glow === true && isLongCount(current(), props.small),
+                "agent-row-agent-status-glow-working": props.glow === true && glowBadgeKind(current()) === "working",
+                "agent-row-agent-status-entering": phase() === "in",
+                "agent-row-agent-status-bumping": phase() === "bump",
+                "agent-row-agent-status-bumping-b": phase() === "bump-b",
+                "agent-row-agent-status-leaving": phase() === "out",
+                "agent-row-agent-status-still": !onScreen(),
+              },
+            ]}
+            aria-hidden="true"
+            onAnimationEnd={animationEnded}
+            onAnimationCancel={animationCancelled}
+          >
+            <Show when={props.glow} fallback={feltContent()}>
+              <GlowBadge
+                class="agent-row-glow-badge"
+                kind={glowBadgeKind(current())}
+                size={glowBadgeSize(current(), props.small)}
+                ring={SIDEBAR_BADGE_RING}
+                ringWidth={2.5}
+                paused={!onScreen() || !ambientMotion()}
+              >
+                {unreadCount()}
+              </GlowBadge>
             </Show>
           </span>
         );
@@ -337,6 +395,7 @@ export function SidebarPinnedAvatar(props: {
   >;
   mood: AvatarMood;
   agentState: () => SidebarAgentState | undefined;
+  small?: boolean;
 }) {
   return (
     <span class="agent-row-avatar sidebar-pinned-avatar">
@@ -347,7 +406,11 @@ export function SidebarPinnedAvatar(props: {
         unread={props.agentState()?.kind === "unread"}
         workingFaces
       />
-      <SidebarAgentIndicator state={props.agentState} />
+      <SidebarAgentIndicator
+        state={props.agentState}
+        glow={showsGlowAvatar(props.agent)}
+        small={props.small ?? false}
+      />
     </span>
   );
 }

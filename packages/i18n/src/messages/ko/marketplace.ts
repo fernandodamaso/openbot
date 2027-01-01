@@ -2505,6 +2505,17 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "내일 오후에 Outlook 캘린더에 30분짜리 프로젝트 동기화 회의를 잡아 줘.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "아직 응답하지 않은 캘린더 초대를 보여 줘.",
+  "marketplace.plugin.googleSearchConsole.tagline": "검색 실적과 페이지 색인 상태",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Google Search Console을 사용하면 에이전트가 Google 검색에서 내 웹사이트의 실적을 읽을 수 있어요. 에이전트는 계정에 있는 사이트 목록을 보고, 검색어, 페이지, 국가, 기기, 날짜별로 클릭수, 노출수, 클릭률, 평균 게재 순위를 읽고, Google이 페이지를 색인했는지 확인할 수 있어요. 에이전트는 읽기만 할 수 있어요. 설정을 변경하거나 사이트맵을 제출하거나 Google에 페이지 색인을 요청할 수 없어요. 사용자는 각자 브라우저에서 자신의 Google 계정으로 로그인하고 Google 동의 화면에서 액세스를 허용해요. OpenBot에는 자체 Google 로그인 앱이 있어서 사용자가 Google Cloud를 설정할 필요가 없어요. 이 보고서의 검색어는 다른 사람이 입력한 것이고 에이전트를 위한 지시가 들어 있을 수 있으니, 읽은 뒤 에이전트가 하는 일을 확인하세요.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "내 사이트의 검색 실적과 페이지 색인 상태를 읽기 전용으로 확인해요. 브라우저로 로그인해요.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "지난 28일 동안 내 사이트에 방문자를 가장 많이 데려온 검색어는 뭐야?",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "지난달과 비교해 Google 클릭수가 가장 많이 줄어든 내 사이트 페이지는 어디야?",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "Google이 내 가격 페이지를 색인했는지 확인하고 문제가 있으면 설명해 줘.",
   "marketplace.notion.sectionTitle": "Notion에서 OpenBot 사용",
   "marketplace.notion.sectionDescription":
     "Notion AI, 페이지 댓글, 작업 데이터베이스에서 OpenBot 에이전트를 바로 호출합니다.",

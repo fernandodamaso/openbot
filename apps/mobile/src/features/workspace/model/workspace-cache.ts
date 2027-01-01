@@ -2,9 +2,11 @@ import { isStorageGb } from "@openbot/contracts/billing";
 import {
   type AvatarColor,
   type ChannelPage,
+  type ChannelSideThread,
   type ChannelSummary,
   type ConversationPage,
   decodeChannelPage,
+  decodeChannelSideThreads,
   decodeChannelSummaries,
   isAvatarColor,
   ROUTINE_QUIET_ANSWER_ITEM_TYPE,
@@ -13,7 +15,11 @@ import {
 import { readOrganizationName } from "@openbot/contracts/license";
 import { type DynamicRecord, isBoolean, isDynamicRecord, isNumber, isString } from "@openbot/contracts/runtime-values";
 import { optionalServerAppearanceField } from "@openbot/contracts/team-protocol/host-appearance-v1";
-import { AGENTS_SYNC_COLLECTION, CHANNELS_SYNC_COLLECTION } from "@openbot/contracts/team-protocol/sync-collections";
+import {
+  AGENTS_SYNC_COLLECTION,
+  CHANNEL_THREADS_SYNC_COLLECTION,
+  CHANNELS_SYNC_COLLECTION,
+} from "@openbot/contracts/team-protocol/sync-collections";
 import { AGENT_MESSAGES_SYNC_LOG, CHANNEL_MESSAGES_SYNC_LOG } from "@openbot/contracts/team-protocol/sync-logs";
 import { SYNC_LIMITS, syncName } from "@openbot/contracts/team-protocol/sync-v1";
 import type { RemoteTeamHost } from "@openbot/team-client";
@@ -36,7 +42,7 @@ interface CachedServer {
   capabilities: readonly string[] | null;
   remoteChatContent: boolean | null;
   drawer: DrawerSnapshot | null;
-  channels: { channels: ChannelSummary[]; pages: ChannelPage[] } | null;
+  channels: { channels: ChannelSummary[]; threads?: ChannelSideThread[]; pages: ChannelPage[] } | null;
 }
 
 type WorkspaceCacheWarmIds = Partial<Record<"conversations" | "channels", ReadonlySet<string>>>;
@@ -44,6 +50,7 @@ type WorkspaceCacheWarmIds = Partial<Record<"conversations" | "channels", Readon
 export const WORKSPACE_CACHE_SYNC_COLLECTIONS: ReadonlySet<string> = new Set([
   AGENTS_SYNC_COLLECTION.name,
   CHANNELS_SYNC_COLLECTION.name,
+  CHANNEL_THREADS_SYNC_COLLECTION.name,
 ]);
 
 export interface WorkspaceSyncState {
@@ -89,6 +96,7 @@ export interface CachedWorkspace {
   remoteChatContent: boolean | null;
   drawer: DrawerSnapshot | null;
   channels: ChannelSummary[] | null;
+  channelThreads?: ChannelSideThread[];
   syncCollections?: ReadonlyMap<string, readonly SyncSeedEntry[]>;
   readPage?(kind: PageKind, id: string): Promise<CachedPageEntry | null>;
   readPages(onPage?: (entry: CachedPageEntry) => void): Promise<CachedPages | null>;
@@ -270,6 +278,15 @@ function decodeCachedChannelSummaries(value: unknown): ChannelSummary[] | null {
     return decodeChannelSummaries(value);
   } catch {
     return null;
+  }
+}
+
+function decodeCachedThreads(value: unknown): ChannelSideThread[] {
+  if (value === undefined) return [];
+  try {
+    return decodeChannelSideThreads(value);
+  } catch {
+    return [];
   }
 }
 
@@ -529,9 +546,11 @@ function decodeWorkspacePart(value: unknown) {
     workspace: {
       ...decodeWorkspaceFields(value),
       channels: decodeCachedChannelSummaries(value.channels),
+      channelThreads: decodeCachedThreads(value.channelThreads),
       syncCollections: decodeSyncVersions(value.syncVersions, {
         [AGENTS_SYNC_COLLECTION.name]: value.agents,
         [CHANNELS_SYNC_COLLECTION.name]: value.channels,
+        [CHANNEL_THREADS_SYNC_COLLECTION.name]: value.channelThreads,
       }),
     },
   };
@@ -1009,6 +1028,11 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
             CHANNELS_SYNC_COLLECTION.key,
             sync?.collections.get(CHANNELS_SYNC_COLLECTION.name),
           ),
+          [CHANNEL_THREADS_SYNC_COLLECTION.name]: savedVersions(
+            value.channels?.threads ?? [],
+            CHANNEL_THREADS_SYNC_COLLECTION.key,
+            sync?.collections.get(CHANNEL_THREADS_SYNC_COLLECTION.name),
+          ),
         };
         const head = {
           format: SPLIT_FORMAT,
@@ -1021,6 +1045,7 @@ export function createWorkspaceCache(scope: string): WorkspaceCache | null {
           remoteChatContent: value.remoteChatContent,
           drawer: value.drawer,
           channels: value.channels?.channels ?? null,
+          ...(value.channels?.threads?.length ? { channelThreads: value.channels.threads } : {}),
           ...(Object.values(syncVersions).some((pairs) => pairs.length) ? { syncVersions } : {}),
         };
         const headJson = asciiJson(head);

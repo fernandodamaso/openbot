@@ -1,5 +1,6 @@
 import { agentProviderName } from "@openbot/contracts/agent-providers";
 import type {
+  AccountModelAccessPrograms,
   AgentBackupModelChoice,
   AgentBackupModels,
   AgentModelChoice,
@@ -9,15 +10,18 @@ import type {
   AgentReasoningEffort,
   AgentSummary,
   CustomProviderHarness,
+  CyberAccessProgram,
   ProviderAccountStatus,
   UpdateAgentInput,
 } from "@openbot/contracts/ipc";
 import {
   AGENT_PROVIDERS,
+  accountModelAccessPrograms,
   composedCustomModelId,
   DEFAULT_PROVIDER_ACCOUNT_ID,
   defaultProviderModel,
   firstChatModel,
+  hasDaybreakAccessProgram,
   sameAgentModelChoice,
   withAgentBackupSwitchPercent,
   workspaceAccessEnforced,
@@ -68,13 +72,20 @@ interface ProviderModels {
   accountsNote?: string;
   accounts?: (Pick<ProviderAccountStatus, "id" | "label" | "state"> & {
     models?: ToolModel[];
+    modelAccessPrograms?: AccountModelAccessPrograms[];
     modelsNotRead?: true;
+    missingModels?: string[];
   })[];
   noMatchReason?: string;
 }
 
 type ToolModel = Pick<AgentModelOption, "id" | "name"> &
-  Partial<Pick<AgentModelOption, "defaultReasoningEffort" | "supportedReasoningEfforts" | "reasoningEffortsPending">>;
+  Partial<
+    Pick<
+      AgentModelOption,
+      "defaultReasoningEffort" | "supportedReasoningEfforts" | "reasoningEffortsPending" | "cyberAccessPrograms"
+    >
+  >;
 
 function toolModel(model: AgentModelOption): ToolModel {
   return {
@@ -87,6 +98,7 @@ function toolModel(model: AgentModelOption): ToolModel {
           defaultReasoningEffort: model.defaultReasoningEffort,
           supportedReasoningEfforts: model.supportedReasoningEfforts,
         }),
+    ...(hasDaybreakAccessProgram(model.cyberAccessPrograms) ? { cyberAccessPrograms: model.cyberAccessPrograms } : {}),
   };
 }
 
@@ -183,7 +195,7 @@ const OPENROUTER_NO_MATCH_REASON =
   "OpenRouter lists only the models that are in Pi's model catalog and that the key's account on openrouter.ai allows. A model that is new on OpenRouter shows only after Pi adds it to its catalog, often after a few days; a change on openrouter.ai does not add it sooner. The privacy, provider and guardrail settings of the account on openrouter.ai can also hide a model; the user changes them on openrouter.ai. To use a missing model now, the user adds it with Add custom provider in the Providers settings, with the base URL https://openrouter.ai/api/v1, the OpenRouter key and the model ID.";
 
 const ACCOUNTS_NOTE =
-  "The provider's own list is the list of the default account. The models of another account are only the models that this list does not have. That account can also have models of the provider's own list, but this answer does not show which ones. modelsNotRead: OpenBot has no model list of the account yet.";
+  "The provider's own list is the list of the default account. The models of another account are only the models that this list does not have. That account can also have the models of the provider's own list, but not its missingModels. modelsNotRead: OpenBot has no model list of the account yet.";
 
 export interface ListModelsRequest {
   provider?: AgentProvider | undefined;
@@ -413,12 +425,18 @@ export function listModelsPayload(
                   const extra = (account.models ?? []).filter(
                     (model) => words.length === 0 || matchesQuery(model, words),
                   );
+                  const accessPrograms = (account.modelAccessPrograms ?? []).filter((entry) =>
+                    listed.some((model) => model.id === entry.id),
+                  );
+                  const missing = (account.missingModels ?? []).filter((id) => listed.some((model) => model.id === id));
                   return {
                     id: account.id,
                     label: account.label,
                     state: account.state,
                     ...(account.usesApiKey ? { usesApiKey: true } : {}),
                     ...(extra.length > 0 ? { models: extra.map(toolModel) } : {}),
+                    ...(accessPrograms.length > 0 ? { modelAccessPrograms: accessPrograms } : {}),
+                    ...(missing.length > 0 ? { missingModels: missing } : {}),
                     ...(account.id !== DEFAULT_PROVIDER_ACCOUNT_ID && !account.models
                       ? { modelsNotRead: true as const }
                       : {}),
@@ -744,6 +762,52 @@ export function agentReasoningEffort(
 ): { reasoningEffort?: AgentReasoningEffort } {
   const model = models.find((candidate) => candidate.provider === agent.provider && candidate.id === agent.model);
   return model?.reasoningEffortConfigurable === false ? {} : { reasoningEffort: agent.reasoningEffort };
+}
+
+function allowedCyberAccessPrograms(
+  choice: { provider: AgentSummary["provider"]; model: string; providerAccountId?: string | undefined },
+  models: readonly AgentModelOption[],
+  accounts: readonly ProviderAccountStatus[] | undefined,
+): CyberAccessProgram[] | undefined {
+  if (choice.provider !== "codex") return undefined;
+  const accountId = choice.providerAccountId;
+  if (accountId && accountId !== DEFAULT_PROVIDER_ACCOUNT_ID) {
+    const entry = accountModelAccessPrograms(accounts, accountId, choice.model);
+    return hasDaybreakAccessProgram(entry?.cyberAccessPrograms) ? entry?.cyberAccessPrograms : undefined;
+  }
+  const model = models.find((candidate) => candidate.provider === "codex" && candidate.id === choice.model);
+  return hasDaybreakAccessProgram(model?.cyberAccessPrograms) ? model?.cyberAccessPrograms : undefined;
+}
+
+export function agentCyberAccess(
+  agent: Pick<AgentSummary, "provider" | "model" | "providerAccountId" | "cyberAccessProgram">,
+  models: readonly AgentModelOption[],
+  accounts: readonly ProviderAccountStatus[] | undefined,
+): { cyberAccessProgram?: CyberAccessProgram; availableCyberAccessPrograms?: CyberAccessProgram[] } {
+  const allowed = allowedCyberAccessPrograms(agent, models, accounts);
+  if (!allowed && !agent.cyberAccessProgram) return {};
+  const effective: CyberAccessProgram =
+    agent.cyberAccessProgram && allowed?.includes(agent.cyberAccessProgram) ? agent.cyberAccessProgram : "standard";
+  return {
+    cyberAccessProgram: effective,
+    ...(allowed ? { availableCyberAccessPrograms: allowed } : {}),
+  };
+}
+
+export function requireAllowedCyberAccessProgram(
+  program: CyberAccessProgram | undefined,
+  choice: { provider: AgentSummary["provider"]; model: string; providerAccountId?: string | undefined },
+  models: readonly AgentModelOption[],
+  accounts: readonly ProviderAccountStatus[] | undefined,
+): void {
+  if (program === undefined || program === "standard") return;
+  if (choice.provider !== "codex") {
+    throw new AgentSettingsRefused("Only ChatGPT (Codex) agents support Daybreak.");
+  }
+  const allowed = allowedCyberAccessPrograms(choice, models, accounts);
+  if (!allowed?.includes(program)) {
+    throw new AgentSettingsRefused("This account and model do not offer that Daybreak option.");
+  }
 }
 
 function ownProviderFirst(models: AgentModelOption[], provider: AgentProvider): AgentModelOption[] {

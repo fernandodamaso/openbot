@@ -4,6 +4,7 @@ const PAGE_WORK: ReadonlySet<string> = new Set(["mainFrame", "subFrame", "xhr"])
 const SENDING_METHODS: ReadonlySet<string> = new Set(["POST", "PUT", "PATCH"]);
 const FILE_PART_BYTES = 256 * 1024;
 const REQUEST_KEEP_MS = 60_000;
+const MAX_KEPT_BODIES = 16;
 const FINISHED_PRUNE_SIZE = 256;
 
 interface RequestBodyPart {
@@ -32,12 +33,18 @@ interface OpenRequest {
   readonly background?: boolean;
 }
 
+export interface SentBody {
+  readonly text: string;
+  readonly startedAt: number;
+}
+
 interface ContentsRequests {
   readonly open: Map<number, OpenRequest>;
   readonly finished: Map<string, number>;
   readonly scripts: Map<number, OpenRequest>;
   readonly sending: Set<number>;
   readonly sendingFiles: Set<number>;
+  readonly bodies: Map<number, SentBody>;
   changedAt: number;
   sentAt: number;
   fileSentAt: number;
@@ -46,7 +53,7 @@ interface ContentsRequests {
 export class BrowserPageRequests {
   readonly #contents = new Map<number, ContentsRequests>();
 
-  started(details: PageRequestDetails): void {
+  started(details: PageRequestDetails, keepBody = false): void {
     if (details.webContentsId === undefined) return;
     const isScript = details.resourceType === "script";
     if (!isScript && !PAGE_WORK.has(details.resourceType)) return;
@@ -60,9 +67,12 @@ export class BrowserPageRequests {
     if (requests.open.size > FINISHED_PRUNE_SIZE) pruneOpen(requests.open, now);
     requests.open.set(details.id, { url: details.url, startedAt: now, background: details.resourceType === "xhr" });
     requests.changedAt = now;
+    requests.bodies.delete(details.id);
     if (!SENDING_METHODS.has(details.method)) return;
     requests.sending.add(details.id);
     requests.sentAt = now;
+    const text = keepBody && requests.bodies.size < MAX_KEPT_BODIES ? bodyText(details.uploadData) : "";
+    if (text) requests.bodies.set(details.id, { text, startedAt: now });
     if (!details.uploadData?.some(holdsFile)) return;
     requests.sendingFiles.add(details.id);
     requests.fileSentAt = now;
@@ -74,6 +84,7 @@ export class BrowserPageRequests {
         ? [...this.#contents.values()].find((contents) => contents.sending.has(details.id))
         : this.#contents.get(details.webContentsId);
     if (requests?.sending.delete(details.id)) requests.sentAt = Date.now();
+    requests?.bodies.delete(details.id);
     if (requests?.sendingFiles.delete(details.id)) requests.fileSentAt = Date.now();
     if (requests?.scripts.delete(details.id)) return;
     const request = requests?.open.get(details.id);
@@ -83,6 +94,10 @@ export class BrowserPageRequests {
     requests.finished.set(request.url, now);
     requests.changedAt = now;
     if (requests.finished.size > FINISHED_PRUNE_SIZE) pruneFinished(requests.finished, now);
+  }
+
+  body({ id, webContentsId }: PageRequestDetails): SentBody | undefined {
+    return webContentsId === undefined ? undefined : this.#contents.get(webContentsId)?.bodies.get(id);
   }
 
   forget(webContentsId: number): void {
@@ -133,6 +148,7 @@ export class BrowserPageRequests {
       scripts: new Map(),
       sending: new Set(),
       sendingFiles: new Set(),
+      bodies: new Map(),
       changedAt: 0,
       sentAt: 0,
       fileSentAt: 0,
@@ -140,6 +156,12 @@ export class BrowserPageRequests {
     this.#contents.set(webContentsId, created);
     return created;
   }
+}
+
+function bodyText(parts: readonly RequestBodyPart[] = []): string {
+  const bytes = parts.flatMap((part) => part.bytes ?? []);
+  if (bytes.reduce((size, part) => size + part.length, 0) > FILE_PART_BYTES) return "";
+  return Buffer.concat(bytes).toString("utf8");
 }
 
 function holdsFile(part: RequestBodyPart): boolean {

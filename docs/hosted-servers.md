@@ -71,7 +71,7 @@ when a server is idle or boat stops a sandbox; and `error` and `deleted`. The Wo
    renews on the same day as the server ([Commercial license](architecture/servers.md#commercial-license)).
    While the license promotion (`LICENSE_TRIAL_END`) runs, the page has the server line only, and the
    license starts with a free trial until the promotion ends.
-   Refunds are by email only (Terms: Consumer Right of Withdrawal): email hello@openbot.run within
+   Refunds are by email only (Terms: Consumer Right of Withdrawal): email refund@openbot.run within
    2 hours of the purchase for a 90% refund, or use the statutory withdrawal. An operator makes the
    refund in the Stripe Dashboard and cancels the subscription now. A refunded and cancelled server plan
    deletes the server and its data at once (step 7).

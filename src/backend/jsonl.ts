@@ -31,23 +31,29 @@ export function limitLineLength(overflow: () => Error): Transform {
 
 export class LineSplitter {
   readonly #overflow: () => Error;
+  readonly #kept: number;
   #parts: Buffer[] = [];
   #held = 0;
 
-  constructor(overflow: () => Error) {
+  constructor(overflow: () => Error, options: { keepsNewline?: boolean } = {}) {
     this.#overflow = overflow;
+    this.#kept = options.keepsNewline ? 1 : 0;
   }
 
   *push(chunk: Buffer): Generator<Buffer, void> {
     let start = 0;
     for (let newline = chunk.indexOf(NEWLINE); newline >= 0; newline = chunk.indexOf(NEWLINE, start)) {
-      const line = this.#take(chunk.subarray(start, newline));
+      const line = this.#take(chunk.subarray(start, newline + this.#kept));
       start = newline + 1;
       yield line;
     }
     if (start === chunk.length) return;
     this.#count(chunk.length - start);
     this.#parts.push(Buffer.from(chunk.subarray(start)));
+  }
+
+  rest(): Buffer {
+    return this.#take(Buffer.alloc(0));
   }
 
   #take(tail: Buffer): Buffer {

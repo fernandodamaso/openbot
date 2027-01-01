@@ -195,6 +195,22 @@ body[data-skills-marketplace] :is(.integration-dialog-backdrop, .integration-wiz
   white-space: normal;
 }
 
+.marketplace-plugin-page {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.marketplace-connection-row {
+  flex-wrap: wrap;
+}
+
+.marketplace-connection-row > .ui-item-content {
+  flex-basis: 200px;
+}
+
+.marketplace-connection-row > .ui-item-actions {
+  margin-inline-start: auto;
+}
+
 .marketplace-command {
   overflow-wrap: anywhere;
   color: var(--openbot-text-primary);

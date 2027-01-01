@@ -653,6 +653,7 @@ async function checkV1TapLane(): Promise<void> {
                 result: {
                   tools: [
                     { name: "set_agent_cursor", inputSchema: { properties: {} } },
+                    { name: "check_for_update", inputSchema: { properties: {} } },
                     { name: "parallel_mouse_drag", inputSchema: { properties: {} } },
                     { name: "click", inputSchema: { properties: { delivery_mode: { type: "string" } } } },
                     { name: "get_window_state", inputSchema: { properties: {} } },
@@ -852,7 +853,7 @@ async function checkV1TapLane(): Promise<void> {
 
     nowMs += 31_000;
     client.write(
-      `${JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "click", arguments: { pid: 42, window_id: 7, x: 5, y: 5, session: "work" } } })}\n`,
+      `${JSON.stringify({ jsonrpc: "2.0", id: 9, method: "tools/call", params: { name: "select_browser_tab", arguments: { pid: 42, window_id: 7, tab_ref: "tab-1", session: "work" } } })}\n`,
     );
     const heldSecond = await reader.next();
     assert.equal(heldSecond.q, 9);

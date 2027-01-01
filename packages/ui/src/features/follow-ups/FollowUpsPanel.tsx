@@ -9,6 +9,7 @@ import type { AssistanceChange } from "@openbot/contracts/team-protocol/proactiv
 import type { AppTextKey } from "@openbot/i18n";
 import {
   type FollowUpListRow,
+  type FollowUpMessage,
   type FollowUpMove,
   type FollowUpView,
   followUpAgentChoices,
@@ -97,7 +98,7 @@ export interface FollowUpSettingsAction extends PersonalFollowUpControls {
   retryServer: (serverId: string) => void;
   include: (serverId: string, change: FollowUpInclusion) => Promise<boolean>;
   attach: () => () => void;
-  openMessage: (serverId: string, agentId: string, messageId: string) => void;
+  openMessage: (serverId: string, message: FollowUpMessage) => void;
 }
 
 export function FollowUpSettingsPanel(props: {
@@ -441,7 +442,7 @@ function Reminders(props: FollowUpSettingsAction & { initialServerId: string; se
       pending={props.pending}
       change={(command) => changeItem(row().serverId, command)}
       date={(value) => date(value, row().snapshot.settings.timezone)}
-      openMessage={(agentId, messageId) => props.openMessage(row().serverId, agentId, messageId)}
+      openMessage={(message) => props.openMessage(row().serverId, message)}
       close={close}
     />
   );

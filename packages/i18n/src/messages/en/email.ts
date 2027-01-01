@@ -196,6 +196,7 @@ export const messages = defineMessages("email", {
   "email.compose.removeRecipient": "Remove {address}",
   "email.compose.invalidRecipient": "{address} is not a valid email address",
   "email.compose.replyAll": "Reply all",
+  "email.compose.replyOnly": "Reply only to {name}",
   "email.compose.attach": "Attach files",
   "email.compose.subject": "Subject",
   "email.compose.message": "Message",

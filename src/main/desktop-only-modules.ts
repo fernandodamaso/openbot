@@ -19,5 +19,5 @@ export { ScreenAskWindowController } from "./screen-ask-window";
 export { createScreenAssistant } from "./screen-assistant-bridge";
 export { selectedText, watchSelectedText } from "./selected-text";
 export { SelectionSpeech } from "./selection-speech";
-export { pasteIntoActiveApp } from "./system-paste";
+export { isPasteKeyHeld, pasteIntoActiveApp } from "./system-paste";
 export { WisperController } from "./wisper";

@@ -211,7 +211,7 @@ export function useGlobalSearchSources(open: () => boolean, proactivity: () => b
               detail: server.name,
               group: "settings",
               icon: BookMarked,
-              run: () => openServerSettings(server.id, globalSearchOpener(), "memory"),
+              run: () => openServerSettings(server.id, globalSearchOpener(), "memory", { row: label }),
             });
           }
         }

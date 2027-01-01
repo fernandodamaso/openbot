@@ -5,6 +5,7 @@ import {
   type BrowserProfileSummary,
   type BrowserProxyList,
   type BrowserProxySummary,
+  type BrowserServerComputerState,
   type BrowserTabProfile,
   type ClearBrowserDataInput,
   type DeleteBrowserProxyInput,
@@ -28,6 +29,11 @@ interface BrowserComputerSharingCalls {
   set(sharing: boolean): Promise<void>;
 }
 
+interface BrowserServerComputerCalls {
+  read(): Promise<BrowserServerComputerState | null>;
+  set(on: boolean): Promise<void>;
+}
+
 export interface BrowserProfileCalls {
   list(): Promise<BrowserProfileList>;
   create(name: string): Promise<BrowserProfileSummary>;
@@ -38,6 +44,7 @@ export interface BrowserProfileCalls {
   updateAgent(input: UpdateAgentBrowserProfileInput): Promise<AgentBrowserProfile>;
   tabProfiles(): Promise<BrowserTabProfile[]>;
   proxies?: BrowserProxyCalls;
+  serverComputer?: BrowserServerComputerCalls;
   onChanged?(listener: () => void): () => void;
 }
 
@@ -66,6 +73,10 @@ export function desktopBrowserProfileCalls(serverId?: string): BrowserProfileCal
               set: (sharing) => agent().setBrowserComputerSharing({ sharing }, serverId),
             },
           }),
+    },
+    serverComputer: {
+      read: () => agent().getBrowserServerComputer(serverId),
+      set: (on) => agent().setBrowserServerComputer({ on }, serverId),
     },
     onChanged: (listener) =>
       agent().onScopedEvent((scoped) => {

@@ -5,11 +5,16 @@ import {
   decodeBrowserProfileSummary,
   decodeBrowserProxyList,
   decodeBrowserProxySummary,
+  decodeBrowserServerComputerState,
   decodeHostBrowserTabProfiles,
   type TeamRealtimeEvent,
 } from "@openbot/contracts/ipc";
 import { BROWSER_PROFILES_ROUTES } from "@openbot/contracts/team-protocol/browser-profiles-v1";
 import { BROWSER_PROXIES_ROUTES } from "@openbot/contracts/team-protocol/browser-proxies-v1";
+import {
+  BROWSER_SERVER_COMPUTER_CAPABILITY,
+  BROWSER_SERVER_COMPUTER_ROUTES,
+} from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import type { TeamApiRequest } from "@openbot/team-client/team-api-requests";
 import type { BrowserProfileCalls } from "../browser/browser-profiles-port";
 
@@ -19,6 +24,7 @@ export function webBrowserProfileCalls(
   request: () => TeamApiRequest,
   onHostEvent: (listener: (event: AgentEvent | TeamRealtimeEvent) => void) => () => void,
   proxies: () => boolean,
+  hasCapability: (capability: string) => boolean,
 ): BrowserProfileCalls {
   const post = <T>(path: string, decode: (value: unknown) => T, body: Parameters<TeamApiRequest>[3] = {}) =>
     request()("POST", path, decode, body);
@@ -44,6 +50,13 @@ export function webBrowserProfileCalls(
           profileIds: [...input.profileIds],
         }),
       setProfileProxy: (input) => post(BROWSER_PROXIES_ROUTES.profile, ignoreResponse, { ...input }),
+    },
+    serverComputer: {
+      read: async () =>
+        hasCapability(BROWSER_SERVER_COMPUTER_CAPABILITY)
+          ? post(BROWSER_SERVER_COMPUTER_ROUTES.read, decodeBrowserServerComputerState)
+          : null,
+      set: (on) => post(BROWSER_SERVER_COMPUTER_ROUTES.set, ignoreResponse, { on }),
     },
     onChanged: (listener) =>
       onHostEvent((event) => {

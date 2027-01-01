@@ -20,6 +20,7 @@ const DESKTOP_INPUT_TOOLS: ReadonlySet<string> = new Set([
   "set_window_frame",
   "invoke_menu",
   "bring_to_front",
+  "select_browser_tab",
 ]);
 
 export const UNFINISHED_INPUT_ANSWER =

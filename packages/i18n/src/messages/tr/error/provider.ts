@@ -34,6 +34,8 @@ export const messages = {
     "{provider}, OpenBot araçlarını yüklemedi; bu yüzden bu ajan onları kullanamıyor ve takım arkadaşlarına ulaşamıyor. Bir {provider} ekip politikası yerel MCP sunucularını engelleyebilir. Ekip yöneticinizden bunlara izin vermesini isteyin, ardından yeniden deneyin.",
   "error.provider.acpToolsNotLoaded":
     "{provider} bu mesajı OpenBot araçları olmadan çalıştırdı; bu yüzden ajan takım arkadaşlarına ulaşamadı, tarayıcıyı kullanamadı ve dosya ekleyemedi. Yeniden deneyin.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} OpenBot araçlarını yükleyemedi, bu yüzden bu mesaj başlamadı ve hiçbir iş yapılmadı. Biraz bekleyin, sonra yeniden deneyin.",
   "error.provider.acpToolsMissingInChat":
     "{provider} bu sohbette OpenBot araçlarını yüklemedi; bu yüzden ajan burada takım arkadaşlarına ulaşamaz, tarayıcıyı kullanamaz ve dosya ekleyemez. Araçları yeniden yüklemek için yeni bir sohbet başlatın.",
   "error.provider.acpRefusesOpenBotTools":
@@ -191,6 +193,8 @@ export const messages = {
     "Codex CLI bulundu ama başlatılamadı. Yeni bir terminalde `codex --version` çalıştırın.",
   "error.provider.codexManagedNotStarted": "ChatGPT indirildi ancak başlatılamadı. OpenBot içinde yeniden indirin.",
   "error.provider.codexMissing": "ChatGPT indirilmemiş. Devam etmek için OpenBot'ta indirin.",
+  "error.provider.codexToolHostMissing":
+    "Codex'te komut çalıştırmak için gereken bir bileşen eksik. Sunucunun ayarları > Model sağlayıcıları > ChatGPT bölümünde OpenBot sürümünü kullanın veya Codex'i yeniden yükleyin. Ardından mesajı yeniden gönderin. Sunucuda bunu sahip veya yönetici yapar.",
   "error.provider.claudeOutdated":
     "Claude Code {version} eski kalmış. OpenBot için 2.1.232 ya da daha yeni bir sürüm gerekir.",
   "error.provider.claudeNotStarted": "Claude CLI bulundu ama başlatılamadı.",
@@ -237,6 +241,8 @@ export const messages = {
     "{provider} hizmetine bağlanamıyor. İnternet bağlantınızı kontrol edin, ardından sağlayıcıları yenileyin.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} hizmetine bağlanamıyor. İnternet bağlantınızı kontrol edin, ardından tekrar deneyin.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} hizmetine bağlanamıyor. Bu ajanı çalıştıran bilgisayarın internet bağlantısını ve kullanıyorsa VPN'ini, proxy'sini veya güvenlik duvarını kontrol edin. Ardından tekrar deneyin.\n{detail}",
   "error.provider.acpStartTimedOut":
     "{provider} {seconds} sn içinde başlatmayı tamamlamadı. Bilgisayar meşgul olabilir.",
   "error.provider.acpModelsTimedOut":

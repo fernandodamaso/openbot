@@ -51,6 +51,9 @@ export function ConversationView(props: ConversationProps) {
     fastModeConfirmationOpen,
     confirmFastMode,
     cancelFastModeConfirmation,
+    editDiscardOpen,
+    confirmEditDiscard,
+    keepEditing,
     unsavedKeyDialogOpen,
     saveKeyAndSend,
     sendWithoutKey,
@@ -192,6 +195,16 @@ export function ConversationView(props: ConversationProps) {
           confirmLabel={t("composer.fastMode.confirm")}
           onConfirm={confirmFastMode}
           onCancel={cancelFastModeConfirmation}
+        />
+        <ConfirmDialog
+          open={editDiscardOpen()}
+          title={t("routine.settings.discardTitle")}
+          description={t("composer.queueEdit.discardBody")}
+          confirmLabel={t("routine.settings.discardConfirm")}
+          cancelLabel={t("routine.settings.keepEditing")}
+          onConfirm={confirmEditDiscard}
+          onCancel={keepEditing}
+          initialFocus="cancel"
         />
         <ConfirmDialog
           open={unsavedKeyDialogOpen()}

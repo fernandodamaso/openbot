@@ -32,6 +32,9 @@ export const messages = {
   "followUps.goalDetail": "“출시 준비 목록을 만들어 드릴까요?”",
   "followUps.ideaDetail": "알림 없이 제안을 저장해 나중에 볼 수 있어요.",
   "followUps.agentChats": "에이전트와의 채팅",
+  "followUps.channels": "채널",
+  "followUps.channelsDetail":
+    "선택한 채널에서 내가 보낸 메시지만 사용해요. 선택을 해제한 채널은 OpenBot이 사용하지 않아요.",
   "followUps.checkNow": "지금 확인",
   "followUps.sourceNotice":
     "모델 제공업체가 메시지 일부와 우선순위를 확인해요. 이때 요금제 한도나 크레딧을 사용할 수 있어요. OpenBot은 초안을 보내지 않아요.",

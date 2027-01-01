@@ -55,6 +55,7 @@ import { MessagingService } from "../src/backend/messaging/messaging-service";
 import { MessagingStatusPosts } from "../src/backend/messaging/messaging-status-posts";
 import type { MessagingLink } from "../src/backend/messaging/messaging-store";
 import { WhatsAppRefusedError } from "../src/backend/messaging/messaging-types";
+import { VoiceNoteUnreadable } from "../src/backend/messaging/voice-notes";
 import { WhatsAppChatState } from "../src/backend/messaging/whatsapp/whatsapp-chats";
 import { whatsAppDriver } from "../src/backend/messaging/whatsapp/whatsapp-driver";
 import { whatsAppInbound } from "../src/backend/messaging/whatsapp/whatsapp-events";
@@ -496,6 +497,17 @@ function oggFile(streamHeader: Buffer): Buffer {
   page.writeUInt8(1, 26);
   page.writeUInt8(streamHeader.length, 27);
   return Buffer.concat([page, streamHeader]);
+}
+
+function opusRecording(seconds: number): Buffer {
+  const lastPage = Buffer.alloc(36);
+  lastPage.write("OggS");
+  lastPage.writeUInt8(4, 5);
+  lastPage.writeBigUInt64LE(BigInt(seconds * 48_000), 6);
+  lastPage.writeUInt32LE(1, 18);
+  lastPage.writeUInt8(1, 26);
+  lastPage.writeUInt8(8, 27);
+  return Buffer.concat([oggFile(opusHeader(1)), lastPage]);
 }
 
 type InboundContext = Parameters<typeof whatsAppInbound>[1];
@@ -1843,11 +1855,26 @@ async function run() {
       turnId: string,
       answer: string,
       fileName?: string,
+      notes: readonly string[] = [],
     ) {
       await runCauseEffect(mailbox.markStarting(deliveryId));
       const scope = Effect.runSync(Scope.make());
       const turn = { agentId: link.agentId, threadId: link.threadId, turnId };
       agents.messaging.event({ type: "turn-started", ...turn }, scope);
+      for (const [index, text] of notes.entries()) {
+        const working = database.readConversation(link.agentId, link.threadId);
+        working.activeTurnId = turnId;
+        working.messages.push({
+          id: `${turnId}:narration:${index}`,
+          turnId,
+          author: "assistant",
+          itemType: "commentary",
+          text,
+          createdAt: new Date().toISOString(),
+          status: "completed",
+        });
+        agents.messaging.event({ type: "conversation", snapshot: working }, scope);
+      }
       const file = fileName
         ? await runCauseEffect(
             mailbox.storeGeneratedAttachment({
@@ -2595,6 +2622,53 @@ async function run() {
       assert.ok(request, "No request waits in the chat.");
       await completeTurn(link, request.delivery.id, turnId, answer);
     }
+
+    await reactionStep(
+      "work notes: a note that is or ends with a quiet token does not go into the “Working on it…” post (#46481)",
+      async () => {
+        const stop = sourceText("status.messaging.whatsappStopMenu");
+        const working = `${sourceText("status.messaging.working")}\n\n${stop}`;
+        const waiting = sourceText("status.messaging.queued");
+        const ask = async (turnId: string, answer: string, notes: readonly string[]) => {
+          const link = agents.messaging.store.linkByKey(connectionId(agents), OWNER_JID, "dm");
+          assert.ok(link, "No conversation for the owner's chat.");
+          await refill(link, `request before ${turnId}`);
+          const request = mailbox.unresolvedMessagingDeliveries(link.linkId)[0];
+          assert.ok(request, "No request waits in the owner's chat.");
+          const sentBefore = phone.sent.length;
+          await completeTurn(link, request.delivery.id, turnId, answer, undefined, notes);
+          return () =>
+            phone.sent
+              .slice(sentBefore)
+              .flatMap(({ jid, content }) =>
+                jid !== OWNER_JID || "react" in content
+                  ? []
+                  : "delete" in content
+                    ? ["deleted"]
+                    : "text" in content && typeof content.text === "string" && content.text !== waiting
+                      ? [content.text]
+                      : [],
+              );
+        };
+        const answer = "The draft waits for your approval.";
+        const answered = await ask("turn-quiet-notes-answer", answer, [
+          "I check the approval rule.",
+          "NO_REPLY",
+          "The owner did not approve this yet.\n\n`[[no-update]]`",
+          "I read the draft.",
+        ]);
+        await until(() => answered().includes(answer), "the answer after the quiet notes", 30_000);
+        assert.deepEqual(
+          answered(),
+          [working, `I check the approval rule.\n\n${stop}`, `I read the draft.\n\n${stop}`, answer],
+          "A quiet note reached the chat, or a normal note or the answer did not.",
+        );
+        const quiet = await ask("turn-quiet-notes-silent", "NO_REPLY", ["NO_REPLY"]);
+        await until(() => quiet().includes("deleted"), "the removed post of the quiet turn", 30_000);
+        assert.deepEqual(quiet(), [working, "deleted"], "A quiet note reached the chat in a quiet turn.");
+        return { answered: answered(), quiet: quiet() };
+      },
+    );
 
     await reactionStep(
       "direct turns: a quiet answer sends no status, and disabled reactions send no removal (#26493, #29272)",
@@ -3397,6 +3471,68 @@ async function run() {
         await rm(folder, { recursive: true, force: true });
       }
     });
+
+    await step(
+      "posts: a voice message carries the bars that the decoder gives, and goes out without them (#46800)",
+      async () => {
+        const folder = await mkdtemp(join(tmpdir(), "openbot-wa-waveform-"));
+        const recording = (name: string, bytes: Buffer) => {
+          const path = join(folder, name);
+          writeFileSync(path, bytes);
+          return { name, path, mimeType: "audio/ogg" };
+        };
+        const bars = Uint8Array.from({ length: 64 }, (_, bar) => bar);
+        const reads: string[] = [];
+        const good = recording("good.ogg", opusRecording(600));
+        const unknownLength = recording("unknown-length.ogg", oggFile(opusHeader(1)));
+        const damaged = recording("damaged.ogg", opusRecording(5));
+        const silent = recording("silent.ogg", opusRecording(5));
+        const long = recording("long.ogg", opusRecording(601));
+        const large = recording("large.ogg", Buffer.concat([opusRecording(5), Buffer.alloc(4 * 1024 * 1024)]));
+        const values = credentials.get(connectionId(agents));
+        assert.ok(values);
+        const adapter = whatsAppDriver({
+          runtime,
+          waveform: (path) => {
+            reads.push(path);
+            if (path === damaged.path) return Effect.fail(new VoiceNoteUnreadable({ reason: "not-decoded" }));
+            return Effect.succeed(path === silent.path ? null : bars);
+          },
+        }).createAdapter(values, { connectionId: "whatsapp-e2e", rateLimited: () => {} });
+        await runCauseEffect(adapter.identify());
+        const target = { platformChannelId: GROUP, replyThreadId: null };
+        const sentBy = async (file: typeof good) => {
+          const from = phone.sent.length;
+          const uploaded = await runCauseEffect(adapter.upload(target, [file]));
+          assert.deepEqual(uploaded.skipped, [], `${file.name} was not sent.`);
+          const [voice, ...more] = phone.sent.slice(from).filter((sent) => sent.jid === GROUP);
+          assert.ok(voice && more.length === 0, `${file.name} is not one message.`);
+          return voice.content;
+        };
+        const flat = (file: typeof good) => ({
+          audio: { url: file.path },
+          ptt: true,
+          mimetype: "audio/ogg; codecs=opus",
+        });
+        try {
+          assert.equal(
+            await runCauseEffect(adapter.postFileWithText?.(target, "Hello", good) ?? Effect.succeed(null)),
+            null,
+          );
+          for (const file of [good, unknownLength])
+            assert.deepEqual(await sentBy(file), { ...flat(file), waveform: bars });
+          for (const file of [damaged, silent, long, large]) assert.deepEqual(await sentBy(file), flat(file));
+          assert.deepEqual(
+            reads,
+            [good.path, unknownLength.path, damaged.path, silent.path],
+            "A recording was read twice or over the limit.",
+          );
+          return { reads: reads.length };
+        } finally {
+          await rm(folder, { recursive: true, force: true });
+        }
+      },
+    );
 
     await step("HD photo: the normal copy gets an answer, and its HD copy gets none (#11764)", async () => {
       const author = `${FRIEND}@s.whatsapp.net`;

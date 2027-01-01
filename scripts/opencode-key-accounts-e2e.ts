@@ -69,7 +69,11 @@ const database = new OpenBotDatabase(join(root, "profile"));
 const agents = new AgentStore(join(root, "profile"), join(root, "home"), database);
 const errors: string[] = [];
 
-function createRuntime(accounts: ProviderAccountStore, credentials: ProviderCredentialStore): ProviderRuntime {
+function createRuntime(
+  accounts: ProviderAccountStore,
+  credentials: ProviderCredentialStore,
+  unreachableRetryMs = 300_000,
+): ProviderRuntime {
   return new ProviderRuntime({
     offProviders: BUILT_IN_PROVIDER_DRIVERS.map((driver) => driver.id).filter((id) => id !== "opencode"),
     conversation: new ConversationRuntime(
@@ -81,6 +85,7 @@ function createRuntime(accounts: ProviderAccountStore, credentials: ProviderCred
     emit: () => undefined,
     emitError: (_code, error) => errors.push(error instanceof Error ? error.message : String(error)),
     requestTimeoutMs: 5_000,
+    unreachableRetryMs,
     preferredProvider: "opencode",
     clientFactory: null,
     bundledExecutables: { opencode: executable },
@@ -121,6 +126,7 @@ interface Report {
   refusalScope?: { opencode: boolean; cursor: boolean };
   browserSignIn?: { add: string | null; reconnect: string | null; opened: string[] };
   restart?: { state: string; members: string[] };
+  unreachableStart?: { failed: string[]; recovered: string[] };
   revoked?: { state: string; members: string[] };
   removed?: { accounts: number; key: string | null; rows: string[] | undefined };
   usageRequests?: string[];
@@ -270,6 +276,21 @@ try {
   await accountInState(runtime, "opencode", second.id, "connected");
   report.restart = { state: restarted.state, members: members(runtime).map((member) => member.accountId) };
   assert.deepEqual(report.restart.members, ["default", account.id, second.id], "the pool stays after a restart");
+
+  await stop(runtime);
+  serverError = true;
+  runtime = createRuntime(restartedStore, restartedCredentials, 200);
+  await runCauseEffect(runtime.ensureProvider("opencode"));
+  for (const id of [account.id, second.id]) await accountInState(runtime, "opencode", id, "error");
+  const failedMembers = members(runtime).map((member) => member.accountId);
+  serverError = false;
+  for (const id of [account.id, second.id]) await accountInState(runtime, "opencode", id, "connected");
+  report.unreachableStart = { failed: failedMembers, recovered: members(runtime).map((member) => member.accountId) };
+  assert.deepEqual(
+    report.unreachableStart,
+    { failed: ["default"], recovered: ["default", account.id, second.id] },
+    "a key account whose start check got no answer comes back to the pool by itself",
+  );
 
   usedPercent.delete(GOOD_KEY);
   await stop(runtime);

@@ -168,6 +168,34 @@ const WIDE = [
   ]),
 ];
 const MAJOR = ["en", "es", "fr", "de", "it", "pt", "pl", "nl", "ru", "uk", "ja", "ko", "zh"];
+const WHISPER_TURBO_WEAK = [
+  "af",
+  "am",
+  "be",
+  "bn",
+  "cy",
+  "fa",
+  "gu",
+  "hi",
+  "hy",
+  "ka",
+  "km",
+  "kn",
+  "lo",
+  "ml",
+  "mn",
+  "mr",
+  "mt",
+  "my",
+  "ne",
+  "pa",
+  "sr",
+  "sw",
+  "ta",
+  "te",
+  "uz",
+  "yue",
+];
 
 function tiers(levels: readonly (readonly [LanguageGrade, readonly string[]])[]): (language: string) => GradeValue {
   const grades = new Map<string, LanguageGrade>();
@@ -205,9 +233,12 @@ const LISTEN_MODELS: readonly VoiceModel[] = [
     download: localModelOf("tinyasr"),
     grade: tiers([
       ["A−", ["en", "ru", "uk", "es", "pt", "it", "ar", "ko", "fa", "id", "pl", "sk", "sr", "mk", "lv", "vi"]],
-      ["B+", ["de", "fr", "ja", "zh", "cs", "tr", "ms", "th", "fi", "et", "hr", "bs", "bg", "nb", "kk", "km", "my"]],
-      ["B", ["nl", "ro", "el", "yue", "hi", "hu", "be", "lt", "sl", "uz", "is", "az", "ka", "hy", "ur", "mn", "sq"]],
-      ["B−", ["sv", "da", "bn", "pa", "gu", "am", "lo"]],
+      [
+        "B+",
+        ["de", "fr", "hi", "ja", "zh", "cs", "tr", "ms", "th", "fi", "et", "hr", "bs", "bg", "nb", "kk", "km", "my"],
+      ],
+      ["B", ["nl", "bn", "ro", "el", "yue", "hu", "be", "lt", "sl", "uz", "is", "az", "ka", "hy", "ur", "mn", "sq"]],
+      ["B−", ["sv", "da", "ta", "pa", "gu", "am", "lo"]],
       ["C", TINYASR_LANGUAGES],
     ]),
   },
@@ -318,6 +349,7 @@ const LISTEN_MODELS: readonly VoiceModel[] = [
     grade: tiers([
       ["A", ["en", "es", "de", "fr", "it", "pt"]],
       ["A−", MAJOR],
+      ["C", WHISPER_TURBO_WEAK],
       ["B+", WIDE],
     ]),
   },
@@ -349,6 +381,7 @@ const LISTEN_MODELS: readonly VoiceModel[] = [
     grade: tiers([
       ["A", ["en", "es", "de", "fr", "it", "pt"]],
       ["A−", MAJOR],
+      ["C", WHISPER_TURBO_WEAK],
       ["B+", WIDE],
     ]),
   },

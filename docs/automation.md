@@ -10,9 +10,9 @@ Enable **Local scripts** separately for each agent that the script needs.
 
 ```sh
 long-job; curl -sS -X POST "$(cat "$OPENBOT_AUTOMATION/url")/v1/agents/<agentId>/routines/<routineId>/run" \
-  -H @"$OPENBOT_AUTOMATION/headers" \
+  -H @- \
   -H 'Content-Type: application/json' \
-  -d '{"payload":"long-job ended with code 0"}'
+  -d '{"payload":"long-job ended with code 0"}' < "$OPENBOT_AUTOMATION/headers"
 ```
 
 `$OPENBOT_AUTOMATION` is not set by OpenBot. It stands for the folder below.
@@ -140,7 +140,7 @@ writes three files in `<userData>/automation/`:
 | --- | --- |
 | `url` | `http://127.0.0.1:<port>` |
 | `token` | The bearer token |
-| `headers` | `Authorization: Bearer <token>`, for `curl -H @headers` |
+| `headers` | `Authorization: Bearer <token>`, for `curl -H @- < headers` |
 
 The folder is `0700` and the files are `0600`, so only the same OS user can read them. OpenBot
 makes a new token and a new port at each start. A command reads the files when it runs, so a
@@ -203,8 +203,8 @@ again. This read does not count against the request limit, so a script can repea
 ### `GET /v1/agents/:agentId/avatar`
 
 Returns the agent's rendered avatar as a PNG (`Content-Type: image/png`) with a transparent
-background for generated plush and flat avatars, or a center-cropped square PNG for an uploaded avatar
-image (PNG, JPEG or WebP).
+background for generated plush, flat and glow avatars, or a center-cropped square PNG for an uploaded
+avatar image (PNG, JPEG or WebP).
 
 Query parameters (all optional):
 
@@ -565,7 +565,9 @@ Invoke-RestMethod -Method Post `
   only the file paths.
 - Do not put the token in a command's arguments, for example with `-H "Authorization: Bearer
   $(cat token)"`. On Linux, other users can read the arguments of a running process. Use
-  `-H @headers`.
+  `-H @- < headers`.
+- Do not write `-H @headers` or `-H @'<path>/headers'` in a text for an agent. Some agent programs, such as
+  Oh My Pi, read `@path` in a prompt as a file mention and add the file, with the token, to the chat.
 - OpenBot logs the agent and the routine of each run, never the payload.
 - Any process that runs under your OS account can read the token. Enable access only if you
   trust these processes to send messages, make approval decisions and change the agent's model,

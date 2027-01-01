@@ -24,6 +24,7 @@ export const messages = {
   "mobile.emailCompose.previewShow": "Pokaż podgląd",
   "mobile.emailCompose.previewHide": "Ukryj podgląd",
   "mobile.emailCompose.replyAll": "Odpowiedz wszystkim",
+  "mobile.emailCompose.replyOnly": "Odpowiedz tylko: {name}",
   "mobile.emailCompose.subject": "Temat",
   "mobile.emailCompose.subjectPlaceholder": "Spotkanie w piątek",
   "mobile.emailCompose.message": "Wiadomość",

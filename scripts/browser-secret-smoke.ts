@@ -1020,6 +1020,8 @@ const TRANSLATED_CODE_FIELDS = [
   ["de-tan", "TAN", "Öffnen Sie Ihre Authenticator-App.", true],
   ["nl", "Verificatiecode", "Open je authenticatie-app.", true],
   ["pl", "Wpisz kod", "Otwórz aplikację uwierzytelniającą.", true],
+  ["cs", "Zadejte kód", "Otevřete ověřovací aplikaci.", true],
+  ["cs-recovery", "Obnovovací kód", "Bez ověřovací aplikace?", false],
   ["tr", "Kodu girin", "Kimlik doğrulama uygulamasını açın.", true],
   ["id", "Masukkan kode", "Buka aplikasi autentikasi.", true],
   ["ru", "Введите код", "Откройте приложение для аутентификации.", true],

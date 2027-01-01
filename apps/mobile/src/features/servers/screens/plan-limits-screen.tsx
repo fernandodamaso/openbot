@@ -94,7 +94,7 @@ function PlanLimitWindowRow({ window }: { window: PlanLimitListedWindow }) {
   return (
     <View className="gap-1.5 px-4 py-3">
       <View className="flex-row items-baseline justify-between gap-3">
-        <Typography.Paragraph numberOfLines={1} className="shrink">
+        <Typography.Paragraph numberOfLines={2} className="shrink">
           {planLimitListedWindowLabel(window, t)}
         </Typography.Paragraph>
         <Typography.Paragraph className={PLAN_LIMIT_TONE_TEXT[window.tone]} style={{ fontVariant: ["tabular-nums"] }}>

@@ -5,6 +5,7 @@ import { ContactPage } from "../components/contact/ContactPage";
 const PAGE_ROUTES = [
   "/_contact/contact",
   "/_contact/ar/contact",
+  "/_contact/cs/contact",
   "/_contact/de/contact",
   "/_contact/es/contact",
   "/_contact/fr/contact",

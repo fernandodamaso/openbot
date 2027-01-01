@@ -104,7 +104,8 @@ function cleanAttributes(element: Element, tag: string): boolean {
   let remote = false;
   for (const attribute of [...element.attributes]) {
     const name = attribute.name.toLowerCase();
-    if (name.startsWith("on") || DROPPED_ATTRIBUTES.has(name)) element.removeAttribute(attribute.name);
+    if (name.startsWith("on") || DROPPED_ATTRIBUTES.has(name) || (name === "name" && tag === "img"))
+      element.removeAttribute(attribute.name);
     else if (name === "style" && CSS_REMOTE_URL.test(attribute.value)) remote = true;
     else if (name === "background" && REMOTE_URL.test(attribute.value)) remote = true;
     else if ((name === "href" || (name === "src" && tag !== "img")) && !SAFE_LINK.test(attribute.value))

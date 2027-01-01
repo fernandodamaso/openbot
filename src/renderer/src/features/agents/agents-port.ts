@@ -23,6 +23,8 @@ export interface AgentsPort {
     | "updateAgentBuiltinMemory"
     | "getAgentFastMode"
     | "updateAgentFastMode"
+    | "getAgentCyberAccess"
+    | "updateAgentCyberAccess"
     | "listAgents"
     | "listConversationReads"
     | "listHiddenAgents"

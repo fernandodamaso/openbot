@@ -81,7 +81,11 @@ export function SettingsUpdatesTab(props: SettingsUpdatesTabProps) {
         {(restart) => {
           const [confirmingRestartNow, setConfirmingRestartNow] = createSignal(false);
           return (
-            <Alert tone={restart().error === undefined ? "neutral" : "danger"} role="status">
+            <Alert
+              data-settings-row="settings.updates.idleRestart.title"
+              tone={restart().error === undefined ? "neutral" : "danger"}
+              role="status"
+            >
               <AlertIcon>
                 <Clock3 />
               </AlertIcon>

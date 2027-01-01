@@ -57,7 +57,13 @@ const executablePath = resolve(appPath, "openbot");
 const resourcesPath = resolve(appPath, "resources");
 const asarPath = resolve(resourcesPath, "app.asar");
 const voiceRuntimePath = resolve(resourcesPath, "voice/runtime");
-const voiceRuntimeLibraries = ["sherpa-onnx.node", "libsherpa-onnx-c-api.so", "libonnxruntime.so", "libtinyasr.so"];
+const voiceRuntimeLibraries = [
+  "sherpa-onnx.node",
+  "libsherpa-onnx-c-api.so",
+  "libonnxruntime.so",
+  "libtinyasr.so",
+  "libpokka.so",
+];
 const voiceSessionSettingsPath = resolve(voiceRuntimePath, "no-arena.cfg");
 const voiceHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/voice-transcription-host.js");
 const speechHostPath = resolve(resourcesPath, "app.asar.unpacked/out/main/voice-speech-host.js");
@@ -78,6 +84,8 @@ await Promise.all([
   access(resolve(resourcesPath, "licenses/sherpa-onnx-LICENSE")),
   access(resolve(resourcesPath, "licenses/Smart-Turn-v3.2-LICENSE")),
   access(resolve(resourcesPath, "licenses/Telegram-TinyASR-LICENSE")),
+  access(resolve(resourcesPath, "licenses/Pokka-LICENSE")),
+  access(resolve(resourcesPath, "licenses/Pokka-THIRD-PARTY-NOTICES")),
   access(resolve(resourcesPath, "licenses/onnxruntime-LICENSE")),
   ...voiceRuntimeLibraries.map((name) => access(resolve(voiceRuntimePath, name))),
   access(voiceSessionSettingsPath),

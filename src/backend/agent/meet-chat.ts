@@ -27,6 +27,7 @@ export interface MeetReplyPort {
   sent?: (text: string, sources: readonly string[]) => void;
   progress?: (text: string | undefined) => void;
   thinking: (active: boolean) => Effect.Effect<void>;
+  answered?: () => Effect.Effect<void>;
   post: (text: string, requester?: string) => Effect.Effect<void, unknown>;
   status: (text: string) => void;
 }
@@ -473,5 +474,6 @@ export class MeetChatReplies {
     this.#discussion.history.push({ source: "reply", name: port.clean(port.name), text: line });
     yield* browserSync(() => port.sent?.(line, item.sources ?? []));
     yield* browserSync(() => port.status(sourceText("status.agent.meetPosted", { text: line })));
+    if (port.answered) yield* port.answered();
   });
 }

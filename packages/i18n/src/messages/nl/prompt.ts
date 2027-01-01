@@ -22,8 +22,11 @@ export const messages = {
   "prompt.approval.grantFailed": "Kan de blijvende goedkeuring niet opslaan. Probeer het opnieuw.",
   "prompt.approval.files": "Bestanden",
   "prompt.approval.agentWorkspace": "Agentwerkruimte",
+  "prompt.approval.outsideWorkspace":
+    "Dit is buiten de werkruimte van de agent, de gedeelde map en de tijdelijke mappen.",
   "prompt.approval.allow": "Toestaan",
   "prompt.approval.alwaysAllow": "Altijd toestaan",
+  "prompt.approval.alwaysAllowScope": "{name} krijgt Volledige toegang en vraagt niet meer.",
   "prompt.approval.allowForRequest": "Toestaan voor dit verzoek",
   "prompt.approval.deny": "Weigeren",
   "prompt.approval.cut":
@@ -61,7 +64,9 @@ export const messages = {
   "prompt.approval.title.fileChange": "Bestanden wijzigen",
   "prompt.approval.title.permissions": "Machtigingen verlenen",
   "prompt.approval.title.appTool": "{app}: {tool}",
-  "prompt.approval.appTool.agentAsks": "{agent} wil deze app-tool gebruiken.",
+  "prompt.approval.ask.command": "{name} toestaan een opdracht uit te voeren?",
+  "prompt.approval.ask.fileChange": "{name} toestaan bestanden te wijzigen?",
+  "prompt.approval.ask.permissions": "{name} meer toegang geven?",
   "prompt.approval.appTool.asks": "De agent wil deze app-tool gebruiken.",
   "prompt.approval.appTool.input": "Toolinvoer",
   "prompt.approval.permissions": "Gevraagde machtigingen",
@@ -85,7 +90,6 @@ export const messages = {
   "prompt.browser.pageFallback": "Browserpagina",
   "prompt.browser.hostFallback": "de browser",
   "prompt.browser.signInBlocked.title": "{host} heeft het inloggen vanaf {server} geblokkeerd",
-  "prompt.browser.signInBlocked.cancelledTitle": "Inloggen bij {host} geannuleerd",
   "prompt.browser.signInBlocked.body":
     "Log in op deze computer. OpenBot stuurt alleen de inloggegevens van {host} naar {server}, en {name} gaat verder.",
   "prompt.browser.signInBlocked.desktopBody":

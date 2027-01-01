@@ -36,6 +36,7 @@ import { KNOWN_APPS_ONLY_MCP_SERVERS } from "@openbot/contracts/known-apps-only-
 import { mcpAccountFragment } from "@openbot/contracts/mcp-accounts";
 import { isMcpSignInReturnUrl, MCP_OAUTH_RELAY_URL, META_ADS_MCP_URL } from "@openbot/contracts/mcp-sign-in-return";
 import { isOutlookMcpUrl } from "@openbot/contracts/outlook-mcp";
+import { isSearchConsoleMcpUrl } from "@openbot/contracts/search-console-mcp";
 import { sourceText } from "@openbot/i18n/source";
 import type { Logger } from "@openbot/logging";
 import { Deferred, Effect, Exit, Fiber, Result, Scope } from "effect";
@@ -53,8 +54,8 @@ import {
   withGoogleDiscoveryFallback,
   withGoogleTokenBroker,
 } from "./google-mcp-sign-in";
-
 import type { GoogleMcpUsage } from "./google-mcp-usage";
+import { withSearchConsoleMcp } from "./google-search-console-mcp";
 import { readLimitedBody } from "./limited-body";
 import {
   McpOperationError,
@@ -549,8 +550,11 @@ export class McpOAuth implements McpOAuthAuthority {
     const { lookup, googleSignIn } = this.#options;
     const resource = mcpOAuthServerUrl(key);
     const base = withHostSignInMetadata(
-      withMicrosoftProtectedResourceMetadata(
-        secureOAuthFetch({ signal, resource, requestTimeoutMs, ...(lookup ? { lookup } : {}) }),
+      withSearchConsoleMcp(
+        withMicrosoftProtectedResourceMetadata(
+          secureOAuthFetch({ signal, resource, requestTimeoutMs, ...(lookup ? { lookup } : {}) }),
+          resource,
+        ),
         resource,
       ),
       resource,
@@ -1201,7 +1205,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
 
   constructor(options: ClientProviderOptions) {
     this.#options = options;
-    if (isOutlookMcpUrl(options.resource)) this.validateResourceURL = async () => undefined;
+    if (isOutlookMcpUrl(options.resource) || isSearchConsoleMcpUrl(options.resource))
+      this.validateResourceURL = async () => undefined;
     this.#localhostRedirectUrl = localhostRedirectUrl(options.redirectUrl);
     const { unansweredRedirectUrl: unanswered } = options;
     const localhostNames = [this.#localhostRedirectUrl, localhostRedirectUrl(options.firstRedirectUrl)];
@@ -1945,7 +1950,8 @@ class McpOAuthClientProvider implements OAuthClientProvider {
   }
 
   #syncResourceValidation(issuer: string | undefined): void {
-    if (isOutlookMcpUrl(this.#options.resource) || isMicrosoftEntraIssuer(issuer)) {
+    const { resource } = this.#options;
+    if (isOutlookMcpUrl(resource) || isSearchConsoleMcpUrl(resource) || isMicrosoftEntraIssuer(issuer)) {
       this.validateResourceURL = async () => undefined;
     } else {
       delete this.validateResourceURL;

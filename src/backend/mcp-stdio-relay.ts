@@ -66,6 +66,7 @@ export interface StdioMcpLaunch {
   launchProcess?: ProcessLaunch | undefined;
   resultsAsText?: true | undefined;
   advertisePageTool?: true | undefined;
+  claudeFiles?: true | undefined;
   forms?: StdioMcpForms | undefined;
 }
 
@@ -980,7 +981,12 @@ function startServer(launch: StdioMcpLaunch, output: ServerOutput): ServerProces
         ? withBoundedTools(asText, launch.advertisePageTool === true && isFirstToolsPage)
         : asText;
       const relayed = isToolCall
-        ? output.pages.boundMessage(withTools, output.scope, launch.advertisePageTool === true)
+        ? output.pages.boundMessage(
+            withTools,
+            output.scope,
+            launch.advertisePageTool === true,
+            launch.claudeFiles === true,
+          )
         : withTools;
       void output.transport?.send(relayed).catch(() => undefined);
     }

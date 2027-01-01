@@ -1,5 +1,6 @@
 import type { AgentMessage } from "@openbot/ui/data";
 import { preferredMessageScrollBehavior } from "@openbot/ui/features/conversation/MessageNavigation";
+import { spotlightMessage } from "@openbot/ui/features/conversation/message-spotlight";
 import type { VirtualItem } from "@tanstack/virtual-core";
 import { createEffect, createSignal, flush, onCleanup, untrack } from "solid-js";
 import type { ConversationProps } from "../conversation-types";
@@ -8,7 +9,6 @@ const ROW_WAIT_FRAMES = 30;
 const ROW_SEEN_INSET_PX = 40;
 const SCROLL_IDLE_FRAMES = 6;
 const SCROLL_ATTEMPTS = 2;
-const FLASH_ANIMATION = "reply-flash";
 
 export interface ReplyJumpStoreDeps {
   props: ConversationProps;
@@ -132,7 +132,7 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
     if (!row && deps.props.onOpenSearchMessage) {
       setLoadingReplyId(replyId ?? null);
       try {
-        await deps.props.onOpenSearchMessage(id);
+        await deps.props.onOpenSearchMessage(id, { quiet: true });
         await nextFrame();
         openFoldedReport(id);
         row = await findRow(id);
@@ -151,22 +151,18 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
     return row;
   }
 
-  function flash(row: HTMLElement): void {
-    delete row.dataset.replyFlash;
-    void row.offsetWidth;
-    row.dataset.replyFlash = "";
-    const end = (event: AnimationEvent) => {
-      if (event.target !== row || event.animationName !== FLASH_ANIMATION) return;
-      row.removeEventListener("animationend", end);
-      delete row.dataset.replyFlash;
-    };
-    row.addEventListener("animationend", end);
+  function plainRowElement(id: string): HTMLElement | null | undefined {
+    const index = deps.timelineIndexById().get(id);
+    if (index === undefined) return undefined;
+    return deps.scrollElement()?.querySelector<HTMLElement>(`.virtual-chat-row[data-index="${index}"]`);
   }
+
+  const mark = (id: string) => spotlightMessage(() => messageElement(id) ?? plainRowElement(id), deps.props.agent);
 
   async function jumpTo(id: string): Promise<boolean> {
     const agentId = deps.props.agent?.id;
     const row = await reveal(id, undefined, agentId);
-    if (row) flash(row);
+    if (row) mark(id);
     return row !== undefined || !isOpen(agentId);
   }
 
@@ -187,7 +183,7 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
         setUnavailableReplyId(reply.id);
         return;
       }
-      flash(row);
+      mark(targetId);
       setReturnReplyId(reply.id);
       if (!document.activeElement || document.activeElement === document.body) {
         await nextFrame();
@@ -207,7 +203,7 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
     try {
       const row = await reveal(replyId, replyId, deps.props.agent?.id);
       if (!row) return;
-      flash(row);
+      mark(replyId);
       focusQuote(replyId);
     } finally {
       jumping = false;
@@ -253,6 +249,7 @@ export function createReplyJumpStore(deps: ReplyJumpStoreDeps) {
   return {
     returnReplyId,
     reveal,
+    mark,
     jumpTo,
     openReference,
     returnToReply,

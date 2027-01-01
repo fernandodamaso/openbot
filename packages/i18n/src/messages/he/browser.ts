@@ -270,6 +270,7 @@ export const messages = {
   "browser.proxies.unknownComputer": "המחשב של חבר",
   "browser.proxies.useComputer": "שימוש במחשב שלך…",
   "browser.proxies.computerSummary": "{state} · {profiles}",
+  "browser.proxies.allAgents": "כל הסוכנים",
   "browser.proxies.online": "מחובר",
   "browser.proxies.offline": "לא מחובר",
   "browser.proxies.offlineBadge": "{name} לא מחובר",

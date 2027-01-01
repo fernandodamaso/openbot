@@ -13,6 +13,13 @@ import { createOpenBotLogger } from "@openbot/logging";
 import { SMART_TURN_MODEL } from "../src/main/smart-turn-model";
 import { VOICE_RUNTIME_ADDON, VOICE_SESSION_CONFIGS, VOICE_SPEECH_DETECTOR } from "../src/main/voice-model-service";
 import {
+  buildPokkaSharedLibrary,
+  createPokkaInputDigest,
+  isPokkaTarget,
+  loadPokkaRuntimeLock,
+  type PokkaTarget,
+} from "./build-pokka-runtime";
+import {
   buildTinyAsrSharedLibrary,
   isTinyAsrTarget,
   loadTinyAsrRuntimeLock,
@@ -71,6 +78,7 @@ const runtimeRoot = join(buildRoot, "runtime");
 const modelRoot = join(buildRoot, TINYASR_MODEL_DIRECTORY);
 const runtimeMarker = join(buildRoot, "runtime-package.txt");
 const tinyAsrMarker = join(buildRoot, "tinyasr-runtime.txt");
+const pokkaMarker = join(buildRoot, "pokka-runtime.txt");
 const runtimeOnly = process.argv.includes("--runtime-only");
 const target = `${process.platform}-${process.arch}`;
 const runtimePackage = RUNTIME_PACKAGES[target];
@@ -87,6 +95,7 @@ await writeSessionConfigs();
 await prepareSpeechDetector();
 await downloadVerified(join(runtimeRoot, SMART_TURN_MODEL.name), SMART_TURN_MODEL);
 if (isTinyAsrTarget(target)) await prepareTinyAsrRuntime(target);
+if (isPokkaTarget(target)) await preparePokkaRuntime(target);
 if (!runtimeOnly) await prepareModel();
 logger.info(`Prepared voice assets in ${buildRoot}`);
 
@@ -170,6 +179,54 @@ async function prepareTinyAsrRuntime(targetKey: TinyAsrTarget): Promise<void> {
   }
   await buildTinyAsrSharedLibrary(destination);
   await writeFile(tinyAsrMarker, `${marker}\n`);
+}
+
+async function preparePokkaRuntime(targetKey: PokkaTarget): Promise<void> {
+  const lock = await loadPokkaRuntimeLock();
+  const libraryName = lock.libraries[targetKey];
+  const destination = join(runtimeRoot, libraryName);
+  const linksStaticRuntime = targetKey === "win32-x64";
+  const digest = await createPokkaInputDigest(lock);
+  const marker = `${digest}${linksStaticRuntime ? "+crt-static" : ""}`;
+  if (existsSync(pokkaMarker) && (await readFile(pokkaMarker, "utf8")).trim() === marker && existsSync(destination))
+    return;
+  const release = lock.artifactRelease;
+  const artifact = lock.releaseArtifacts[targetKey];
+  if (release && artifact) {
+    const workRoot = await mkdtemp(join(buildRoot, "pokka-download-"));
+    try {
+      const url = `https://github.com/${release.repository}/releases/download/${release.tag}/${artifact.asset}`;
+      logger.info(`Downloading ${artifact.asset}…`);
+      const response = await fetch(url);
+      if (!response.ok) throw new Error(`Unable to download ${artifact.asset} (${response.status}).`);
+      const archive = Buffer.from(await response.arrayBuffer());
+      const archiveDigest = createHash("sha256").update(archive).digest("hex");
+      if (archiveDigest !== artifact.sha256)
+        throw new Error(`The downloaded ${artifact.asset} failed its SHA-256 check.`);
+      const archivePath = join(workRoot, artifact.asset);
+      const extractRoot = join(workRoot, "extract");
+      await Promise.all([writeFile(archivePath, archive), mkdir(extractRoot)]);
+      execFileSync("tar", ["-xzf", archivePath, "-C", extractRoot], { stdio: "inherit" });
+      copyFileSync(join(extractRoot, libraryName), destination);
+      await writeFile(pokkaMarker, `${marker}\n`);
+      return;
+    } finally {
+      await rm(workRoot, { recursive: true, force: true });
+    }
+  }
+  if (!hasCommand("cargo", ["--version"])) {
+    throw new Error(
+      `Cannot prepare ${libraryName}: no pinned release artifact in pokka-runtime.lock.json and cargo is not installed.`,
+    );
+  }
+  logger.info(`Building ${libraryName} from pinned Pokka commit ${lock.commit.slice(0, 10)}…`);
+  if (linksStaticRuntime) {
+    process.env[WINDOWS_RUST_FLAGS_VARIABLE] = [process.env[WINDOWS_RUST_FLAGS_VARIABLE], STATIC_C_RUNTIME_FLAG]
+      .filter(Boolean)
+      .join(" ");
+  }
+  await buildPokkaSharedLibrary(destination);
+  await writeFile(pokkaMarker, `${marker}\n`);
 }
 
 function hasCommand(command: string, arguments_: string[]): boolean {

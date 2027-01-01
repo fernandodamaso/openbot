@@ -1,9 +1,15 @@
-import type { McpServerConfig, McpSignInState, McpTestResult } from "@openbot/contracts/ipc";
+import {
+  type McpServerConfig,
+  type McpSignInState,
+  type McpTestResult,
+  normalizeMcpConfig,
+} from "@openbot/contracts/ipc";
 import { isKnownAppsOnlyMcpUrl } from "@openbot/contracts/known-apps-only-mcp";
+import type { MarketplaceServerTest } from "@openbot/ui/features/marketplace/marketplace-model";
 import type { McpSignInLinkSource } from "@openbot/ui/features/settings/McpSignInDialog";
 import type { McpSignInPageSource, McpSignInRelaySource } from "@openbot/ui/features/settings/McpSignInPage";
 import { useText } from "@openbot/ui/text";
-import { createEffect, createStore } from "solid-js";
+import { createEffect, createMemo, createStore } from "solid-js";
 import type { McpPanelSignInApp } from "./McpSignInAppSection";
 import {
   isMcpKeyOnly,
@@ -15,6 +21,7 @@ import {
   mcpFailureKind,
   mcpSignInAddress,
   mcpTestMessage,
+  mcpTestNote,
 } from "./mcp-servers";
 
 export interface McpServerTools {
@@ -206,6 +213,63 @@ export function useMcpRuns(tools: () => McpServerTools) {
   const testMessage = (test: McpTestState) => mcpTestMessage(test, t);
 
   return { runTest, runSignIn, canSignIn, takesSignInApp, testMessage };
+}
+
+export function createMcpServerTest(tools: McpServerTools, id: () => string | undefined): MarketplaceServerTest {
+  const runs = useMcpRuns(() => tools);
+  const [state, setState] = createStore<{ entry: { test: McpTestState; config: McpServerConfig } | null }>({
+    entry: null,
+  });
+  let run = 0;
+  function clear(): void {
+    run += 1;
+    setState((draft) => {
+      draft.entry = null;
+    });
+  }
+  const config = () => tools.servers().find((row) => row.id === id());
+  const test = createMemo((): McpTestState | undefined => {
+    const current = config();
+    const { entry } = state;
+    if (!current || !entry || mcpConfigChanged({ ...current, enabled: entry.config.enabled }, entry.config))
+      return undefined;
+    return entry.test;
+  });
+  createEffect(
+    () => {
+      const signIn = tools.signIns()[id() ?? ""];
+      return signIn?.signedIn === true && !signIn.needsSignIn;
+    },
+    (signedIn, before) => {
+      if (signedIn && before === false) clear();
+    },
+  );
+  async function measure(): Promise<void> {
+    const current = config();
+    if (!current) return;
+    const mine = ++run;
+    const tested = normalizeMcpConfig(current);
+    setState((draft) => {
+      draft.entry = { test: { status: "testing" }, config: tested };
+    });
+    const result = await runs.runTest(tested);
+    if (mine !== run) return;
+    setState((draft) => {
+      draft.entry = { test: result, config: tested };
+    });
+  }
+  return {
+    running: () => test()?.status === "testing",
+    message: () => {
+      const current = test();
+      if (!current || current.status === "testing") return undefined;
+      const note = mcpTestNote(current);
+      return note ? `${runs.testMessage(current)} ${note}` : runs.testMessage(current);
+    },
+    note: () => (config()?.transport === "stdio" ? tools.toolRuntimeNote() : null),
+    run: () => void measure(),
+    clear,
+  };
 }
 
 export function mcpTestTone(test: McpTestState): "danger" | "success" | "muted" {

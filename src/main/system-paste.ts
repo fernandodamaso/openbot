@@ -17,6 +17,7 @@ const MAC_HID_EVENT_TAP = 0;
 const MAC_COMMAND_FLAG = 1 << 20;
 const MAC_KEY_V = 0x09;
 const MAC_KEY_RETURN = 0x24;
+const MAC_KEY_HOLD_MS = 20;
 
 const WIN_VK_CONTROL = 0x11;
 const WIN_VK_V = 0x56;
@@ -39,7 +40,7 @@ export interface SystemPasteOptions {
 }
 
 interface MacKeyPoster {
-  postKey(keyCode: number, flags: number): void;
+  postKey(keyCode: number, flags: number): Promise<void>;
 }
 
 interface WindowsKeyPoster {
@@ -49,10 +50,15 @@ interface WindowsKeyPoster {
 }
 
 let macPoster: MacKeyPoster | null = null;
+let macKeyHeld = false;
 let windowsPoster: WindowsKeyPoster | null = null;
 
 function wait(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+export function isPasteKeyHeld(): boolean {
+  return macKeyHeld;
 }
 
 function getMacKeyPoster(): MacKeyPoster {
@@ -69,20 +75,23 @@ function getMacKeyPoster(): MacKeyPoster {
   const release = coreFoundation.func("void CFRelease(void *cf)");
 
   macPoster = {
-    postKey(keyCode: number, flags: number) {
+    async postKey(keyCode: number, flags: number) {
       const source = createSource(MAC_COMBINED_SESSION_STATE);
       const down = createKeyboardEvent(source, keyCode, true);
       const up = createKeyboardEvent(source, keyCode, false);
       try {
         if (down) {
           setFlags(down, flags);
+          macKeyHeld = true;
           postEvent(MAC_HID_EVENT_TAP, down);
+          await wait(MAC_KEY_HOLD_MS);
         }
         if (up) {
           setFlags(up, flags);
           postEvent(MAC_HID_EVENT_TAP, up);
         }
       } finally {
+        macKeyHeld = false;
         if (up) release(up);
         if (down) release(down);
         if (source) release(source);
@@ -200,10 +209,10 @@ export async function pasteIntoActiveApp({
     await clipboard.writeText(text);
     if (process.platform === "darwin") {
       const poster = getMacKeyPoster();
-      poster.postKey(MAC_KEY_V, MAC_COMMAND_FLAG);
+      await poster.postKey(MAC_KEY_V, MAC_COMMAND_FLAG);
       if (pressEnter) {
         await wait(ENTER_DELAY_MS);
-        poster.postKey(MAC_KEY_RETURN, 0);
+        await poster.postKey(MAC_KEY_RETURN, 0);
       }
     } else if (process.platform === "win32") {
       const poster = getWindowsKeyPoster();

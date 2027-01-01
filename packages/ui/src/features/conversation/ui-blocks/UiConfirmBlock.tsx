@@ -7,7 +7,7 @@ import {
   type UiConfirmBlock as UiConfirmSpec,
   uiConfirmPreviewEditable,
 } from "@openbot/contracts/ui-blocks";
-import { Button, type ButtonProps, ShieldCheck, Textarea } from "@openbot/ui";
+import { Button, type ButtonProps, Textarea } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createEffect, createMemo, createSignal, createUniqueId, For, flush, onSettled, Show, untrack } from "solid-js";
 import { useText } from "../../../text";
@@ -302,8 +302,6 @@ export function UiConfirmBlock(props: UiConfirmBlockProps) {
     <UiBlockCard
       {...card}
       outcome={outcome()}
-      icon={<ShieldCheck />}
-      danger={props.spec.danger}
       class={cx("ui-block-confirm", props.class)}
       actions={actions()}
       onSkip={skip()}

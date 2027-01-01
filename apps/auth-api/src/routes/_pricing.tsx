@@ -6,6 +6,7 @@ import { readPricingOffer } from "../lib/pricing-offer";
 const PAGE_ROUTES = [
   "/_pricing/pricing",
   "/_pricing/ar/pricing",
+  "/_pricing/cs/pricing",
   "/_pricing/de/pricing",
   "/_pricing/es/pricing",
   "/_pricing/fr/pricing",

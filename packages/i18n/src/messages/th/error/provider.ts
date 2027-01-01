@@ -27,6 +27,8 @@ export const messages = {
     "{provider} ไม่ได้โหลดเครื่องมือของ OpenBot เอเจนต์นี้จึงใช้เครื่องมือเหล่านั้นหรือติดต่อเพื่อนร่วมทีมไม่ได้ นโยบายทีมของ {provider} อาจบล็อกเซิร์ฟเวอร์ MCP ภายในเครื่อง ขอให้ผู้ดูแลทีมอนุญาต แล้วลองอีกครั้ง",
   "error.provider.acpToolsNotLoaded":
     "{provider} ทำงานกับข้อความนี้โดยไม่มีเครื่องมือของ OpenBot เอเจนต์จึงติดต่อเพื่อนร่วมทีม ใช้เบราว์เซอร์ หรือแนบไฟล์ไม่ได้ ลองอีกครั้ง",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} โหลดเครื่องมือของ OpenBot ไม่ได้ ข้อความนี้จึงไม่ได้เริ่มและยังไม่มีการทำงานใดๆ รอสักครู่ แล้วลองอีกครั้ง",
   "error.provider.acpToolsMissingInChat":
     "{provider} ไม่ได้โหลดเครื่องมือของ OpenBot ในแชตนี้ เอเจนต์จึงติดต่อเพื่อนร่วมทีม ใช้เบราว์เซอร์ หรือแนบไฟล์ในแชตนี้ไม่ได้ เริ่มแชตใหม่เพื่อโหลดอีกครั้ง",
   "error.provider.acpRefusesOpenBotTools":
@@ -170,6 +172,8 @@ export const messages = {
   "error.provider.codexNotStartedHint": "พบ Codex CLI แต่เริ่มทำงานไม่ได้ รัน `codex --version` ในเทอร์มินัลใหม่",
   "error.provider.codexManagedNotStarted": "ดาวน์โหลด ChatGPT แล้วแต่เริ่มทำงานไม่ได้ ดาวน์โหลดอีกครั้งใน OpenBot",
   "error.provider.codexMissing": "ยังไม่ได้ดาวน์โหลด ChatGPT ดาวน์โหลดใน OpenBot เพื่อดำเนินการต่อ",
+  "error.provider.codexToolHostMissing":
+    "Codex ขาดส่วนประกอบที่ต้องใช้ในการรันคำสั่ง ที่ การตั้งค่าเซิร์ฟเวอร์ > ผู้ให้บริการ > ChatGPT ให้ใช้เวอร์ชันของ OpenBot หรือติดตั้ง Codex อีกครั้ง แล้วส่งข้อความอีกครั้ง บนเซิร์ฟเวอร์ เจ้าของหรือผู้ดูแลเป็นผู้ดำเนินการ",
   "error.provider.claudeOutdated": "Claude Code {version} เก่าเกินไป OpenBot ต้องใช้เวอร์ชัน 2.1.232 ขึ้นไป",
   "error.provider.claudeNotStarted": "พบ Claude CLI แต่เริ่มทำงานไม่ได้",
   "error.provider.claudeNotStartedHint": "พบ Claude CLI แต่เริ่มทำงานไม่ได้ รัน `claude --version` ในเทอร์มินัลใหม่",
@@ -208,6 +212,8 @@ export const messages = {
     "{provider} เชื่อมต่อบริการของตัวเองไม่ได้ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วรีเฟรชผู้ให้บริการ",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} เชื่อมต่อบริการของตัวเองไม่ได้ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ต แล้วลองอีกครั้ง",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} เชื่อมต่อบริการของตัวเองไม่ได้ ตรวจสอบการเชื่อมต่ออินเทอร์เน็ตของคอมพิวเตอร์ที่รันเอเจนต์นี้ รวมถึง VPN พร็อกซี หรือไฟร์วอลล์ในเครื่องนั้น แล้วลองอีกครั้ง\n{detail}",
   "error.provider.acpStartTimedOut": "{provider} เริ่มทำงานไม่เสร็จภายใน {seconds} s คอมพิวเตอร์อาจทำงานหนักอยู่",
   "error.provider.acpModelsTimedOut": "{provider} ไม่ได้แสดงรายการโมเดลภายใน {seconds} s คอมพิวเตอร์อาจทำงานหนักอยู่",
   "error.provider.acpChatUnsupported":

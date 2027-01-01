@@ -74,6 +74,7 @@ import {
   isBrowserProfileId,
   isBusyMessageMode,
   isCodexLiveVoice,
+  isCyberAccessProgram,
   isHiddenAt,
   isProviderAccountId,
   isReasoningEffort,
@@ -242,6 +243,7 @@ function assignAgentSettings(agent: StoredAgent, source: StoredAgent): void {
     "memory",
     "memorySource",
     "ultrafast",
+    "cyberAccessProgram",
     "avatarColor",
     "chatColor",
     "avatarFrame",
@@ -594,6 +596,7 @@ export class AgentStore {
       if (source.quickAcknowledgement !== undefined) record.quickAcknowledgement = source.quickAcknowledgement;
       if (source.fastMode !== undefined) record.fastMode = source.fastMode;
       if (source.ultrafast !== undefined) record.ultrafast = source.ultrafast;
+      if (source.cyberAccessProgram !== undefined) record.cyberAccessProgram = source.cyberAccessProgram;
       if (source.providerAccountId !== undefined) record.providerAccountId = source.providerAccountId;
       if (source.pinnedAccountId !== undefined) record.pinnedAccountId = source.pinnedAccountId;
       if (source.taskLimit !== undefined) record.taskLimit = source.taskLimit;
@@ -1005,6 +1008,14 @@ export class AgentStore {
         else delete next.ultrafast;
       }
       if (!next.fastMode) delete next.ultrafast;
+      if (input.cyberAccessProgram !== undefined) {
+        if (!isCyberAccessProgram(input.cyberAccessProgram)) throw new Error("Invalid Daybreak setting.");
+        if (input.cyberAccessProgram === "standard") delete next.cyberAccessProgram;
+        else next.cyberAccessProgram = input.cyberAccessProgram;
+      } else if (input.provider !== undefined && input.provider !== agent.provider) {
+        delete next.cyberAccessProgram;
+      }
+      if (next.provider !== "codex") delete next.cyberAccessProgram;
       if (
         input.providerAccountId === null ||
         input.providerAccountId === DEFAULT_PROVIDER_ACCOUNT_ID ||
@@ -2274,6 +2285,7 @@ function isStoredAgent(value: unknown): value is PersistedStoredAgent {
     (record.browserProfileId === undefined || isBrowserProfileId(record.browserProfileId)) &&
     (record.fastMode === undefined || isBoolean(record.fastMode)) &&
     (record.ultrafast === undefined || isBoolean(record.ultrafast)) &&
+    (record.cyberAccessProgram === undefined || isCyberAccessProgram(record.cyberAccessProgram)) &&
     (record.busyMessageMode === undefined || isBusyMessageMode(record.busyMessageMode)) &&
     (record.taskLimit === undefined || isAgentTaskLimit(record.taskLimit)) &&
     (record.providerAccountId === undefined || isProviderAccountId(record.providerAccountId)) &&
@@ -2376,6 +2388,12 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     value.fastMode === undefined || isBoolean(value.fastMode) ? value.fastMode : reset("fastMode", undefined);
   const ultrafast =
     value.ultrafast === undefined || isBoolean(value.ultrafast) ? value.ultrafast : reset("ultrafast", undefined);
+  const cyberAccessProgram =
+    value.cyberAccessProgram === undefined || isCyberAccessProgram(value.cyberAccessProgram)
+      ? value.cyberAccessProgram === "standard"
+        ? undefined
+        : value.cyberAccessProgram
+      : reset("cyberAccessProgram", undefined);
   const busyMessageMode =
     value.busyMessageMode === undefined || isBusyMessageMode(value.busyMessageMode)
       ? value.busyMessageMode
@@ -2488,6 +2506,7 @@ function readStoredAgent(value: unknown): ReadStoredAgent | UnreadableStoredAgen
     ...(browserProfileId === undefined ? {} : { browserProfileId }),
     ...(fastMode === undefined ? {} : { fastMode }),
     ...(ultrafast && fastMode ? { ultrafast } : {}),
+    ...(cyberAccessProgram && provider === "codex" ? { cyberAccessProgram } : {}),
     ...(busyMessageMode === undefined ? {} : { busyMessageMode }),
     ...(taskLimit === undefined ? {} : { taskLimit }),
     ...(providerAccountId === undefined ? {} : { providerAccountId }),

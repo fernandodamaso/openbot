@@ -2925,6 +2925,17 @@ export const messages = {
   "marketplace.plugin.outlookCalendar.prompt.schedule":
     "Ertaga tushdan keyin Outlook taqvimimga 30 daqiqalik loyiha uchrashuvini rejalashtir.",
   "marketplace.plugin.outlookCalendar.prompt.invites": "Men hali javob bermagan taqvim takliflarini koʻrsat.",
+  "marketplace.plugin.googleSearchConsole.tagline": "Qidiruv natijalari va sahifalar indeksi",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Google Search Console agentlarga saytlaringiz Google Qidiruvda qanday ishlayotganini oʻqish imkonini beradi. Agentlar hisobingizdagi saytlar roʻyxatini koʻrishi, bosishlar, koʻrsatishlar, bosish ulushi va oʻrtacha oʻrinni qidiruv, sahifa, mamlakat, qurilma yoki sana boʻyicha oʻqishi hamda Google sahifani indekslaganini tekshirishi mumkin. Agentlar faqat oʻqiy oladi: ular sozlamani oʻzgartira olmaydi, sayt xaritasini yubora olmaydi va Google dan sahifani indekslashni soʻray olmaydi. Har bir foydalanuvchi brauzer orqali oʻz Google hisobiga kiradi va Google rozilik sahifasida kirishni tasdiqlaydi. OpenBot ning oʻz Google kirish ilovasi bor, shuning uchun foydalanuvchi Google Cloud sozlamaydi. Bu hisobotlardagi qidiruvlarni boshqa odamlar yozadi va ularda agent uchun koʻrsatmalar boʻlishi mumkin, shuning uchun ularni oʻqigandan keyin agent nima qilishini tekshiring.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "Saytlaringizning qidiruv natijalari va sahifalar indeksi holati, faqat oʻqish uchun, brauzer orqali kirish bilan.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "Oxirgi 28 kunda qaysi qidiruvlar saytimga eng koʻp tashrif buyuruvchi olib keldi?",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "Saytimning qaysi sahifalari oʻtgan oyga nisbatan Google dan eng koʻp bosish yoʻqotdi?",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "Google narxlar sahifamni indekslaganini tekshir va muammo boʻlsa, tushuntir.",
   "marketplace.notion.sectionTitle": "Notion da OpenBot dan foydalaning",
   "marketplace.notion.sectionDescription":
     "OpenBot agentlaringizga toʻgʻridan-toʻgʻri Notion AI, sahifa izohlari va vazifa maʼlumotlar bazalaridan murojaat qiling.",

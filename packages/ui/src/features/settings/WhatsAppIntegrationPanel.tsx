@@ -10,7 +10,12 @@ import type {
   WhatsAppSender,
 } from "@openbot/contracts/ipc";
 import { MESSAGING_LIMITS, parseWhatsAppPhoneNumber } from "@openbot/contracts/ipc";
-import { groupedPairingCode, maskedWhatsAppNumber, sharedOrchestrator } from "@openbot/contracts/messaging-connections";
+import {
+  connectionKind,
+  groupedPairingCode,
+  maskedWhatsAppNumber,
+  sharedOrchestrator,
+} from "@openbot/contracts/messaging-connections";
 import { WHATSAPP_ORCHESTRATOR_AVATAR } from "@openbot/contracts/whatsapp-app";
 import type { AppTextKey } from "@openbot/i18n";
 import {
@@ -92,6 +97,7 @@ export interface WhatsAppIntegrationPanelProps extends IntegrationPageSlots, Mes
   keepsOrchestrator?: boolean | undefined;
   noticeLanguageForAll?: boolean | undefined;
   noticeLanguageUz?: boolean | undefined;
+  noticeLanguageCs?: boolean | undefined;
   busy: boolean;
   models?: ChannelOrchestratorModels | undefined;
   link: WhatsAppLinkState;
@@ -367,6 +373,7 @@ export function WhatsAppIntegrationPanel(props: WhatsAppIntegrationPanelProps) {
                                 notices={notices()}
                                 languageForAll={props.noticeLanguageForAll}
                                 languageUz={props.noticeLanguageUz}
+                                languageCs={props.noticeLanguageCs}
                                 busy={props.busy}
                                 onChange={(next) => props.onSetFailureNotices(connection().workspaceId, next)}
                               />
@@ -487,18 +494,28 @@ function orchestratorList(agent: ChannelAgent | null): ChannelAgent[] {
 }
 
 const WITHOUT_UZBEK: readonly AppLanguage[] = ["uz"];
+const WITHOUT_CZECH: readonly AppLanguage[] = ["cs"];
+const WITHOUT_UZBEK_AND_CZECH: readonly AppLanguage[] = ["cs", "uz"];
 
 function FailureNoticeSettings(props: {
   number: string;
   notices: WhatsAppFailureNotices;
   languageForAll: boolean | undefined;
   languageUz: boolean | undefined;
+  languageCs: boolean | undefined;
   busy: boolean;
   onChange: (notices: Partial<WhatsAppFailureNotices>) => void;
 }) {
   const { t } = useText();
   const forNumber = (action: string) => t("connector.whatsapp.rowAction", { action, name: props.number });
-  const excluded = () => (props.languageUz !== true && props.notices.language !== "uz" ? WITHOUT_UZBEK : undefined);
+  const excluded = () => {
+    const hideUz = props.languageUz !== true && props.notices.language !== "uz";
+    const hideCs = props.languageCs !== true && props.notices.language !== "cs";
+    if (hideUz && hideCs) return WITHOUT_UZBEK_AND_CZECH;
+    if (hideUz) return WITHOUT_UZBEK;
+    if (hideCs) return WITHOUT_CZECH;
+    return undefined;
+  };
   return (
     <>
       <SwitchField
@@ -552,6 +569,7 @@ function SendersSection(props: {
   const { t } = useText();
   const senders = () => props.account.allowedSenders;
   const atCap = () => senders().length >= MESSAGING_LIMITS.allowedSenders;
+  const paused = () => connectionKind(props.connection) === "paused";
   return (
     <SettingsSection
       title={t("connector.whatsapp.sendersTitle", { number: numberName(props.connection) })}
@@ -567,7 +585,13 @@ function SendersSection(props: {
           >
             {t("connector.whatsapp.addContact")}
           </Button>
-          <Button type="button" size="sm" variant="outline" disabled={props.busy || atCap()} onClick={props.onAddGroup}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={props.busy || atCap() || paused()}
+            onClick={props.onAddGroup}
+          >
             {t("connector.whatsapp.addGroup")}
           </Button>
         </>
@@ -633,6 +657,11 @@ function SendersSection(props: {
         <Show when={atCap()}>
           <Text class="integration-card-note" variant="caption" tone="muted">
             {t("connector.whatsapp.sendersLimit", { count: MESSAGING_LIMITS.allowedSenders })}
+          </Text>
+        </Show>
+        <Show when={paused() && !atCap()}>
+          <Text class="integration-card-note" variant="caption" tone="muted">
+            {t("connector.whatsapp.sendersPaused", { action: t("connector.whatsapp.resume") })}
           </Text>
         </Show>
       </ItemGroup>

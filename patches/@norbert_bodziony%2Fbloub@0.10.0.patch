@@ -1,0 +1,114 @@
+diff --git a/dist/package/chunks/BloubBot-DAUwSBcj.js b/dist/package/chunks/BloubBot-DAUwSBcj.js
+index 2b2f82c2cbb4831f722f41195ef8f9cf1ca69343..3b949ed98153598cb703916429ce51364d473ca7 100644
+--- a/dist/package/chunks/BloubBot-DAUwSBcj.js
++++ b/dist/package/chunks/BloubBot-DAUwSBcj.js
+@@ -3,7 +3,7 @@ import { a as i, c as a, i as o, l as s, m as ee, s as c, t as te } from "./egal
+ import { i as ne, n as re, o as ie, r as ae, s as oe } from "./skins-CmUWPcdF.js";
+ import { Dynamic as se, className as ce, createComponent as l, effect as u, insert as d, memo as le, mergeProps as ue, ref as de, setAttribute as f, style as fe, template as p } from "@solidjs/web";
+ import { For as m, Show as h, createEffect as pe, createMemo as g, createSignal as _, createUniqueId as me, onCleanup as he, onSettled as ge, untrack as v } from "solid-js";
+-var y = 1.1, b = 1.5, _e = (n) => ({
++var y = 1.1, FOLLOW_TIME = .8, b = 1.5, _e = (n) => ({
+ 	yaw: 0,
+ 	pitch: 0,
+ 	mix: 0,
+@@ -12,10 +12,10 @@ var y = 1.1, b = 1.5, _e = (n) => ({
+ });
+ function ve({ nx: e, ny: t, tour: n, pointer: r }) {
+ 	return {
+-		yaw: -26 + e * 16,
+-		pitch: 10 - t * 13,
++		yaw: e * 26,
++		pitch: 10 - t * 16,
+ 		mix: n,
+-		spin: 360 * (1 - n),
++		spin: 0,
+ 		wander: +!r
+ 	};
+ }
+@@ -298,7 +298,7 @@ function W(a) {
+ 		}
+ 		I(e);
+ 	}
+-	let X = null, Ze = !1, Qe = 0, $e = 0, et = !1, tt = 1 / 60;
++	let X = null, Ze = !1, $e = 0, et = !1, tt = 1 / 60;
+ 	function nt(e) {
+ 		e.pointerType !== "touch" && (X = {
+ 			x: e.clientX,
+@@ -308,24 +308,53 @@ function W(a) {
+ 	function rt() {
+ 		X = null;
+ 	}
++	let followMix = 0, followFrom = 0, followSince = 0, followAim = null;
++	function followTurn(on) {
++		Ze !== on && (Ze = on, followFrom = followMix, followSince = K, J(FOLLOW_TIME));
++	}
+ 	function it() {
+-		Ze &&= (j.setLook(null, K, y), J(y), !1);
++		followTurn(!1);
+ 	}
+-	function at() {
+-		if (!s.get(w())?.baseFace) {
+-			it();
+-			return;
+-		}
+-		let n = V?.getBoundingClientRect();
+-		if (!n || n.width === 0 || n.height === 0) return;
+-		Ze || (Qe = K);
+-		let r = Math.max(1, window.innerWidth / 2), i = Math.max(1, window.innerHeight / 2);
+-		j.setLook(ve({
+-			nx: X ? t((X.x - (n.left + n.width / 2)) / r, -1, 1) : 0,
+-			ny: X ? t((X.y - (n.top + n.height / 2)) / i, -1, 1) : 0,
+-			tour: e.easeOutQuint(t((K - Qe) / y)),
++	function followTarget() {
++		let e = V?.getBoundingClientRect();
++		if (!e || e.width === 0 || e.height === 0) return null;
++		let n = Math.max(1, window.innerWidth / 2), r = Math.max(1, window.innerHeight / 2);
++		return ve({
++			nx: X ? t((X.x - (e.left + e.width / 2)) / n, -1, 1) : 0,
++			ny: X ? t((X.y - (e.top + e.height / 2)) / r, -1, 1) : 0,
++			tour: 1,
+ 			pointer: X !== null
+-		}), K), Ze = !0;
++		});
++	}
++	function at(n) {
++		followTurn(!!c.follow && !!s.get(w())?.baseFace);
++		if (Ze) {
++			let e = followTarget(), t = 1 - Math.exp(-n / .1);
++			e && (followAim = followAim && followMix > 0 ? {
++				yaw: followAim.yaw + (e.yaw - followAim.yaw) * t,
++				pitch: followAim.pitch + (e.pitch - followAim.pitch) * t,
++				wander: followAim.wander + (e.wander - followAim.wander) * t
++			} : e);
++		}
++		let r = t((K - followSince) / FOLLOW_TIME);
++		if (followMix = followFrom + ((Ze ? 1 : 0) - followFrom) * e.easeInOutCubic(r), !followAim || followMix === 0 && !Ze) {
++			followAim && !c.gaze && j.setLook(null, K, tt), followAim = null;
++			return !1;
++		}
++		let i = c.gaze?.(K - $e) ?? {
++			yaw: 0,
++			pitch: 0,
++			mix: 0,
++			spin: 0,
++			wander: 1
++		}, a = i.mix * (1 - followMix), o = a + followMix;
++		return j.setLook({
++			...i,
++			yaw: o ? (i.yaw * a + followAim.yaw * followMix) / o : 0,
++			pitch: o ? (i.pitch * a + followAim.pitch * followMix) / o : 0,
++			mix: o,
++			wander: i.wander + (followAim.wander - i.wander) * followMix
++		}, K, tt), !0;
+ 	}
+ 	function ot(e) {
+ 		j.setLook(e(K - $e), K, tt);
+@@ -335,7 +364,7 @@ function W(a) {
+ 	}
+ 	function ct(e) {
+ 		let t = c.fps && c.fps > 0 ? 1 / c.fps : 0, n = G ? Math.min((e - G) / 1e3, .064 + t) : 0;
+-		G = e, K += n, T() && (K >= W && c.cycle.length ? Je((C() + 1) % c.cycle.length) : we(K - q)), c.follow ? at() : c.gaze && ot(c.gaze), I(K, !0), c.paused && !c.follow && K >= qe && j.quiet(K) && Ke(!1);
++		G = e, K += n, T() && (K >= W && c.cycle.length ? Je((C() + 1) % c.cycle.length) : we(K - q)), at(n) || c.gaze && ot(c.gaze), I(K, !0), c.paused && !c.follow && K >= qe && j.quiet(K) && Ke(!1);
+ 	}
+ 	function Z() {
+ 		c.frozenAt !== void 0 && I(c.frozenAt);

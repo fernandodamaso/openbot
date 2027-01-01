@@ -5,13 +5,18 @@ import { join } from "node:path";
 import { type GlobalShortcutKey, type GlobalShortcutStatus, globalShortcutKeyName } from "@openbot/contracts/ipc";
 import { createOpenBotLogger } from "@openbot/logging";
 import type { GlobalShortcut } from "electron";
+import type { ShortcutHold } from "./shortcut-key-state";
 
 const logger = createOpenBotLogger("desktop-shortcut");
 const DARWIN_O_EXLOCK = 0x20;
+const KEY_RELEASE_CHECK_MS = 30;
+const KEY_REPEAT_GAP_MS = 120;
+const FIRST_KEY_REPEAT_MS = 700;
 
 export interface DesktopShortcutOptions {
   shortcuts: Pick<GlobalShortcut, "register" | "unregister" | "isRegistered">;
   shortcutInUse: (shortcut: GlobalShortcutKey) => boolean;
+  watchKeyDown: (code: string) => ShortcutHold | null;
 }
 
 function acceleratorFor(shortcut: GlobalShortcutKey): string {
@@ -44,6 +49,8 @@ export class DesktopShortcut {
   readonly #activate: () => void;
   readonly #shortcutListeners = new Set<() => void>();
   #registered: RegisteredShortcut | null = null;
+  #keyRelease: ReturnType<typeof setInterval> | undefined;
+  #repeatsUntil = 0;
 
   constructor(options: DesktopShortcutOptions, activate: () => void) {
     this.#options = options;
@@ -72,7 +79,7 @@ export class DesktopShortcut {
       if (this.#options.shortcuts.isRegistered(accelerator)) return "taken";
       if (process.platform === "darwin") lock = reserveMacShortcut(accelerator);
       if (this.#options.shortcutInUse(shortcut)) return "taken";
-      registered = this.#options.shortcuts.register(accelerator, this.#activate);
+      registered = this.#options.shortcuts.register(accelerator, () => this.#press(shortcut.code));
       if (!registered) return "taken";
     } catch (error) {
       if (!(error instanceof Error && "code" in error && error.code === "EAGAIN")) {
@@ -91,9 +98,43 @@ export class DesktopShortcut {
     if (process.platform !== "darwin" || !current) return false;
     const { shortcuts, shortcutInUse } = this.#options;
     shortcuts.unregister(current.accelerator);
-    if (!shortcutInUse(current.shortcut) && shortcuts.register(current.accelerator, this.#activate)) return false;
+    const press = () => this.#press(current.shortcut.code);
+    if (!shortcutInUse(current.shortcut) && shortcuts.register(current.accelerator, press)) return false;
     this.#replaceShortcut(null);
     return true;
+  }
+
+  #press(code: string): void {
+    if (process.platform === "darwin") {
+      this.#activate();
+      return;
+    }
+    if (this.#keyRelease || performance.now() < this.#repeatsUntil) {
+      this.#ignoreRepeatsFor(KEY_REPEAT_GAP_MS);
+      return;
+    }
+    const held = this.#options.watchKeyDown(code);
+    const readable = held?.() === true;
+    if (held && readable) this.#keyRelease = setInterval(() => this.#checkKeyRelease(held), KEY_RELEASE_CHECK_MS);
+    try {
+      this.#activate();
+    } finally {
+      this.#ignoreRepeatsFor(readable ? KEY_REPEAT_GAP_MS : FIRST_KEY_REPEAT_MS);
+    }
+  }
+
+  #checkKeyRelease(held: ShortcutHold): void {
+    this.#ignoreRepeatsFor(KEY_REPEAT_GAP_MS);
+    if (!held()) this.#stopKeyRelease();
+  }
+
+  #ignoreRepeatsFor(ms: number): void {
+    this.#repeatsUntil = Math.max(this.#repeatsUntil, performance.now() + ms);
+  }
+
+  #stopKeyRelease(): void {
+    clearInterval(this.#keyRelease);
+    this.#keyRelease = undefined;
   }
 
   #replaceShortcut(next: RegisteredShortcut | null): void {
@@ -108,6 +149,7 @@ export class DesktopShortcut {
   }
 
   destroy(): void {
+    this.#stopKeyRelease();
     this.#replaceShortcut(null);
     this.#shortcutListeners.clear();
   }

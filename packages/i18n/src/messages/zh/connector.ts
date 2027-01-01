@@ -462,6 +462,7 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "这些联系人和群组可以给你的助手分配工作。",
   "connector.whatsapp.sendersEmpty": "只有你可以发消息。请添加联系人或群组。",
   "connector.whatsapp.sendersLimit": "一个号码最多可允许 {count} 个联系人和群组。",
+  "connector.whatsapp.sendersPaused": "此号码已暂停。要添加群组，请先点击“{action}”。",
   "connector.whatsapp.senderGroup": "群组",
   "connector.whatsapp.removeSender": "移除",
   "connector.whatsapp.senderAccess": "{name} 的权限",

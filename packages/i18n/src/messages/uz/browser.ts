@@ -277,6 +277,7 @@ export const messages = {
   "browser.proxies.unknownComputer": "Aʼzoning kompyuteri",
   "browser.proxies.useComputer": "Kompyuteringizdan foydalanish…",
   "browser.proxies.computerSummary": "{state} · {profiles}",
+  "browser.proxies.allAgents": "Barcha agentlar",
   "browser.proxies.online": "Onlayn",
   "browser.proxies.offline": "Oflayn",
   "browser.proxies.offlineBadge": "{name} oflayn",

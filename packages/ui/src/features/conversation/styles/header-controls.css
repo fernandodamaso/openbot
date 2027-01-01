@@ -280,6 +280,10 @@
   margin-inline-end: var(--openbot-space-0-5);
 }
 
+.provider-model-runner-note[data-problem] {
+  color: var(--openbot-warning);
+}
+
 .provider-model-trigger-account {
   min-width: 0;
   max-width: 160px;
@@ -805,6 +809,40 @@
 .provider-model-effort-note {
   display: block;
   padding: var(--openbot-space-1) var(--ui-menu-inset);
+}
+
+.provider-model-runner-content {
+  width: 240px;
+}
+
+.provider-model-runner-item .ui-select-item-label {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  gap: var(--openbot-space-2);
+}
+
+.provider-model-runner-value {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--openbot-space-1-5);
+}
+
+.provider-model-runner-item .provider-model-runner-name {
+  flex: 1;
+}
+
+.provider-model-runner-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.provider-model-runner-note {
+  flex-basis: 100%;
 }
 
 .provider-model-speed-content {

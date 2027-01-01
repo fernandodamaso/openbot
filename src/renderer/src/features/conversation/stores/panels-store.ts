@@ -136,6 +136,7 @@ export interface PanelsStoreDeps {
   props: ConversationProps;
   rightPanels: () => Record<string, RightPanelMode>;
   setRightPanels: (update: (current: Record<string, RightPanelMode>) => Record<string, RightPanelMode>) => void;
+  sidePanelShown: () => boolean;
   panels: Store<SidePanelsState>;
   setPanels: StoreSetter<SidePanelsState>;
   setBrowserPipBounds: (bounds: BrowserBounds | null) => void;
@@ -195,10 +196,15 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
   let routineSettingsRequestNonce = 0;
 
   const channel = untrack(() => deps.props.channel);
+  const [settledPanelOwner, setSettledPanelOwner] = createSignal<string | undefined>();
   const activeRightPanel = createMemo<RightPanelMode>(() => {
     if (channel?.readOnly()) return "none";
     const agentId = panelOwnerId(deps.props);
-    return agentId ? (deps.rightPanels()[agentId] ?? "none") : "none";
+    if (!agentId) return "none";
+    const mode = deps.rightPanels()[agentId] ?? "none";
+    if (settledPanelOwner() === agentId) return mode;
+    if (deps.sidePanelShown()) return mode === "none" ? "side-panel" : mode;
+    return isSidePanelMode(mode) ? "none" : mode;
   });
   const { panels, setPanels } = deps;
   const sidePanel = (): SidePanelState => {
@@ -1140,6 +1146,7 @@ export function createPanelsStore(deps: PanelsStoreDeps) {
     handleAgentSettingRowRequest,
     routineSettingsRequest,
     activeRightPanel,
+    setSettledPanelOwner,
     settingsOpen,
     filesOpen,
     sideSplits,

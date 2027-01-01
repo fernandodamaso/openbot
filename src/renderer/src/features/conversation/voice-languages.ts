@@ -5,6 +5,7 @@ import {
   PREFERRED_VOICE_LANGUAGES_LIMIT,
   type VoiceModelStatus,
   type VoiceSettings,
+  voiceAutoUpdateEnabled,
   type WhisperLanguage,
 } from "@openbot/contracts/ipc";
 import { liveVoiceLanguages } from "@openbot/contracts/team-protocol/live-voice-v1";
@@ -71,10 +72,16 @@ export async function saveSpokenLanguage(
     voice.getServer(),
     voice.getModelStatus(),
   ]);
-  const { modelId, language, preferredLanguages } = settings;
-  await voice.setSettings({ modelId, language, preferredLanguages: withSpokenLanguage(spoken, preferredLanguages) });
+  const { modelId, language, preferredLanguages, autoUpdateModel } = settings;
+  await voice.setSettings({
+    modelId,
+    language,
+    preferredLanguages: withSpokenLanguage(spoken, preferredLanguages),
+    ...(autoUpdateModel === false ? { autoUpdateModel: false } : {}),
+  });
   announceVoiceSettings();
-  if (!tinyAsrInstalled(settings, before.phase, server?.routes.dictation === true)) return;
+  if (!voiceAutoUpdateEnabled(settings) || !tinyAsrInstalled(settings, before.phase, server?.routes.dictation === true))
+    return;
   const { t, errorMessage } = currentText();
   const downloadFailed = (error: unknown) => toast.error(errorMessage(error, t("settings.voice.downloadFailed")));
   try {

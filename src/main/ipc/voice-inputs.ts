@@ -7,9 +7,10 @@ import {
   isCodexLiveVoice,
   isDictationKeyProvider,
   isElevenLabsSpeechVoice,
+  isLocalSpeechLanguage,
+  isLocalSpeechModelId,
   isPreferredVoiceLanguages,
   isSpeechKeyProvider,
-  isSpeechLanguage,
   isSpeechModelId,
   isSpeechSpeed,
   isSpeechVoice,
@@ -18,9 +19,14 @@ import {
   isVoiceServerRoutes,
   isVoiceTurnPause,
   isXaiSpeechVoice,
+  LAYERED_VOICE_LIMITS,
+  type LayeredVoiceAsk,
+  type LayeredVoiceStart,
+  type LayeredVoiceStop,
   SPEECH_LIMITS,
   type SpeechApiKeyInput,
   type SpeechInput,
+  type SpeechModelRequest,
   type SpeechSettings,
   VOICE_API_KEY_MAX_LENGTH,
   VOICE_AUDIO_LIMITS,
@@ -84,10 +90,13 @@ export function parseVoiceTranscription(input: unknown): VoiceTranscriptionInput
   const context = parseVoiceTranscriptionContext(input.context);
   if (input.clearSpeechOnly !== undefined && typeof input.clearSpeechOnly !== "boolean")
     throw new Error("The clear speech option must be true or false.");
+  if (input.reportMissedSpeech !== undefined && typeof input.reportMissedSpeech !== "boolean")
+    throw new Error("The missed speech option must be true or false.");
   return {
     audio,
     ...(context ? { context } : {}),
     ...(input.clearSpeechOnly ? { clearSpeechOnly: true } : {}),
+    ...(input.reportMissedSpeech ? { reportMissedSpeech: true } : {}),
   };
 }
 
@@ -142,14 +151,25 @@ export function parseVoiceModelRequest(input: unknown): VoiceModelRequest {
   return { modelId: input.modelId };
 }
 
+export function parseOptionalSpeechModelRequest(input: unknown): SpeechModelRequest | undefined {
+  if (input === undefined) return undefined;
+  if (!isObject(input) || !isLocalSpeechModelId(input.modelId))
+    throw new Error("A known local speech model is required.");
+  return { modelId: input.modelId };
+}
+
 export function parseVoiceSettings(input: unknown): VoiceSettings {
   if (!isObject(input) || !isVoiceModelId(input.modelId) || !isVoiceLanguage(input.language)) {
     throw new Error("Voice settings need a known model and language.");
+  }
+  if (input.autoUpdateModel !== undefined && typeof input.autoUpdateModel !== "boolean") {
+    throw new Error("Voice settings need a boolean automatic update flag.");
   }
   return {
     modelId: input.modelId,
     language: input.language,
     preferredLanguages: parsePreferredLanguages(input.preferredLanguages),
+    ...(input.autoUpdateModel === undefined ? {} : { autoUpdateModel: input.autoUpdateModel }),
   };
 }
 
@@ -219,8 +239,10 @@ export function parseSpeechSettings(input: unknown): SpeechSettings {
     !(input.codexLiveVoice === null || isCodexLiveVoice(input.codexLiveVoice)) ||
     !(input.codexLiveModel === null || isCodexLiveModel(input.codexLiveModel)) ||
     typeof input.geminiLive !== "boolean" ||
+    typeof input.layeredVoice !== "boolean" ||
     typeof input.smartTurn !== "boolean" ||
-    !isVoiceTurnPause(input.turnPauseMs)
+    !isVoiceTurnPause(input.turnPauseMs) ||
+    (input.autoUpdateModel !== undefined && typeof input.autoUpdateModel !== "boolean")
   ) {
     throw new Error("Speech settings need a known model, voice, speed and pause.");
   }
@@ -235,8 +257,10 @@ export function parseSpeechSettings(input: unknown): SpeechSettings {
     codexLiveVoice: input.codexLiveVoice,
     codexLiveModel: input.codexLiveModel,
     geminiLive: input.geminiLive,
+    layeredVoice: input.layeredVoice,
     smartTurn: input.smartTurn,
     turnPauseMs: input.turnPauseMs,
+    ...(input.autoUpdateModel === undefined ? {} : { autoUpdateModel: input.autoUpdateModel }),
   };
 }
 
@@ -254,6 +278,67 @@ export function parseGeminiLiveStop(input: unknown): GeminiLiveStop {
 
 export function parseGeminiLiveKey(input: unknown): GeminiLiveKeyInput {
   return { key: decodeGeminiLiveVoiceKey(input) };
+}
+
+function layeredVoiceId(value: unknown): string {
+  if (!isString(value) || !value || value.length > LAYERED_VOICE_LIMITS.maximumIdLength)
+    throw new Error("Layered voice needs a known id.");
+  return value;
+}
+
+export function parseLayeredVoiceStart(input: unknown): LayeredVoiceStart {
+  if (!isObject(input)) throw new Error("Layered voice needs an agent.");
+  const { languages } = input;
+  if (
+    languages !== undefined &&
+    (!Array.isArray(languages) || languages.length > LAYERED_VOICE_LIMITS.maximumLanguages)
+  )
+    throw new Error("Layered voice needs a short list of languages.");
+  return {
+    agentId: layeredVoiceId(input.agentId),
+    ...(input.taskId === undefined ? {} : { taskId: layeredVoiceId(input.taskId) }),
+    ...(languages === undefined ? {} : { languages: languages.map(layeredVoiceId) }),
+  };
+}
+
+export function parseLayeredVoiceAsk(input: unknown): LayeredVoiceAsk {
+  if (
+    !isObject(input) ||
+    !isString(input.text) ||
+    !input.text.trim() ||
+    input.text.length > LAYERED_VOICE_LIMITS.maximumTextLength
+  )
+    throw new Error("Layered voice needs the words that the user said.");
+  for (const flag of [input.early, input.overReply, input.silent])
+    if (flag !== undefined && typeof flag !== "boolean")
+      throw new Error("Layered voice needs to know how the user spoke.");
+  if (
+    input.unheard !== undefined &&
+    (!isString(input.unheard) || input.unheard.length > LAYERED_VOICE_LIMITS.maximumTextLength)
+  )
+    throw new Error("Layered voice needs the words that the user did not hear.");
+  const { unheardCallIds } = input;
+  if (
+    unheardCallIds !== undefined &&
+    (!Array.isArray(unheardCallIds) || unheardCallIds.length > LAYERED_VOICE_LIMITS.maximumUnheardCalls)
+  )
+    throw new Error("Layered voice needs a short list of the answers that the user did not hear.");
+  return {
+    sessionId: layeredVoiceId(input.sessionId),
+    callId: layeredVoiceId(input.callId),
+    text: input.text,
+    ...(input.early === true ? { early: true } : {}),
+    ...(input.overReply === true ? { overReply: true } : {}),
+    ...(input.unheard ? { unheard: input.unheard } : {}),
+    ...(unheardCallIds === undefined ? {} : { unheardCallIds: unheardCallIds.map(layeredVoiceId) }),
+    ...(input.silent === true ? { silent: true } : {}),
+    ...(input.recordingDraftId === undefined ? {} : { recordingDraftId: layeredVoiceId(input.recordingDraftId) }),
+  };
+}
+
+export function parseLayeredVoiceStop(input: unknown): LayeredVoiceStop {
+  if (!isObject(input)) throw new Error("Layered voice needs a known id.");
+  return { sessionId: layeredVoiceId(input.sessionId) };
 }
 
 export function parseVoiceLiveStart(input: unknown): VoiceLiveStart {
@@ -283,7 +368,7 @@ export function parseSpeechInput(input: unknown): SpeechInput {
     !isObject(input) ||
     typeof input.text !== "string" ||
     !input.text.trim() ||
-    !(input.language === null || isSpeechLanguage(input.language))
+    !(input.language === null || isLocalSpeechLanguage(input.language))
   )
     throw new Error("Speech needs text and a known language.");
   if (input.text.length > SPEECH_LIMITS.maximumTextLength) throw new Error("The speech text is too long.");

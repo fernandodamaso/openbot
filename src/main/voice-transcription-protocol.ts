@@ -20,6 +20,7 @@ export interface VoiceTranscriptionRequest {
   addonPath: string;
   tinyAsrLibraryPath?: string;
   tinyAsrCandidates?: readonly TinyAsrCandidate[];
+  tinyAsrExpectedLanguage?: string;
   tinyAsrLidFile?: string;
   tinyAsrParaFile?: string;
   modelDirectory: string;
@@ -54,6 +55,7 @@ export type VoiceTranscriptionFailure =
 
 export interface HeardTranscript {
   text: string;
+  language?: string;
   skippedRepeatLoop?: true;
 }
 

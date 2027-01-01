@@ -196,6 +196,7 @@ export const messages = {
   "email.compose.removeRecipient": "{address} を削除",
   "email.compose.invalidRecipient": "{address} は有効なメールアドレスではありません",
   "email.compose.replyAll": "全員に返信",
+  "email.compose.replyOnly": "{name} にのみ返信",
   "email.compose.attach": "ファイルを添付",
   "email.compose.subject": "件名",
   "email.compose.message": "本文",

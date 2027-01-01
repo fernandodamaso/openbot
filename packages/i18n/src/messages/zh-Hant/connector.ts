@@ -463,6 +463,7 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "這些聯絡人和群組可以給你的助手分配工作。",
   "connector.whatsapp.sendersEmpty": "只有你可以發訊息。請新增聯絡人或群組。",
   "connector.whatsapp.sendersLimit": "一個號碼最多可允許 {count} 個聯絡人和群組。",
+  "connector.whatsapp.sendersPaused": "此號碼已暫停。要新增群組，請先點選「{action}」。",
   "connector.whatsapp.senderGroup": "群組",
   "connector.whatsapp.removeSender": "移除",
   "connector.whatsapp.senderAccess": "{name} 的權限",

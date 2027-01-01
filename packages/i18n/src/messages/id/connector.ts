@@ -491,6 +491,7 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "Kontak dan grup ini dapat memberikan tugas kepada agen Anda.",
   "connector.whatsapp.sendersEmpty": "Hanya Anda yang dapat mengirim pesan. Tambahkan kontak atau grup.",
   "connector.whatsapp.sendersLimit": "Satu nomor dapat mengizinkan hingga {count} kontak dan grup.",
+  "connector.whatsapp.sendersPaused": "Nomor ini dijeda. Untuk menambah grup, klik “{action}” dulu.",
   "connector.whatsapp.senderGroup": "Grup",
   "connector.whatsapp.removeSender": "Hapus",
   "connector.whatsapp.senderAccess": "Akses untuk {name}",

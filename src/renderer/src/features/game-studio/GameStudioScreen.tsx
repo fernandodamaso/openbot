@@ -23,7 +23,7 @@ import { STUDIO_SHARE_CAPABILITY } from "@openbot/contracts/team-protocol/studio
 import { toast } from "@openbot/ui";
 import { findModelOption } from "@openbot/ui/components/provider-accounts";
 import type { CreationPreference, DevelopmentCreation } from "@openbot/ui/features/agents/agent-creation-model";
-import { createFirstAgentDraft } from "@openbot/ui/features/agents/FirstAgentSetup";
+import { randomAgentLook } from "@openbot/ui/features/agents/agent-name-avatar";
 import { GameStudio, StudioFrame, type StudioSharedProjectState } from "@openbot/ui/features/game-studio/GameStudio";
 import "@openbot/ui/features/agent-dock/agent-dock.css";
 import "@openbot/ui/features/game-studio/game-studio.css";
@@ -160,13 +160,14 @@ function createProjectStart(props: StudioScreenProps, mounted: () => boolean) {
   }
 
   function begin(title: string, request: ProjectRequest, origin: "idea" | "copy" = "idea") {
-    const { avatarSeed, avatarHue } = createFirstAgentDraft();
+    const { avatarSeed, avatarHue, avatarColor = null } = randomAgentLook();
     return draft.begin(
       {
         ...request,
         name: gameTitle(title, usedNames()),
         avatarSeed,
         avatarHue,
+        avatarColor,
         description: GAME_STUDIO_PROMPT,
         firstRequest: true,
       },

@@ -7,7 +7,7 @@ import { z } from "zod";
 import { AgentDatabaseSupervisor } from "../src/backend/agent-data/agent-database-supervisor";
 import { AgentTables } from "../src/backend/agent-data/agent-tables";
 import type { AgentService } from "../src/backend/agent-service";
-import type { McpToolCallResult } from "../src/backend/mcp-probe";
+import type { McpToolArguments, McpToolCallResult } from "../src/backend/mcp-probe";
 import { createAgentInstructionsFiles } from "../src/main/agent-instructions-files";
 import type { McpActionHost } from "../src/main/openbot-mcp-actions";
 import type { OpenBotMcpServer } from "../src/main/openbot-mcp-server";
@@ -65,7 +65,7 @@ export function actionFixture(agents: AgentService, tables: AgentTables): McpAct
 export async function checkMcpActions(
   server: OpenBotMcpServer,
   agentId: string,
-  call: (name: string, args: Record<string, string>, authorization: string) => Promise<McpToolCallResult>,
+  call: (name: string, args: McpToolArguments, authorization: string) => Promise<McpToolCallResult>,
   pass: (name: string, test: boolean) => void,
   host?: McpActionHost,
 ) {
@@ -115,7 +115,7 @@ export async function checkMcpActions(
   );
   assert.ok(createdGrant.connection);
   const auth = `Bearer ${createdGrant.connection.apiKey}`;
-  const request = (tool: string, args: Record<string, string>) => call(tool, args, auth);
+  const request = (tool: string, args: McpToolArguments) => call(tool, args, auth);
   const sharedIds = z.array(z.object({ id: z.string() }));
   try {
     const page = await request("read_table", { name: table });
@@ -203,6 +203,51 @@ export async function checkMcpActions(
         routines[0]?.id === routine.id &&
         (await request("list_routine_runs", { agentId, routineId: privateRoutine.id })).isError === true,
     );
+    const writes = {
+      createRoutine: agents.createRoutine.bind(agents),
+      updateRoutine: agents.updateRoutine.bind(agents),
+      testRoutine: agents.testRoutine.bind(agents),
+    };
+    const marks: (boolean | undefined)[] = [];
+    agents.createRoutine = (input, access) => {
+      marks.push(access?.outsideWork);
+      return writes.createRoutine(input, access);
+    };
+    agents.updateRoutine = (input, access) => {
+      marks.push(access?.outsideWork);
+      return writes.updateRoutine(input, access);
+    };
+    agents.testRoutine = (input, access) => {
+      marks.push(access?.outsideWork);
+      return writes.testRoutine(input, access);
+    };
+    try {
+      const target = { agentId, routineId: routine.id };
+      const results = [
+        await request("create_routine", {
+          agentId,
+          name: "Client schedule",
+          instruction: "Report progress.",
+          timezone: "UTC",
+          schedule: { kind: "daily", time: "10:00" },
+          requestId: "client-create",
+        }),
+        await request("schedule_routine", {
+          ...target,
+          schedule: { kind: "daily", time: "11:00" },
+          requestId: "client-schedule",
+        }),
+        await request("set_routine_active", { ...target, active: true, requestId: "client-resume" }),
+        await request("set_routine_active", { ...target, active: false, requestId: "client-pause" }),
+        await request("run_routine", { ...target, requestId: "client-run" }),
+      ];
+      pass(
+        "Each routine that an MCP client writes or runs counts as work from outside",
+        results.every((result) => !result.isError) && marks.length === 5 && marks.every((mark) => mark === true),
+      );
+    } finally {
+      Object.assign(agents, writes);
+    }
     const { channels } = z
       .object({ channels: sharedIds })
       .parse((await request("list_channels", {})).structuredContent);

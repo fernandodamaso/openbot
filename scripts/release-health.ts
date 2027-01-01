@@ -209,7 +209,9 @@ function computersSql({ version, from, followHours }: Cohort): string {
   const beforeEnd = `${sameHost} AND later.created_at < joined.started_at + INTERVAL ${followHours} HOUR`;
   const followed = `later.created_at >= joined.started_at AND ${beforeEnd}`;
   const updated = `name = 'system_startup' AND properties['app_version'] = '${version}'
-        AND properties['start_kind'] = 'updated'`;
+        AND (properties['start_kind'] = 'updated'
+          OR (properties['host_kind'] = 'server' AND properties['start_kind'] = 'unknown'))`;
+  const otherVersion = `name = 'system_startup' AND properties['app_version'] != '${version}'`;
   const crashed = `name = 'system_unclean_exit' AND properties['app_version'] = '${version}'
         AND properties['previous_app_version'] = '${version}' AND properties['phase'] = 'running'
         AND properties['os_restarted'] != 'true' AND properties['ended_asleep'] != 'true'`;
@@ -230,8 +232,8 @@ FROM (
     WHERE name IN ('system_startup', 'system_unclean_exit') AND ${environment}
       AND created_at >= ${at(from - KNOWN_DAYS * 24 * HOUR_MS)} AND created_at < ${at(joinedBefore)}
     GROUP BY profile_id, host
-    HAVING started_at >= ${at(from)} AND (countIf(${updated}) > 0
-      OR countIf(name = 'system_startup' AND properties['app_version'] != '${version}') > 0)
+    HAVING started_at >= ${at(from)} AND (countIf(${updated} AND properties['start_kind'] = 'updated') > 0
+      OR (countIf(${otherVersion}) > 0 AND minIf(created_at, ${otherVersion}) < started_at))
   ),
   later AS (
     SELECT profile_id, created_at, properties['host_kind'] AS host,

@@ -1,0 +1,18 @@
+.ui-spotlight {
+  position: fixed;
+  z-index: calc(var(--openbot-layer-dialog) + 1);
+  overflow: hidden;
+  color: var(--ui-spotlight-color, var(--openbot-accent));
+  pointer-events: none;
+}
+
+.ui-spotlight[data-empty] {
+  visibility: hidden;
+}
+
+.ui-spotlight canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+}

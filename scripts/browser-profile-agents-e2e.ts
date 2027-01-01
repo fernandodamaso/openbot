@@ -59,6 +59,7 @@ async function startHost(): Promise<Host> {
       forgetProxyFailure: () => undefined,
       clearTabSession: () => Effect.void,
       releaseProfileProxy: () => Effect.void,
+      refreshEveryProfileComputer: () => Effect.void,
     },
   });
   return { database, store, agents, profiles };

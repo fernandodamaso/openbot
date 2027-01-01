@@ -164,6 +164,7 @@ interface DemoThread {
   html?: string;
   inline?: EmailInlinePart[];
   cc?: EmailPerson[];
+  bcc?: EmailPerson[];
   messages: [EmailPerson, number, string][];
 }
 
@@ -199,6 +200,7 @@ const DEMO_THREADS: DemoThread[] = [
     starred: true,
     attachments: [pdf("homepage-v2-notes.pdf", 482_113)],
     cc: [{ name: "Tom Reyes", address: "tom@lumen.design" }, ME],
+    bcc: [{ name: "Studio archive", address: "archive@northwind.studio" }],
     messages: [
       [
         MAYA,
@@ -445,6 +447,7 @@ function demoMessages(now: number): MockEmailMessage[] {
     const account = thread.own ?? ME;
     const outgoing = from.address === account.address;
     const last = index === thread.messages.length - 1;
+    const lastSent = index === thread.messages.findLastIndex(([person]) => person.address === account.address);
     const folderPath = outgoing && thread.folderPath !== "Archive" ? "Sent" : thread.folderPath;
     const firstIncoming = thread.messages.find(([person]) => person.address !== account.address);
     const counterpart = firstIncoming?.[0] ?? account;
@@ -456,6 +459,7 @@ function demoMessages(now: number): MockEmailMessage[] {
       from,
       to: [outgoing ? counterpart : account],
       cc: last && !outgoing ? [...(thread.cc ?? [])] : [],
+      ...(lastSent && thread.bcc ? { bcc: [...thread.bcc] } : {}),
       subject: thread.subject,
       at: new Date(now - hoursAgo * 3_600_000).toISOString(),
       text,

@@ -83,7 +83,7 @@ ImapFlow.prototype.connect = async function () {
     },
     fetchAll: async (
       uids: number[],
-      fields: { flags?: boolean; headers?: string[]; labels?: boolean },
+      fields: { flags?: boolean; headers?: string[]; labels?: boolean; internalDate?: boolean },
       options: unknown,
     ) => {
       assert.deepEqual(options, { uid: true });
@@ -91,6 +91,7 @@ ImapFlow.prototype.connect = async function () {
       const uid = uids[0];
       const out = selected === "Out";
       const moved = selected === movedTo || selected === "All";
+      const headersOnly = fields.headers !== undefined && !fields.internalDate;
       if (fields.labels) return [{ uid, labels: new Set(labels) }];
       if (!moved) assert.equal(selected, out ? "Out" : "INBOX");
       if (!out && (moved ? uid !== MOVED_UID : !incoming || uid !== mail.uid)) return [];
@@ -108,7 +109,7 @@ ImapFlow.prototype.connect = async function () {
             },
           },
         ];
-      if (!out && fields.headers)
+      if (!out && headersOnly)
         return [
           {
             uid,
@@ -120,7 +121,7 @@ ImapFlow.prototype.connect = async function () {
             headers: Buffer.from("In-Reply-To: <quote@example.test>\r\n"),
           },
         ];
-      if (out && fields.headers) {
+      if (out && headersOnly) {
         const parent = sent === "similar" ? "<question@example.test.invalid>" : mail.messageId;
         return [{ uid, headers: Buffer.from(`In-Reply-To: ${parent}\r\n`) }];
       }

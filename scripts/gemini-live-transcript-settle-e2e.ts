@@ -503,6 +503,9 @@ const endingPhrases = [
   "That's all, thanks.",
   "Thanks, I'm good.",
   "Tschüss!",
+  "Na shledanou",
+  "Zavěs",
+  "Dobře, na shledanou Ada.",
   "Do widzenia",
   "Dobra, na razie",
   "Пока!",
@@ -517,6 +520,9 @@ const otherPhrases = [
   "No thanks, I'm good.",
   "Yes, that's it, thanks.",
   "Ja, bis morgen",
+  "Ahoj",
+  "Ne, zatím ne",
+  "Děkuji za pomoc",
   "Nie, na razie nie",
   "Нет, пока нет",
   "好的，先这样吧",
@@ -2341,6 +2347,284 @@ check(
     "en-GB": [],
   }),
   sentFor,
+);
+
+const meetings = "Your first meeting is at ten in the big room, and lunch with Tom is at one.";
+const replyPart = (to: SocketStub, text: string) =>
+  to.receive({
+    serverContent: { modelTurn: { parts: [{ inlineData: { data: "AAA=" } }] }, outputTranscription: { text } },
+  });
+const interrupts: Json = { serverContent: { interrupted: true } };
+async function overReply(reply: string, run: (call: SocketStub) => Promise<void> | void) {
+  let echoCall: SocketStub | undefined;
+  const result = await requestsOf(async (call) => {
+    echoCall = call;
+    say(call, mail);
+    await handOver(call, "asked", mail);
+    answers("asked");
+    replyPart(call, reply);
+    await run(call);
+  });
+  return {
+    sent: result.sent.split("|").slice(1).join("|"),
+    kept: result.kept,
+    said: asks.slice(1).map(heardUser).join("|"),
+    silent: (echoCall ? toolResponses(echoCall) : []).some(
+      (answer) => field(answer, "id") === "echo" && field(answer, "scheduling") === "SILENT",
+    ),
+    phase: conversation?.phase(),
+  };
+}
+const hearsBack = (reply: string, text: string, request = text) =>
+  overReply(reply, async (call) => {
+    for (const message of [speechStarts, interrupts, speechEnds, transcript(text)]) call.receive(message);
+    await handOver(call, "echo", request);
+  });
+const dropped = { sent: "", kept: "", said: "", silent: true, phase: "listening" };
+const [chineseReply, thaiReply] = [
+  "你的第一个会议十点在大会议室开始，中午和汤姆吃饭。",
+  "การประชุมแรกของคุณเริ่มสิบโมงที่ห้องใหญ่",
+];
+const receiveAll = (to: SocketStub, ...messages: Json[]) => {
+  for (const message of messages) to.receive(message);
+};
+const echoes = {
+  whole: await hearsBack(meetings, meetings),
+  cutOff: await hearsBack(meetings, "Your first meeting is at ten in the"),
+  chinese: await hearsBack(chineseReply, "你的第一个会议十点在大会议室开始"),
+  thai: await hearsBack(thaiReply, thaiReply),
+  voiceTalksBetween: await overReply(meetings, async (call) => {
+    for (const message of [speechStarts, interrupts, speechEnds, transcript(meetings)]) call.receive(message);
+    advance(3_000);
+    replyPart(call, "Let me check.");
+    await handOver(call, "echo", meetings);
+  }).then((result) => ({ ...result, phase: "listening" })),
+};
+check(
+  "a reply that the microphone hears from the speakers is not sent as a request of the user (#46673)",
+  Object.values(echoes).every((echo) => isDeepStrictEqual(echo, dropped)),
+  echoes,
+);
+
+const piecesOfEcho = await overReply(meetings, async (call) => {
+  call.receive(speechStarts);
+  call.receive(transcript("Your first "));
+  replyPart(call, " Your second meeting ");
+  call.receive(transcript("meeting is at "));
+  replyPart(call, "is at two.");
+  call.receive(turnComplete);
+  for (const message of [transcript("ten in the big room"), interrupts, speechEnds]) call.receive(message);
+});
+const movedMeeting = "Please move it to eleven.";
+const withNewWords = {
+  after: await hearsBack(meetings, `Your first meeting is at ten in the big room. ${movedMeeting}`),
+  requestOnly: await hearsBack(meetings, `Your first meeting is at ten in the big room. ${movedMeeting}`, movedMeeting),
+};
+check(
+  "an echo that comes in parts leaves nothing in the message box, and the new words of the user after an echo are sent alone (#46673)",
+  piecesOfEcho.sent === "" &&
+    piecesOfEcho.kept === "" &&
+    Object.values(withNewWords).every(
+      ({ sent, said, kept }) => sent === movedMeeting && said === movedMeeting && kept === "",
+    ),
+  { piecesOfEcho, withNewWords },
+);
+
+const report = "Send the report to Tom tomorrow morning.";
+const agrees = "Okay, I will send the report to Tom tomorrow morning.";
+const [echoStart, heardEcho] = [
+  "Your first meeting is at ten in the big room.",
+  [speechStarts, interrupts, speechEnds],
+];
+const voiceAgrees = {
+  before: await overReply(meetings, async (call) => {
+    receiveAll(call, speechStarts, interrupts, transcript(report), speechEnds);
+    replyPart(call, agrees);
+    await handOver(call, "echo", report);
+  }),
+  after: await overReply(meetings, async (call) => {
+    receiveAll(call, speechStarts, interrupts, transcript(report), speechEnds, toolCall("echo", report));
+    advance(200);
+    replyPart(call, agrees);
+    advance(500);
+    await Bun.sleep(0);
+  }),
+  cough: await overReply(meetings, async (call) => {
+    receiveAll(call, interrupts, speechStarts, speechEnds);
+    replyPart(call, agrees);
+    receiveAll(call, speechStarts, speechEnds, transcript(report));
+    await handOver(call, "echo", report);
+  }),
+};
+const agreesInParts = await overReply(meetings, async (call) => {
+  receiveAll(call, speechStarts, interrupts, transcript(report));
+  replyPart(call, "Send the report ");
+  replyPart(call, "to Tom tomorrow morning. I will do that.");
+  await handOver(call, "echo", report);
+});
+const coughOverAgreement = await overReply("Done.", async (call) => {
+  advance(5_000);
+  receiveAll(call, speechStarts, transcript("Send "), speechEnds);
+  replyPart(call, `${report} I will do that.`);
+  receiveAll(call, speechStarts, interrupts, speechEnds, transcript("the report to Tom tomorrow morning."));
+  await handOver(call, "echo", report);
+});
+const saysYes = await overReply(`${report} Is that right?`, async (call) => {
+  receiveAll(call, speechStarts, interrupts, transcript("Yes please."), speechEnds);
+  await handOver(call, "echo", report);
+});
+const yesInUnsent = await overReply(`${report} Is that right?`, async (call) => {
+  receiveAll(call, ...heardEcho, transcript(`${report} Yes please.`));
+  replyPart(call, "Okay.");
+  call.receive(turnComplete);
+  await handOver(call, "echo", report);
+});
+const secondCall = await overReply(meetings, async (call) => {
+  receiveAll(call, turnComplete, ...heardEcho, transcript(meetings));
+  callsAtOnce(call, meetings, mail);
+  advance(300);
+  call.receive(transcript(` ${mail}`));
+  advance(2_000);
+  await Bun.sleep(0);
+});
+const oldReply = await overReply(`Shall I? ${report}`, async (call) => {
+  call.receive(turnComplete);
+  conversation?.interrupt();
+  advance(4_000);
+  call.receive({ serverContent: { modelTurn: { parts: [{ inlineData: { data: "AAA=" } }] } } });
+  receiveAll(call, ...heardEcho, transcript(report));
+  await handOver(call, "echo", report);
+});
+const agreedAtEnd = await overReply(meetings, (call) => {
+  receiveAll(call, speechStarts, interrupts, transcript(report), speechEnds);
+  replyPart(call, agrees);
+  call.receive(turnComplete);
+});
+const changes = {
+  name: await hearsBack(
+    "Should I send the weekly report to Tom tomorrow morning?",
+    "Send the weekly report to Ann tomorrow morning.",
+  ),
+  time: await hearsBack(meetings, "No, your first meeting is at eleven in the big room."),
+  more: await hearsBack(
+    "Should I send the report to Tom tomorrow morning?",
+    "Send the report to Tom tomorrow morning but without the prices.",
+  ),
+};
+const signs = [];
+for (const [reply, text] of [
+  ["Set the temperature to 5 degrees?", "Set the temperature to -5 degrees."],
+  ["Write the small app in C?", "Write the small app in C#."],
+  ["Set the new price to $50?", "Set the new price to €50."],
+] as const)
+  signs.push({ text, sent: (await hearsBack(reply, text)).sent });
+const cancelsLunch = await hearsBack(meetings, "Your first meeting is at ten in the big room. Cancel lunch with Tom.");
+check(
+  "a request over a reply is not lost when the voice then repeats it, or when the user changes a word of the reply (#46673)",
+  Object.values(voiceAgrees).every(({ sent }) => sent === report) &&
+    agreesInParts.sent === report &&
+    coughOverAgreement.sent === report &&
+    saysYes.sent === report &&
+    saysYes.said === "Yes please." &&
+    yesInUnsent.sent === report &&
+    secondCall.sent === mail &&
+    oldReply.sent === report &&
+    signs.every(({ text, sent }) => sent === text) &&
+    agreedAtEnd.kept === report &&
+    changes.name.sent === "Send the weekly report to Ann tomorrow morning." &&
+    changes.time.sent === "No, your first meeting is at eleven in the big room." &&
+    changes.more.sent === "Send the report to Tom tomorrow morning but without the prices." &&
+    cancelsLunch.sent === "Cancel lunch with Tom.",
+  {
+    voiceAgrees,
+    agreesInParts,
+    coughOverAgreement,
+    saysYes,
+    yesInUnsent,
+    secondCall,
+    oldReply,
+    signs,
+    agreedAtEnd,
+    changes,
+    cancelsLunch,
+  },
+);
+
+const repeatedEcho = await overReply(meetings, async (call) => {
+  receiveAll(call, ...heardEcho, transcript(`${echoStart} ${movedMeeting}`));
+  await handOver(call, "echo", `${echoStart} ${movedMeeting}`);
+  answers("echo");
+  voiceSays(call, "Done.");
+  await handOver(call, "again", `${echoStart} ${movedMeeting}`);
+});
+const endingsBeforeEcho = endings;
+const goodbyeEcho = await overReply(`${echoStart} Goodbye!`, async (call) => {
+  receiveAll(call, ...heardEcho, transcript(`${echoStart} Bye.`), turnComplete);
+  call.receive(toolCall("echo", `${echoStart} Bye.`));
+  advance(5_000);
+});
+const laterBye = await overReply(meetings, (call) => {
+  receiveAll(
+    call,
+    speechStarts,
+    transcript("Tell me later."),
+    turnComplete,
+    transcript(" Bye!"),
+    speechEnds,
+    turnComplete,
+  );
+});
+check(
+  "an echo sends no request twice and does not change how a goodbye ends the call (#46673)",
+  repeatedEcho.sent === movedMeeting && endings === endingsBeforeEcho && laterBye.kept === "Tell me later.",
+  { repeatedEcho, goodbyeEcho, laterBye, endings: endings - endingsBeforeEcho },
+);
+
+const options =
+  "I can do one of these. Reply to Anna about the budget. Move the meeting to Friday. Cancel the trip to Rome. Which one do you want?";
+const picked: { text: string; sent: string }[] = [];
+for (const [reply, text, after] of [
+  [options, "Move the meeting to Friday.", 5_000],
+  [options, "Reply to Anna about the budget. Say yes.", 5_000],
+  [options, "Cancel the trip to Rome.", 0],
+  ["Send the report to Tom and Ann. Is that right?", "Send the report to Tom.", 2_000],
+  ["Delete the old photos from June and July?", "Delete the old photos from June.", 1_600],
+  ["Send it to Tom this evening, or wait until Monday?", "Send it to Tom this evening.", 3_000],
+] as const) {
+  const { sent } = await overReply(reply, async (call) => {
+    advance(after);
+    receiveAll(call, speechStarts, interrupts, speechEnds, transcript(text));
+    await handOver(call, "echo", text);
+  });
+  picked.push({ text, sent });
+}
+check(
+  "the user can pick an option from the reply or shorten its sentence while it plays (#46673)",
+  picked.every(({ text, sent }) => sent === text),
+  picked,
+);
+
+const choice = "Should I send the report to Tom tomorrow morning, or wait until Monday?";
+const ownRequests: Record<string, string> = {};
+for (const text of [
+  "Lunch with Tom.",
+  "Stop.",
+  "Move lunch with Tom to two and cancel the first meeting.",
+  "No, the first meeting is at eleven in the big room.",
+])
+  ownRequests[text] = (await hearsBack(meetings, text)).sent;
+const chosen = "Send the report to Tom tomorrow morning.";
+const answersTheVoice = await overReply(choice, async (call) => {
+  call.receive(turnComplete);
+  conversation?.interrupt();
+  advance(300);
+  say(call, chosen);
+  await handOver(call, "echo", chosen);
+});
+check(
+  "the user can still interrupt with a short or changed part of the reply, and can answer with its words when it is over (#46673)",
+  Object.entries(ownRequests).every(([text, sent]) => sent === text) && answersTheVoice.sent === chosen,
+  { ownRequests, answersTheVoice },
 );
 
 await mkdir(OUT, { recursive: true });

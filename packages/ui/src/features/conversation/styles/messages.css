@@ -146,6 +146,10 @@
   gap: var(--openbot-space-1);
 }
 
+.message-entry-agent .message-stack {
+  justify-items: start;
+}
+
 .message-media-before {
   width: min(420px, 100%);
 }
@@ -318,6 +322,7 @@
 }
 
 .message-entry-user .ui-bubble.message-bubble-colored > .ui-bubble-content,
+.ui-bubble.message-bubble-member.message-bubble-colored > .ui-bubble-content,
 .message-entry-agent .ui-bubble-variant-muted.message-bubble-colored > .ui-bubble-content,
 .agent-dock-bubble.ui-bubble-variant-muted.message-bubble-colored > .ui-bubble-content {
   --message-surface-lift: 5%;
@@ -453,6 +458,7 @@
 
 :is(
     .message-entry-user .ui-bubble.message-bubble-colored > .ui-bubble-content,
+    .ui-bubble.message-bubble-member.message-bubble-colored > .ui-bubble-content,
     .message-entry-agent .ui-bubble-variant-muted.message-bubble-colored > .ui-bubble-content,
     .agent-dock-bubble.ui-bubble-variant-muted.message-bubble-colored > .ui-bubble-content
   )
@@ -2158,6 +2164,11 @@ button.chat-action-target:active,
   > .message-entry-agent:first-child
   .message-shell
   > .ui-bubble
+  > .ui-bubble-content,
+.virtual-chat-row[data-grouped="sender"]
+  > .message-entry-agent:first-child
+  .message-stack
+  > .ui-bubble:first-child
   > .ui-bubble-content {
   border-start-start-radius: var(--openbot-radius-sm);
 }
@@ -2174,6 +2185,11 @@ button.chat-action-target:active,
   > .message-entry-agent:last-child
   .message-shell
   > .ui-bubble
+  > .ui-bubble-content,
+.virtual-chat-row[data-next-grouped="agent"]
+  > .message-entry-agent:last-child
+  .message-stack
+  > .ui-bubble:last-child
   > .ui-bubble-content {
   border-end-start-radius: var(--openbot-radius-sm);
 }

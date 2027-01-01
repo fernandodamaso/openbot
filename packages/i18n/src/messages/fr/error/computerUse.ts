@@ -23,6 +23,8 @@ export const messages = {
   "error.computerUse.promptInTheWay": "Un message de macOS couvre cet endroit. Répondez-y, puis redemandez-moi.",
   "error.computerUse.backgroundDrag":
     "Je ne peux pas faire glisser un élément dans cette fenêtre sans déplacer votre pointeur. J’ai interrompu l’action.",
+  "error.computerUse.protectedApp":
+    "Je ne peux pas contrôler OpenBot, les gestionnaires de mots de passe, les terminaux, ni les réglages et outils système. Veuillez effectuer cette étape vous-même.",
   "error.computerUse.limit": "J’ai mis cette tâche en pause. Demandez-moi de continuer.",
   "error.computerUse.noDriver": "Cet ordinateur n’a pas de pilote Computer Use.",
   "error.computerUse.socketPathTooLong":

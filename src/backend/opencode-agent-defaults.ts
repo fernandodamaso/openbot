@@ -3,9 +3,9 @@ import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { compareReleases, isVersion } from "@openbot/contracts/cli-version";
 import { createOpenBotLogger, toLogValue } from "@openbot/logging";
-import { Option, Schema } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { isSecretHeader } from "./opencode-config";
-import { openCodeDatabasePath, readOpenCodeDatabase } from "./opencode-usage";
+import { hasOpenCodeProviderKey, openCodeDatabasePath, readOpenCodeDatabase } from "./opencode-usage";
 
 const logger = createOpenBotLogger("opencode-agent-defaults");
 
@@ -32,6 +32,20 @@ const OPENCODE_WEB_SEARCH_DEFAULT = { provider: "random" } as const;
 
 const WEB_SEARCH_ANSWER_KEY = "websearch:provider";
 
+const WEB_SEARCH_KEY_VARIABLES: ReadonlyMap<string, string> = new Map([
+  ["perplexity", "PERPLEXITY_API_KEY"],
+  ["opencode", "OPENCODE_API_KEY"],
+]);
+
+const WebSearchAnswer = Schema.Union([Schema.String, Schema.Literal(false)]);
+type WebSearchAnswer = typeof WebSearchAnswer.Type;
+
+const decodeWebSearchSetting = Schema.decodeUnknownOption(
+  Schema.Union([Schema.Literal(false), Schema.Struct({ provider: Schema.String })]),
+);
+
+const decodeSavedWebSearchAnswer = Schema.decodeUnknownOption(Schema.fromJsonString(WebSearchAnswer));
+
 const OPENCODE_IDLE_FOLDER_UNLOAD = { location_idle_timeout: "10 minutes" } as const;
 
 const IDLE_FOLDER_UNLOAD_SINCE = "2.4.3";
@@ -45,7 +59,7 @@ const APPROVAL_DEFAULTS_FILE = "openbot-agent-approval-defaults.json";
 interface UserRules {
   readonly tools: string[];
   readonly skills: string[];
-  readonly webSearch: boolean;
+  readonly webSearch: WebSearchAnswer[];
   readonly allTools: boolean;
   readonly setsIdleFolderUnload: boolean;
 }
@@ -77,7 +91,7 @@ function mapOutsideStrings(text: string, outside: (part: string) => string): str
 
 function stripJsonc(text: string): string {
   let out = "";
-  let index = 0;
+  let index = text.startsWith("\uFEFF") ? 1 : 0;
   while (index < text.length) {
     const char = text[index];
     if (char === '"') {
@@ -98,51 +112,32 @@ function stripJsonc(text: string): string {
   return mapOutsideStrings(out, (part) => part.replace(/,(\s*[}\]])/g, "$1"));
 }
 
-const PermissionRules = Schema.Struct({
-  permission: Schema.optional(
-    Schema.Union([
-      Schema.String,
-      Schema.Record(Schema.String, Schema.Union([Schema.String, Schema.Record(Schema.String, Schema.String)])),
-    ]),
-  ),
-  permissions: Schema.optional(
-    Schema.Array(Schema.Struct({ action: Schema.String, resource: Schema.optional(Schema.String) })),
-  ),
-  tools: Schema.optional(Schema.Record(Schema.String, Schema.Boolean)),
-});
-type PermissionRules = typeof PermissionRules.Type;
-
-const UserConfig = Schema.Struct({
-  ...PermissionRules.fields,
-  websearch: Schema.optional(Schema.Unknown),
-  experimental: Schema.optional(Schema.Unknown),
-  agent: Schema.optional(Schema.Record(Schema.String, PermissionRules)),
-  agents: Schema.optional(Schema.Record(Schema.String, PermissionRules)),
-});
-
-const decodeUserConfig = Schema.decodeUnknownOption(Schema.fromJsonString(UserConfig));
+const decodeUserConfig = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.JsonObject));
 
 const isIdleFolderUnloadSetting = Schema.is(Schema.Struct({ location_idle_timeout: Schema.Unknown }));
 
-function collectRules(config: PermissionRules, rules: { tools: string[]; skills: string[]; allTools: boolean }): void {
+function collectRules(
+  config: Schema.Json | undefined,
+  rules: { tools: string[]; skills: string[]; allTools: boolean },
+): void {
   const addTool = (pattern: string) => {
     if (pattern !== "*") rules.tools.push(pattern);
     else rules.allTools = true;
   };
-  const { permission } = config;
+  const { permission, permissions, tools } = Object.fromEntries(jsonFields(config));
   if (typeof permission === "string") rules.allTools = true;
-  else if (permission) {
-    for (const [tool, rule] of Object.entries(permission)) {
-      if (tool !== "skill") addTool(tool);
-      else if (typeof rule === "string") rules.skills.push("*");
-      else rules.skills.push(...Object.keys(rule));
-    }
+  for (const [tool, rule] of jsonFields(permission)) {
+    if (tool !== "skill") addTool(tool);
+    else if (typeof rule === "string") rules.skills.push("*");
+    else rules.skills.push(...jsonFields(rule).map(([skill]) => skill));
   }
-  for (const rule of config.permissions ?? []) {
-    if (rule.action !== "skill") addTool(rule.action);
-    else rules.skills.push(rule.resource ?? "*");
+  for (const rule of Array.isArray(permissions) ? permissions : []) {
+    const { action, resource } = Object.fromEntries(jsonFields(rule));
+    if (typeof action !== "string") continue;
+    if (action !== "skill") addTool(action);
+    else rules.skills.push(typeof resource === "string" ? resource : "*");
   }
-  for (const tool of Object.keys(config.tools ?? {})) addTool(tool);
+  for (const [tool] of jsonFields(tools)) addTool(tool);
 }
 
 const warnedFiles = new Set<string>();
@@ -158,13 +153,13 @@ function readUserRules(env: NodeJS.ProcessEnv): UserRules | null {
   const rules: {
     tools: string[];
     skills: string[];
-    webSearch: boolean;
+    webSearch: WebSearchAnswer[];
     allTools: boolean;
     setsIdleFolderUnload: boolean;
   } = {
     tools: [],
     skills: [],
-    webSearch: false,
+    webSearch: [],
     allTools: false,
     setsIdleFolderUnload: false,
   };
@@ -185,10 +180,11 @@ function readUserRules(env: NodeJS.ProcessEnv): UserRules | null {
         return null;
       }
       collectRules(config.value, rules);
-      if (config.value.websearch !== undefined) rules.webSearch = true;
-      if (isIdleFolderUnloadSetting(config.value.experimental)) rules.setsIdleFolderUnload = true;
-      for (const agent of [...Object.values(config.value.agent ?? {}), ...Object.values(config.value.agents ?? {})])
-        collectRules(agent, rules);
+      const { agent, agents, experimental, websearch } = config.value;
+      const search = decodeWebSearchSetting(websearch);
+      if (Option.isSome(search)) rules.webSearch.push(search.value === false ? false : search.value.provider);
+      if (isIdleFolderUnloadSetting(experimental)) rules.setsIdleFolderUnload = true;
+      for (const [, entry] of [...jsonFields(agent), ...jsonFields(agents)]) collectRules(entry, rules);
     }
   }
   return rules;
@@ -431,18 +427,48 @@ export function writeWhenChanged(folder: string, name: string, content: string):
   renameSync(temporary, file);
 }
 
-function hasWebSearchAnswer(env: NodeJS.ProcessEnv): boolean | null {
+interface SavedWebSearch {
+  readonly answers: readonly WebSearchAnswer[];
+  readonly services: ReadonlySet<string>;
+}
+
+function readSavedWebSearch(env: NodeJS.ProcessEnv): SavedWebSearch | null {
   const path = openCodeDatabasePath(env);
-  if (!path || !existsSync(path)) return false;
+  if (!path || !existsSync(path)) return { answers: [], services: new Set() };
   try {
     return readOpenCodeDatabase(path, (database) => {
-      if (!database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'kv'").get()) return false;
-      return database.prepare("SELECT 1 FROM kv WHERE key = ?").get(WEB_SEARCH_ANSWER_KEY) !== undefined;
+      const hasTable = (name: string) =>
+        database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(name) !== undefined;
+      const row = hasTable("kv")
+        ? database.prepare("SELECT value FROM kv WHERE key = ?").get(WEB_SEARCH_ANSWER_KEY)
+        : undefined;
+      const credentials = hasTable("credential")
+        ? database.prepare("SELECT DISTINCT integration_id FROM credential").all()
+        : [];
+      return {
+        answers: Option.toArray(decodeSavedWebSearchAnswer(row?.value)),
+        services: new Set(credentials.map((credential) => String(credential.integration_id))),
+      };
     });
   } catch (cause) {
     logger.warn("OpenBot could not read OpenCode's web search answer.", toLogValue(cause));
     return null;
   }
+}
+
+function lacksWebSearchKey(service: string, saved: SavedWebSearch, env: NodeJS.ProcessEnv): boolean {
+  const variable = WEB_SEARCH_KEY_VARIABLES.get(service);
+  if (!variable || saved.services.has(service)) return false;
+  if (Object.entries(env).some(([name, value]) => name.toUpperCase() === variable && value)) return false;
+  return !Effect.runSync(hasOpenCodeProviderKey(service, env));
+}
+
+function needsWebSearchDefault(rules: UserRules, env: NodeJS.ProcessEnv): boolean {
+  const saved = readSavedWebSearch(env);
+  return (
+    saved !== null &&
+    [...rules.webSearch, ...saved.answers].every((answer) => answer !== false && lacksWebSearchKey(answer, saved, env))
+  );
 }
 
 type ToolDefaults = Partial<typeof OPENCODE_AGENT_DEFAULTS> & ApprovalDefaults;
@@ -493,7 +519,7 @@ export function openCodeAgentDefaultsEnv(
   if (!stateDirectory || env.OPENCODE_CONFIG?.trim()) return {};
   const rules = readUserRules(env);
   const secondMajor = Number.parseInt(cliVersion, 10) >= 2;
-  const webSearch = secondMajor && rules?.webSearch === false && hasWebSearchAnswer(env) === false;
+  const webSearch = secondMajor && rules !== null && needsWebSearchDefault(rules, env);
   const asksBeforeChanges = secondMajor && approvals === "provider-asks";
   const unloadsIdleFolders =
     rules?.setsIdleFolderUnload === false &&

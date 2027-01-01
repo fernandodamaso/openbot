@@ -13,6 +13,7 @@ import { whenUnlocked } from "@/features/app-lock/model/app-lock";
 import { ExtensionSignInOpener } from "@/features/auth/components/extension-sign-in-opener";
 import { useMobileSession, useQueryScope } from "@/features/auth/context/mobile-session-context";
 import { useBrowserLandscape } from "@/features/browser/components/use-browser-landscape";
+import { openChannelThread } from "@/features/channels/components/use-channel-threads";
 import { AudioWaveformHost } from "@/features/chat/components/audio-waveform-host";
 import { MermaidRendererHost } from "@/features/chat/components/mermaid-renderer-host";
 import { OutboxProvider } from "@/features/chat/context/outbox-context";
@@ -101,6 +102,7 @@ const WORKSPACE_PAGES = new Set([
   "server-routines/agent-routine",
   "server-routines/channel-routine",
   "server-tasks",
+  "channel-threads",
   "server-email/index",
   "server-email/thread",
   "server-email/link",
@@ -116,6 +118,8 @@ const WORKSPACE_PAGES = new Set([
   "server-library",
   "server-dashboard",
   "server-marketplace/index",
+  "server-marketplace/apps",
+  "server-marketplace/category",
   "remote-desktop/[serverId]",
   "browser/[agentId]",
 ]);
@@ -126,6 +130,7 @@ const CHAT_PAGES = new Set([
   "side-question/[agentId]",
   "task/[taskId]",
   "channel/[channelId]",
+  "channel-thread/[threadId]",
   "code-preview/[previewId]",
   "image-gallery/[galleryId]",
 ]);
@@ -357,6 +362,7 @@ function AuthenticatedStack() {
         workspace()
           .channelStore.whenListed(serverId, NOTIFICATION_CHANNEL_WAIT_MS)
           .then((state) => state.channels),
+      channelSideThread: (serverId, threadId) => workspace().channelStore.threadOfContext(serverId, threadId),
       knownThreads: (serverId, agentId) =>
         queryClient.getQueryData<AgentTasksSnapshot>(queryKeys.agentTasks(queryScope.current, serverId, agentId))
           ?.tasks,
@@ -387,11 +393,12 @@ function AuthenticatedStack() {
         if (outsideOpens.current !== order) return;
         if (chatOpened && !showsChat(agentId, serverId)) return;
         if (destination.type === "channel") {
-          const { channelId, serverId } = destination;
+          const { channelId, serverId, sideThreadId } = destination;
           whenUnlocked(() => {
             closeDrawer();
             if (router.canDismiss()) router.dismissAll();
-            router.push({ pathname: "/channel/[channelId]", params: { channelId, serverId } });
+            if (sideThreadId) openChannelThread(serverId, channelId, sideThreadId);
+            else router.push({ pathname: "/channel/[channelId]", params: { channelId, serverId } });
           });
           return;
         }
@@ -574,6 +581,8 @@ function AuthenticatedStack() {
           options={{ ...formSheet([browserLandscape ? 0.7 : 0.85]), orientation: browserOrientation }}
         />
         <Stack.Screen name="channel/[channelId]" options={chatPage} />
+        <Stack.Screen name="channel-thread/[threadId]" options={chatPage} />
+        <Stack.Screen name="channel-threads" options={largeTitlePage} />
         <Stack.Screen name="channel-info/[channelId]" options={formSheet([0.85])} />
         <Stack.Screen name="context-usage/[agentId]" options={formSheet([0.6, 0.85])} />
         <Stack.Screen name="channel-actions/[channelId]" options={formSheet([0.6])} />
@@ -598,6 +607,7 @@ function AuthenticatedStack() {
         <Stack.Screen name="library-folders" listeners={refocusNameField} options={formSheet([0.85])} />
         <Stack.Screen name="thread-model" options={formSheet([0.85])} />
         <Stack.Screen name="thread-rename" listeners={refocusNameField} options={formSheet([0.85])} />
+        <Stack.Screen name="channel-thread-rename" listeners={refocusNameField} options={formSheet([0.85])} />
         <Stack.Screen
           name="new-task"
           options={{
@@ -645,6 +655,8 @@ function AuthenticatedStack() {
         <Stack.Screen name="dashboard-publish" options={formSheet([0.85])} />
         <Stack.Screen name="dashboard-icon" options={formSheet([0.6])} />
         <Stack.Screen name="server-marketplace/index" options={largeTitlePage} />
+        <Stack.Screen name="server-marketplace/apps" options={largeTitlePage} />
+        <Stack.Screen name="server-marketplace/category" options={largeTitlePage} />
         <Stack.Screen name="share" options={formSheet([0.85])} />
         <Stack.Screen name="plan-limits" options={formSheet([0.85])} />
         <Stack.Screen name="message-actions" options={formSheet([0.6])} />

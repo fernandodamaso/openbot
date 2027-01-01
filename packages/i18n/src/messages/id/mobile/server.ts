@@ -1422,15 +1422,44 @@ export const messages = {
   "mobile.server.connectors.telegram.disconnectDeleted":
     "Ini obrolan terakhir, jadi Telegram Orchestrator dan percakapannya dihapus dari OpenBot.",
   "mobile.server.connectors.whatsapp.title": "WhatsApp",
+  "mobile.server.connectors.whatsapp.whoCanWrite": "Siapa yang dapat menulis",
+  "mobile.server.connectors.whatsapp.whoAnswers": "Siapa yang menjawab",
+  "mobile.server.connectors.whatsapp.addSender": "Tambahkan orang atau grup",
+  "mobile.server.connectors.whatsapp.onlyYou": "Hanya Anda",
+  "mobile.server.connectors.whatsapp.requestsNote": "Setujui hanya jika orang itu memberi Anda kode yang sama.",
+  "mobile.server.connectors.whatsapp.otherPeople": "Orang lain",
+  "mobile.server.connectors.whatsapp.otherNoReply": "Tidak dibalas",
+  "mobile.server.connectors.whatsapp.otherCode": "Mendapat kode",
+  "mobile.server.connectors.whatsapp.replies": "Balasan",
+  "mobile.server.connectors.whatsapp.workingMessageDescription":
+    "Hanya obrolan “Kirim pesan ke diri sendiri” yang mendapatnya.",
+  "mobile.server.connectors.whatsapp.statusReactions": "Beri reaksi 👀 dan ✅",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "Kirim kegagalan grup hanya kepada saya",
+  "mobile.server.connectors.whatsapp.sendersEmpty": "Hanya Anda yang dapat menulis.",
+  "mobile.server.connectors.whatsapp.note": "Anda menulis di obrolan “Kirim pesan ke diri sendiri”.",
+  "mobile.server.connectors.whatsapp.replyDetail": "Agen menjawab orang ini.",
+  "mobile.server.connectors.whatsapp.mentionsDetail": "Menjawab saat seseorang menyebut nomor ini atau membalasnya.",
+  "mobile.server.connectors.whatsapp.senderSearch": "Cari orang dan grup",
+  "mobile.server.connectors.whatsapp.senderGone": "Orang atau grup ini tidak ada lagi di daftar.",
+  "mobile.server.connectors.whatsapp.sendersNoMatch": "Tidak ada orang atau grup dengan nama ini.",
+  "mobile.server.connectors.whatsapp.numberGone": "Nomor ini tidak lagi tertaut.",
+  "mobile.server.connectors.whatsapp.statusMessagesOther":
+    "Jika orang lain mendapat kode, obrolan langsung mereka juga mendapat teks Anda sendiri untuk “Ditugaskan ke rekan tim”, dan pesan singkat saat permintaan dihentikan atau berakhir tanpa jawaban.",
+  "mobile.server.connectors.whatsapp.accessReply": "Dapat memberi tugas",
+  "mobile.server.connectors.whatsapp.accessMentions": "Hanya sebutan",
+  "mobile.server.connectors.whatsapp.accessEvery": "Semua pesan",
+  "mobile.server.connectors.whatsapp.accessRead": "Hanya baca",
+  "mobile.server.connectors.whatsapp.everyMessageDetail":
+    "Agen membaca setiap pesan di grup ini dan menjawab permintaan.",
+  "mobile.server.connectors.whatsapp.readOnlyDetail":
+    "Agen dapat membaca obrolan ini dan OpenBot tidak pernah menulis di dalamnya.",
+  "mobile.server.connectors.whatsapp.chats": { other: "{count} obrolan" },
+  "mobile.server.connectors.whatsapp.waiting": { other: "{count} orang ingin menulis" },
   "mobile.server.connectors.whatsapp.description":
     "Tautkan nomor WhatsApp ke server ini. WhatsApp Orchestrator bertanya kepada agen yang sesuai lalu membalas.",
   "mobile.server.connectors.whatsapp.attention": { other: "{count} nomor perlu perhatian" },
   "mobile.server.connectors.whatsapp.numbersTitle": "Nomor telepon",
   "mobile.server.connectors.whatsapp.linkNumber": "Tautkan nomor",
-  "mobile.server.connectors.whatsapp.ownNumberNote":
-    "Anda dapat menghubungi OpenBot melalui obrolan “Kirim pesan ke diri sendiri”. Orang yang Anda izinkan juga dapat menghubunginya.",
-  "mobile.server.connectors.whatsapp.dedicatedNote":
-    "Anda dapat menghubungi OpenBot melalui obrolan “Kirim pesan ke diri sendiri”. Orang yang Anda izinkan juga dapat menghubunginya. Orang lain mendapat kode untuk diberikan kepada Anda.",
   "mobile.server.connectors.whatsapp.helpLoggedOut":
     "WhatsApp menghapus server ini dari perangkat tertaut. Tautkan kembali nomornya.",
   "mobile.server.connectors.whatsapp.helpError":
@@ -1441,27 +1470,13 @@ export const messages = {
     "OpenBot tidak dapat membaca kunci tersimpan untuk nomor ini. Tautkan kembali nomornya.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp meminta OpenBot menunggu. OpenBot mencoba lagi pukul {time}.",
   "mobile.server.connectors.whatsapp.linkAgain": "Tautkan lagi",
-  "mobile.server.connectors.whatsapp.ownNumber": "Nomor pribadi",
-  "mobile.server.connectors.whatsapp.ownNumberDescription":
-    "Hanya Anda melalui obrolan “Kirim pesan ke diri sendiri” dan orang yang Anda izinkan yang dapat mengirim pesan. Orang lain tidak mendapat balasan. Jika opsi ini nonaktif, OpenBot membalas orang yang tidak dikenal dengan kode.",
   "mobile.server.connectors.whatsapp.workingMessage": "Pesan “Sedang dikerjakan…”",
-  "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "OpenBot mengirimnya saat agen bekerja, lalu menggantinya dengan jawaban. Permintaan yang menunggu permintaan sebelumnya juga mendapat pesan tunggu. Pesan ini hanya dikirim ke obrolan “Kirim pesan ke diri sendiri”, tidak ke obrolan lain atau grup. Jika “Nomor pribadi” nonaktif, obrolan langsung tetap mendapat teks Anda sendiri untuk “Ditugaskan ke rekan tim”, dan pesan singkat saat permintaan dihentikan atau berakhir tanpa jawaban. Nonaktifkan untuk mengirim jawaban saja.",
-  "mobile.server.connectors.whatsapp.statusReactions": "Reaksi status",
-  "mobile.server.connectors.whatsapp.statusReactionsDescription":
-    "OpenBot memberi reaksi 👀 saat pesan masuk dan ✅ saat jawaban siap. Nonaktifkan agar tidak ada reaksi yang dikirim.",
-  "mobile.server.connectors.whatsapp.privateGroupFailures": "Kirim pemberitahuan kegagalan grup secara pribadi",
-  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
-    "OpenBot mengirim pemberitahuan, nama grup, dan waktu ke “Kirim pesan ke diri sendiri”. Grup tidak menerima pemberitahuan atau reaksi ❌.",
   "mobile.server.connectors.whatsapp.failureLanguage": "Bahasa pemberitahuan",
-  "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp Orchestrator",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "Agen ini menerima pesan untuk OpenBot dari semua nomor yang Anda tautkan. Agen menjawab sendiri permintaan singkat, menyerahkan pekerjaan lain kepada agen yang sesuai, dan membalas di WhatsApp.",
   "mobile.server.connectors.whatsapp.orchestratorNone":
     "Tambahkan WhatsApp Orchestrator agar WhatsApp mendapat balasan.",
   "mobile.server.connectors.whatsapp.addAgent": "Tambah WhatsApp Orchestrator",
-  "mobile.server.connectors.whatsapp.note":
-    "Di nomor pribadi, tulis pesan di obrolan “Kirim pesan ke diri sendiri”. Orang yang Anda izinkan dapat mengirim pesan ke nomor itu.",
   "mobile.server.connectors.whatsapp.linkTitle": "Tautkan WhatsApp",
   "mobile.server.connectors.whatsapp.linkDescription":
     "Pilih nomor, lalu tautkan server ini dari WhatsApp di ponsel Anda.",
@@ -1512,23 +1527,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "Ini nomor terakhir, jadi WhatsApp Orchestrator dan percakapannya dihapus dari OpenBot.",
   "mobile.server.connectors.whatsapp.keep": "Tetap tertaut",
-  "mobile.server.connectors.whatsapp.sendersTitle": "Siapa yang dapat mengirim pesan ke {number}",
-  "mobile.server.connectors.whatsapp.sendersDescription":
-    "Kontak dan grup ini dapat memberikan tugas kepada agen Anda.",
-  "mobile.server.connectors.whatsapp.sendersEmpty": "Hanya Anda yang dapat mengirim pesan. Tambahkan kontak atau grup.",
   "mobile.server.connectors.whatsapp.sendersLimit": "Satu nomor dapat mengizinkan hingga {count} kontak dan grup.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "Nomor ini dijeda. Untuk menambah grup, aktifkan “{setting}” dulu.",
   "mobile.server.connectors.whatsapp.senderGroup": "Grup",
   "mobile.server.connectors.whatsapp.removeSender": "Hapus",
-  "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · Hanya baca",
-  "mobile.server.connectors.whatsapp.makeReadOnly": "Jadikan hanya baca",
-  "mobile.server.connectors.whatsapp.allowWork": "Izinkan memberi tugas",
-  "mobile.server.connectors.whatsapp.readOnlyDetail":
-    "Hanya baca: agen dapat membaca obrolan ini dan OpenBot tidak pernah menulis di dalamnya.",
-  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · Setiap pesan",
-  "mobile.server.connectors.whatsapp.answerEveryMessage": "Balas setiap pesan",
-  "mobile.server.connectors.whatsapp.answerMentionsOnly": "Hanya balas sebutan",
-  "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "Setiap pesan: agen membaca setiap pesan di grup ini dan menjawab permintaan. Salam, ucapan terima kasih, dan obrolan antarorang tidak dijawab. Sebut nomor ini agar selalu mendapat jawaban.",
   "mobile.server.connectors.whatsapp.addContact": "Tambah kontak",
   "mobile.server.connectors.whatsapp.addGroup": "Tambah grup",
   "mobile.server.connectors.whatsapp.contactTitle": "Tambahkan kontak",
@@ -1547,10 +1550,6 @@ export const messages = {
   "mobile.server.connectors.whatsapp.groupsEmpty": "Nomor ini tidak tergabung dalam grup mana pun.",
   "mobile.server.connectors.whatsapp.groupsNoMatch": "Tidak ada grup dengan nama ini.",
   "mobile.server.connectors.whatsapp.groupAdded": "Ditambahkan",
-  "mobile.server.connectors.whatsapp.requestsTitle": "Permintaan untuk {number}",
-  "mobile.server.connectors.whatsapp.requestsDescription":
-    "Orang berikut mengirim pesan ke nomor ini dan mendapat kode. Setujui hanya jika mereka memberi Anda kode yang sama. Jika Anda menolak permintaan, orang tersebut dapat mengirim pesan lagi untuk mendapat kode baru.",
-  "mobile.server.connectors.whatsapp.requestsEmpty": "Tidak ada permintaan.",
   "mobile.server.connectors.whatsapp.requestDetail": "Kode {code} · {number}",
   "mobile.server.connectors.whatsapp.approve": "Setujui",
   "mobile.server.connectors.whatsapp.deny": "Tolak",
@@ -2146,6 +2145,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "Belum ada penyedia yang melaporkan batasnya.",
   "mobile.server.planLimits.notReported": "Tidak ada data penggunaan",
   "mobile.server.planLimits.readFailed": "Gagal membaca penggunaan",
+  "mobile.server.planLimits.verifyAccount": "Google harus memverifikasi akun ini. Lakukan verifikasi di browser.",
   "mobile.server.planLimits.sameAccount": "Akun sama dengan {name}",
   "mobile.server.planLimits.accountsLeftOut":
     "Orang lain dapat membuka obrolan ini, jadi beberapa akun tidak ditampilkan di sini. “Batas paket” di atas daftar agen menampilkan semua akun yang dapat Anda lihat.",

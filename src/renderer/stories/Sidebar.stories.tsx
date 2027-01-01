@@ -776,7 +776,7 @@ const serverMenu = {
   onViewChange: fn(),
   onSelect: fn(),
   onAdd: fn(),
-  onSetMuted: fn(),
+  onChangeNotifications: fn(),
   onOpenNotificationSettings: fn(),
   onOpenSettings: fn(),
 };

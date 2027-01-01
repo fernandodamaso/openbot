@@ -1,6 +1,7 @@
 import type { TranslatedLocale } from "./locale";
 import type { PartialTranslation } from "./message";
 import { arMobile } from "./messages/ar/mobile";
+import { csMobile } from "./messages/cs/mobile";
 import { deMobile } from "./messages/de/mobile";
 import { type AppMobileMessages, enMobile } from "./messages/en/mobile";
 import { esMobile } from "./messages/es/mobile";
@@ -22,6 +23,7 @@ import { zhHantMobile } from "./messages/zh-Hant/mobile";
 
 const catalogs = {
   ar: arMobile,
+  cs: csMobile,
   de: deMobile,
   es: esMobile,
   en: enMobile,

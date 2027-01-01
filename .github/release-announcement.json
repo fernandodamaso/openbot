@@ -1,10 +1,10 @@
 {
-  "version": "0.98.1",
+  "version": "0.99.0",
   "highlights": [
-    "Update your joined server to 0.98.1. If a workflow must drop new events while a run is open, select \"Skip the new event\" again in its run settings.",
-    "Keep your ChatGPT (Codex) agents working when other agents start at the same time. This was broken in 0.98.0 for agents with a local MCP server.",
-    "Get every event of a workflow handled. An email, webhook or chat message that comes during a run now waits in line.",
-    "Approve the changes that an agent proposes to a workflow with one tap in the chat.",
-    "Use OpenBot in Uzbek, and set the fn key as your talk key on a Mac."
+    "Update your joined server to 0.99.0. If a Claude agent moved from Opus to another model, select Opus again.",
+    "Let a Claude or ChatGPT agent work on another of your computers, also when this computer sleeps. This is experimental.",
+    "Talk with your agents in Fast voice. A quick model answers in a moment while your agent does the work.",
+    "Let agents on a joined server browse through your computer.",
+    "Get shorter, more natural replies from your agents again."
   ]
 }

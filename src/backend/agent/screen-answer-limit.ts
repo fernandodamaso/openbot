@@ -1,6 +1,7 @@
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger } from "@openbot/logging";
 import { Effect, Fiber } from "effect";
+import type { AgentProvider } from "../agent-client";
 import { type AppServerNotification, getRecord, getString } from "../protocol";
 import { type GenerationObserver, MODEL_STARTED_METHOD, ProfileGenerationFailed } from "./profile-generation";
 
@@ -12,14 +13,22 @@ export interface ScreenAnswerLimits {
   readonly stopMs: number;
 }
 
+const SLOW_START_LIMITS_MS = [20_000, 15_000];
+
 const SCREEN_ANSWER_LIMITS: ScreenAnswerLimits = {
   firstOutputMs: [12_000, 15_000],
   nextOutputMs: 45_000,
   stopMs: 250,
 };
 
+export function screenAnswerLimits(provider: AgentProvider): ScreenAnswerLimits {
+  return provider === "antigravity"
+    ? { ...SCREEN_ANSWER_LIMITS, firstOutputMs: SLOW_START_LIMITS_MS }
+    : SCREEN_ANSWER_LIMITS;
+}
+
 interface ScreenAnswerRequest<A, E> {
-  readonly attempt: (observe: GenerationObserver) => Effect.Effect<A, E>;
+  readonly attempt: (observe: GenerationObserver, keepsClient: () => boolean) => Effect.Effect<A, E>;
   readonly observe: GenerationObserver;
   readonly isLost?: (failure: E) => boolean;
   readonly limits?: ScreenAnswerLimits;
@@ -39,7 +48,9 @@ const watchedAttempt = Effect.fn("ScreenAnswer.attempt")(function* <A, E>(
   firstOutputMs: number,
   { nextOutputMs, stopMs }: ScreenAnswerLimits,
 ) {
+  const asked = performance.now();
   let active = true;
+  let keepsClient = false;
   let started = false;
   let written = false;
   let lastMethod: string | null = null;
@@ -51,16 +62,19 @@ const watchedAttempt = Effect.fn("ScreenAnswer.attempt")(function* <A, E>(
       yield* Effect.sleep(left);
     }
   });
-  const work = attempt((notification, prefix) => {
-    if (!active) return;
-    lastMethod = notification.method;
-    if (isModelOutput(notification)) {
-      started = true;
-      changed = performance.now();
-    }
-    if (prefix) written = true;
-    observe(notification, prefix);
-  });
+  const work = attempt(
+    (notification, prefix) => {
+      if (!active) return;
+      lastMethod = notification.method;
+      if (isModelOutput(notification)) {
+        started = true;
+        changed = performance.now();
+      }
+      if (prefix) written = true;
+      observe(notification, prefix);
+    },
+    () => keepsClient,
+  );
   return yield* Effect.uninterruptibleMask((restore) =>
     Effect.gen(function* () {
       const fiber = yield* Effect.forkDetach(work, { startImmediately: true, uninterruptible: false });
@@ -73,7 +87,12 @@ const watchedAttempt = Effect.fn("ScreenAnswer.attempt")(function* <A, E>(
         Effect.catch((lost) => (isLost(lost) ? Effect.succeed({ value: null, lost }) : Effect.fail(lost))),
       );
       const answer = yield* restore(Effect.raceFirst(joined, silence.pipe(Effect.as(null)))).pipe(
-        Effect.onInterrupt(() => stop),
+        Effect.onInterrupt(() =>
+          Effect.suspend(() => {
+            keepsClient = started || performance.now() - asked < firstOutputMs / 2;
+            return stop;
+          }),
+        ),
       );
       if (answer) return { ...answer, started, written, lastMethod };
       yield* stop;

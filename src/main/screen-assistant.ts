@@ -17,7 +17,7 @@ import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { createOpenBotLogger, redactSecrets, toLogValue } from "@openbot/logging";
 import { type CauseCode, classifyFailure } from "@openbot/telemetry";
-import { Cause, Deferred, Effect, Fiber, Result } from "effect";
+import { Cause, Deferred, Effect, Fiber, Option, Result } from "effect";
 import type { Point } from "electron";
 import type {
   GlideApprovalDecision,
@@ -42,7 +42,6 @@ import { editPlaces, editSamples, missingEdits, undrawnEdits } from "./screen-as
 import { consequentialButton } from "./screen-assistant-consequence";
 import {
   type AssistantTarget,
-  DriverRefusal,
   inputFollowsInOrder,
   isBrowserWindow,
   keyboardFollow,
@@ -52,12 +51,13 @@ import {
   promptInTheWay,
   retitledWindow,
   type ScreenAssistantDesktop,
+  StepRefusal,
   sameAssistantWindow,
   TextFieldLeft,
   type WindowRaise,
 } from "./screen-assistant-desktop";
 import { type DrawingItem, EarlyDrawing } from "./screen-assistant-early-drawing";
-import { publicFailure } from "./screen-assistant-failure";
+import { glideFailureReason, publicFailure, UnreadableAnswer } from "./screen-assistant-failure";
 import { changedShare, type ScreenTiles, sameRegion, screenTiles, visualCheck } from "./screen-assistant-frames";
 import type { ScreenInkProgress } from "./screen-assistant-ink-stream";
 import { type LocalStep, localCommand, navigationKey, scrollAction } from "./screen-assistant-local";
@@ -87,6 +87,7 @@ import {
   voiceFiller,
   windowRegion,
 } from "./screen-assistant-plan";
+import { DriverRefusal } from "./screen-assistant-refusal";
 import {
   DEFAULT_REPLY_STYLE,
   type PlacedPlan,
@@ -127,7 +128,7 @@ export interface ScreenAssistantOptions {
     Partial<
       Pick<
         ScreenAssistantDesktop,
-        "browserContext" | "readBrowserPage" | "takeAppOnOtherDisplay" | "openApps" | "visibleUncovered"
+        "browserContext" | "readBrowserPage" | "takeAppOnOtherDisplay" | "openApps" | "visibleUncovered" | "isProtected"
       >
     >;
   translate: AppTranslate;
@@ -178,6 +179,7 @@ interface PendingInk {
 interface SentInput {
   target: AssistantTarget;
   tiles: ScreenTiles;
+  waited?: boolean;
 }
 
 interface GlideDrawing {
@@ -251,14 +253,21 @@ const CORRECTION = /^(?:actually|instead|correction|scratch that|no,|wait,|stop,
 const MAX_STEPS = 48;
 const EDITOR_LETTER_WIDTH = 10;
 const WINDOW_RECOVERIES = 2;
+const MAX_RECOVERIES = 6;
 const WINDOW_CHANGED =
   "The screen or the front window changed before Glide finished the last step. Some input of that step may have been sent. Inspect this fresh picture and continue the request. If the right window is not in front, focus its app yourself.";
 const INPUT_REFUSED =
   "The computer did not accept the last step before sending input, so nothing reached the app. Inspect this fresh picture and continue the request with another safe method.";
+const CLICK_SENT =
+  "Glide sent the click of the last step, and then another window came to the front. The click probably worked. Inputs of that step before the click were sent, and inputs after it were not. Inspect this fresh picture and continue the request. Do not repeat the click when its result shows.";
 const INPUT_PARTIAL =
   "The computer stopped mid-step after earlier inputs may have reached the app. Inspect this fresh picture before repeating any action.";
 const INPUT_PARTIAL_TYPED =
   "The computer stopped mid-step while typing. Some text may already be in the field. Inspect this fresh picture and do not re-type text that already appears.";
+const TYPED_BEFORE = "Some text may already be in the field; do not re-type text that already appears.";
+const STEP_REFUSED = "Glide sent no input.";
+const APPROVAL_NOT_POSSIBLE =
+  "Glide sent no input, because an approval needs one final action in a visible window. In one short sentence, tell the user what is ready and ask them to do the final step or to open the right window. No more inputs.";
 const STEP_TITLE = 56;
 const WINDOW_FOCUS_MS = 700;
 const MIXED_APPROVAL =
@@ -276,6 +285,11 @@ const DRAWING_STOPPED =
   "Glide drew only a part of the drawing. In one short sentence, say what is drawn now and ask the user if you should draw the rest. No more inputs.";
 const DRAWING_REPAIRS = 1;
 const EFFECT_WAITS_MS = [0, 150, 250, 300];
+const NO_EFFECT_AFTER_MS = 2 * EFFECT_WAITS_MS.reduce((sum, wait) => sum + wait, 0);
+const SETTLE_POLL_MS = 90;
+const SETTLED_MS = 350;
+const SETTLED_SHARE = 0.08;
+const WHOLE_SCREEN = { x: 0, y: 0, x2: 1000, y2: 1000 };
 const RESULT_WAITS_MS = [0, 40, 80, 160, 240, 480];
 const UNDO_SETTLE_MS = 60;
 const BUTTON_WAITS_MS = [0, 150, 250];
@@ -517,6 +531,8 @@ export class ScreenAssistant {
   #metrics: RequestMetrics | null = null;
   #lastActionEndedAt: number | null = null;
   #sentTyped = false;
+  #sentEarlier: "input" | "typed" | null = null;
+  #progressed = false;
   #lockedApp: { pid: number; appName: string } | null = null;
   #sourceBeforeUpdate: "voice" | "typed" | null = null;
   #revision = 0;
@@ -863,7 +879,7 @@ export class ScreenAssistant {
     };
   }
 
-  #finishMetrics(outcome: GlideRequestOutcome, causeCode: CauseCode | null = null): void {
+  #finishMetrics(outcome: GlideRequestOutcome, failure?: { readonly cause: unknown }): void {
     const metrics = this.#metrics;
     if (!metrics) return;
     this.#metrics = null;
@@ -877,7 +893,11 @@ export class ScreenAssistant {
       model: metrics.model,
       handling: metrics.handling,
       outcome: finalOutcome,
-      causeCode: finalOutcome === "failed" ? (metrics.causeCode ?? causeCode ?? "unknown") : null,
+      causeCode:
+        finalOutcome === "failed"
+          ? (metrics.causeCode ?? (failure ? classifyFailure(failure.cause) : "unknown"))
+          : null,
+      failureReason: finalOutcome === "failed" && failure ? glideFailureReason(failure) : null,
       durationMs: Math.max(0, Math.round(performance.now() - metrics.startedAt)),
       firstModelMs: metrics.firstModelMs,
       stepCount: metrics.stepCount,
@@ -1126,41 +1146,60 @@ export class ScreenAssistant {
     return changedShare(tiles, screenTiles(frame, tiles.fullRes), windowPixels(surface, target, GRID), hidden);
   }
 
-  #recovered(task: Effect.Effect<void, Error>, verify = false, left = WINDOW_RECOVERIES): Effect.Effect<void, Error> {
+  #recovered(
+    task: Effect.Effect<void, Error>,
+    verify = false,
+    left = WINDOW_RECOVERIES,
+    advised = false,
+    total = MAX_RECOVERIES,
+  ): Effect.Effect<void, Error> {
     return task.pipe(
       Effect.catch((error) => {
-        const refused = error instanceof DriverRefusal;
+        const refusal = error instanceof DriverRefusal ? error : null;
+        const stepAdvice = error instanceof StepRefusal && !advised && !verify ? error.advice : null;
+        const attempts = Math.min(this.#progressed ? WINDOW_RECOVERIES : left, total);
         if (
-          left <= 0 ||
-          !(refused || error.message === sourceText("error.computerUse.changed")) ||
+          attempts <= 0 ||
+          !(refusal || stepAdvice || error.message === sourceText("error.computerUse.changed")) ||
           this.#pending ||
           !this.#options.sharing() ||
           this.#options.desktop.stopped()
         )
           return Effect.fail(error);
         logger.info("Glide looks again after an interrupted step.", {
-          left,
-          refused,
+          left: attempts,
+          refused: refusal?.input ?? null,
+          advised: stepAdvice !== null,
           sentInputs: this.#sentInputs,
           sentTyped: this.#sentTyped,
         });
         if (this.#metrics) this.#metrics.recoveryCount++;
+        this.#progressed = false;
         this.#target = null;
         this.#previewAt(null);
-        const partialSent = this.#sentInputs > 0 || this.#sentTyped;
-        const detail = refused
-          ? partialSent
-            ? this.#sentTyped
-              ? INPUT_PARTIAL_TYPED
-              : INPUT_PARTIAL
-            : INPUT_REFUSED
-          : partialSent && this.#sentTyped
-            ? `${WINDOW_CHANGED} Some text may already be in the field; do not re-type text that already appears.`
-            : WINDOW_CHANGED;
-        this.#result = `${detail}${this.#undrawn}`;
-        return this.#recovered(this.#loop(this.#updates || null, verify), verify, left - 1);
+        this.#result = `${this.#interrupted(refusal, stepAdvice)}${this.#undrawn}`;
+        return this.#recovered(
+          this.#loop(this.#updates || null, verify),
+          verify,
+          attempts - 1,
+          advised || stepAdvice !== null,
+          total - 1,
+        );
       }),
     );
+  }
+
+  #interrupted(refusal: DriverRefusal | null, stepAdvice: string | null): string {
+    const typed = this.#sentTyped || this.#sentEarlier === "typed";
+    if (refusal?.input === "sent") return typed ? `${CLICK_SENT} ${TYPED_BEFORE}` : CLICK_SENT;
+    const partial = typed
+      ? INPUT_PARTIAL_TYPED
+      : this.#sentInputs > 0 || this.#sentEarlier || refusal?.input === "possible"
+        ? INPUT_PARTIAL
+        : null;
+    if (stepAdvice) return `${partial ?? STEP_REFUSED} ${stepAdvice}`;
+    if (refusal) return `${partial ?? INPUT_REFUSED}${refusal.advice ? ` ${refusal.advice}` : ""}`;
+    return typed ? `${WINDOW_CHANGED} ${TYPED_BEFORE}` : WINDOW_CHANGED;
   }
 
   #resetTaskState(): void {
@@ -1170,6 +1209,8 @@ export class ScreenAssistant {
     this.#undrawn = "";
     this.#sentInputs = 0;
     this.#sentTyped = false;
+    this.#sentEarlier = null;
+    this.#progressed = false;
     this.#raise = { used: false };
   }
 
@@ -1192,10 +1233,9 @@ export class ScreenAssistant {
             logger.warn("A Glide task failed.", toLogValue(Cause.squash(cause)));
             const { message } = Result.isSuccess(failure) ? publicFailure({ cause: failure.success }) : failed();
             this.#queue.length = 0;
-            this.#finishMetrics(
-              "failed",
-              classifyFailure(Result.isSuccess(failure) ? failure.success : Cause.squash(cause)),
-            );
+            this.#finishMetrics("failed", {
+              cause: Result.isSuccess(failure) ? failure.success : Cause.squash(cause),
+            });
             if (message === sourceText("error.computerUse.noAnswer"))
               this.#localOverlay({ mode: "done", reply: this.#options.translate("error.computerUse.noAnswer") });
             else this.#show({ error: message });
@@ -1505,13 +1545,47 @@ export class ScreenAssistant {
     return false;
   });
 
-  readonly #withoutEffect = Effect.fn("ScreenAssistant.withoutEffect")(function* (
+  readonly #settle = Effect.fn("ScreenAssistant.settle")(function* (
     this: ScreenAssistant,
     { target, tiles }: SentInput,
+    waitMs: number,
   ) {
     const { desktop, sharing, surface } = this.#options;
     const region = windowPixels(surface, target, GRID);
-    for (const wait of EFFECT_WAITS_MS) {
+    const started = performance.now();
+    let last = tiles;
+    let stableFrom = started;
+    let changed = false;
+    for (;;) {
+      const rest = started + waitMs - performance.now();
+      if (rest <= 0) break;
+      yield* Effect.sleep(Math.min(SETTLE_POLL_MS, rest));
+      if (!sharing() || desktop.stopped()) return false;
+      const frame = yield* this.#withFrame((image) => screenTiles(image, tiles.fullRes), tiles.fullRes).pipe(
+        Effect.option,
+      );
+      if (Option.isNone(frame)) continue;
+      const now = frame.value;
+      const at = performance.now();
+      if (!sameRegion(last, now, WHOLE_SCREEN)) stableFrom = at;
+      last = now;
+      changed ||= !sameRegion(tiles, now, region);
+      if (
+        at - stableFrom >= SETTLED_MS &&
+        Math.max(changedShare(tiles, now, region, []), changedShare(tiles, now, WHOLE_SCREEN, [])) >= SETTLED_SHARE
+      )
+        break;
+    }
+    return !changed && performance.now() - started >= NO_EFFECT_AFTER_MS;
+  });
+
+  readonly #withoutEffect = Effect.fn("ScreenAssistant.withoutEffect")(function* (
+    this: ScreenAssistant,
+    { target, tiles, waited }: SentInput,
+  ) {
+    const { desktop, sharing, surface } = this.#options;
+    const region = windowPixels(surface, target, GRID);
+    for (const wait of waited ? [0] : EFFECT_WAITS_MS) {
       if (wait) yield* Effect.sleep(wait);
       if (!sharing() || desktop.stopped()) return false;
       const front = yield* desktop.front();
@@ -1734,6 +1808,7 @@ export class ScreenAssistant {
     for (let step = 0; step < MAX_STEPS; step++) {
       this.#sentInputs = 0;
       this.#sentTyped = false;
+      this.#sentEarlier = null;
       if (desktop.stopped()) return yield* Effect.fail(stoppedByUser());
       const began = performance.now();
       if (sent && !verify) {
@@ -1828,6 +1903,7 @@ export class ScreenAssistant {
         memory: this.#memory,
         result: verify ? `${this.#result} Report the visible result only. Do not retry or continue.` : this.#result,
         front: target?.appName ?? null,
+        ...(control && target && desktop.isProtected?.(target) ? { frontProtected: true } : {}),
         ...(openApps.length ? { apps: openApps } : {}),
         ...(browserInfo ? { browser: browserInfo } : {}),
         control,
@@ -1996,7 +2072,7 @@ export class ScreenAssistant {
       }
       if (update && plan?.update === "ignored" && plan.actions && drawingOnly(this.#request)) plan = { mode: "ignore" };
       if (!plan || (drawings && plan.actions) || (plan.mode === "ignore" && this.#source !== "voice")) {
-        if (unreadable) return yield* Effect.fail(failed());
+        if (unreadable) return yield* Effect.fail(new UnreadableAnswer(failed().message));
         unreadable = true;
         logger.info("Glide asks again after an unreadable answer.", { step });
         this.#show({});
@@ -2196,7 +2272,13 @@ export class ScreenAssistant {
           lookAgain(MIXED_APPROVAL);
           continue;
         }
-        if (!target || !plan.summary || plan.actions?.length !== 1) return yield* Effect.fail(failed());
+        if (!target || !plan.summary || plan.actions?.length !== 1) {
+          logger.info("Glide cannot ask for the approval of a step.", { step, window: target !== null });
+          lookAgain(APPROVAL_NOT_POSSIBLE);
+          this.#queue.length = 0;
+          verify = true;
+          continue;
+        }
         const text = approvalText(plan.summary, named ?? approvedSubject(plan.actions[0]));
         this.#pendingRequest = null;
         this.#hidePointer();
@@ -2252,6 +2334,12 @@ export class ScreenAssistant {
           tiles,
         };
       }
+      const waitMs = Math.max(plan.actions ? 60 : 350, plan.nextMs ?? 250);
+      const settles =
+        plan.mode === "continue" && waitMs > SETTLED_MS && !!target && !!tiles && !!plan.actions?.some(changesWindow);
+      const before = settles
+        ? yield* this.#withFrame((frame) => screenTiles(frame, tiles?.fullRes), tiles?.fullRes).pipe(Effect.option)
+        : Option.none();
       const executedAt = performance.now();
       const range = started ? { from: started.sent, to: planned.length } : undefined;
       const outcome =
@@ -2301,6 +2389,7 @@ export class ScreenAssistant {
         continue;
       }
       if (!outcome.success) return;
+      if (plan.actions?.some((action) => action.kind !== "wait")) this.#progressed = true;
       const movedApp = this.#followFocusedDisplay();
       if (movedApp?.display) {
         checkWindow = false;
@@ -2391,9 +2480,15 @@ export class ScreenAssistant {
       this.#result = `${result}${this.#undrawn}`;
       if (verify || plan.mode !== "continue") return;
       if (!screen) return yield* Effect.fail(new Error(sourceText("error.computerUse.enable")));
-      if (plan.actions?.some(changesWindow) && target && tiles && !check) sent = { target, tiles };
+      const input =
+        plan.actions?.some(changesWindow) && target && tiles
+          ? { target, tiles: Option.getOrElse(before, () => tiles) }
+          : null;
       this.#steer = "update";
-      yield* Effect.sleep(Math.max(plan.actions ? 60 : 350, plan.nextMs ?? 250));
+      let waited = false;
+      if (input && Option.isSome(before)) waited = yield* this.#settle(input, waitMs);
+      else yield* Effect.sleep(waitMs);
+      if (input && !check) sent = { ...input, waited };
     }
     return yield* Effect.fail(new Error(sourceText("error.computerUse.limit")));
   });
@@ -2423,8 +2518,12 @@ export class ScreenAssistant {
     const from = range?.from ?? 0;
     const to = range?.to ?? actions.length;
     const batch = actions.slice(from, to);
+    if (from === 0) {
+      if (this.#sentTyped) this.#sentEarlier = "typed";
+      else if (this.#sentInputs > 0) this.#sentEarlier ??= "input";
+      this.#sentTyped = false;
+    }
     this.#sentInputs = from;
-    if (from === 0) this.#sentTyped = false;
     const usesPointer = (action: AssistantAction) =>
       action.kind === "click" || action.kind === "scroll" || action.kind === "drag";
     let prepared: PreparedClick | undefined;
@@ -2487,8 +2586,10 @@ export class ScreenAssistant {
       });
       const outcome = yield* Effect.result(performed);
       if (Result.isFailure(outcome)) {
-        if (!(outcome.failure instanceof TextFieldLeft) || ++restarts > MAX_LABEL_RESTARTS)
+        if (!(outcome.failure instanceof TextFieldLeft) || ++restarts > MAX_LABEL_RESTARTS) {
+          this.#countRefused(outcome.failure, actions, index);
           return yield* Effect.fail(outcome.failure);
+        }
         yield* desktop.returnToWindow(this.#front(true), target, this.#raise);
         logger.info("Glide starts a label again after its window came back.");
         keyTarget = target;
@@ -2511,6 +2612,12 @@ export class ScreenAssistant {
     if (actions.some((action) => action.kind === "launch" || action.kind === "focus")) this.#target = null;
     return true;
   });
+
+  #countRefused(failure: Error, actions: readonly AssistantAction[], index: number): void {
+    const input = failure instanceof DriverRefusal ? failure.input : failure instanceof StepRefusal ? "none" : null;
+    if (input === "sent") this.#sentInputs = index + 1;
+    if (input === "none") this.#sentTyped = actions.slice(0, index).some((action) => action.kind === "type");
+  }
 
   stop(): Effect.Effect<void> {
     this.#finishMetrics("stopped");

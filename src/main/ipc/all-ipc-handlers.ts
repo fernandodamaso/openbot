@@ -57,6 +57,7 @@ export { routineFeedIpcHandlers } from "./routine-feed-handlers";
 export { routineIpcHandlers } from "./routine-handlers";
 export { routineModelIpcHandlers } from "./routine-model-handlers";
 export { routineResultIpcHandlers } from "./routine-result-handlers";
+export { runnerIpcHandlers } from "./runner-handlers";
 export { screenAskIpcHandlers } from "./screen-ask-handlers";
 export { selectionSpeechIpcHandlers } from "./selection-speech-handlers";
 export { sharedTableIpcHandlers } from "./shared-table-handlers";

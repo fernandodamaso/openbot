@@ -36,7 +36,7 @@ export interface ServerLinksProps {
   onLinkAll: (on: boolean) => void;
 }
 
-type Point = { x: number; y: number };
+export type Point = { x: number; y: number };
 type Density = "roomy" | "ring" | "hub" | "orbits";
 type Layout = { width: number; height: number; points: Point[]; density: Density; node: number };
 type Pair = { a: ServerLinkNode; b: ServerLinkNode; from: Point; to: Point; key: string };
@@ -47,7 +47,7 @@ function pairKey(first: string, second: string) {
   return [first, second].sort().join("|");
 }
 
-function ellipse(center: Point, rx: number, ry: number, count: number, offset: number): Point[] {
+export function ellipse(center: Point, rx: number, ry: number, count: number, offset: number): Point[] {
   return Array.from({ length: count }, (_, index) => {
     const angle = -Math.PI / 2 + offset + (index / count) * Math.PI * 2;
     return { x: center.x + Math.cos(angle) * rx, y: center.y + Math.sin(angle) * ry };
@@ -131,7 +131,7 @@ function color(server: ServerLinkNode) {
 const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-function Thread(props: {
+export function Thread(props: {
   pair: Pair;
   state: ServerLinkState;
   hovered: boolean;

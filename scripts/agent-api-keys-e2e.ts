@@ -12,8 +12,8 @@ import { Effect } from "effect";
 
 import {
   questionPromptMessageId,
-  questionWaitOf,
   reduceThreadWaits,
+  requestWaitOf,
 } from "../apps/mobile/src/features/workspace/model/thread-waits";
 import { buildAttentionQueue } from "../src/backend/agent/attention-queue";
 import { AttentionRegistry, type PromptResponder } from "../src/backend/agent/attention-registry";
@@ -502,6 +502,53 @@ try {
       await assert.rejects(stat(join(vaultFolder, "agent-3")));
     },
   );
+
+  await step("a key for chosen agents reaches each of them before they list their keys (#46826)", async () => {
+    const keyRoot = join(root, "chosen-api-keys");
+    const vault = await openVault("chosen");
+    const keys = new AgentApiKeys(keyRoot, vault.items);
+    let agentIds = ["agent-1", "agent-2", "agent-3"];
+    const folderOf = (agentId: string) => join(keyRoot, ".vault", agentId);
+    const fileOf = (agentId: string) => join(folderOf(agentId), "SERVICE_TOKEN");
+    const save = async (agents: string[] | null, key = VAULT_KEY) => {
+      const id = vault.state().items.find((item) => item.kind === "apiKey" && item.name === "SERVICE_TOKEN")?.id;
+      await Effect.runPromise(
+        vault.save({ kind: "apiKey", id: id ?? null, name: "SERVICE_TOKEN", notes: "", key, agents }),
+      );
+      await Effect.runPromise(keys.syncVault(agentIds));
+    };
+    await save(null);
+    await assert.rejects(stat(join(keyRoot, ".vault")), "a key for all agents made a key folder");
+    await save(["agent-1", "agent-2", "agent-gone"]);
+    for (const agentId of ["agent-1", "agent-2"]) {
+      assert.equal(await readFile(fileOf(agentId), "utf8"), VAULT_KEY);
+      if (process.platform !== "win32") assert.equal((await stat(fileOf(agentId))).mode & 0o777, 0o600);
+    }
+    await assert.rejects(stat(folderOf("agent-3")), "an agent that is not chosen has a key folder");
+    await assert.rejects(stat(folderOf("agent-gone")), "a deleted agent has a key folder");
+    await assert.rejects(stat(join(keyRoot, ".vault", "SERVICE_TOKEN")), "a chosen key is on the shared path");
+    await save(["agent-2", "agent-3"], NEW_VAULT_KEY);
+    await assert.rejects(stat(fileOf("agent-1")), "an agent that is no longer chosen keeps the key");
+    for (const agentId of ["agent-2", "agent-3"]) assert.equal(await readFile(fileOf(agentId), "utf8"), NEW_VAULT_KEY);
+
+    await rm(join(keyRoot, ".vault"), { recursive: true });
+    await mkdir(join(keyRoot, ".vault"));
+    await writeFile(folderOf("agent-2"), "a file blocks this key folder");
+    await Effect.runPromise(new AgentApiKeys(keyRoot, vault.items).syncVault(agentIds));
+    assert.equal(await readFile(fileOf("agent-3"), "utf8"), NEW_VAULT_KEY, "one failed agent stopped the others");
+    await rm(folderOf("agent-2"));
+
+    await Effect.runPromise(keys.removeAgent("agent-3"));
+    await Effect.runPromise(keys.syncVault(agentIds));
+    await assert.rejects(stat(folderOf("agent-3")), "a key folder came back while the agent was being deleted");
+    await Effect.runPromise(keys.keepAgent("agent-3"));
+    assert.equal(await readFile(fileOf("agent-3"), "utf8"), NEW_VAULT_KEY, "an agent that stays got no key file");
+    await Effect.runPromise(keys.removeAgent("agent-3"));
+    agentIds = ["agent-1", "agent-2"];
+    await Effect.runPromise(new AgentApiKeys(keyRoot, vault.items).syncVault(agentIds));
+    await assert.rejects(stat(folderOf("agent-3")), "a key folder of a deleted agent came back at start");
+    assert.equal(await readFile(fileOf("agent-2"), "utf8"), NEW_VAULT_KEY);
+  });
 
   await step("where the system refuses a link, a copy of the Vault key stays at the old path (#10240)", async () => {
     const keyRoot = join(root, "copied-api-keys");
@@ -1288,7 +1335,7 @@ try {
     const [waitingItem] = needsYou();
     const asked = events.findLast((event) => event.type === "prompt");
     assert.ok(waitingItem && asked, "the open form is not in the Needs you list");
-    const wait = questionWaitOf(
+    const wait = requestWaitOf(
       reduceThreadWaits([], asked, () => false),
       waitingItem.id,
     );

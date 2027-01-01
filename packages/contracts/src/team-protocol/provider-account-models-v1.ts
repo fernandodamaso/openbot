@@ -33,10 +33,13 @@ export const PROVIDER_ACCOUNT_MODELS_CODECS: ReadonlyMap<string, OptionalRouteCo
           fields({
             provider: string(PROVIDER_LIMIT),
             accounts: list(
-              fields({
-                accountId: providerAccountId,
-                models: list(providerAccountModelWire, PROVIDER_ACCOUNT_MODELS_LIMIT),
-              }),
+              fields(
+                {
+                  accountId: providerAccountId,
+                  models: list(providerAccountModelWire, PROVIDER_ACCOUNT_MODELS_LIMIT),
+                },
+                { missingModels: list(string(160), PROVIDER_ACCOUNT_MODELS_LIMIT) },
+              ),
               ACCOUNTS_PER_PROVIDER,
             ),
           }),

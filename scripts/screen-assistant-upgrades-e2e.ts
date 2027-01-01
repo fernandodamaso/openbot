@@ -9,15 +9,16 @@ import {
   parseScreenAssistantStep,
   SCREEN_ASSISTANT_PROVIDERS,
   SCREEN_ASSISTANT_REPLY_LIMIT,
+  type ScreenAssistantPreparation,
 } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import type { AppTranslate } from "@openbot/i18n";
 import { sourceText } from "@openbot/i18n/source";
 import { redactSecrets } from "@openbot/logging";
-import { Effect } from "effect";
+import { Effect, Fiber } from "effect";
 import { ProfileClients } from "../src/backend/agent/profile-clients";
 import { ProfileGenerationFailed } from "../src/backend/agent/profile-generation";
 import { formattedScreenAnswer } from "../src/backend/agent/screen-answer-format";
-import { answerWithinLimit } from "../src/backend/agent/screen-answer-limit";
+import { answerWithinLimit, screenAnswerLimits } from "../src/backend/agent/screen-answer-limit";
 import { ScreenAssistantController } from "../src/backend/agent/screen-assistant-controller";
 import { redactScreenAnswer, screenInkObserver, screenInkSnapshot } from "../src/backend/agent/screen-assistant-ink";
 import { automaticScreenModel, screenAssistantModel } from "../src/backend/agent/screen-assistant-model";
@@ -87,6 +88,7 @@ class FakeScreenClient extends EventEmitter<FakeClientEvents> implements AgentCl
   running = false;
   threads = 0;
   readonly releasedThreads: string[] = [];
+  readonly interruptedThreads: string[] = [];
   readonly turns: Array<{ threadId: string; text: string; tier: string | null }> = [];
 
   constructor(provider: GlideProvider, script = new ProviderScript()) {
@@ -126,6 +128,7 @@ class FakeScreenClient extends EventEmitter<FakeClientEvents> implements AgentCl
       this.threads += 1;
       return { thread: { id: `${this.provider}-${this.threads}` } };
     }
+    if (method === "turn/interrupt") this.interruptedThreads.push(getString(params, "threadId") ?? "");
     if (method !== "turn/start") return {};
     const threadId = getString(params, "threadId") ?? "";
     const input = isRecord(params) && Array.isArray(params.input) ? params.input : [];
@@ -1015,6 +1018,15 @@ async function checkWarmThreads() {
   const fast = screenAssistantModel({ provider: "codex", model: terra.id }, [terra], { fastMode: true });
   const standard = screenAssistantModel({ provider: "codex", model: terra.id }, [terra], { fastMode: false });
   assert.ok(fast && standard);
+  const sol = { ...glideModel("codex", "gpt-6.2-sol", "priority"), ultrafastServiceTier: "ultrafast" };
+  const tier = (model: AgentModelOption, choice: ScreenAssistantPreparation) =>
+    screenAssistantModel({ provider: "codex", model: model.id }, [model], choice)?.fastServiceTier;
+  const ultrafast = { fastMode: true, ultrafast: true };
+  assert.equal(tier(sol, { ...ultrafast, model: sol.id }), "ultrafast");
+  assert.equal(tier(sol, { fastMode: true, model: sol.id }), "priority");
+  assert.equal(tier(sol, { ...ultrafast, fastMode: false, model: sol.id }), undefined);
+  assert.equal(tier(sol, ultrafast), "priority");
+  assert.equal(tier(terra, { ...ultrafast, model: terra.id }), "priority");
 
   const script = new ProviderScript();
   const clients: FakeScreenClient[] = [];
@@ -1123,6 +1135,82 @@ async function checkAnswerLimits() {
   assert.deepEqual(await limited([lost, lost]), { asked: 2, lost: true, text, restMs: 60_000, otherProvider: true });
 }
 
+async function checkInterruptedRequests() {
+  const interrupted = async (provider: GlideProvider, model: AgentModelOption, keeps: boolean) => {
+    const script = new ProviderScript();
+    script.outcomes[provider] = ["answer", "silent"];
+    const owner = new FakeScreenClient(provider, script);
+    const created: FakeScreenClient[] = [];
+    const warm = new WarmGenerations({
+      ownerFor: () => owner,
+      createClient: () => {
+        const client = new FakeScreenClient(provider, script);
+        created.push(client);
+        return client;
+      },
+      profileClients: new ProfileClients(),
+    });
+    const ask = (taskId: string) =>
+      warm.generateWith(provider, model, `Rules${GLIDE_STATE_MARKER}{}`, {
+        keepsClient: () => keeps,
+        mode: "screen",
+        taskId,
+      });
+    try {
+      await Effect.runPromise(ask("task-1"));
+      const silent = new Promise<void>((resolve) => (script.silent = resolve));
+      const running = Effect.runFork(ask("task-2"));
+      await silent;
+      await Effect.runPromise(Fiber.interrupt(running));
+      await Effect.runPromise(ask("task-3"));
+      const [client] = created;
+      assert.ok(client);
+      return { client, processes: created.length, stopped: client.turns[1]?.threadId ?? "" };
+    } finally {
+      await Effect.runPromise(warm.dispose());
+    }
+  };
+  for (const [provider, model] of [
+    ["claude", sonnet],
+    ["codex", terra],
+    ["antigravity", gemini],
+  ] as const) {
+    const kept = await interrupted(provider, model, true);
+    assert.equal(kept.processes, 1, provider);
+    assert.equal(kept.client.turns.length, 3, provider);
+    assert.notEqual(kept.client.turns[2]?.threadId, kept.stopped, provider);
+    assert.equal(kept.client.releasedThreads.filter((thread) => thread === kept.stopped).length, 1, provider);
+    assert.deepEqual(kept.client.interruptedThreads, provider === "claude" ? [] : [kept.stopped], provider);
+    assert.equal((await interrupted(provider, model, false)).processes, 2, provider);
+  }
+
+  const decisions = async (firstOutputMs: number, started: boolean, waitMs: number) => {
+    let keeps = () => false;
+    const stopped: boolean[] = [];
+    const limits = { firstOutputMs: [firstOutputMs], nextOutputMs: 10_000, stopMs: 20 };
+    const running = Effect.runFork(
+      answerWithinLimit({
+        attempt: (observe, keepsClient) => {
+          keeps = keepsClient;
+          if (started) observe({ method: "item/started", params: { item: { type: "agentMessage" } } });
+          return Effect.never.pipe(Effect.onInterrupt(() => Effect.sync(() => stopped.push(keeps()))));
+        },
+        observe: () => undefined,
+        limits,
+      }).pipe(Effect.ignore),
+    );
+    await Effect.runPromise(Effect.sleep(waitMs));
+    await Effect.runPromise(Fiber.interrupt(running));
+    return stopped;
+  };
+  assert.deepEqual(await decisions(10_000, false, 20), [true]);
+  assert.deepEqual(await decisions(20, false, 100), [false]);
+  assert.deepEqual(await decisions(200, true, 150), [true]);
+  assert.deepEqual(await decisions(200, false, 150), [false]);
+  assert.deepEqual(screenAnswerLimits("antigravity").firstOutputMs, [20_000, 15_000]);
+  assert.deepEqual(screenAnswerLimits("claude").firstOutputMs, [12_000, 15_000]);
+}
+
 async function withGlide(
   test: (script: ProviderScript, ask: (model?: string) => Promise<[string, GlideProvider[]]>) => Promise<void>,
 ) {
@@ -1212,7 +1300,14 @@ async function checkProviderFailover() {
 }
 
 const passed: string[] = [];
-const checks = [runChecks, checkDrawingStream, checkWarmThreads, checkAnswerLimits, checkProviderFailover];
+const checks = [
+  runChecks,
+  checkDrawingStream,
+  checkWarmThreads,
+  checkAnswerLimits,
+  checkInterruptedRequests,
+  checkProviderFailover,
+];
 try {
   for (const check of checks) {
     await check();

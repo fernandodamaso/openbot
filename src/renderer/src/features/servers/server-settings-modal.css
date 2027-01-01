@@ -738,3 +738,81 @@
 .server-license-user-dialog .ui-confirm-dialog-actions {
   flex-wrap: wrap;
 }
+
+.server-sharing-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 112px;
+  gap: var(--openbot-space-3);
+}
+
+.server-sharing-hosts {
+  display: grid;
+  gap: var(--openbot-space-1);
+}
+
+.server-sharing-host-list {
+  max-height: 168px;
+  margin: 0;
+  overflow-y: auto;
+  padding: 0;
+  list-style: none;
+}
+
+.server-sharing-host-list .ui-button {
+  justify-content: flex-start;
+  gap: var(--openbot-space-2);
+}
+
+.server-sharing-host-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  color: var(--openbot-text-primary);
+  text-overflow: ellipsis;
+}
+
+.server-sharing-detail {
+  overflow-wrap: anywhere;
+}
+
+.server-sharing-icon {
+  --runner-icon-size: 24px;
+}
+
+.ssh-address-field {
+  position: relative;
+}
+
+.ssh-address-field .ui-input {
+  padding-inline-end: var(--openbot-space-8);
+}
+
+.ssh-address-toggle {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: var(--openbot-space-1);
+  translate: 0 -50%;
+}
+
+.ssh-address-list .ui-select-item {
+  justify-content: flex-start;
+  gap: var(--openbot-space-2);
+}
+
+.ssh-address-list .ui-select-item:is(:hover, [data-active]) {
+  background: var(--openbot-hover);
+}
+
+.ssh-address-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ssh-address-detail {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--openbot-text-muted);
+  text-overflow: ellipsis;
+}

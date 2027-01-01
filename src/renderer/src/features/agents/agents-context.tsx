@@ -17,6 +17,7 @@ import { DEFAULT_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/defau
 import { PROVIDER_ACCOUNT_POOL_MODELS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-account-pool-models-v1";
 import { PROVIDER_ACCOUNTS_EVENTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-events-v1";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
+import { sharedAvatarStyle } from "@openbot/ui/bloub-avatar";
 import type { AgentProfile } from "@openbot/ui/data";
 import type { CreationPreference, DevelopmentCreation } from "@openbot/ui/features/agents/agent-creation-model";
 import { toAgentProfile } from "@openbot/ui/features/agents/agent-profile";
@@ -65,9 +66,13 @@ const Agents = createSimpleContext({
     let savedAgentId = chatWindowAgentId ?? readAgentSelection(AGENT_SELECTION_STORAGE_KEY)[selectionServerId] ?? "";
     const [activeAgentId, updateActiveAgentId] = createSignal("");
     const [agentChatOpenRevision, setAgentChatOpenRevision] = createSignal(0);
+    const agentListStyle = createMemo(() => sharedAvatarStyle(agentList()));
     const [agentSetupOpen, setAgentSetupOpen] = createSignal(false);
+    const agentSetupPage = createMemo(
+      (open?: boolean) => agentSetupOpen() && (open === true || agentList().length === 0),
+    );
     const [setupDraft, setAgentSetupDraft] = createSignal<FirstAgentDraft>();
-    const agentSetupDraft = createMemo(() => setupDraft() ?? createFirstAgentDraft());
+    const agentSetupDraft = createMemo(() => setupDraft() ?? createFirstAgentDraft(agentListStyle()));
     const [agentSetupModelTouched, setAgentSetupModelTouched] = createSignal(false);
     const [agentSetupError, setAgentSetupError] = createSignal<string | null>(null);
     const [creatingAgent, setCreatingAgent] = createSignal(false);
@@ -259,7 +264,7 @@ const Agents = createSimpleContext({
     }
 
     function resetAgentSetupDraft(): void {
-      setAgentSetupDraft(createFirstAgentDraft());
+      setAgentSetupDraft(createFirstAgentDraft(agentListStyle()));
       setAgentSetupModelTouched(false);
     }
 
@@ -269,7 +274,7 @@ const Agents = createSimpleContext({
       setDirectTyping(false);
       resetAgentSetupDraft();
       setAgentSetupError(null);
-      openedAgentChatId = null;
+      if (agentList().length === 0) openedAgentChatId = null;
       setAgentSetupOpen(true);
     }
 
@@ -383,6 +388,7 @@ const Agents = createSimpleContext({
       setUiErrors,
       appendUiError,
       agentSetupOpen,
+      agentSetupPage,
       serverOnboardingOpen,
       creationPreference,
       setServerSetupChoice,

@@ -1,7 +1,9 @@
 import { BloubBot, type ExpressionId, POSES } from "@norbert_bodziony/bloub";
+import { GlowBot } from "@norbert_bodziony/bloub/glow";
 import { PlushBot, type PlushState, type PlushTransition } from "@norbert_bodziony/bloub/plush";
 import { plushAvatarExpression } from "@openbot/brand/bloub-avatar";
 import { type AvatarMood, avatarMoodPresentation, type ShapeSafeStateId } from "@openbot/brand/bloub-avatar-motion";
+import { glowEyeScale } from "@openbot/brand/glow-picture";
 import type { AvatarFrame, AvatarStateSlot } from "@openbot/contracts/avatar-images";
 import type { AgentStepActivity, AvatarColor, AvatarHue } from "@openbot/contracts/ipc";
 import { createEffect, createMemo, createSignal, onSettled, Show } from "solid-js";
@@ -13,12 +15,14 @@ import {
   type AvatarStyle,
   avatarStyleForSeed,
   bloubAvatarProfile,
+  glowCharacterForSeed,
   type SupportedAvatarSilhouetteId,
 } from "../../bloub-avatar";
 import type { AgentProfile } from "../../data";
 import { documentFocused } from "../../document-focus";
 import { documentReducedMotion, documentStillFaces } from "../../document-rendering";
 import { observeOnScreen } from "../../on-screen";
+import { glowTransition } from "./glow-avatar";
 
 const AVATAR_FPS = 60;
 const BACKGROUND_AVATAR_FPS = 30;
@@ -50,20 +54,6 @@ const PLUSH_MOODS: Readonly<Record<AvatarMood, PlushMood>> = {
   responded: { state: "idle", expression: "heureux", busy: false },
   asleep: { state: "asleep", expression: null, busy: false },
 };
-
-interface HoverFace {
-  state: PlushState;
-  expression: ExpressionId | null;
-}
-
-const HOVER_WINK: HoverFace = { state: "wink", expression: null };
-const HOVER_FACES: readonly HoverFace[] = [
-  HOVER_WINK,
-  { state: "idle", expression: "surpris" },
-  { state: "idle", expression: "excite" },
-  { state: "idle", expression: "attentif" },
-  { state: "idle", expression: "curieux" },
-];
 
 const WORKING_FACE_MIN_MS = 700;
 const WORKING_FACE_MAX_MS = 3200;
@@ -362,41 +352,33 @@ function GeneratedAvatar(props: {
   });
   const profile = createMemo(() => bloubAvatarProfile(props.seed, props.hue, props.color));
   const restingExpression = () => props.expression ?? profile().expression;
-  const hovered = () =>
-    interacting() &&
-    !reducedMotion() &&
-    props.mood === "idle" &&
-    props.shape === undefined &&
-    props.expression === undefined;
-  const [hoverFace, setHoverFace] = createSignal<HoverFace | null>(null);
   const plushReady = () => props.eyeScale !== undefined || size() !== undefined;
   const plushExpression = (id: ExpressionId) =>
     plushAvatarExpression(id, props.eyeScale === undefined ? size() : undefined);
   const appearance = createMemo(
-    () => {
-      const hover = hovered() ? hoverFace() : null;
-      return {
-        shape: props.shape ?? profile().shape,
-        color: profile().color,
-        expression: plushMood().expression ?? hover?.expression ?? restingExpression(),
-        state: hover?.state ?? plushMood().state,
-      };
-    },
+    () => ({
+      shape: props.shape ?? profile().shape,
+      color: profile().color,
+      expression: plushMood().expression ?? restingExpression(),
+      state: plushMood().state,
+    }),
     { equals: sameAppearance },
   );
-  const flat = createMemo(() => (props.avatarStyle ?? avatarStyleForSeed(props.seed)) === "flat");
+  const style = createMemo(() => props.avatarStyle ?? avatarStyleForSeed(props.seed));
+  const flat = () => style() === "flat";
+  const glowCharacter = createMemo(() => glowCharacterForSeed(props.seed));
+  const glowColor = (color: string) => (props.color !== null || props.hue !== null ? { color } : {});
   const flatAppearance = createMemo(
     () => {
       const presentation = avatarMoodPresentation(props.mood);
-      const hover = hovered() ? hoverFace() : null;
       const stepMood = activityMood();
       const working = cyclesFaces() ? plushMood().expression : (stepMood?.expression ?? null);
       const motionState = stepMood?.state === "wide" || stepMood?.state === "wink" ? stepMood.state : null;
-      const state: ShapeSafeStateId = hover?.state === "wink" ? "wink" : (motionState ?? presentation.state);
+      const state: ShapeSafeStateId = motionState ?? presentation.state;
       return {
         shape: props.shape ?? profile().shape,
         color: profile().color,
-        expression: working ?? presentation.expression ?? hover?.expression ?? restingExpression(),
+        expression: working ?? presentation.expression ?? restingExpression(),
         state,
       };
     },
@@ -443,10 +425,7 @@ function GeneratedAvatar(props: {
     },
   );
 
-  const startInteraction = () => {
-    if (!interacting()) setHoverFace((previous) => randomHoverFace(previous, restingExpression()));
-    setInteracting(true);
-  };
+  const startInteraction = () => setInteracting(true);
   const stopInteraction = () => setInteracting(false);
   watchAvatarHover(() => element, startInteraction, stopInteraction);
 
@@ -486,6 +465,53 @@ function GeneratedAvatar(props: {
         <span ref={setDotsHost} class="agent-avatar-dots" style={PLUSH_BODY_STYLE} />
       </Show>
     </>
+  );
+
+  const glowAvatar = () => (
+    <Show
+      when={!reducedMotion()}
+      fallback={
+        <Show when={appearance()} keyed>
+          {(frozen) => (
+            <GlowBot
+              size={100}
+              character={glowCharacter()}
+              {...glowColor(frozen.color)}
+              expression={frozen.expression}
+              state={frozen.state}
+              frozenAt={frozenPose(frozen.state)}
+              eyeScale={props.eyeScale ?? glowEyeScale(size())}
+              ariaLabel=""
+              class="bloub-avatar-svg"
+              glowFit
+            />
+          )}
+        </Show>
+      }
+    >
+      <GlowBot
+        size={100}
+        character={glowCharacter()}
+        {...glowColor(appearance().color)}
+        expression={appearance().expression}
+        state={appearance().state}
+        transition={glowTransition(props.transition)}
+        paused={!animated()}
+        fps={frameRate()}
+        autoPause
+        initialPhase={props.animationOffset ?? avatarAnimationPhase(props.seed)}
+        follow={follow()}
+        eyeScale={props.eyeScale ?? glowEyeScale(size())}
+        motion={false}
+        ariaLabel=""
+        class="bloub-avatar-svg"
+        glowFit
+        dotsHost={dotsHost()}
+      />
+      <Show when={hasThought()}>
+        <span ref={setDotsHost} class="agent-avatar-dots" />
+      </Show>
+    </Show>
   );
 
   const flatAvatar = () => (
@@ -541,7 +567,16 @@ function GeneratedAvatar(props: {
       data-breathe={flatBreathe()}
       aria-hidden="true"
     >
-      <Show when={flat()} fallback={<Show when={plushReady()}>{plushAvatar()}</Show>}>
+      <Show
+        when={flat()}
+        fallback={
+          <Show when={plushReady()}>
+            <Show when={style() === "glow"} fallback={plushAvatar()}>
+              {glowAvatar()}
+            </Show>
+          </Show>
+        }
+      >
         <Show
           when={!reducedMotion()}
           fallback={
@@ -566,11 +601,6 @@ function GeneratedAvatar(props: {
       </Show>
     </span>
   );
-}
-
-function randomHoverFace(previous: HoverFace | null, resting: ExpressionId): HoverFace {
-  const choices = HOVER_FACES.filter((face) => face !== previous && face.expression !== resting);
-  return choices[Math.floor(Math.random() * choices.length)] ?? HOVER_WINK;
 }
 
 function nextWorkingFace(current: ExpressionId | null): ExpressionId {

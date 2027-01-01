@@ -40,7 +40,11 @@ export function DesktopFirstMorningPrompt(props: { morning: FirstMorningControll
     <FirstMorningPrompt
       morning={props.morning}
       onKeepAwake={canKeepAwake() ? () => void settings.turnOnKeepAwake() : undefined}
-      onConnectPhone={phoneMissing() ? (source) => settings.openAppSettings(source, "mobile-connect") : undefined}
+      onConnectPhone={
+        phoneMissing()
+          ? () => settings.openAppSettingRow("mobile-connect", "settings.mobileConnect.phones.title")
+          : undefined
+      }
     />
   );
 }

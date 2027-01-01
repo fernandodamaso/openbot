@@ -513,6 +513,7 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "Deze contacten en groepen kunnen werk geven aan je agents.",
   "connector.whatsapp.sendersEmpty": "Alleen jij kunt schrijven. Voeg een contact of een groep toe.",
   "connector.whatsapp.sendersLimit": "Een nummer kan maximaal {count} contacten en groepen toestaan.",
+  "connector.whatsapp.sendersPaused": "Dit nummer is gepauzeerd. Klik eerst op ‘{action}’ om een groep toe te voegen.",
   "connector.whatsapp.senderGroup": "Groep",
   "connector.whatsapp.removeSender": "Verwijderen",
   "connector.whatsapp.senderAccess": "Toegang voor {name}",

@@ -56,7 +56,7 @@
 }
 .channel-avatar-cluster
   > :where(.agent-avatar):first-child:nth-last-child(3)
-  ~ :where(.agent-avatar, .channel-avatar-count):last-child {
+  ~ :where(.agent-avatar, .channel-avatar-count, .channel-avatar-glow-count):last-child {
   grid-column: 1 / span 2;
 }
 .sidebar .channel-avatar-cluster {
@@ -114,6 +114,19 @@
 .agent-row-agent-status-waiting::before {
   border-image-source: url("../../assets/plush/felt-pill-amber.webp");
   filter: none;
+}
+
+.channel-avatar-cluster-glow {
+  --channel-avatar-pitch: calc(var(--channel-avatar-size) * 0.43);
+  --channel-avatar-count: max(calc(var(--channel-avatar-size) * 0.4), 10px);
+}
+
+.channel-avatar-cluster-glow > .channel-avatar-glow-count {
+  translate: 0 calc(var(--channel-avatar-size) * 0.08);
+  font-feature-settings: "case";
+}
+.channel-avatar-cluster-glow > .channel-avatar-glow-count:nth-child(3) {
+  translate: 0 calc(var(--channel-avatar-size) * 0.04);
 }
 
 .sidebar .channel-avatar-cluster .channel-avatar-count {

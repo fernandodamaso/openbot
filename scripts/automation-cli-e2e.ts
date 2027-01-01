@@ -21,6 +21,7 @@ import { AgentSettingsRefused } from "../src/backend/agent/agent-settings-refuse
 import { UnlistedPromptAnswer } from "../src/backend/agent/inactive-attention-request";
 import { ProviderUnavailableError } from "../src/backend/agent/provider-unavailable";
 import { AgentLifecycleFailed } from "../src/backend/agent-service";
+import { automationRunCommand } from "../src/backend/automation-command";
 import { AgentInstructionsRefusedError } from "../src/main/agent-instructions-files";
 import {
   AutomationServer,
@@ -1445,6 +1446,32 @@ try {
       unknownRun.text === JSON.stringify(queued),
     detail: { nearRun, unknownRun },
   });
+  if (process.platform !== "win32") {
+    const command = automationRunCommand({
+      root,
+      agentId: "agent-ada",
+      routineId: "routine-1",
+      payload: "the build ended",
+      waitId: "near",
+      platform: process.platform,
+    });
+    const mentionedFiles = [...command.matchAll(/@(?:'([^']+)'|"([^"]+)"|(\S+))/gu)]
+      .map(([, single, double, bare]) => single ?? double ?? bare ?? "")
+      .filter((path) => existsSync(path));
+    automationRunsPerHour = 11;
+    const reply = await new Promise<string>((done, fail) => {
+      execFile("sh", ["-c", command], { encoding: "utf8", timeout: 30000 }, (cause, stdout) =>
+        cause ? fail(cause) : done(stdout),
+      );
+    });
+    automationRunsPerHour = 10;
+    outputs.push(command, reply);
+    checks.push({
+      name: "the run command starts the routine and mentions no file with @ (#46982)",
+      passed: mentionedFiles.length === 0 && reply === JSON.stringify({ ...queued, wokenWaitId: "wait-1" }),
+      detail: { mentionedFiles: mentionedFiles.length, reply },
+    });
+  }
   await check(
     "routine delete removes the routine",
     ["routine", "delete", "Ada", "routine-1"],

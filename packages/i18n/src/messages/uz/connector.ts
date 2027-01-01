@@ -566,6 +566,8 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "Bu kontaktlar va guruhlar agentlaringizga vazifa bera oladi.",
   "connector.whatsapp.sendersEmpty": "Faqat siz yoza olasiz. Kontakt yoki guruh qoʻshing.",
   "connector.whatsapp.sendersLimit": "Bitta raqam koʻpi bilan {count} ta kontakt va guruhga ruxsat bera oladi.",
+  "connector.whatsapp.sendersPaused":
+    "Bu raqam toʻxtatib turilgan. Guruh qoʻshish uchun avval “{action}” tugmasini bosing.",
   "connector.whatsapp.senderGroup": "Guruh",
   "connector.whatsapp.removeSender": "Oʻchirish",
   "connector.whatsapp.senderAccess": "{name} uchun ruxsat",

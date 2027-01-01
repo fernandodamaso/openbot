@@ -4,7 +4,7 @@ import { Badge, buttonVariants, ContextMenu } from "@openbot/ui";
 import type { JSX } from "@solidjs/web";
 import { createMemo, createSignal, Show } from "solid-js";
 import { useText } from "../../text";
-import { ChannelAvatar } from "../channels/ChannelAvatar";
+import { ChannelAvatar, showsGlowChannel } from "../channels/ChannelAvatar";
 import { SidebarAgentIndicator, SidebarWaitChip, SidebarWaitTooltip } from "./SidebarAgentIndicator";
 import { SidebarAgentThreads } from "./SidebarAgentThreads";
 import { SidebarChannelContextMenu, SidebarDeletedChannelContextMenu } from "./SidebarChannelContextMenu";
@@ -102,7 +102,7 @@ export function SidebarChannelRow(rowProps: { channel: ChannelSummary; waiting?:
             icon={rowProps.channel.icon}
             imageUrl={rowProps.channel.imageUrl}
           />
-          <SidebarAgentIndicator state={badgeState} />
+          <SidebarAgentIndicator state={badgeState} glow={showsGlowChannel(rowProps.channel, props.agents)} small />
         </span>
         <span class="agent-row-copy">
           <span class="agent-row-heading">

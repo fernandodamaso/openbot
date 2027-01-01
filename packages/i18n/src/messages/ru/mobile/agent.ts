@@ -535,6 +535,14 @@ export const messages = {
   "mobile.agent.taskLimit.footer": "Ветки, которые работают одновременно",
   "mobile.agent.taskLimit.default": "По умолчанию ({count})",
   "mobile.agent.taskLimit.oneTurn": "{provider} выполняет один ход за раз. Ветки этого агента ждут друг друга.",
+  "mobile.agent.browserComputer.label": "Выходить в интернет через мой компьютер",
+  "mobile.agent.browserComputer.memberLabel": "Выходить в интернет через компьютер участника",
+  "mobile.agent.browserComputer.online": "{computer} в сети. Все агенты на этом сервере выходят в интернет через него.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} не в сети. Агенты выходят в интернет с сервера, пока он снова не появится в сети.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Агенты выходят в интернет с сервера. Чтобы использовать свой компьютер, включите эту настройку в настольном приложении OpenBot.",
+  "mobile.agent.browserComputer.failed": "Подключение браузера не удалось изменить.",
   "mobile.agent.browserProfile.label": "Профиль браузера",
   "mobile.agent.browserProfile.shared": "Общий",
   "mobile.agent.browserProfile.own": "Только этот агент",
@@ -974,6 +982,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude отвечает быстрее, но каждый токен стоит дороже. С подпиской Claude быстрый режим всегда расходует кредиты использования, даже если в тарифе ещё осталось использование.",
   "mobile.agent.fastMode.confirm": "Включить",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Использует OpenAI Daybreak в поддерживаемых моделях этого аккаунта. Изменение вступит в силу со следующего хода.",
+  "mobile.agent.daybreak.standard": "Обычный",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Сжать контекст",
   "mobile.agent.compact.compacting": "Запуск сжатия…",
   "mobile.agent.compact.footer": "Провайдер сокращает контекст этого чата. Сообщения остаются.",

@@ -6,7 +6,7 @@ import { Effect } from "effect";
 import { HostAnalytics, type HostOpenPanelClient } from "../src/main/analytics";
 import type { GlideRequestReport, GlideSessionReport } from "../src/main/glide-analytics";
 import { ScreenAssistant } from "../src/main/screen-assistant";
-import { DriverRefusal } from "../src/main/screen-assistant-desktop";
+import { DriverRefusal } from "../src/main/screen-assistant-refusal";
 import { type E2eCheck, finishChecks, makeRecord } from "./e2e-report";
 import { writeProviderReport } from "./provider-fakes/host";
 
@@ -174,6 +174,7 @@ async function run() {
     handling: "model",
     outcome: "failed",
     causeCode: "rate_limit",
+    failureReason: "usage_limit",
     durationMs: 850,
     stepCount: 0,
     actionCount: 0,
@@ -191,13 +192,15 @@ async function run() {
     failedReq.provider === "codex" &&
       failedReq.model === "gpt-6.3-astra" &&
       failedReq.outcome === "failed" &&
-      failedReq.cause_code === "rate_limit",
+      failedReq.cause_code === "rate_limit" &&
+      failedReq.failure_reason === "usage_limit",
     failedReq,
   );
 
   const image: ScreenAskImage = { bgra: new Uint8Array(4 * 4 * 4), width: 4, height: 4 };
   const observed: GlideRequestReport[] = [];
   let idleResolve: (() => void) | null = null;
+  let answer = JSON.stringify({ mode: "done", reply: "Done." });
   const waitIdle = () => new Promise<void>((r) => (idleResolve = r));
   const translate: AppTranslate = (key, ..._params) => key;
   const assistant = new ScreenAssistant({
@@ -217,7 +220,7 @@ async function run() {
       inputWindow: () => Effect.succeed(null),
       besidePopover: () => Effect.succeed(null),
       appAction: () => Effect.succeed(null),
-      prepareClick: () => Effect.fail(new DriverRefusal("none")),
+      prepareClick: () => Effect.fail(new DriverRefusal("none", "none", "")),
       pageOnOtherDisplay: false,
       perform: () => Effect.void,
       finish: () => {},
@@ -226,7 +229,7 @@ async function run() {
     sharing: () => false,
     capture: () => Effect.succeed(image),
     encode: () => ({ jpeg: "", size: { width: 4, height: 4 } }),
-    step: () => Effect.succeed({ model: "claude-sonnet-5-6", text: JSON.stringify({ mode: "done", reply: "Done." }) }),
+    step: () => Effect.succeed({ model: "claude-sonnet-5-6", text: answer }),
     publish: (view) => {
       if (!view.busy && idleResolve) {
         const done = idleResolve;
@@ -247,7 +250,6 @@ async function run() {
   assistant.command({ kind: "say", text: SECRET_PROMPT, voice: true });
   await idle;
   await sentCount(7);
-  assistant.close();
 
   const liveReq = requests()[2] ?? {};
   check(
@@ -274,8 +276,21 @@ async function run() {
     modelSource: "selected",
     model: SECRET_PROMPT,
   };
-  analytics.handleGlideSession(invalidSession);
+  answer = "No plan in this answer.";
+  const failedIdle = waitIdle();
+  assistant.command({ kind: "say", text: "Show me the save button", voice: true });
+  await failedIdle;
   await sentCount(8);
+  assistant.close();
+  const unreadable = requests()[3] ?? {};
+  check(
+    "ScreenAssistant reports why a request failed",
+    unreadable.outcome === "failed" && unreadable.failure_reason === "unreadable_answer",
+    unreadable,
+  );
+
+  analytics.handleGlideSession(invalidSession);
+  await sentCount(9);
   const sanitized = sessions()[4] ?? {};
   check(
     "allowlist drops invalid models and out-of-range counts",

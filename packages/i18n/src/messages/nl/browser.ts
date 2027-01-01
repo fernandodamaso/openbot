@@ -278,6 +278,7 @@ export const messages = {
   "browser.proxies.unknownComputer": "Computer van een lid",
   "browser.proxies.useComputer": "Je computer gebruiken…",
   "browser.proxies.computerSummary": "{state} · {profiles}",
+  "browser.proxies.allAgents": "Alle agenten",
   "browser.proxies.online": "Online",
   "browser.proxies.offline": "Offline",
   "browser.proxies.offlineBadge": "{name} is offline",

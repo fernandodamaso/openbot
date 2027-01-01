@@ -267,6 +267,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "Отменить",
   "mobile.chat.backdrop.dismiss": "Закрыть",
   "mobile.chat.attachment.sharingUnavailable": "Отправка файлов недоступна на этом устройстве.",
+  "mobile.chat.attachment.missing": "Больше недоступен. Прикрепите его снова.",
   "mobile.chat.attachment.unavailable": "Вложение недоступно. Попробуйте ещё раз.",
   "mobile.chat.attachment.downloadStopped": "Скачивание остановилось. Оно начнётся снова, когда сервер подключится.",
   "mobile.chat.attachment.openFailed": "Открыть вложение не удалось",

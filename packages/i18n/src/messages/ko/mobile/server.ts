@@ -1145,15 +1145,42 @@ export const messages = {
   "mobile.server.connectors.telegram.disconnectDeleted":
     "마지막 채팅이므로 Telegram Orchestrator와 해당 대화가 OpenBot에서 삭제돼요.",
   "mobile.server.connectors.whatsapp.title": "WhatsApp",
+  "mobile.server.connectors.whatsapp.whoCanWrite": "메시지를 보낼 수 있는 사람",
+  "mobile.server.connectors.whatsapp.whoAnswers": "답변하는 에이전트",
+  "mobile.server.connectors.whatsapp.addSender": "사람 또는 그룹 추가",
+  "mobile.server.connectors.whatsapp.onlyYou": "나만",
+  "mobile.server.connectors.whatsapp.requestsNote": "나에게 같은 코드를 알려 준 사람만 승인하세요.",
+  "mobile.server.connectors.whatsapp.otherPeople": "다른 사람",
+  "mobile.server.connectors.whatsapp.otherNoReply": "답장 안 함",
+  "mobile.server.connectors.whatsapp.otherCode": "코드 받기",
+  "mobile.server.connectors.whatsapp.replies": "답장",
+  "mobile.server.connectors.whatsapp.workingMessageDescription": "“나에게 메시지 보내기” 채팅만 받아요.",
+  "mobile.server.connectors.whatsapp.statusReactions": "👀 및 ✅로 반응",
+  "mobile.server.connectors.whatsapp.privateGroupFailures": "그룹 실패를 나에게만 보내기",
+  "mobile.server.connectors.whatsapp.sendersEmpty": "나만 메시지를 보낼 수 있어요.",
+  "mobile.server.connectors.whatsapp.note": "나는 “나에게 메시지 보내기” 채팅에 메시지를 써요.",
+  "mobile.server.connectors.whatsapp.replyDetail": "에이전트가 이 사람에게 답해요.",
+  "mobile.server.connectors.whatsapp.mentionsDetail": "누군가 번호를 멘션하거나 번호에 답장하면 답해요.",
+  "mobile.server.connectors.whatsapp.senderSearch": "사람 및 그룹 검색",
+  "mobile.server.connectors.whatsapp.senderGone": "이 사람 또는 그룹은 더 이상 목록에 없어요.",
+  "mobile.server.connectors.whatsapp.sendersNoMatch": "이 이름의 사람이나 그룹이 없어요.",
+  "mobile.server.connectors.whatsapp.numberGone": "이 번호는 더 이상 연결되어 있지 않아요.",
+  "mobile.server.connectors.whatsapp.statusMessagesOther":
+    "다른 사람이 코드를 받는 경우, 그 사람의 1:1 채팅에는 직접 작성한 “팀원에게 할당됨” 메시지와, 요청이 중지되거나 답변 없이 끝날 때의 짧은 메시지도 보내요.",
+  "mobile.server.connectors.whatsapp.accessReply": "작업 요청 가능",
+  "mobile.server.connectors.whatsapp.accessMentions": "멘션만",
+  "mobile.server.connectors.whatsapp.accessEvery": "모든 메시지",
+  "mobile.server.connectors.whatsapp.accessRead": "읽기 전용",
+  "mobile.server.connectors.whatsapp.everyMessageDetail": "에이전트가 이 그룹의 모든 메시지를 읽고 요청에 답합니다.",
+  "mobile.server.connectors.whatsapp.readOnlyDetail":
+    "에이전트는 이 채팅을 읽을 수 있지만 OpenBot은 여기에 절대 쓰지 않습니다.",
+  "mobile.server.connectors.whatsapp.chats": { other: "채팅 {count}개" },
+  "mobile.server.connectors.whatsapp.waiting": { other: "{count}명이 메시지를 보내려고 해요" },
   "mobile.server.connectors.whatsapp.description":
     "WhatsApp 번호를 이 서버에 연결하세요. WhatsApp 오케스트레이터가 알맞은 에이전트에게 물어보고 답해요.",
   "mobile.server.connectors.whatsapp.attention": { other: "번호 {count}개 확인 필요" },
   "mobile.server.connectors.whatsapp.numbersTitle": "번호",
   "mobile.server.connectors.whatsapp.linkNumber": "번호 연결",
-  "mobile.server.connectors.whatsapp.ownNumberNote":
-    "“나에게 메시지 보내기” 채팅과 허용한 사람들이 OpenBot에 연락할 수 있어요.",
-  "mobile.server.connectors.whatsapp.dedicatedNote":
-    "“나에게 메시지 보내기” 채팅과 허용한 사람들이 OpenBot에 연락할 수 있어요. 다른 사람은 나에게 알려 줄 코드를 받아요.",
   "mobile.server.connectors.whatsapp.helpLoggedOut":
     "WhatsApp이 연결된 기기에서 이 서버를 삭제했어요. 번호를 다시 연결해 주세요.",
   "mobile.server.connectors.whatsapp.helpError":
@@ -1164,27 +1191,13 @@ export const messages = {
     "OpenBot이 이 번호에 저장된 키를 읽을 수 없어요. 번호를 다시 연결해 주세요.",
   "mobile.server.connectors.whatsapp.retryAt": "WhatsApp이 OpenBot에 기다리라고 요청했어요. {time}에 다시 시도해요.",
   "mobile.server.connectors.whatsapp.linkAgain": "다시 연결",
-  "mobile.server.connectors.whatsapp.ownNumber": "개인 번호",
-  "mobile.server.connectors.whatsapp.ownNumberDescription":
-    "“나에게 메시지 보내기” 채팅과 허용한 사람들만 메시지를 보낼 수 있어요. 다른 사람에게는 답장하지 않아요. 끄면 OpenBot이 모르는 사람에게 코드를 답장해요.",
   "mobile.server.connectors.whatsapp.workingMessage": "“작업 중이에요…” 메시지",
-  "mobile.server.connectors.whatsapp.workingMessageDescription":
-    "에이전트가 작업하는 동안 OpenBot이 보내고, 이후 답변으로 바꿔요. 이전 요청을 기다리는 요청에는 대기 메시지도 보내요. 이 메시지는 “나에게 메시지 보내기” 채팅에만 보내고, 다른 채팅과 그룹에는 보내지 않아요. “개인 번호”가 꺼져 있으면 1:1 채팅에는 직접 작성한 “팀원에게 할당됨” 메시지와, 요청이 중지되거나 답변 없이 끝날 때의 짧은 메시지를 계속 보내요. 답변만 보내려면 끄세요.",
-  "mobile.server.connectors.whatsapp.statusReactions": "상태 반응",
-  "mobile.server.connectors.whatsapp.statusReactionsDescription":
-    "메시지가 도착하면 OpenBot이 👀로, 답변이 준비되면 ✅로 반응해요. 반응을 보내지 않으려면 끄세요.",
-  "mobile.server.connectors.whatsapp.privateGroupFailures": "그룹의 실패 알림을 나에게만 보내기",
-  "mobile.server.connectors.whatsapp.privateGroupFailuresDescription":
-    "OpenBot이 알림, 그룹 이름, 시간을 “나에게 메시지 보내기”로 보내요. 그룹에는 알림이나 ❌ 반응을 보내지 않아요.",
   "mobile.server.connectors.whatsapp.failureLanguage": "알림 언어",
-  "mobile.server.connectors.whatsapp.orchestratorTitle": "WhatsApp 오케스트레이터",
   "mobile.server.connectors.whatsapp.orchestratorDescription":
     "이 에이전트가 연결된 모든 번호에서 OpenBot에게 오는 메시지를 받아요. 짧은 요청은 직접 답하고, 나머지는 알맞은 에이전트에게 맡긴 뒤 WhatsApp에서 답해요.",
   "mobile.server.connectors.whatsapp.orchestratorNone":
     "WhatsApp 오케스트레이터를 추가하지 않으면 WhatsApp에는 답변이 가지 않아요.",
   "mobile.server.connectors.whatsapp.addAgent": "WhatsApp 오케스트레이터 추가",
-  "mobile.server.connectors.whatsapp.note":
-    "개인 번호에서는 “나에게 메시지 보내기” 채팅에 메시지를 쓰세요. 허용한 사람들은 그 번호로 메시지를 보내요.",
   "mobile.server.connectors.whatsapp.linkTitle": "WhatsApp 연결",
   "mobile.server.connectors.whatsapp.linkDescription": "번호를 선택한 다음 휴대폰의 WhatsApp에서 이 서버를 연결하세요.",
   "mobile.server.connectors.whatsapp.codeOnly":
@@ -1232,22 +1245,11 @@ export const messages = {
   "mobile.server.connectors.whatsapp.removeEffectDeleted":
     "마지막 번호라서 WhatsApp 오케스트레이터와 대화가 OpenBot에서 삭제돼요.",
   "mobile.server.connectors.whatsapp.keep": "연결 유지",
-  "mobile.server.connectors.whatsapp.sendersTitle": "{number}에 메시지를 보낼 수 있는 사람",
-  "mobile.server.connectors.whatsapp.sendersDescription": "이 연락처와 그룹은 내 에이전트에게 작업을 맡길 수 있어요.",
-  "mobile.server.connectors.whatsapp.sendersEmpty": "나만 메시지를 보낼 수 있어요. 연락처나 그룹을 추가하세요.",
   "mobile.server.connectors.whatsapp.sendersLimit": "번호 하나에 연락처와 그룹을 최대 {count}개까지 허용할 수 있어요.",
+  "mobile.server.connectors.whatsapp.sendersPaused":
+    "이 번호는 일시 중지되어 있어요. 그룹을 추가하려면 먼저 ‘{setting}’을(를) 켜세요.",
   "mobile.server.connectors.whatsapp.senderGroup": "그룹",
   "mobile.server.connectors.whatsapp.removeSender": "제거",
-  "mobile.server.connectors.whatsapp.senderReadOnlyRow": "{kind} · 읽기 전용",
-  "mobile.server.connectors.whatsapp.makeReadOnly": "읽기 전용으로 설정",
-  "mobile.server.connectors.whatsapp.allowWork": "작업 요청 허용",
-  "mobile.server.connectors.whatsapp.readOnlyDetail":
-    "읽기 전용: 에이전트는 이 채팅을 읽을 수 있지만 OpenBot은 여기에 절대 쓰지 않습니다.",
-  "mobile.server.connectors.whatsapp.senderEveryMessageRow": "{kind} · 모든 메시지",
-  "mobile.server.connectors.whatsapp.answerEveryMessage": "모든 메시지에 답하기",
-  "mobile.server.connectors.whatsapp.answerMentionsOnly": "멘션에만 답하기",
-  "mobile.server.connectors.whatsapp.everyMessageDetail":
-    "모든 메시지: 에이전트가 이 그룹의 모든 메시지를 읽고 요청에 답합니다. 인사, 감사, 사람들 사이의 대화에는 답하지 않습니다. 항상 답을 받으려면 이 번호를 멘션하세요.",
   "mobile.server.connectors.whatsapp.addContact": "연락처 추가",
   "mobile.server.connectors.whatsapp.addGroup": "그룹 추가",
   "mobile.server.connectors.whatsapp.contactTitle": "연락처 추가",
@@ -1265,10 +1267,6 @@ export const messages = {
   "mobile.server.connectors.whatsapp.groupsEmpty": "이 번호가 속한 그룹이 없어요.",
   "mobile.server.connectors.whatsapp.groupsNoMatch": "이 이름의 그룹이 없어요.",
   "mobile.server.connectors.whatsapp.groupAdded": "추가됨",
-  "mobile.server.connectors.whatsapp.requestsTitle": "{number}에 온 요청",
-  "mobile.server.connectors.whatsapp.requestsDescription":
-    "이 사람들은 번호에 메시지를 보내고 코드를 받았어요. 나에게 같은 코드를 알려 준 사람만 승인하세요. 요청을 거부해도 그 사람은 다시 메시지를 보내 새 코드를 받을 수 있어요.",
-  "mobile.server.connectors.whatsapp.requestsEmpty": "요청이 없어요.",
   "mobile.server.connectors.whatsapp.requestDetail": "코드 {code} · {number}",
   "mobile.server.connectors.whatsapp.approve": "승인",
   "mobile.server.connectors.whatsapp.deny": "거부",
@@ -1673,6 +1671,7 @@ export const messages = {
   "mobile.server.planLimits.empty": "한도를 보고한 제공자가 아직 없어요.",
   "mobile.server.planLimits.notReported": "사용량 정보 없음",
   "mobile.server.planLimits.readFailed": "사용량을 읽지 못함",
+  "mobile.server.planLimits.verifyAccount": "Google에서 이 계정을 인증해야 합니다. 브라우저에서 인증하세요.",
   "mobile.server.planLimits.sameAccount": "{name}과(와) 같은 계정",
   "mobile.server.planLimits.accountsLeftOut":
     "다른 사람도 이 채팅을 열 수 있어서 일부 계정은 여기에 표시되지 않습니다. 에이전트 목록 위의 ‘요금제 한도’에는 내가 볼 수 있는 모든 계정이 표시됩니다.",

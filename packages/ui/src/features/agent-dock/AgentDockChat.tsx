@@ -680,6 +680,7 @@ export function AgentDockChat(props: {
                       <div class="agent-dock-card">
                         <ApprovalCard
                           approval={current().approval}
+                          agentName={askingAgent(current().approval.agentId)?.name}
                           onApprove={() => respond(current().approval, "accept")}
                           onReject={() => respond(current().approval, "decline")}
                           media={props.answers?.media}

@@ -1,6 +1,11 @@
 import { type AgentProviderId, isAgentProvider } from "./agent-providers";
 import { INPUT_LIMITS } from "./input-limits";
-import { type AgentModelOption, isAgentModel, isAgentModelOption } from "./ipc-agent-identity";
+import {
+  type AgentModelOption,
+  isAgentModel,
+  isAgentModelOption,
+  isCyberAccessProgramList,
+} from "./ipc-agent-identity";
 import { isBoundedString, isFiniteNumber, isNullableBoundedString } from "./ipc-bounded-values";
 import type { McpSignInRelayPage } from "./ipc-mcp-servers";
 import { isDynamicRecord, isOneOf } from "./runtime-values";
@@ -136,6 +141,13 @@ export interface ProviderAccountStatus {
   usesApiKey?: boolean;
   models?: AgentModelOption[];
   modelSpeeds?: AccountModelSpeed[];
+  modelAccessPrograms?: AccountModelAccessPrograms[];
+  missingModels?: string[];
+}
+
+export function modelsMissingOnAll(accounts: readonly ProviderAccountStatus[]): ReadonlySet<string> {
+  const [first, ...others] = accounts;
+  return new Set(first?.missingModels?.filter((id) => others.every((account) => account.missingModels?.includes(id))));
 }
 
 export type AccountModelSpeed = Pick<AgentModelOption, "id" | "fastServiceTier" | "ultrafastServiceTier">;
@@ -158,6 +170,25 @@ export function accountModelSpeed(
   return [...(account?.models ?? []), ...(account?.modelSpeeds ?? [])].find((speed) => speed.id === model);
 }
 
+export type AccountModelAccessPrograms = Pick<AgentModelOption, "id" | "cyberAccessPrograms">;
+
+export function isAccountModelAccessPrograms(value: unknown): value is AccountModelAccessPrograms {
+  return (
+    isDynamicRecord(value) &&
+    isAgentModel(value.id) &&
+    (value.cyberAccessPrograms === undefined || isCyberAccessProgramList(value.cyberAccessPrograms))
+  );
+}
+
+export function accountModelAccessPrograms(
+  accounts: readonly ProviderAccountStatus[] | undefined,
+  accountId: string | null | undefined,
+  model: string,
+): AccountModelAccessPrograms | undefined {
+  const account = accounts?.find((candidate) => candidate.id === accountId);
+  return [...(account?.modelAccessPrograms ?? []), ...(account?.models ?? [])].find((entry) => entry.id === model);
+}
+
 export const PROVIDER_ACCOUNT_LABEL_MAX_LENGTH = 60;
 
 export function isProviderAccountStatus(value: unknown): value is ProviderAccountStatus {
@@ -171,7 +202,11 @@ export function isProviderAccountStatus(value: unknown): value is ProviderAccoun
     (value.usesApiKey === undefined || typeof value.usesApiKey === "boolean") &&
     (value.models === undefined || (Array.isArray(value.models) && value.models.every(isAgentModelOption))) &&
     (value.modelSpeeds === undefined ||
-      (Array.isArray(value.modelSpeeds) && value.modelSpeeds.every(isAccountModelSpeed)))
+      (Array.isArray(value.modelSpeeds) && value.modelSpeeds.every(isAccountModelSpeed))) &&
+    (value.modelAccessPrograms === undefined ||
+      (Array.isArray(value.modelAccessPrograms) && value.modelAccessPrograms.every(isAccountModelAccessPrograms))) &&
+    (value.missingModels === undefined ||
+      (Array.isArray(value.missingModels) && value.missingModels.every(isAgentModel)))
   );
 }
 
@@ -505,12 +540,20 @@ export interface HostProviderAccounts {
 }
 
 export interface HostProviderAccountModels {
-  providers: { provider: AgentProviderId; accounts: { accountId: string; models: AgentModelOption[] }[] }[];
+  providers: {
+    provider: AgentProviderId;
+    accounts: { accountId: string; models: AgentModelOption[]; missingModels?: string[] }[];
+  }[];
 }
 
 export type HostProviderAccountSpeeds = {
   provider: AgentProviderId;
   accounts: { accountId: string; models: AccountModelSpeed[] }[];
+}[];
+
+export type HostProviderAccountCyberAccess = {
+  provider: AgentProviderId;
+  accounts: { accountId: string; models: AccountModelAccessPrograms[] }[];
 }[];
 
 export interface SetAgentProviderAccountInput {

@@ -16,6 +16,10 @@ import { useCSSVariable } from "uniwind";
 import { ServerLoadFailedView } from "@/features/servers/components/server-load-failed-view";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { type BrowserProfileStack, openBrowserProxyPage } from "@/features/servers/model/browser-profile-pages";
+import {
+  useBrowserServerComputer,
+  useBrowserServerComputerStatus,
+} from "@/features/servers/model/use-browser-server-computer";
 import { useServerBrowserProfiles } from "@/features/servers/model/use-server-browser-profiles";
 import {
   type BrowserProxyChoice,
@@ -132,6 +136,8 @@ export function ServerBrowserProxyScreen() {
     assignTo?: string;
   }>();
   const proxies = useServerBrowserProxies(serverId);
+  const serverComputer = useBrowserServerComputer(serverId).state?.computer;
+  const serverComputerStatus = useBrowserServerComputerStatus();
   const { profiles } = useServerBrowserProfiles(serverId);
   const choices = useBrowserProxyChoices(proxies.list);
   const state = useBrowserProxyState();
@@ -253,13 +259,19 @@ export function ServerBrowserProxyScreen() {
 
   function remove(current: BrowserProxyChoice): void {
     const profileIds = [...current.profileIds];
-    const used = profileIds.length
-      ? t("mobile.server.browserProxies.deleteUsed", { count: profileIds.length })
-      : t("mobile.server.browserProxies.deleteUnused");
+    const computer = list?.computers.find((candidate) => candidate.id === current.id);
+    const everyAgent = serverComputer && serverComputer.memberId === computer?.memberId;
+    const used = [
+      everyAgent ? serverComputerStatus(serverComputer) : undefined,
+      profileIds.length ? t("mobile.server.browserProxies.deleteUsed", { count: profileIds.length }) : undefined,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    const usage = used || t("mobile.server.browserProxies.deleteUnused");
     const closes = openTabs(profileIds);
     showConfirmSheet(
       t("mobile.server.browserProfiles.deleteTitle", { name: current.name }),
-      closes ? `${used}\n\n${t("mobile.server.browserProxies.closesTabs", { count: closes })}` : used,
+      closes ? `${usage}\n\n${t("mobile.server.browserProxies.closesTabs", { count: closes })}` : usage,
       [
         { text: t("common.cancel"), style: "cancel" },
         {

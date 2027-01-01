@@ -3,7 +3,10 @@ import type {
   GeminiLiveEvent,
   GeminiLiveSession,
   GeminiLiveStatus,
+  LayeredVoiceEvent,
+  LayeredVoiceSession,
   SpeechAudio,
+  SpeechDefaults,
   SpeechModelStatus,
   SpeechSettings,
   VoiceLiveEvent,
@@ -22,6 +25,11 @@ import {
   GEMINI_LIVE_VOICE_CAPABILITY,
   GEMINI_LIVE_VOICE_ROUTES,
 } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
+import {
+  decodeLayeredVoiceSession,
+  LAYERED_VOICE_CAPABILITY,
+  LAYERED_VOICE_ROUTES,
+} from "@openbot/contracts/team-protocol/layered-voice-v1";
 import {
   decodeLiveVoiceSessionResponse,
   decodeLiveVoiceStopResponse,
@@ -42,8 +50,10 @@ import type { AgentService } from "../../backend/agent-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import { liveVoiceOf } from "../live-voice-choice";
 import { acceptEmpty } from "../remote-host-decoding";
+import { RemoteRequestError } from "../remote-server-errors";
 import type { RemoteServerManager } from "../remote-server-manager";
 import { geminiLiveEventFromWire, type TeamApiGeminiLiveVoice } from "../team-api/route-gemini-live-voice";
+import { layeredVoiceEventFromWire } from "../team-api/route-layered-voice";
 import { voiceLiveEventFromWire } from "../team-api/route-live-voice";
 import type { VoiceServerService } from "../voice-server-service";
 import type { VoiceSpeechService } from "../voice-speech-service";
@@ -57,6 +67,10 @@ import {
   parseGeminiLiveKey,
   parseGeminiLiveStart,
   parseGeminiLiveStop,
+  parseLayeredVoiceAsk,
+  parseLayeredVoiceStart,
+  parseLayeredVoiceStop,
+  parseOptionalSpeechModelRequest,
   parseSpeechApiKey,
   parseSpeechInput,
   parseSpeechSettings,
@@ -76,15 +90,28 @@ import {
   parseVoiceTurn,
 } from "./voice-inputs";
 
+const WORD = /[\p{L}\p{N}]/u;
+
 export interface VoiceIpcDependencies {
   voice: VoiceTranscriptionService;
   speech: VoiceSpeechService;
   server: VoiceServerService;
-  service: Pick<AgentService, "prepareVoiceAgent" | "prepareVoiceRecording" | "startLiveVoice" | "stopLiveVoice">;
+  service: Pick<
+    AgentService,
+    | "prepareVoiceAgent"
+    | "prepareVoiceRecording"
+    | "startLiveVoice"
+    | "stopLiveVoice"
+    | "startLayeredVoice"
+    | "askLayeredVoice"
+    | "stopLayeredVoice"
+    | "on"
+  >;
   remoteServers: Pick<RemoteServerManager, "request" | "supportsCapability" | "on">;
   forwardLiveEvent(event: VoiceLiveEvent): void;
   geminiLive: TeamApiGeminiLiveVoice;
   forwardGeminiLiveEvent(event: GeminiLiveEvent): void;
+  forwardLayeredVoiceEvent(event: LayeredVoiceEvent): void;
 }
 
 function ownedSessions(stop: (sessionId: string) => Promise<void>) {
@@ -126,6 +153,7 @@ export function voiceIpcHandlers({
   forwardLiveEvent,
   geminiLive,
   forwardGeminiLiveEvent,
+  forwardLayeredVoiceEvent,
 }: VoiceIpcDependencies): Pick<IpcGroupHandlers, "voice"> {
   const remoteGeminiSessions = new Map<string, string>();
   const stopGemini = (sessionId: string): Promise<void> => {
@@ -140,6 +168,31 @@ export function voiceIpcHandlers({
     );
   };
   const geminiOwners = ownedSessions(stopGemini);
+  const remoteLayeredSessions = new Map<string, string>();
+  const layeredCallEnded = (sessionId: string): void => {
+    remoteLayeredSessions.delete(sessionId);
+    speech.callEnded(sessionId);
+    voice.callEnded(sessionId);
+  };
+  const stopLayered = (sessionId: string): Promise<void> => {
+    const serverId = remoteLayeredSessions.get(sessionId);
+    layeredCallEnded(sessionId);
+    if (serverId === undefined) return runCauseEffect(service.stopLayeredVoice(sessionId, null, true));
+    return runCauseEffect(
+      remoteServers.request(serverId, LAYERED_VOICE_ROUTES.stop, acceptEmpty, {
+        method: "POST",
+        body: { sessionId },
+      }),
+    );
+  };
+  const layeredOwners = ownedSessions(stopLayered);
+  service.on("layeredVoice", (event) => {
+    if (event.type === "ended") layeredCallEnded(event.sessionId);
+  });
+  remoteServers.on("layeredVoice", (_serverId, event) => {
+    if (event.kind === "ended") layeredCallEnded(event.sessionId);
+    forwardLayeredVoiceEvent(layeredVoiceEventFromWire(event));
+  });
   remoteServers.on("geminiLive", (_serverId, event) => {
     if (event.kind === "ended") remoteGeminiSessions.delete(event.sessionId);
     forwardGeminiLiveEvent(geminiLiveEventFromWire(event));
@@ -177,6 +230,11 @@ export function voiceIpcHandlers({
         void stopGemini(sessionId).catch(() => undefined);
         forwardGeminiLiveEvent({ type: "ended", sessionId, error: null });
       }
+    for (const [sessionId, serverId] of remoteLayeredSessions)
+      if (!online.has(serverId)) {
+        void stopLayered(sessionId).catch(() => undefined);
+        forwardLayeredVoiceEvent({ type: "ended", sessionId, error: null });
+      }
   });
   return {
     voice: {
@@ -188,7 +246,10 @@ export function voiceIpcHandlers({
             ? Promise.resolve({ modelId: voice.getSettings().modelId, phase: "ready", progress: 100, message: null })
             : runCauseEffect(voice.prepareModel()),
       ),
-      ensureDefaultModel: handler((): Promise<void> => runCauseEffect(voice.ensureDefaultModel())),
+      ensureDefaultModel: handler(async (): Promise<void> => {
+        await runCauseEffect(voice.ensureDefaultModel());
+        await runCauseEffect(speech.ensureDefaultModel());
+      }),
       downloadModel: payloadHandler(
         parseVoiceModelRequest,
         ({ modelId }): Promise<VoiceModelStatus> => runCauseEffect(voice.downloadModel(modelId)),
@@ -207,21 +268,28 @@ export function voiceIpcHandlers({
         ({ packId }): Promise<string[]> => runCauseEffect(voice.removeTinyAsrPack(packId)),
       ),
       getSettings: handler((): VoiceSettingsState => voice.getSettings()),
-      setSettings: payloadHandler(
-        parseVoiceSettings,
-        (settings): Promise<VoiceSettings> => runCauseEffect(voice.setSettings(settings)),
-      ),
+      setSettings: payloadHandler(parseVoiceSettings, async (settings): Promise<VoiceSettings> => {
+        const before = speech.getSettings().modelId;
+        const saved = await runCauseEffect(voice.setSettings(settings));
+        if (speech.getSettings().modelId !== before) await runCauseEffect(speech.announceStatus());
+        return saved;
+      }),
       predictTurnEnd: payloadHandler(parseVoiceTurn, (pcm) => runCauseEffect(voice.predictTurnEnd(pcm))),
       detectSpeech: payloadHandler(parseVoiceTurn, (pcm) => runCauseEffect(voice.detectSpeech(pcm))),
       transcribe: payloadHandler(
         parseVoiceTranscription,
-        async ({ audio, context, clearSpeechOnly }): Promise<VoiceTranscriptionResult> => {
+        async ({ audio, context, clearSpeechOnly, reportMissedSpeech }): Promise<VoiceTranscriptionResult> => {
           if (clearSpeechOnly && !(await runCauseEffect(voice.hasClearSpeech(audio)))) return { text: "" };
-          return runCauseEffect(
+          if (reportMissedSpeech && !(await runCauseEffect(voice.hasAnySpeech(audio)))) return { text: "" };
+          const heard = await runCauseEffect(
             server.dictates()
               ? server.transcribe(audio, voice.getSettings().language)
               : voice.transcribe(audio, undefined, context),
           );
+          if (!reportMissedSpeech || WORD.test(heard.text)) return heard;
+          return (await runCauseEffect(voice.missedClearSpeech(audio)))
+            ? { text: "", missedSpeech: true }
+            : { text: "" };
         },
       ),
       hasSpeech: payloadHandler(
@@ -248,17 +316,26 @@ export function voiceIpcHandlers({
         parseSpeechSettings,
         (settings): Promise<SpeechSettings> => runCauseEffect(speech.setSettings(settings)),
       ),
+      getSpeechDefaults: handler((): SpeechDefaults => speech.getDefaults()),
       getSpeechModelStatus: handler((): Promise<SpeechModelStatus> => runCauseEffect(speech.getModelStatus())),
+      getSpeechModelStatuses: handler((): Promise<SpeechModelStatus[]> => runCauseEffect(speech.getModelStatuses())),
       setSpeechApiKey: payloadHandler(parseSpeechApiKey, async ({ provider, key }): Promise<SpeechModelStatus> => {
         if (provider === "xai") return runCauseEffect(speech.setXaiApiKey(key));
         await runCauseEffect(voice.setApiKey("elevenlabs", key));
         return runCauseEffect(speech.announceStatus());
       }),
-      downloadSpeechModel: handler((): Promise<SpeechModelStatus> => runCauseEffect(speech.downloadModel())),
-      cancelSpeechModelDownload: handler(
-        (): Promise<SpeechModelStatus> => runCauseEffect(speech.cancelModelDownload()),
+      downloadSpeechModel: payloadHandler(
+        parseOptionalSpeechModelRequest,
+        (request): Promise<SpeechModelStatus> => runCauseEffect(speech.downloadModel(request?.modelId)),
       ),
-      removeSpeechModel: handler((): Promise<SpeechModelStatus> => runCauseEffect(speech.removeModel())),
+      cancelSpeechModelDownload: payloadHandler(
+        parseOptionalSpeechModelRequest,
+        (request): Promise<SpeechModelStatus> => runCauseEffect(speech.cancelModelDownload(request?.modelId)),
+      ),
+      removeSpeechModel: payloadHandler(
+        parseOptionalSpeechModelRequest,
+        (request): Promise<SpeechModelStatus> => runCauseEffect(speech.removeModel(request?.modelId)),
+      ),
       speak: payloadHandler(parseSpeechInput, (input): Promise<SpeechAudio> => {
         if (!server.speaks()) return runCauseEffect(speech.speak(input));
         if (input.localOnly) throw new Error(sourceText("error.voice.speech.failed"));
@@ -410,6 +487,56 @@ export function voiceIpcHandlers({
       stopGeminiLive: eventPayloadHandler(parseGeminiLiveStop, ({ sender }, { sessionId }): Promise<void> => {
         geminiOwners.forget(sender, sessionId);
         return stopGemini(sessionId);
+      }),
+      startLayeredVoice: eventPayloadHandler(
+        agentRequest(parseLayeredVoiceStart),
+        async (event, { serverId, payload: input }): Promise<LayeredVoiceSession> => {
+          if (!speech.getSettings().layeredVoice) throw new Error(sourceText("error.voice.layered.off"));
+          const session = await routeToServer(serverId, {
+            local: () => runCauseEffect(service.startLayeredVoice(input)),
+            remote: async (target): Promise<LayeredVoiceSession> => {
+              if (!remoteServers.supportsCapability(target, LAYERED_VOICE_CAPABILITY))
+                throw new Error(sourceText("error.team.layeredVoiceUnsupported"));
+              const started = await runCauseEffect(
+                remoteServers.request(target, LAYERED_VOICE_ROUTES.start, decodeLayeredVoiceSession, {
+                  method: "POST",
+                  body: { ...input },
+                  timeoutMs: REMOTE_LIVE_START_TIMEOUT_MS,
+                }),
+              );
+              remoteLayeredSessions.set(started.sessionId, target);
+              return started;
+            },
+          });
+          if (event.sender.isDestroyed()) {
+            await stopLayered(session.sessionId);
+            throw new Error(sourceText("error.voice.live.disconnected"));
+          }
+          layeredOwners.watch(event.sender, session.sessionId);
+          speech.callStarted(session.sessionId);
+          void runCauseEffect(voice.callStarted(session.sessionId));
+          return session;
+        },
+      ),
+      askLayeredVoice: payloadHandler(parseLayeredVoiceAsk, async (input): Promise<void> => {
+        const { sessionId } = input;
+        const serverId = remoteLayeredSessions.get(sessionId);
+        if (serverId === undefined) return runCauseEffect(service.askLayeredVoice(input));
+        try {
+          await runCauseEffect(
+            remoteServers.request(serverId, LAYERED_VOICE_ROUTES.ask, acceptEmpty, { method: "POST", body: input }),
+          );
+        } catch (error) {
+          if (error instanceof RemoteRequestError && error.status === 409 && remoteLayeredSessions.has(sessionId)) {
+            void stopLayered(sessionId).catch(() => undefined);
+            forwardLayeredVoiceEvent({ type: "ended", sessionId, error: null });
+          }
+          throw error;
+        }
+      }),
+      stopLayeredVoice: eventPayloadHandler(parseLayeredVoiceStop, ({ sender }, { sessionId }): Promise<void> => {
+        layeredOwners.forget(sender, sessionId);
+        return stopLayered(sessionId);
       }),
     },
   };

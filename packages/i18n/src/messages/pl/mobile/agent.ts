@@ -536,6 +536,15 @@ export const messages = {
   "mobile.agent.taskLimit.footer": "Wątki, które działają w tym samym czasie",
   "mobile.agent.taskLimit.default": "Domyślnie ({count})",
   "mobile.agent.taskLimit.oneTurn": "{provider} wykonuje jedną turę naraz. Wątki tego agenta czekają na siebie.",
+  "mobile.agent.browserComputer.label": "Przeglądaj przez mój komputer",
+  "mobile.agent.browserComputer.memberLabel": "Przeglądaj przez komputer członka",
+  "mobile.agent.browserComputer.online":
+    "{computer} jest online. Wszyscy agenci na tym serwerze przeglądają internet przez niego.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} jest offline. Agenci przeglądają internet z serwera, dopóki nie będzie znowu online.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Agenci przeglądają internet z serwera. Aby używać swojego komputera, włącz tę opcję w aplikacji desktopowej OpenBot.",
+  "mobile.agent.browserComputer.failed": "Nie udało się zmienić połączenia przeglądarki.",
   "mobile.agent.browserProfile.label": "Profil przeglądarki",
   "mobile.agent.browserProfile.shared": "Wspólny",
   "mobile.agent.browserProfile.own": "Tylko ten agent",
@@ -972,6 +981,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude odpowiada szybciej, ale każdy token kosztuje więcej. Z subskrypcją Claude tryb szybki zawsze korzysta ze środków na użycie, także gdy w planie zostało jeszcze użycie.",
   "mobile.agent.fastMode.confirm": "Włącz",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Używa OpenAI Daybreak na obsługiwanych modelach tego konta. Zmiana obowiązuje od następnej tury.",
+  "mobile.agent.daybreak.standard": "Standardowy",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Kompaktuj kontekst",
   "mobile.agent.compact.compacting": "Rozpoczynanie kompaktowania…",
   "mobile.agent.compact.footer": "Dostawca skraca kontekst tego czatu. Wiadomości zostają.",

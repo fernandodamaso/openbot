@@ -24,8 +24,11 @@ bun run dev
 The agent uses a private tab in the OpenBot browser. You can keep the browser panel closed.
 It joins as a guest. The guest name and avatar come from the agent profile at the start of the call.
 OpenBot shortens names that exceed the 60-character limit in Meet. A profile change applies to the next call.
-The avatar stays in place while the eyes move and blink. The ring brightens gradually with speech.
-The thinking dots and turning arc show while the agent prepares a reply. An uploaded picture shows the arc.
+The face of the avatar fills the camera picture. The eyes move and blink.
+When someone speaks, the eyes open and the face grows a little with the volume.
+While the agent prepares a reply, the eyes look up and three dots show at the bottom.
+After the reply is in Meet chat, the agent looks happy for 4 seconds.
+An uploaded picture also fills the camera picture. It grows with speech and shows the dots.
 OpenBot uses no physical camera or microphone.
 
 During a call, the agent answers direct spoken requests and Meet chat messages that start with its name or “OpenBot”, with or without `@`. If you say just the name, start the question within six seconds.

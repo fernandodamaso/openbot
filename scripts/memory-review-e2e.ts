@@ -353,9 +353,9 @@ async function createAgent(name: string, model?: string) {
   return agent;
 }
 
-async function send(agentId: string, text: string, taskId?: string) {
+async function send(agentId: string, text: string, taskId?: string, replyToMessageId: string | null = null) {
   const receipt = await runCauseEffect(
-    service.sendMessage({ agentId, text, attachmentDraftIds: [], ...(taskId ? { taskId } : {}) }),
+    service.sendMessage({ agentId, text, attachmentDraftIds: [], replyToMessageId, ...(taskId ? { taskId } : {}) }),
   );
   const deliveryId = receipt.deliveries[0]?.id;
   assert.ok(deliveryId, "The message has a delivery.");
@@ -1162,6 +1162,58 @@ try {
     await send(asker.id, "Yes, save it.");
     assert.ok(turnPrompt("Yes, save it.").includes("--- suggestion ---"), "The yes still brings the question.");
     return { writerCharacters: prompt.length };
+  });
+
+  await check("the yes of a skill card brings its own question, whatever came after it", async () => {
+    const agent = await createAgent("Card");
+    const ask = async (index: number, name: string) => {
+      const count = reviews().length;
+      control({
+        operations: [],
+        skill: { action: "create", signal: "technique", name, message: `Should I save ${name} as a skill?` },
+      });
+      await chat(agent.id, index === 0 ? 2 : 3, `Card ${name}`);
+      await reviewed(count + 1);
+      const line = await waitFor(`the question about ${name}`, () => suggestionLines(agent.id)[index]);
+      control({ operations: [] });
+      return line;
+    };
+    const older = await ask(0, "Parcel labels");
+    const routine = service.createRoutine(
+      {
+        agentId: agent.id,
+        name: "Parcel check",
+        instruction: "Check the parcels.",
+        active: true,
+        timezone: "UTC",
+        schedule: { kind: "daily", time: "09:00" },
+        missedPolicy: "skip",
+        runIn: "chat",
+      },
+      { legacyChat: true },
+    );
+    const run = await runCauseEffect(service.testRoutine({ agentId: agent.id, routineId: routine.id }));
+    await waitFor("the routine run to end", () =>
+      service
+        .listRoutineRuns({ agentId: agent.id, routineId: routine.id })
+        .some((entry) => entry.id === run.id && entry.status === "succeeded"),
+    );
+    const newer = await ask(1, "Customs forms");
+    await send(agent.id, "Thanks, that looks right.");
+    const press = async (text: string, question: { id: string }) => {
+      await send(agent.id, text, undefined, question.id);
+      return turnPrompt(text);
+    };
+    const first = await press("Yes, save the older one.", older);
+    assert.ok(first.includes("create_skill"), "The yes brings the rules to save the skill.");
+    assert.equal(first.split(older.text).length, 2, "The question of the pressed card is there once.");
+    assert.ok(!first.includes(newer.text), "The newer question is not there.");
+    const second = await press("Yes, save the newer one.", newer);
+    assert.ok(second.includes("create_skill"), "The other card still brings the rules.");
+    assert.ok(second.includes(newer.text), "The other card brings its own question.");
+    await send(agent.id, "Yes, with no card.");
+    assert.ok(!turnPrompt("Yes, with no card.").includes("create_skill"), "A message that is no reply has no note.");
+    return { characters: first.length };
   });
 
   await check("automatic: a review saves the skill it learns and shows it, with no question", async () => {

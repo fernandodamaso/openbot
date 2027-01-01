@@ -4,6 +4,8 @@ import type { messages as source } from "../en/composer";
 export const messages = {
   "composer.queueEdit.body": "Stai modificando un messaggio in coda. Salva o annulla la modifica per farlo procedere.",
   "composer.queueEdit.cancel": "Annulla la modifica",
+  "composer.queueEdit.discardBody":
+    "Stai modificando un altro messaggio in coda. Le modifiche di quel messaggio non ancora salvate andranno perse.",
   "composer.feedbackFix.body":
     "Correzione della segnalazione #{number}. Invia la richiesta, oppure annulla per lasciare la segnalazione com'è.",
   "composer.feedbackFix.cancel": "Annulla",
@@ -187,6 +189,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Il modello vocale non è stato preparato. Riprova.",
   "composer.voice.noSpeechRecorded": "Nessuna voce registrata.",
   "composer.voice.noSpeechDetected": "Nessuna voce rilevata.",
+  "composer.voice.notUnderstood": "Scusa, non ho capito. Ripeti, per favore.",
   "composer.voice.otherLanguageOffer":
     "La dettatura installa l’inglese e la lingua scelta per impostazione predefinita. Se hai parlato un’altra lingua, selezionala per installare il suo pacchetto ({size}).",
   "composer.voice.transcriptTooShort": "È stata trascritta solo una piccola parte di questa registrazione.",
@@ -206,6 +209,7 @@ export const messages = {
   "composer.error.changeModel": "Impossibile cambiare il modello. Riprova.",
   "composer.error.changeEffort": "Impossibile cambiare l’impegno. Riprova.",
   "composer.error.changeFastMode": "Impossibile cambiare la modalità veloce. Riprova.",
+  "composer.error.changeDaybreak": "Impossibile cambiare Daybreak. Riprova.",
   "composer.fastMode.confirmTitle": "Attivare la modalità veloce?",
   "composer.fastMode.confirmDescription":
     "Claude risponde più velocemente, ma ogni token costa di più. Con un abbonamento Claude, la modalità veloce usa sempre i crediti di utilizzo, anche quando il tuo piano ha ancora utilizzo disponibile.",
@@ -251,6 +255,15 @@ export const messages = {
   "composer.picker.section.tabs": "Schede del browser",
   "composer.picker.section.threads": "Thread",
   "composer.picker.section.messages": "Nei messaggi",
+  "composer.runner.label": "In esecuzione su",
+  "composer.runner.menu": "Computer per questa chat",
+  "composer.runner.copying": "Copia dei file {done}/{total}",
+  "composer.runner.offline": "Offline",
+  "composer.runner.update": "Da aggiornare",
+  "composer.runner.off": "Non è un runner",
+  "composer.runner.noProvider": "Nessun provider IA",
+  "composer.runner.removed": "Computer rimosso",
+  "composer.runner.changeFailed": "Impossibile cambiare computer.",
   "composer.token.tab": "Scheda del browser {name}",
   "composer.token.thread": "Thread {name}",
   "composer.token.unavailableTab": "Scheda del browser {name} chiusa",

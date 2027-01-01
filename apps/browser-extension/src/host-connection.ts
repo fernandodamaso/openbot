@@ -5,7 +5,7 @@ import type { SyncClientMessage, SyncServerMessage } from "@openbot/contracts/te
 import { TEAM_PROTOCOL_V2_MAX_FILE_BYTES, type TeamProtocolV2Json } from "@openbot/contracts/team-protocol/v2";
 import {
   decodeVoiceTranscription,
-  VOICE_TRANSCRIPTION_ROUTES,
+  voiceTranscriptionPath,
 } from "@openbot/contracts/team-protocol/voice-transcription-v1";
 import { runTeamEffect } from "@openbot/team-client";
 import { bytesToBase64 } from "@openbot/team-client/base64";
@@ -227,7 +227,7 @@ export async function createHostConnection(
       const upload: RemoteFileUpload = { name: "dictation.wav", mimeType: "audio/wav", base64: bytesToBase64(wav) };
       const answer = await send(
         "POST",
-        VOICE_TRANSCRIPTION_ROUTES.transcribe,
+        voiceTranscriptionPath(navigator.languages),
         {},
         {
           upload,

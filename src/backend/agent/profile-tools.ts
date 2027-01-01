@@ -11,6 +11,7 @@ import {
   AVATAR_SEED_PATTERN,
   type AvatarHue,
   agentComputerUseEnabled,
+  CYBER_ACCESS_PROGRAMS,
   isAgentProvider,
   isAvatarHue,
   isProviderAccountId,
@@ -136,6 +137,10 @@ export const updateProfileToolSchema = z
     provider: z.enum(AGENT_PROVIDERS).describe("From list_models.").optional(),
     model: z.string().trim().min(1).max(INPUT_LIMITS.modelName).describe("From list_models.").optional(),
     reasoningEffort: z.enum(AGENT_REASONING_EFFORTS).describe("From list_models.").optional(),
+    cyberAccessProgram: z
+      .enum(CYBER_ACCESS_PROGRAMS)
+      .describe("Codex Daybreak option from list_models (standard, daybreakBlue, daybreakRed).")
+      .optional(),
     providerAccountId: providerAccountId
       .nullable()
       .describe("Account id from list_models ('default' or null for provider sign-in/pool).")
@@ -163,6 +168,7 @@ export const updateAgentsToolSchema = z
     provider: updateProfileFields.provider,
     model: updateProfileFields.model,
     reasoningEffort: updateProfileFields.reasoningEffort,
+    cyberAccessProgram: updateProfileFields.cyberAccessProgram,
     backupModels: agentsBackupModelsToolSchema.nullable().optional(),
     access: z.enum(AGENT_ACCESS_MODES).optional(),
     computerUse: z.boolean().optional(),
@@ -172,13 +178,8 @@ export const updateAgentsToolSchema = z
 
 export const readAgentToolSchema = z
   .object({
-    agentId: z
-      .string()
-      .trim()
-      .min(1)
-      .max(INPUT_LIMITS.identifier)
-      .describe("From list_agents; omit for self.")
-      .optional(),
+    agentId: z.string().trim().min(1).max(INPUT_LIMITS.identifier).describe("Or self").optional(),
+    path: z.string().optional(),
   })
   .strict();
 

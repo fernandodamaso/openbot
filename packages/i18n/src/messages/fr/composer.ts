@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Vous modifiez un message en attente. Enregistrez ou annulez la modification pour permettre son exécution.",
   "composer.queueEdit.cancel": "Annuler",
+  "composer.queueEdit.discardBody":
+    "Vous modifiez un autre message en attente. Vos modifications non enregistrées de ce message seront perdues.",
   "composer.feedbackFix.body":
     "Correction du rapport #{number}. Envoyez la demande, ou annulez pour garder le rapport tel quel.",
   "composer.feedbackFix.cancel": "Annuler",
@@ -190,6 +192,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Impossible de préparer le modèle vocal. Réessayez.",
   "composer.voice.noSpeechRecorded": "Aucune parole n’a été enregistrée.",
   "composer.voice.noSpeechDetected": "Aucune parole n’a été détectée.",
+  "composer.voice.notUnderstood": "Pardon, je n’ai pas compris. Répétez, s’il vous plaît.",
   "composer.voice.otherLanguageOffer":
     "La dictée installe l’anglais et votre langue choisie par défaut. Si vous avez parlé une autre langue, sélectionnez-la pour installer son pack ({size}).",
   "composer.voice.transcriptTooShort": "Seule une petite partie de cet enregistrement a été transcrite.",
@@ -211,6 +214,7 @@ export const messages = {
   "composer.error.changeModel": "Impossible de changer de modèle. Réessayez.",
   "composer.error.changeEffort": "Impossible de changer le niveau d’effort. Réessayez.",
   "composer.error.changeFastMode": "Impossible de changer le mode rapide. Réessayez.",
+  "composer.error.changeDaybreak": "Impossible de changer Daybreak. Réessayez.",
   "composer.fastMode.confirmTitle": "Activer le mode rapide ?",
   "composer.fastMode.confirmDescription":
     "Claude répond plus vite, mais chaque token coûte plus cher. Avec un abonnement Claude, le mode rapide utilise toujours des crédits d’utilisation, même s’il reste de l’utilisation dans votre forfait.",
@@ -256,6 +260,15 @@ export const messages = {
   "composer.picker.section.tabs": "Onglets du navigateur",
   "composer.picker.section.threads": "Fils",
   "composer.picker.section.messages": "Dans les messages",
+  "composer.runner.label": "S’exécute sur",
+  "composer.runner.menu": "Ordinateur de cette discussion",
+  "composer.runner.copying": "Copie des fichiers {done}/{total}",
+  "composer.runner.offline": "Hors ligne",
+  "composer.runner.update": "Mise à jour requise",
+  "composer.runner.off": "Pas un runner",
+  "composer.runner.noProvider": "Aucun fournisseur d’IA",
+  "composer.runner.removed": "Ordinateur supprimé",
+  "composer.runner.changeFailed": "Impossible de changer d’ordinateur.",
   "composer.token.tab": "Onglet du navigateur {name}",
   "composer.token.thread": "Fil {name}",
   "composer.token.unavailableTab": "Onglet du navigateur fermé {name}",

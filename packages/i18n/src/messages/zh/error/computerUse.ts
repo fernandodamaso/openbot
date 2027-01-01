@@ -18,6 +18,7 @@ export const messages = {
   "error.computerUse.changed": "目标窗口已更改。请告诉我下一步做什么。",
   "error.computerUse.promptInTheWay": "macOS 提示挡住了该位置。请先处理提示，然后再告诉我。",
   "error.computerUse.backgroundDrag": "在此窗口中拖动需要移动你的鼠标指针。我已停止操作。",
+  "error.computerUse.protectedApp": "我无法控制 OpenBot、密码管理器、终端或系统设置和工具。请自行完成此步骤。",
   "error.computerUse.limit": "任务已暂停。请告诉我是否继续。",
   "error.computerUse.noDriver": "这台电脑没有 Computer Use 驱动程序。",
   "error.computerUse.socketPathTooLong": "Computer Use 套接字路径有 {length} 个字符，而该系统最多允许 {limit} 个。",

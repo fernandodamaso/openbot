@@ -49,6 +49,7 @@ import {
   mixBars,
   SINGLE_BAR_MAX,
   stackSegments,
+  stackSpans,
   stackTotals,
 } from "./trend-bars";
 import {
@@ -203,9 +204,10 @@ export function BarChart(props: BarChartProps) {
       bars: segments.map((segment) => {
         const center = frame.centers[segment.band] ?? 0;
         const offset = stacked() ? 0 : segment.slot * (group.thickness + group.gap);
-        let from = frame.value(segment.from);
+        const start = frame.value(segment.from);
         const to = frame.value(segment.to);
-        if (segment.inner) from += Math.sign(to - from) * STACK_GAP;
+        const growth = to - start;
+        const from = segment.inner ? start + Math.sign(growth) * STACK_GAP : start;
         return {
           id: `${segment.band}:${segment.series.key}`,
           band: segment.band,
@@ -215,6 +217,7 @@ export function BarChart(props: BarChartProps) {
           thickness: group.thickness,
           from,
           to,
+          growth,
           outer: segment.outer,
         };
       }),
@@ -230,20 +233,19 @@ export function BarChart(props: BarChartProps) {
 
   const bars = createMemo((): Bar[] => {
     const frame = layout();
-    return shape().bars.flatMap((bar) => {
-      if (Math.abs(bar.to - bar.from) < 0.5 || bar.thickness <= 0) return [];
+    const drawn = shape().bars.filter((bar) => Math.abs(bar.to - bar.from) >= 0.5 && bar.thickness > 0);
+    const spans = stacked() ? stackSpans(drawn) : drawn;
+    return drawn.map((bar, index) => {
       const delay = Math.min(bar.band * GROW_STAGGER, GROW_STAGGER_MAX);
       const originCross = bar.crossStart + bar.thickness / 2;
       const origin = frame.horizontal ? `${frame.baseline}px ${originCross}px` : `${originCross}px ${frame.baseline}px`;
-      return [
-        {
-          band: bar.band,
-          key: bar.key,
-          color: bar.color,
-          d: barPath(frame.horizontal, bar.crossStart, bar.thickness, bar.from, bar.to, bar.outer),
-          style: { "transform-origin": origin, "animation-delay": `${delay}ms` },
-        },
-      ];
+      return {
+        band: bar.band,
+        key: bar.key,
+        color: bar.color,
+        d: barPath(frame.horizontal, bar.crossStart, bar.thickness, bar, spans[index] ?? bar),
+        style: { "transform-origin": origin, "animation-delay": `${delay}ms` },
+      };
     });
   });
 

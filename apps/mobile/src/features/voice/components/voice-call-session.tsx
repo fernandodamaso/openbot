@@ -365,6 +365,7 @@ function PhoneVoiceCall({ request, online, source }: RunnerProps) {
     focused: true,
     foreground,
     background: voiceCallRunsInBackground || car || request.audio === "watch",
+    retriesFirstStart: request.fromShortcut,
     endsOnBack: shown,
     conversation: source.conversation,
     agentName: source.agentName,

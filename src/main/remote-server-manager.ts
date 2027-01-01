@@ -3,6 +3,7 @@ import { EventEmitter } from "node:events";
 import { open } from "node:fs/promises";
 import { hostname } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import type { AccountLivePresence } from "@openbot/contracts/account-live";
 import { attachmentMimeTypeForName } from "@openbot/contracts/attachment-files";
 import { isValidAvatarImage } from "@openbot/contracts/avatar-images";
@@ -74,6 +75,8 @@ import {
   type Channel,
   type ComputerAccessSetting,
   decodeBrowserProxyComputer,
+  decodeBrowserProxyList,
+  decodeBrowserServerComputerState,
   decodeChannel,
   decodeRemoteAgentImportPreview,
   decodeRemoteInstanceTransferPreview,
@@ -82,6 +85,7 @@ import {
   type FilePreview,
   filePreviewKindForFile,
   LOCAL_SERVER_ID,
+  type NotificationMute,
   type NotificationRules,
   REMOTE_DESKTOP_SETUP_CAPABILITY,
   type RemoteDesktopTestInput,
@@ -121,6 +125,10 @@ import {
 } from "@openbot/contracts/team-protocol/attachment-ranges-v1";
 import { BROWSER_EGRESS_CAPABILITY } from "@openbot/contracts/team-protocol/browser-egress-v1";
 import { BROWSER_PROXIES_ROUTES } from "@openbot/contracts/team-protocol/browser-proxies-v1";
+import {
+  BROWSER_SERVER_COMPUTER_CAPABILITY,
+  BROWSER_SERVER_COMPUTER_ROUTES,
+} from "@openbot/contracts/team-protocol/browser-server-computer-v1";
 import { decodeBrowserViewSessionResponse } from "@openbot/contracts/team-protocol/browser-view-v1";
 import {
   CHANNEL_PICTURE_CAPABILITY,
@@ -130,8 +138,10 @@ import { CHAT_COLORS_CAPABILITY, CHAT_COLORS_ROUTES } from "@openbot/contracts/t
 import {
   CLIENT_COMPUTER_CAPABILITY,
   CLIENT_COMPUTER_LIMITS,
+  CLIENT_COMPUTER_UNATTENDED_CAPABILITY,
   type ClientComputerAccess,
   type ClientComputerEvent,
+  type ClientComputerUnattended,
   clientComputerName,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
 import {
@@ -153,6 +163,7 @@ import type { HostAppearanceEvent, ServerAppearance } from "@openbot/contracts/t
 import type { HostRestartEvent } from "@openbot/contracts/team-protocol/host-update-v1";
 import { INSTANCE_TRANSFER_CHUNKS_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-chunks-v1";
 import { INSTANCE_TRANSFER_ROUTES } from "@openbot/contracts/team-protocol/instance-transfer-v1";
+import type { LayeredVoiceWireEvent } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import type { MachineAlertEvent } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import {
@@ -167,6 +178,7 @@ import {
 import { PROVIDER_MODEL_SOURCE_CAPABILITY } from "@openbot/contracts/team-protocol/provider-model-source-v1";
 import type { ScreenAssistantPreviewEvent } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import { TEAM_SIDE_ROUTE_WRITE_OPTIONS, teamSideRouteCodec } from "@openbot/contracts/team-protocol/side-routes";
+import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import { STUDIO_HISTORY_ROUTE } from "@openbot/contracts/team-protocol/studio-history-v1";
 import type { SyncClientMessage } from "@openbot/contracts/team-protocol/sync-v1";
 import {
@@ -195,6 +207,15 @@ import {
   hostedStartStep,
   WAKE_RECONNECT_STATES,
 } from "@openbot/team-client/hosted-server-wake";
+import {
+  newestNotificationDefaultsOf,
+  nextNotificationMuteEnd,
+  notificationDefaultsForHost,
+  notificationExceptionForHost,
+  notificationsPausedUntil,
+  serverNotificationChoice,
+  silentServerMute,
+} from "@openbot/team-client/notification-rules";
 import { retryOperationIds } from "@openbot/team-client/retry-operation-id";
 import { Deferred, Effect, Exit, Layer, Option, Result, Scope, Semaphore } from "effect";
 import { withoutLocationSuffix } from "../backend/workspace-paths";
@@ -302,6 +323,8 @@ interface RemoteServerEvents {
   machineAlert: [serverId: string, event: MachineAlertEvent];
   liveVoice: [serverId: string, event: LiveVoiceEvent];
   geminiLive: [serverId: string, event: GeminiLiveVoiceEvent];
+  layeredVoice: [serverId: string, event: LayeredVoiceWireEvent];
+  spokenReply: [serverId: string, event: SpokenReplyEvent];
   screenInk: [serverId: string, event: ScreenAssistantPreviewEvent];
   clientComputerCommand: [serverId: string, event: ClientComputerEvent];
   syncChanged: [serverId: string, name: string];
@@ -445,6 +468,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #appVersion: string | null;
   #duplicateIds = retryOperationIds(randomUUID);
   readonly #hostRestartAway = new Map<string, number>();
+  readonly #connectionPaths = new Map<string, "direct" | "relay">();
   readonly #hostWaitReported = new Set<string>();
   readonly #webrtcTransport: TeamWebRtcClientTransport | null;
   readonly #workflowSpotSends = new Map<string, WorkflowSpotControl | null>();
@@ -469,6 +493,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   readonly #hostedStartTimers = new Map<string, ReturnType<typeof setTimeout>>();
   readonly #hostedStartExpired = new Set<string>();
   #appFocused = true;
+  readonly #rulesToRead = new Set<string>();
   readonly #focusUse = createFocusUsePing((serverId) =>
     this.#background(this.request(serverId, FOCUS_USE_ROUTES.ping, acceptEmpty, { method: "POST", body: {} })),
   );
@@ -557,6 +582,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     });
     this.#localRules?.subscribe(() => {
       const rules = this.#localRules?.rules();
+      this.#scheduleMuteExpiry();
+      this.#emitChanged();
       if (rules) this.emit("agent", LOCAL_SERVER_ID, { type: "notification-rules-changed", rules });
     });
     this.#client = new RemoteServerClient({
@@ -590,7 +617,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       emit: (serverId, event, bufferedLive) => {
         if (event.type === "agent-notification-levels-changed")
           this.#rememberLevels(serverId, { server: event.server, agents: event.agents });
-        if (event.type === "notification-rules-changed") this.#knownRules.set(serverId, event.rules);
+        if (event.type === "notification-rules-changed") this.#rememberRules(serverId, event.rules);
         if (bufferedLive) this.emit("agent", serverId, event, true);
         else this.emit("agent", serverId, event);
       },
@@ -644,6 +671,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       onMachineAlert: (serverId, event) => this.emit("machineAlert", serverId, event),
       onLiveVoice: (serverId, event) => this.emit("liveVoice", serverId, event),
       onGeminiLive: (serverId, event) => this.emit("geminiLive", serverId, event),
+      onLayeredVoice: (serverId, event) => this.emit("layeredVoice", serverId, event),
+      onSpokenReply: (serverId, event) => this.emit("spokenReply", serverId, event),
       onScreenInk: (serverId, event) => this.emit("screenInk", serverId, event),
       onClientComputerCommand: (serverId, event) => this.emit("clientComputerCommand", serverId, event),
       onOffline: (serverId) => this.#presence.markOffline(serverId),
@@ -708,7 +737,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         ),
       );
     });
+    this.#webrtcTransport?.on("path", (serverId, path) => {
+      this.#connectionPaths.set(serverId, path === "p2p" ? "direct" : "relay");
+      this.#emitChanged();
+    });
     this.#webrtcTransport?.on("disconnected", (serverId) => {
+      this.#connectionPaths.delete(serverId);
       this.#refresh.forgetTaskConversations(serverId);
       this.sync.offline(serverId);
       const wasOnline = this.#connections.statusFor(serverId).state === "online";
@@ -1056,6 +1090,8 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   }
 
   list(): ServerSummary[] {
+    const now = Date.now();
+    const everythingPausedUntil = this.#everythingPausedUntil(now);
     return remoteServerSummaries(
       this.#store.servers,
       this.#store.activeServerId,
@@ -1066,7 +1102,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     )
       .filter((server) => !this.#store.localServerGone || server.kind !== "local")
       .map((server) => {
-        const mute = this.#store.muteState(server.id);
+        const rules = this.knownNotificationRules(server.id);
+        const mute = longestMute([
+          this.#store.muteState(server.id, now),
+          rules && mutedState(silentServerMute(rules, now)),
+          everythingPausedUntil === null ? null : { muted: true, mutedUntil: everythingPausedUntil },
+        ]);
         const hidden = this.#accountHidden.get(server.id);
         const { issue } = server;
         return {
@@ -1080,9 +1121,43 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
           notificationsMutedUntil: mute.mutedUntil,
           notificationLevel:
             this.cachedNotificationLevels(server.id).server ?? this.#store.notificationLevel(server.id),
+          ...(rules && (server.kind === "local" || this.supportsCapability(server.id, NOTIFICATION_RULES_CAPABILITY))
+            ? { notificationChoice: serverNotificationChoice(rules, now) }
+            : {}),
+          ...(everythingPausedUntil === null ? {} : { everythingPausedUntil }),
           ...(hidden === undefined ? {} : { hidden }),
         };
       });
+  }
+
+  #rulesServerIds(): string[] {
+    const joined = this.#store.servers.map((server) => server.id).filter((id) => id !== LOCAL_SERVER_ID);
+    return this.#localRules && !this.#store.localServerGone ? [LOCAL_SERVER_ID, ...joined] : joined;
+  }
+
+  #everythingPausedUntil(now: number): number | null {
+    const sources = this.#rulesServerIds().map((serverId) => {
+      const rules = this.knownNotificationRules(serverId);
+      return { defaults: rules?.defaults, keepsOnlyMyAgents: false, keepsPause: rules?.pauses === true };
+    });
+    const defaults = newestNotificationDefaultsOf(sources);
+    return defaults && notificationsPausedUntil({ defaults }, now);
+  }
+
+  #rememberRules(serverId: string, rules: NotificationRules): void {
+    const now = Date.now();
+    const previous = this.#knownRules.get(serverId);
+    const everythingPausedUntil = this.#everythingPausedUntil(now);
+    this.#knownRules.set(serverId, rules);
+    if (
+      previous &&
+      everythingPausedUntil === this.#everythingPausedUntil(now) &&
+      isDeepStrictEqual(serverNotificationChoice(previous, now), serverNotificationChoice(rules, now)) &&
+      isDeepStrictEqual(silentServerMute(previous, now), silentServerMute(rules, now))
+    )
+      return;
+    this.#scheduleMuteExpiry();
+    this.#emitChanged();
   }
 
   get localServerGone(): boolean {
@@ -1165,7 +1240,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
       method: "POST",
       body: {},
     });
-    this.#knownRules.set(serverId, rules);
+    this.#rememberRules(serverId, rules);
     return rules;
   }).bind(this);
 
@@ -1175,7 +1250,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     input: SetNotificationDefaultsInput,
   ) {
     if (serverId === LOCAL_SERVER_ID) return yield* this.#localRulesWrite((local) => local.setDefaults(input));
-    return yield* this.#remoteRulesWrite(serverId, NOTIFICATION_RULES_ROUTES.defaults, input);
+    return yield* this.#remoteRulesWrite(serverId, NOTIFICATION_RULES_ROUTES.defaults, {
+      defaults: notificationDefaultsForHost(input.defaults),
+    });
   }).bind(this);
 
   readonly setNotificationException = Effect.fn("RemoteManager.setNotificationException")(function* (
@@ -1184,7 +1261,9 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     input: SetNotificationExceptionInput,
   ) {
     if (serverId === LOCAL_SERVER_ID) return yield* this.#localRulesWrite((local) => local.setException(input));
-    return yield* this.#remoteRulesWrite(serverId, NOTIFICATION_RULES_ROUTES.exception, input);
+    return yield* this.#remoteRulesWrite(serverId, NOTIFICATION_RULES_ROUTES.exception, {
+      exception: notificationExceptionForHost(input.exception),
+    });
   }).bind(this);
 
   readonly removeNotificationException = Effect.fn("RemoteManager.removeNotificationException")(function* (
@@ -1213,7 +1292,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     return this.request(serverId, path, decodeNotificationRulesFromHost, { method: "POST", body }).pipe(
       Effect.tap((rules) =>
         Effect.sync(() => {
-          this.#knownRules.set(serverId, rules);
+          this.#rememberRules(serverId, rules);
         }),
       ),
     );
@@ -1363,6 +1442,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   ) {
     this.#appFocused = focused;
     this.#syncFocusUse();
+    if (focused) for (const serverId of [...this.#rulesToRead]) this.#readNotificationRules(serverId);
     yield* this.#events.setAppFocused(focused);
   }).bind(this);
 
@@ -1401,6 +1481,10 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     return !!this.#connections.compatibilityFor(serverId)?.negotiatedProtocol;
   }
 
+  connectionPath(serverId: string): "direct" | "relay" | null {
+    return this.#connectionPaths.get(serverId) ?? null;
+  }
+
   supportsCapability(serverId: string, capability: TeamCurrentCapability): boolean {
     return this.#connections.compatibilityFor(serverId)?.capabilities.includes(capability) ?? false;
   }
@@ -1425,14 +1509,56 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
       if (this.browserComputerSharing(serverId) === null)
         return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.team.agentSettingsUnsupported")) });
-      if (sharing)
-        yield* RemoteRequest.use((service) =>
-          service.request(serverId, BROWSER_PROXIES_ROUTES.computer, decodeBrowserProxyComputer, {
-            method: "POST",
-            body: {},
-          }),
-        );
+      const { request } = yield* RemoteRequest;
+      const stopServerComputer = Effect.fnUntraced(
+        function* (this: RemoteServerManager, offlineOnly: boolean) {
+          if (!this.supportsCapability(serverId, BROWSER_SERVER_COMPUTER_CAPABILITY)) return;
+          const post = (path: string, body: unknown) =>
+            request(serverId, path, decodeBrowserServerComputerState, { method: "POST", body });
+          const { computer } = yield* post(BROWSER_SERVER_COMPUTER_ROUTES.read, {});
+          if (computer?.mine && !(offlineOnly && computer.online))
+            yield* post(BROWSER_SERVER_COMPUTER_ROUTES.set, { on: false });
+        }.bind(this),
+      );
+      if (sharing) {
+        yield* request(serverId, BROWSER_PROXIES_ROUTES.computer, decodeBrowserProxyComputer, {
+          method: "POST",
+          body: {},
+        });
+        if (!this.#store.sharesBrowserEgress(serverId)) yield* stopServerComputer(true);
+      }
       yield* this.#store.setBrowserEgress(serverId, sharing);
+      this.#emitChanged();
+      if (!sharing) yield* stopServerComputer(false);
+    },
+    (operation) => this.#owned(operation),
+  ).bind(this);
+
+  readonly setBrowserServerComputer = Effect.fn("RemoteManager.setBrowserServerComputer")(
+    function* (
+      this: RemoteServerManager,
+      serverId: string,
+      on: boolean,
+    ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
+      const sharing = this.browserComputerSharing(serverId);
+      if (!this.supportsCapability(serverId, BROWSER_SERVER_COMPUTER_CAPABILITY) || (on && sharing === null))
+        return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.team.agentSettingsUnsupported")) });
+      const { request } = yield* RemoteRequest;
+      const post = <A>(path: string, body: unknown, decode: (value: unknown) => A) =>
+        request(serverId, path, decode, { method: "POST", body });
+      const { computer } = yield* post(BROWSER_SERVER_COMPUTER_ROUTES.read, {}, decodeBrowserServerComputerState);
+      const startsSharing = on && sharing?.sharing === false;
+      if (startsSharing) yield* this.#store.setBrowserEgress(serverId, true);
+      yield* post(BROWSER_SERVER_COMPUTER_ROUTES.set, { on }, decodeBrowserServerComputerState).pipe(
+        Effect.onError(() =>
+          startsSharing ? this.#store.setBrowserEgress(serverId, false).pipe(Effect.ignore) : Effect.void,
+        ),
+      );
+      if (!on && computer?.mine && sharing?.sharing) {
+        const { computers } = yield* post(BROWSER_PROXIES_ROUTES.list, {}, decodeBrowserProxyList);
+        if (!computers.some(({ mine, profileIds }) => mine && profileIds.length > 0))
+          yield* this.#store.setBrowserEgress(serverId, false);
+      }
       this.#emitChanged();
     },
     (operation) => this.#owned(operation),
@@ -1442,7 +1568,12 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     if (serverId === LOCAL_SERVER_ID || !this.#store.find(serverId)) return null;
     if (!this.supportsCapability(serverId, CLIENT_COMPUTER_CAPABILITY)) return null;
     const access = this.#store.computerSharing(serverId);
-    return { sharing: access !== null, access: access ?? "ask", name: this.computerName() };
+    return {
+      sharing: access !== null,
+      access: access ?? "ask",
+      name: this.computerName(),
+      unattended: this.#store.computerUnattended(serverId),
+    };
   }
 
   computerId(): string {
@@ -1476,6 +1607,13 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     return this.computerAccess(serverId)?.sharing ? this.#store.computerSharing(serverId) : null;
   }
 
+  computerSharingUnattended(serverId: string): ClientComputerUnattended | null {
+    if (this.computerSharingAccess(serverId) === null) return null;
+    if (!this.supportsCapability(serverId, CLIENT_COMPUTER_UNATTENDED_CAPABILITY)) return null;
+    const unattended = this.#store.computerUnattended(serverId);
+    return unattended.length > 0 ? unattended : null;
+  }
+
   readonly setComputerAccess = Effect.fn("RemoteManager.setComputerAccess")(
     function* (
       this: RemoteServerManager,
@@ -1484,7 +1622,7 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     ): Effect.fn.Return<void, RemoteWorkflowError, RemoteRequest> {
       if (this.computerAccess(serverId) === null)
         return yield* new RemoteWorkflowError({ cause: new Error(sourceText("error.team.clientComputerUnsupported")) });
-      yield* this.#store.setComputerSharing(serverId, setting.sharing ? setting.access : null);
+      yield* this.#store.setComputerSharing(serverId, setting.sharing ? setting.access : null, setting.unattended);
       if (setting.name !== this.computerName()) yield* this.renameComputer(setting.name);
       this.#emitChanged();
     },
@@ -1614,8 +1752,15 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
   #scheduleMuteExpiry(): void {
     if (this.#muteExpiryTimer) clearTimeout(this.#muteExpiryTimer);
     this.#muteExpiryTimer = null;
-    const expiry = this.#store.nextMuteExpiry();
-    if (expiry === null) return;
+    const now = Date.now();
+    const ends = this.#rulesServerIds().flatMap((serverId) => {
+      const rules = this.knownNotificationRules(serverId);
+      return (rules && nextNotificationMuteEnd(rules, now)) ?? [];
+    });
+    const stored = this.#store.nextMuteExpiry(now);
+    if (stored !== null) ends.push(stored);
+    if (ends.length === 0) return;
+    const expiry = Math.min(...ends);
     const delay = Math.min(Math.max(expiry - Date.now(), 0) + 1, 2_147_483_647);
     this.#muteExpiryTimer = setTimeout(() => {
       this.#scheduleMuteExpiry();
@@ -3702,9 +3847,11 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
     else if (event.type === "machine-alert") this.emit("machineAlert", serverId, event);
     else if (event.type === "live-voice") this.emit("liveVoice", serverId, event);
     else if (event.type === "gemini-live-voice") this.emit("geminiLive", serverId, event);
+    else if (event.type === "layered-voice") this.emit("layeredVoice", serverId, event);
     else if (event.type === "screen-assistant-ink" || event.type === "screen-assistant-reply")
       this.emit("screenInk", serverId, event);
-    else if (event.type === "client-browser-command" || event.type === "spoken-reply") return;
+    else if (event.type === "spoken-reply") this.emit("spokenReply", serverId, event);
+    else if (event.type === "client-browser-command") return;
     else if (event.type === "client-computer-command") this.emit("clientComputerCommand", serverId, event);
     else this.#background(this.#owned(this.#refresh.forward(serverId, event)));
   }
@@ -3754,9 +3901,20 @@ export class RemoteServerManager extends EventEmitter<RemoteServerEvents> {
         Effect.sync(() => {
           this.#connections.endCapabilityRead(server.id, capabilityRead);
           this.#emitChanged();
+          this.#readNotificationRules(server.id);
         }),
       ),
     );
+  }
+
+  #readNotificationRules(serverId: string): void {
+    if (serverId === LOCAL_SERVER_ID || !this.supportsCapability(serverId, NOTIFICATION_RULES_CAPABILITY)) return;
+    if (!this.#appFocused) {
+      this.#rulesToRead.add(serverId);
+      return;
+    }
+    this.#rulesToRead.delete(serverId);
+    this.#background(this.#owned(this.notificationRules(serverId)).pipe(Effect.ignore));
   }
 
   #emitChanged(): void {
@@ -3797,6 +3955,24 @@ const trustedInviteFingerprint = Effect.fn("RemoteManager.trustedInviteFingerpri
     });
   return hostFingerprint;
 });
+
+interface ServerMuteState {
+  muted: boolean;
+  mutedUntil: number | null;
+}
+
+function mutedState(mute: NotificationMute | null): ServerMuteState | null {
+  return mute && { muted: true, mutedUntil: mute.until };
+}
+
+function longestMute(mutes: readonly (ServerMuteState | null)[]): ServerMuteState {
+  const active = mutes.filter((mute): mute is ServerMuteState => mute?.muted === true);
+  const ends = active.flatMap((mute) => mute.mutedUntil ?? []);
+  return {
+    muted: active.length > 0,
+    mutedUntil: ends.length === active.length && ends.length > 0 ? Math.max(...ends) : null,
+  };
+}
 
 function sameAppearance(left: ServerAppearance | null | undefined, right: ServerAppearance | null): boolean {
   if (!left || !right) return (left ?? null) === right;

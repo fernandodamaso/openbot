@@ -192,6 +192,7 @@ export const messages = {
   "email.compose.removeRecipient": "ลบ {address}",
   "email.compose.invalidRecipient": "{address} ไม่ใช่อีเมลที่ถูกต้อง",
   "email.compose.replyAll": "ตอบกลับทั้งหมด",
+  "email.compose.replyOnly": "ตอบกลับเฉพาะ {name}",
   "email.compose.attach": "แนบไฟล์",
   "email.compose.subject": "หัวเรื่อง",
   "email.compose.message": "ข้อความ",

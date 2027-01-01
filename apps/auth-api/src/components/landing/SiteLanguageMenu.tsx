@@ -137,6 +137,13 @@ function LanguageFlag(props: { locale: SiteLocale }) {
         <Match when={props.locale === "en"}>
           <UnitedStatesFlag />
         </Match>
+        <Match when={props.locale === "cs"}>
+          <svg viewBox="0 0 20 14" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+            <rect width="20" height="7" fill="#fff" />
+            <rect y="7" width="20" height="7" fill="#d7141a" />
+            <polygon points="0,0 10,7 0,14" fill="#11457e" />
+          </svg>
+        </Match>
         <Match when={props.locale === "pl"}>
           <svg viewBox="0 0 16 10" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
             <rect width="16" height="5" fill="#fff" />

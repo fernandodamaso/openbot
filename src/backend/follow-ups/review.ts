@@ -365,8 +365,11 @@ function normalized(text: string): string {
     .replace(/[^\p{L}\p{N}]+/gu, "");
 }
 
+const sourceMessage = (item: FollowUpItem) => item.channel?.messageId ?? item.messageId;
+
 function sameFinding(a: FollowUpItem, b: FollowUpItem): boolean {
   if (a.source !== b.source) return false;
+  if (a.channel && a.channel.messageId === b.channel?.messageId && a.evidence === b.evidence) return true;
   if (a.messageId && a.messageId === b.messageId && a.agentId === b.agentId && a.evidence === b.evidence) return true;
   if (
     a.evidence.length >= 16 &&
@@ -483,14 +486,14 @@ export function insertEntry(
   options: RoomOptions,
 ): readonly FollowUpEntry[] {
   const retired = (other: FollowUpEntry) =>
-    other.retired && other.item.state !== "open" && other.item.messageId !== entry.item.messageId;
+    other.retired && other.item.state !== "open" && sourceMessage(other.item) !== sourceMessage(entry.item);
   if (
     items.some(
       (other) =>
         !retired(other) &&
         (sameFinding(other.item, entry.item) ||
           (other.previous &&
-            other.previous.item.messageId === entry.item.messageId &&
+            sourceMessage(other.previous.item) === sourceMessage(entry.item) &&
             sameFinding(other.previous.item, entry.item))),
     )
   )
@@ -500,21 +503,24 @@ export function insertEntry(
 }
 
 export function safeItem(item: FollowUpItem, redact: (text: string) => string, previous?: FollowUpItem): FollowUpItem {
+  const earlierId = previous && sourceMessage(previous);
+  const earlier =
+    earlierId && earlierId !== sourceMessage(item)
+      ? {
+          previous: {
+            messageId: earlierId,
+            sourceAt: previous.sourceAt,
+            evidence: redact(previous.evidence).slice(0, limits.evidence),
+          },
+        }
+      : {};
   return {
     ...item,
     title: redact(item.title).slice(0, limits.title),
     reason: redact(item.reason).slice(0, limits.reason),
     evidence: redact(item.evidence).slice(0, limits.evidence),
     draft: item.draft ? redact(item.draft).slice(0, limits.draft) : null,
-    ...(previous?.messageId && previous.messageId !== item.messageId
-      ? {
-          previous: {
-            messageId: previous.messageId,
-            sourceAt: previous.sourceAt,
-            evidence: redact(previous.evidence).slice(0, limits.evidence),
-          },
-        }
-      : {}),
+    ...(item.channel ? { channel: { ...item.channel, ...earlier } } : earlier),
   };
 }
 
@@ -601,7 +607,10 @@ export function mentionsPlan(title: string, text: string) {
 
 export function continuesPlan(entries: readonly FollowUpEntry[], text: string, replyTo?: string | null): boolean {
   if (replyTo)
-    return entries.some(({ item, previous }) => replyTo === item.messageId || replyTo === previous?.item.messageId);
+    return entries.some(
+      ({ item, previous }) =>
+        replyTo === sourceMessage(item) || (!!previous && replyTo === sourceMessage(previous.item)),
+    );
   const request = text.slice(0, 2000);
   const words = planWords(request);
   const related = (item: FollowUpItem) => {
@@ -677,6 +686,7 @@ function changeTarget(
     entry.item.agentId !== signal.agentId ||
     entry.item.state !== "open" ||
     entry.item.source !== "chat" ||
+    entry.item.channel?.id !== signal.channelId ||
     entry.edited ||
     entry.item.snoozedUntil ||
     entry.item.pinned ||
@@ -703,7 +713,8 @@ function nextItem(
   now: number,
 ): FollowUpItem | undefined {
   const source = {
-    messageId: signal.mail ? null : signal.messageId,
+    messageId: signal.mail || signal.channelId ? null : signal.messageId,
+    ...(signal.channelId ? { channel: { id: signal.channelId, messageId: signal.messageId } } : {}),
     sourceAt: signal.at,
     evidence: found.evidence,
     updatedAt: iso(previous ? Math.max(now, Date.parse(previous.updatedAt) + 1) : now),
@@ -813,6 +824,7 @@ function earlierPlan(
     source.signal.mail ||
     source.signal.at >= signal.at ||
     source.signal.agentId !== signal.agentId ||
+    source.signal.channelId !== signal.channelId ||
     source.signal.providerKey !== signal.providerKey ||
     !source.text.includes(earlier.evidence)
   )
@@ -843,8 +855,8 @@ export function mergeReview(
   );
   const keepIds = new Set(findings.flatMap((found) => ("outcome" in found ? found.id : (found.replaces ?? []))));
   for (const finding of findings) {
-    if (leftToRoutine(finding)) continue;
     const source = input.sources[finding.source];
+    if (leftToRoutine(finding) && (!source?.signal.channelId || source.agentAnswer)) continue;
     if (!source?.text.includes(finding.evidence)) continue;
     const found = includeChangeLabel(finding, source.text, input.open);
     const { signal } = source;

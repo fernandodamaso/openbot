@@ -32,6 +32,17 @@ export const schedules = {
     place: "برلين",
     elsewhere: "لشبونة",
   },
+  cs: {
+    joined: "Zítra můj vlak přijede do Berlína ve 14:20 a ve 13:35 se v Berlíně sejdu s Kaiem.",
+    another: ["Moje letadlo přistane v Brně zítra ve 14:20.", "Zítra ve 13:35 mám v Brně schůzku."],
+    arrival: "Můj vlak přijede do Berlína zítra ve 14:20.",
+    meeting: "Zítra ve 13:35 se v Berlíně sejdu s Kaiem.",
+    message: "Váš vlak přijede 45 minut po začátku schůzky.",
+    draft: "Můžeme se sejít až po příjezdu mého vlaku?",
+    tentative: "Možná se zítra ve 13:35 v Berlíně sejdu s Kaiem.",
+    place: "Berlíně",
+    elsewhere: "Lisabonu",
+  },
   de: {
     joined: "Morgen kommt mein Zug um 14:20 Uhr in Berlin an und ich treffe Kai um 13:35 Uhr in Berlin.",
     another: ["Ich komme morgen um 14:20 in München an.", "Ich habe morgen um 13:35 einen Termin in München."],

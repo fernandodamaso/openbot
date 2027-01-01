@@ -1,5 +1,5 @@
 const HOST_COPY_SINK_SHARDS = 4;
-export const HOST_COPY_WINDOW_MS = 2_000;
+export const HOST_COPY_WINDOW_MS = 500;
 
 function shardOf(hostId: string): number {
   let hash = 2166136261;

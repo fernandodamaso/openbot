@@ -33,6 +33,9 @@ export const messages = {
   "followUps.goalDetail": "“Lansman için bir kontrol listesi ister misin?”",
   "followUps.ideaDetail": "Önerileri bildirim göndermeden daha sonra bakmak üzere kaydet.",
   "followUps.agentChats": "Ajan sohbetleri",
+  "followUps.channels": "Kanallar",
+  "followUps.channelsDetail":
+    "Yalnızca işaretli kanallardaki kendi mesajlarınız kaynak olarak kullanılır. Bir kanalın işaretini kaldırırsanız OpenBot onu kullanmaz.",
   "followUps.checkNow": "Şimdi kontrol et",
   "followUps.sourceNotice":
     "Model sağlayıcınız mesajlarınızın bazı bölümlerini ve önceliklerinizi görür. Kontroller planınızı veya kredilerinizi kullanabilir. OpenBot taslakları asla göndermez.",

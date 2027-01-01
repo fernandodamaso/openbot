@@ -292,6 +292,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "تراجع",
   "mobile.chat.backdrop.dismiss": "إغلاق",
   "mobile.chat.attachment.sharingUnavailable": "مشاركة الملفات غير متاحة على هذا الجهاز.",
+  "mobile.chat.attachment.missing": "لم يعد متاحًا. أرفقه مرة أخرى.",
   "mobile.chat.attachment.unavailable": "المرفق غير متاح. حاول مرة أخرى.",
   "mobile.chat.attachment.downloadStopped": "توقف التنزيل. سيبدأ مرة أخرى عند اتصال الخادم.",
   "mobile.chat.attachment.openFailed": "تعذّر فتح المرفق",

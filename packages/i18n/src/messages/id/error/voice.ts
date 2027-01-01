@@ -63,6 +63,9 @@ export const messages = {
   "error.voice.live.limited":
     "Suara langsung mencapai batas. Coba lagi nanti atau nonaktifkan suara langsung di Pengaturan untuk mengobrol dengan suara.",
   "error.voice.live.off": "Suara langsung Codex nonaktif. Aktifkan di Pengaturan → Suara.",
+  "error.voice.layered.off": "Suara cepat nonaktif. Aktifkan di Pengaturan → Suara.",
+  "error.voice.layered.noModel":
+    "Suara cepat hanya berfungsi dengan agen Claude, GPT, dan Gemini. Periksa apakah penyedia agen ini terhubung.",
   "error.voice.geminiLive.off": "Suara langsung Gemini nonaktif. Aktifkan di Pengaturan → Suara.",
   "error.voice.geminiLive.serverKeyRequired":
     "Server ini tidak memiliki kunci API Gemini. Pemilik atau admin dapat menambahkannya di Pengaturan server → Pengaturan bawaan agen.",

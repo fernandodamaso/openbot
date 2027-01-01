@@ -121,6 +121,8 @@ export const messages = {
   "error.agent.waitBeforeCompactContext": "Bağlamı sıkıştırmadan önce etkin turun ve kuyruğun bitmesini bekleyin.",
   "error.agent.waitBeforeDeleteHistory": "Geçmişi silmeden önce etkin turun ve kuyruğun bitmesini bekleyin.",
   "error.agent.compactContextUnavailable": "Bu ajan bağlamını şu anda sıkıştıramaz.",
+  "error.agent.endpointReloadWaits":
+    "{provider}, çalışan görevler bitince yeniden başlatılır. Ardından yeniden deneyin.",
   "error.agent.compactProviderUnavailable":
     "Bu ajanın sağlayıcısı şu anda çalışmıyor. Sağlayıcıları yenileyin, ardından bağlamı yeniden sıkıştırın.",
   "error.agent.unknown": "Tanınmayan ajan: {id}",
@@ -332,4 +334,9 @@ export const messages = {
   "error.agent.subagentStartFailed": "Alt ajan dizisi başlatılamadı.",
   "error.agent.subagentDisconnected": "Alt ajan sağlayıcısının bağlantısı kesildi.",
   "error.agent.subagentFailed": "Alt ajan başarısız oldu.",
+  "error.agent.subagentReadOnlyUnavailable":
+    "{provider} bu bilgisayarda araç kullanan salt okunur bir görevi yapamaz. Alt ajan için bir ChatGPT veya Claude modeli kullanın, onu araçlar olmadan başlatın ya da görevi ajanın kendisine bırakın.",
+  "error.agent.subagentReadOnlyToolsRequired":
+    "{provider} bu bilgisayarda araç kullanan salt okunur bir görevi yapamaz. Alt ajan için bir ChatGPT veya Claude modeli kullanın ya da görevi ajanın kendisine bırakın.",
+  "error.agent.subagentNoAnswer": "Alt ajan yanıt vermeden bitti. İşin bir kısmını zaten yapmış olabilir.",
 } as const satisfies PartialTranslation<typeof source>;

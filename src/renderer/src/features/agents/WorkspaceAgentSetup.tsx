@@ -1,11 +1,7 @@
 import { TEAM_AGENT_CREATE_MODEL_CAPABILITY } from "@openbot/contracts/team-protocol/current";
 import { PROVIDER_ACCOUNTS_CAPABILITY } from "@openbot/contracts/team-protocol/provider-accounts-v1";
 import { resolveCreationModel } from "@openbot/ui/features/agents/agent-creation-model";
-import {
-  FIRST_AGENT_SUGGESTIONS,
-  type FirstAgentHost,
-  FirstAgentSetup,
-} from "@openbot/ui/features/agents/FirstAgentSetup";
+import { type FirstAgentHost, FirstAgentSetup } from "@openbot/ui/features/agents/FirstAgentSetup";
 import { createEffect, createMemo } from "solid-js";
 import { usePlatform } from "../../platform";
 import { useProviders } from "../../providers";
@@ -19,7 +15,7 @@ import { useAgentActions } from "./agent-actions";
 import { useAgents } from "./agents-context";
 import { withHostAccountUsage } from "./host-provider-accounts";
 
-export function WorkspaceAgentSetup() {
+export function WorkspaceAgentSetup(props: { dialog?: boolean }) {
   const {
     agentList,
     agentSetupDraft,
@@ -101,8 +97,9 @@ export function WorkspaceAgentSetup() {
   return (
     <FirstAgentSetup
       value={agentSetupDraft()}
+      agents={agentList()}
       host={host()}
-      suggestions={FIRST_AGENT_SUGGESTIONS}
+      dialog={props.dialog}
       mode={agentList().length === 0 ? "first" : "additional"}
       submitting={creatingAgent()}
       error={agentSetupError()}

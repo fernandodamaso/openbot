@@ -1,31 +1,23 @@
+import { lookForName } from "@openbot/ui/features/agents/agent-name-avatar";
 import {
   createFirstAgentDraft,
-  FIRST_AGENT_SUGGESTIONS,
   type FirstAgentDraft,
   FirstAgentSetup,
   type FirstAgentSetupProps,
-  type FirstAgentSuggestion,
 } from "@openbot/ui/features/agents/FirstAgentSetup";
-import { currentText } from "@openbot/ui/text";
 import { createEffect, createSignal } from "solid-js";
 import { fn } from "storybook/test";
 import type { Meta, StoryObj } from "storybook-solidjs-vite";
 import { STORY_AGENT_STATUS, STORY_MODELS } from "./fixtures";
 
-const DEFAULT_FIRST_AGENT_DRAFT = createFirstAgentDraft(() => 0);
+const DEFAULT_FIRST_AGENT_DRAFT = createFirstAgentDraft("plush");
 
-function draftFromSuggestion(suggestion: FirstAgentSuggestion): FirstAgentDraft {
-  const { t } = currentText();
-  return {
-    name: t(suggestion.nameKey),
-    purpose: t(suggestion.purposeKey),
-    avatarSeed: suggestion.avatarSeed,
-    avatarHue: suggestion.avatarHue,
-    suggestionId: suggestion.id,
-    provider: DEFAULT_FIRST_AGENT_DRAFT.provider,
-    model: DEFAULT_FIRST_AGENT_DRAFT.model,
-  };
-}
+const NAMED_DRAFT: FirstAgentDraft = {
+  ...DEFAULT_FIRST_AGENT_DRAFT,
+  ...lookForName("Marta", "plush"),
+  name: "Marta",
+  purpose: "Compare trip options and make a plan for each day.",
+};
 
 function ControlledFirstAgentSetup(props: FirstAgentSetupProps) {
   const [draft, setDraft] = createSignal<FirstAgentDraft>({ ...props.value });
@@ -51,7 +43,6 @@ function ControlledFirstAgentSetup(props: FirstAgentSetupProps) {
 
 const args: FirstAgentSetupProps = {
   value: DEFAULT_FIRST_AGENT_DRAFT,
-  suggestions: FIRST_AGENT_SUGGESTIONS,
   submitting: false,
   modelOptions: STORY_MODELS,
   agentStatus: STORY_AGENT_STATUS,
@@ -83,17 +74,23 @@ type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
 
-const selectedSuggestion = FIRST_AGENT_SUGGESTIONS[1];
+export const Named: Story = {
+  args: { value: NAMED_DRAFT },
+};
 
-export const SuggestionSelected: Story = {
+export const InDialog: Story = {
+  args: { value: NAMED_DRAFT, dialog: true, mode: "additional", onCancel: fn() },
+};
+
+export const GlowStyle: Story = {
   args: {
-    value: selectedSuggestion ? draftFromSuggestion(selectedSuggestion) : DEFAULT_FIRST_AGENT_DRAFT,
+    value: createFirstAgentDraft("glow"),
   },
 };
 
 export const Submitting: Story = {
   args: {
-    value: selectedSuggestion ? draftFromSuggestion(selectedSuggestion) : DEFAULT_FIRST_AGENT_DRAFT,
+    value: NAMED_DRAFT,
     mode: "additional",
     submitting: true,
     onCancel: fn(),

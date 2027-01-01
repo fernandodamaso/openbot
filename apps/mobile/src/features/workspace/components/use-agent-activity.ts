@@ -1,5 +1,5 @@
 import type { AvatarMood } from "@openbot/brand/bloub-avatar-motion";
-import type { AgentRuntimeChannelTurn } from "@openbot/contracts/ipc";
+import { type AgentRuntimeChannelTurn, openRequestId } from "@openbot/contracts/ipc";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useMemo, useRef, useSyncExternalStore } from "react";
 import { useQueryScope } from "@/features/auth/context/mobile-session-context";
@@ -177,43 +177,33 @@ export function useAgentListUnreadThreadCount(agentId: string): number {
   return muted ? 0 : unread;
 }
 
-const NO_AGENT_IDS: ReadonlySet<string> = new Set();
+const NO_CHAT_IDS: ReadonlySet<string> = new Set();
 
-function waitingAgentIds(
-  activities: MobileAgentActivities | undefined,
-  waits: readonly MobileThreadWait[] | undefined,
-  previous: ReadonlySet<string>,
+export function useWaitingChatIds(
+  serverId: string,
+  requests: readonly { id: string; channelId: string }[],
 ): ReadonlySet<string> {
-  const waiting = new Set<string>();
-  for (const agentId in activities) if (activities[agentId]?.phase === "waiting") waiting.add(agentId);
-  for (const wait of waits ?? []) if (wait.task) waiting.add(wait.agentId);
-  if (waiting.size === 0) return NO_AGENT_IDS;
-  if (waiting.size === previous.size && [...waiting].every((agentId) => previous.has(agentId))) return previous;
-  return waiting;
-}
-
-export function useWaitingAgentIds(): ReadonlySet<string> {
   const liveState = useMobileWorkspaceSelector(selectLiveState);
   const online = useMobileWorkspaceSelector((workspace) => showsOnline(workspace.activeServer));
-  const serverId = useMobileWorkspaceSelector((workspace) => workspace.activeServer.id);
   const subscribe = useLiveKeySubscription(liveState, "activityByServer", "threadWaitsByServer");
-  const kept = useRef<{
-    activities: MobileAgentActivities | undefined;
-    waits: readonly MobileThreadWait[] | undefined;
-    ids: ReadonlySet<string>;
-  } | null>(null);
   const select = useCallback(() => {
-    if (!online) return NO_AGENT_IDS;
+    if (!online) return "";
     const { activityByServer, threadWaitsByServer } = liveState.get();
-    const activities = activityByServer[serverId];
-    const waits = threadWaitsByServer[serverId];
-    const previous = kept.current;
-    if (previous && previous.activities === activities && previous.waits === waits) return previous.ids;
-    const ids = waitingAgentIds(activities, waits, previous?.ids ?? NO_AGENT_IDS);
-    kept.current = { activities, waits, ids };
-    return ids;
-  }, [liveState, online, serverId]);
-  return useSyncExternalStore(subscribe, select);
+    const inChannel = new Set(requests.map((request) => request.id));
+    const waits = (threadWaitsByServer[serverId] ?? []).map((wait) => ({
+      agentId: wait.agentId,
+      channel: inChannel.has(openRequestId(wait.reason, wait.agentId, wait.requestId)),
+    }));
+    const waiting = new Set(requests.map((request) => request.channelId));
+    for (const wait of waits) if (!wait.channel) waiting.add(wait.agentId);
+    const activities = activityByServer[serverId] ?? {};
+    for (const agentId of Object.keys(activities))
+      if (activities[agentId]?.phase === "waiting" && !waits.some((wait) => wait.agentId === agentId))
+        waiting.add(agentId);
+    return [...waiting].sort().join("\n");
+  }, [liveState, online, serverId, requests]);
+  const key = useSyncExternalStore(subscribe, select);
+  return useMemo(() => (key ? new Set(key.split("\n")) : NO_CHAT_IDS), [key]);
 }
 
 export function useAgentWaits(serverId: string, online: boolean): Readonly<Record<string, MobileAgentWait>> {

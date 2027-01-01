@@ -21,6 +21,10 @@ import {
   AGENT_NOTIFICATION_LEVELS_CAPABILITY,
   AGENT_NOTIFICATION_LEVELS_ROUTES,
 } from "@openbot/contracts/team-protocol/agent-notification-levels-v1";
+import {
+  CHANNEL_THREADS_CAPABILITY,
+  CHANNEL_THREADS_ROUTES,
+} from "@openbot/contracts/team-protocol/channel-threads-v1";
 import { CHANNEL_ROUTES } from "@openbot/contracts/team-protocol/channels-v1";
 import { CRM_CAPABILITY, CRM_ROUTES } from "@openbot/contracts/team-protocol/crm-v1";
 import { TEAM_CONVERSATION_UNREAD_CAPABILITY } from "@openbot/contracts/team-protocol/current";
@@ -31,6 +35,7 @@ import {
 import { SIDEBAR_PINS_CAPABILITY, SIDEBAR_PINS_ROUTES } from "@openbot/contracts/team-protocol/sidebar-pins-v1";
 import {
   AGENTS_SYNC_COLLECTION,
+  CHANNEL_THREADS_SYNC_COLLECTION,
   CHANNELS_SYNC_COLLECTION,
   CONVERSATION_READS_SYNC_COLLECTION,
   CRM_CUSTOMERS_SYNC_COLLECTION,
@@ -565,6 +570,45 @@ try {
     assert.equal(record(diff.upserts.get("channel-visible")?.value, "channel").name, "visible-renamed");
     ledger.set("channel-visible", version);
     return { previous, version };
+  });
+
+  await step("channel threads: one change sends one row, and only a member with access gets it", async () => {
+    const name = CHANNEL_THREADS_SYNC_COLLECTION.name;
+    const withThreads = [...SYNC_CAPABILITIES, CHANNEL_THREADS_CAPABILITY];
+    const command = (body: { type: string; threadId: string; channelId?: string; title?: string }) =>
+      ok("POST", CHANNEL_THREADS_ROUTES.command, ownerToken, { operationId: randomUUID(), ...body }, withThreads);
+    for (const [threadId, channelId] of [
+      ["thread-visible-1", "channel-visible"],
+      ["thread-visible-2", "channel-visible"],
+      ["thread-hidden", "channel-hidden"],
+    ] as const)
+      await command({ type: "create", threadId, channelId, title: threadId });
+    await unavailable(await openSync(memberToken, SYNC_CAPABILITIES), name);
+    const socket = await openSync(memberToken, withThreads);
+    const first = await subscribe(socket, name);
+    const page = record(await ok("POST", CHANNEL_THREADS_ROUTES.list, memberToken, {}, withThreads), "thread page");
+    sameRows(CHANNEL_THREADS_SYNC_COLLECTION, first, rowsOf(CHANNEL_THREADS_SYNC_COLLECTION, page.threads));
+    assert.equal(first.upserts.size, 3);
+    await command({ type: "rename", threadId: "thread-visible-2", title: "Renamed" });
+    const renamed = await socket.settled(name);
+    assert.deepEqual(upsertKeys(renamed), ["thread-visible-2"]);
+    await saveChannel(ownerToken, "channel-visible", true, { name: "visible-renamed", members: [visibleAgent.id] });
+    await socket.settled(name);
+    await saveChannel(ownerToken, "channel-visible", true, { name: "visible-again", members: [visibleAgent.id] });
+    assert.equal((await socket.settled(name)).messages, 0, "A new channel name sent the threads again.");
+    await saveChannel(ownerToken, "channel-visible", true, { name: "visible-renamed", members: [visibleAgent.id] });
+    setAccess({ revision: 1, everyone: { [hiddenAgent.id]: "none" }, roles: [] });
+    assert.deepEqual((await socket.settled(name)).deletes, ["thread-hidden"]);
+    setAccess({ revision: 2, everyone: {}, roles: [] });
+    assert.deepEqual(upsertKeys(await socket.settled(name)), ["thread-hidden"]);
+    for (const threadId of ["thread-visible-1", "thread-visible-2", "thread-hidden"])
+      await command({ type: "delete", threadId });
+    const deleted = await socket.settled(name);
+    assert.deepEqual(deleted.deletes, ["thread-hidden", "thread-visible-1", "thread-visible-2"]);
+    await socket.close();
+    const changed = await live.settled(COLLECTION);
+    for (const [key, entry] of changed.upserts) ledger.set(key, entry.version);
+    return { rows: first.upserts.size, renamed: upsertKeys(renamed) };
   });
 
   await step("visibility: hiding an agent deletes only its channel from the member's view", async () => {

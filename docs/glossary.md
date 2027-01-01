@@ -43,6 +43,9 @@ table, IPC channel or product string, or when a term in the code disagrees with 
   `credit_ledger`, Stripe lookup keys `openbot_credits_<n>`). They are not the Stripe customer
   credit of invite links (`billing-referral.ts`), the usage credits of `usage-credits-v1`, or the media credits of a provider
   (`mediaCredits`).
+- **runner**: another computer of the owner that runs the provider CLI for the agents of this one
+  (`RunnerService`, `RunnerHost`, `runners:*`, `runner-v1`). The computer that keeps the chats is the
+  **home**. It is not a CI runner. See [Runners](architecture/runners.md).
 - **license**: the only product word for what a buyer buys, assigns to an email address, and a person
   has (`LicenseState.licensed`, `TeamMemberSummary.licensed`, `member-licensed-v1`). In code, a **seat** is
   one assigned license (`license_seats`, `LicenseSeatRequest`; the released name of the count is `users`).

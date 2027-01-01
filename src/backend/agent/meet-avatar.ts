@@ -1,37 +1,41 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { BotEngine, dotPulse, EXPRESSION_BY_ID, SHAPE_BY_ID } from "@norbert_bodziony/bloub";
+import { basename, dirname, join } from "node:path";
+import { BotEngine, EXPRESSION_BY_ID, type ExpressionId, SHAPE_BY_ID } from "@norbert_bodziony/bloub";
+import { GlowBot } from "@norbert_bodziony/bloub/glow";
 import { PlushBot, tintRamp } from "@norbert_bodziony/bloub/plush";
 import { avatarStyleForSeed, bloubAvatarProfile } from "@openbot/brand/bloub-avatar";
+import {
+  drawGlowPicture,
+  GLOW_VIEW_SPAN,
+  type GlowDrawing,
+  glowAvatarInk,
+  glowAvatarLook,
+  glowAvatarRamp,
+  parseGlowMarks,
+} from "@openbot/brand/glow-picture";
 import type { AgentSummary } from "@openbot/contracts/ipc";
 import { renderToString } from "@solidjs/web";
 import { Effect } from "effect";
 import type { WebContents } from "electron";
 import type { AgentStore } from "../agent-store";
 import { browserCall, browserFailure } from "../browser-effects";
-import { AVATAR_FPS, type FlatFrame, type MeetAvatar, type PlushEye } from "../meet-avatar-stream";
+import { AVATAR_FPS, type AvatarFaces, type MeetAvatar, type PlushEye } from "../meet-avatar-stream";
 import { loadAvatarFile } from "./avatar-file";
 import { isPlushShape, parsePlushEyes } from "./plush-svg";
 
 const AVATAR_WORLD = 1_022;
 const IDLE_START = 0.8;
 const IDLE_FRAMES = 12 * AVATAR_FPS;
-const THINKING_START = 3;
-const THINKING_FRAMES = 3 * AVATAR_FPS;
+const FACE_FRAMES = 4 * AVATAR_FPS;
+const PHOTO_SIZE = 640;
+const PLUSH_SIZE = 768;
+const GLOW_SIZE = 1024;
 const FLAT_EYE = "#f9f9f9";
-const BALL_X = 0.62;
-const BALL_Y = -1.3;
-const BALL_SCALE = 0.6;
-const BALL_FILL = 0.8;
-const BALL_OFFSETS = [-0.557, -0.013, 0.532];
-const BALL_RADIUS = 0.165;
-const BALL_PEAK = 1.25;
 
 interface Picture {
   source: string;
   size: number;
-  round: boolean;
   ramp?: number[];
 }
 
@@ -43,12 +47,6 @@ async function drawPicture(picture: Picture) {
   const bytes = Uint8Array.from(atob(picture.source), (char) => char.charCodeAt(0));
   const image = await createImageBitmap(new Blob([bytes]));
   const side = Math.min(image.width, image.height);
-  const half = picture.size / 2;
-  if (picture.round) {
-    context.beginPath();
-    context.arc(half, half, half, 0, Math.PI * 2);
-    context.clip();
-  }
   context.drawImage(
     image,
     (image.width - side) / 2,
@@ -74,8 +72,15 @@ async function drawPicture(picture: Picture) {
 }
 
 function renderPicture(page: WebContents, picture: Picture) {
+  return runDrawing(page, `(${drawPicture})(${JSON.stringify(picture)})`);
+}
+
+function renderGlowPicture(page: WebContents, drawing: GlowDrawing) {
+  return runDrawing(page, `(${drawGlowPicture})(${JSON.stringify(drawing)})`);
+}
+
+function runDrawing(page: WebContents, code: string) {
   return browserCall(async () => {
-    const code = `(${drawPicture})(${JSON.stringify(picture)})`;
     const image = await page.executeJavaScriptInIsolatedWorld(AVATAR_WORLD, [{ code }]);
     if (typeof image !== "string" || !image.startsWith("data:image/png;base64,")) throw new Error("Invalid avatar");
     return image.slice("data:image/png;base64,".length);
@@ -90,10 +95,26 @@ function compact(path: string) {
   return path.replace(/-?\d+\.\d+/gu, (value) => String(Math.round(Number(value) * 10) / 10));
 }
 
-function circle(x: number, y: number, r: number) {
-  const [left, right] = [compact(String(x - r)), compact(String(x + r))];
-  const [cy, radius] = [compact(String(y)), compact(String(r))];
-  return `M${left} ${cy}A${radius} ${radius} 0 1 0 ${right} ${cy}A${radius} ${radius} 0 1 0 ${left} ${cy}Z`;
+function makeFaces<Eye>(
+  expression: ExpressionId,
+  sample: (expression: ExpressionId, at: number) => Eye[],
+  point: (eye: Eye) => readonly [number, number],
+) {
+  const face = (id: ExpressionId, count: number) => {
+    const frames = Array.from({ length: count }, (_, index) => sample(id, IDLE_START + index / AVATAR_FPS));
+    const points = frames.flatMap((eyes) => eyes.map(point));
+    const middle = (axis: 0 | 1) => round(points.reduce((sum, at) => sum + at[axis], 0) / Math.max(1, points.length));
+    return { center: [middle(0), middle(1)], frames };
+  };
+  return {
+    quiet: face(expression, IDLE_FRAMES),
+    attentive: face("attentif", FACE_FRAMES),
+    happy: face("heureux", FACE_FRAMES),
+  } satisfies AvatarFaces<Eye>;
+}
+
+function matrixPoint({ matrix }: { matrix: number[] }) {
+  return [matrix[4] ?? 0, matrix[5] ?? 0] as const;
 }
 
 function parsePlush(markup: string, pads: string[]): PlushEye[] {
@@ -104,27 +125,53 @@ function parsePlush(markup: string, pads: string[]): PlushEye[] {
   }));
 }
 
-function flatFrames(engine: BotEngine, start: number, count: number): FlatFrame[] {
-  return Array.from({ length: count }, (_, index) => {
-    const frame = engine.sample(start + index / AVATAR_FPS);
-    return {
-      body: compact(frame.bodyPath),
-      eyes: frame.eyes.map((eye) => [compact(eye.d), eye.matrix, eye.alpha] as const),
-      dots: frame.dots.map((dot) => [circle(dot.x, dot.y, dot.r), dot.opacity] as const),
-    };
-  });
+function readAvatarAssets(names: readonly string[]) {
+  const assets = join(dirname(createRequire(import.meta.url).resolve("@norbert_bodziony/bloub/plush")), "assets");
+  return browserCall(() => Promise.all(names.map((name) => readFile(join(assets, name), "base64"))));
 }
 
-function thinkingBalls() {
-  return Array.from({ length: THINKING_FRAMES }, (_, index) =>
-    BALL_OFFSETS.map((offset, ball) => {
-      const pulse = dotPulse(index / AVATAR_FPS, ball);
-      const reach = (BALL_RADIUS * BALL_SCALE * (1 + (BALL_PEAK - 1) * pulse)) / BALL_FILL;
-      const x = BALL_X + offset * BALL_SCALE;
-      return [(x - reach) * 100, (BALL_Y - reach) * 100, reach * 200, 0.55 + 0.45 * pulse].map(round);
-    }),
+const glowMeetAvatar = Effect.fn("Meet.glowAvatar")(function* (page: WebContents, agent: AgentSummary) {
+  const look = glowAvatarLook(agent.avatarSeed, agent.avatarHue, agent.avatarColor);
+  const { expression } = bloubAvatarProfile(agent.avatarSeed, agent.avatarHue, agent.avatarColor);
+  const marksAt = (face: ExpressionId, frozenAt: number) =>
+    parseGlowMarks(
+      renderToString(() =>
+        GlowBot({ ...look, size: 316, expression: face, state: "idle", frozenAt, assetBase: "", glowFit: true }),
+      ),
+      look.character,
+    ).map((mark) => ("source" in mark ? { ...mark, source: basename(mark.source) } : mark));
+  const { still, faces } = yield* browserCall(async () => ({
+    still: marksAt(expression, IDLE_START),
+    faces: makeFaces(
+      expression,
+      (face, at) =>
+        marksAt(face, at).flatMap((mark) =>
+          mark.kind === "eye" ? [{ ...mark, alpha: round(mark.alpha), matrix: mark.matrix.map(round) }] : [],
+        ),
+      matrixPoint,
+    ),
+  }));
+  const body = still.slice(
+    0,
+    still.findIndex((mark) => mark.kind === "eye"),
   );
-}
+  const names = Array.from(new Set(body.flatMap((mark) => ("source" in mark ? [mark.source] : []))));
+  const sources = yield* readAvatarAssets(names);
+  const images = Object.fromEntries(names.map((name, index) => [name, sources[index] ?? ""]));
+  return {
+    fps: AVATAR_FPS,
+    color: glowAvatarInk(look),
+    kind: "glow",
+    body: yield* renderGlowPicture(page, {
+      size: GLOW_SIZE,
+      viewSpan: GLOW_VIEW_SPAN,
+      images,
+      ramp: glowAvatarRamp(look),
+      frames: [body],
+    }),
+    faces,
+  } satisfies MeetAvatar;
+});
 
 export const meetAvatar = Effect.fn("Meet.avatar")(function* (
   page: WebContents,
@@ -136,60 +183,61 @@ export const meetAvatar = Effect.fn("Meet.avatar")(function* (
   if (file) {
     const photo = yield* loadAvatarFile(file.path, "", null).pipe(
       Effect.flatMap(({ bytes }) =>
-        renderPicture(page, { source: Buffer.from(bytes).toString("base64"), size: 632, round: true }),
+        renderPicture(page, { source: Buffer.from(bytes).toString("base64"), size: PHOTO_SIZE }),
       ),
       Effect.catch(() => Effect.succeed(null)),
     );
     if (photo) return { ...base, kind: "photo", image: photo } satisfies MeetAvatar;
   }
+  const style = avatarStyleForSeed(agent.avatarSeed);
+  if (style === "glow") return yield* glowMeetAvatar(page, agent);
   const shape = SHAPE_BY_ID.get(face.shape);
-  const expression = EXPRESSION_BY_ID.get(face.expression);
-  if (!shape || !expression) return yield* browserFailure("Missing avatar face");
+  if (!shape || !EXPRESSION_BY_ID.has(face.expression)) return yield* browserFailure("Missing avatar face");
   const plushShape = face.shape;
-  if (avatarStyleForSeed(agent.avatarSeed) !== "plush" || !isPlushShape(plushShape)) {
+  if (style === "flat" || !isPlushShape(plushShape)) {
+    const faces = makeFaces(
+      face.expression,
+      (id, at) => {
+        const expression = EXPRESSION_BY_ID.get(id);
+        if (!expression) return [];
+        return new BotEngine(100, "idle", shape.radii, expression).sample(at).eyes.map((eye) => ({
+          path: compact(eye.d),
+          matrix: (eye.matrix.match(/-?[\d.]+(?:e-?\d+)?/gu) ?? []).map(Number),
+          alpha: round(eye.alpha),
+        }));
+      },
+      matrixPoint,
+    );
     return {
       ...base,
       kind: "flat",
       eye: FLAT_EYE,
-      idle: flatFrames(new BotEngine(100, "idle", shape.radii, expression), IDLE_START, IDLE_FRAMES),
-      thinking: flatFrames(new BotEngine(100, "thinking", shape.radii, expression), THINKING_START, THINKING_FRAMES),
+      faces,
     } satisfies MeetAvatar;
   }
   const files: string[] = [];
-  const idle = yield* browserCall(async () =>
-    Array.from({ length: IDLE_FRAMES }, (_, index) =>
-      parsePlush(
-        renderToString(() =>
-          PlushBot({
-            size: 316,
-            shape: plushShape,
-            color: face.color,
-            expression,
-            frozenAt: IDLE_START + index / AVATAR_FPS,
-            assetBase: "",
-          }),
+  const faces = yield* browserCall(async () =>
+    makeFaces(
+      face.expression,
+      (expression, at) =>
+        parsePlush(
+          renderToString(() =>
+            PlushBot({ size: 316, shape: plushShape, color: face.color, expression, frozenAt: at, assetBase: "" }),
+          ),
+          files,
         ),
-        files,
-      ),
+      ({ pieces: [piece] }) => [piece?.[5] ?? 0, piece?.[6] ?? 0],
     ),
   );
-  const assets = join(dirname(createRequire(import.meta.url).resolve("@norbert_bodziony/bloub/plush")), "assets");
-  const [body, ball, ...pads] = yield* browserCall(() =>
-    Promise.all(
-      [`forme-${plushShape}.webp`, "boule.webp", ...files].map((name) => readFile(join(assets, name), "base64")),
-    ),
-  );
-  if (!body || !ball) return yield* browserFailure("Missing avatar picture");
+  const [body, ...pads] = yield* readAvatarAssets([`forme-${plushShape}.webp`, ...files]);
+  if (!body) return yield* browserFailure("Missing avatar picture");
   const ramp = Array.from(tintRamp(face.color));
-  const tintedBody = yield* renderPicture(page, { source: body, size: 632, round: false, ramp });
-  const tintedBall = yield* renderPicture(page, { source: ball, size: 128, round: false, ramp });
+  const tintedBody = yield* renderPicture(page, { source: body, size: PLUSH_SIZE, ramp });
   return {
     ...base,
     kind: "plush",
     body: tintedBody,
-    ball: tintedBall,
     pads,
-    idle,
-    thinking: thinkingBalls(),
+    faces,
   } satisfies MeetAvatar;
 });

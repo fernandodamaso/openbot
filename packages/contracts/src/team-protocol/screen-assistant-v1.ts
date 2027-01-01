@@ -6,6 +6,7 @@ import { isScreenInkMark, isScreenReplyPosition, SCREEN_INK_LIMIT, type ScreenRe
 import { adminRoute, empty, fields, identifier, type OptionalRouteCodec, string } from "./admin-wire";
 
 export const GLIDE_CAPABILITY = "glide-v1";
+export const GLIDE_SPEED_CAPABILITY = "glide-speed-v1";
 export const SCREEN_ASSISTANT_ROUTE = "/v1/screen-assistant/step";
 export const SCREEN_ASSISTANT_PREPARE_ROUTE = "/v1/screen-assistant/prepare";
 export const SCREEN_ASSISTANT_INK_ROUTE = "/v1/screen-assistant/ink";
@@ -19,6 +20,7 @@ export const GLIDE_STATE_MARKER = "\n<<<GLIDE_STATE>>>\n";
 export type ScreenAssistantPreparation = {
   model?: AgentModelId;
   fastMode?: boolean;
+  ultrafast?: boolean;
 };
 
 export type ScreenAssistantStep = ScreenAssistantPreparation & {
@@ -193,13 +195,14 @@ export function screenAssistantPreviewEvent(value: unknown): ScreenAssistantPrev
   return { type: value.type, requestId, sequence, preview };
 }
 
-const PREPARATION_KEYS = new Set(["model", "fastMode"]);
+const PREPARATION_KEYS = new Set(["model", "fastMode", "ultrafast"]);
 const STEP_KEYS = new Set([...PREPARATION_KEYS, "prompt", "image", "taskId"]);
 
 function isModelChoice(value: DynamicRecord): boolean {
   return (
     (value.model === undefined || isAgentModel(value.model)) &&
-    (value.fastMode === undefined || typeof value.fastMode === "boolean")
+    (value.fastMode === undefined || typeof value.fastMode === "boolean") &&
+    (value.ultrafast === undefined || typeof value.ultrafast === "boolean")
   );
 }
 
@@ -207,6 +210,7 @@ function modelChoice(value: DynamicRecord): ScreenAssistantPreparation {
   return {
     ...(isAgentModel(value.model) ? { model: value.model } : {}),
     ...(typeof value.fastMode === "boolean" ? { fastMode: value.fastMode } : {}),
+    ...(typeof value.ultrafast === "boolean" ? { ultrafast: value.ultrafast } : {}),
   };
 }
 

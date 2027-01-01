@@ -354,6 +354,7 @@ export interface WhatsAppOverview extends MessagingOverview {
   keepsOrchestrator?: boolean;
   noticeLanguageForAll?: boolean;
   noticeLanguageUz?: boolean;
+  noticeLanguageCs?: boolean;
 }
 
 export interface StartWhatsAppLinkInput {
@@ -552,7 +553,8 @@ export function isWhatsAppOverview(value: unknown): value is WhatsAppOverview {
     value.accounts.every(isWhatsAppAccount) &&
     (value.keepsOrchestrator === undefined || isBoolean(value.keepsOrchestrator)) &&
     (value.noticeLanguageForAll === undefined || isBoolean(value.noticeLanguageForAll)) &&
-    (value.noticeLanguageUz === undefined || isBoolean(value.noticeLanguageUz))
+    (value.noticeLanguageUz === undefined || isBoolean(value.noticeLanguageUz)) &&
+    (value.noticeLanguageCs === undefined || isBoolean(value.noticeLanguageCs))
   );
 }
 

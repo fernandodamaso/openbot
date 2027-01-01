@@ -33,6 +33,7 @@ import { mergeReview, prompt, type ReviewInput, resolveReviewIds } from "./revie
 import {
   awaitsRetry,
   deferMailCheck,
+  isChatSignal,
   type MailCheck,
   recordReview,
   retryReview,
@@ -229,9 +230,7 @@ export const discoverAssistance = Effect.fn("Assistance.discover")(function* (as
   const updatedChat = (state: FollowUpState) => {
     if (mail) return false;
     const ids = state.pending
-      .filter(
-        (signal) => signal.agentId === agent.id && !signal.mail && !signal.result && !known.has(signalKey(signal)),
-      )
+      .filter((signal) => signal.agentId === agent.id && isChatSignal(signal) && !known.has(signalKey(signal)))
       .map((signal) => signal.messageId);
     if (!ids.length) return false;
     if (opportunity?.kind !== "nextStep") return true;

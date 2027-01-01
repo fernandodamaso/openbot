@@ -12,6 +12,7 @@ import {
 import {
   decodeScreenAssistantAnswer,
   GLIDE_CAPABILITY,
+  GLIDE_SPEED_CAPABILITY,
   SCREEN_ASSISTANT_CANCEL_ROUTE,
   SCREEN_ASSISTANT_IMAGE_LIMIT,
   SCREEN_ASSISTANT_INK_ROUTE,
@@ -123,10 +124,15 @@ export function createScreenAssistant(options: AssistantBridgeOptions): Assistan
   const surface = { display: currentDisplay, cursor: options.cursor, panel: options.panelBounds };
   const { serverId, glide } = workspace;
   const name = options.translate("agent.screenAsk.live.title");
-  const modelChoice: ScreenAssistantPreparation = {
+  const modelChoice = (): ScreenAssistantPreparation => ({
     ...(glide.model && { model: glide.model }),
     fastMode: glide.fastMode,
-  };
+    ...(glide.fastMode &&
+    glide.ultrafast &&
+    (serverId === LOCAL_SERVER_ID || remote?.supportsCapability(serverId, GLIDE_SPEED_CAPABILITY))
+      ? { ultrafast: true }
+      : {}),
+  });
   const coveringWindows = () => {
     const ids = options.coveringWindows();
     if (!panel.isDestroyed()) ids.delete(Number(panel.getMediaSourceId().split(":")[1]));
@@ -264,18 +270,18 @@ export function createScreenAssistant(options: AssistantBridgeOptions): Assistan
       paint();
     },
     prepare: () => {
-      if (serverId === LOCAL_SERVER_ID) return options.service.prepareScreenAssistant(modelChoice);
+      if (serverId === LOCAL_SERVER_ID) return options.service.prepareScreenAssistant(modelChoice());
       if (!remote?.supportsCapability(serverId, GLIDE_CAPABILITY)) return Effect.void;
       return remote
         .request(serverId, SCREEN_ASSISTANT_PREPARE_ROUTE, acceptEmpty, {
           method: "POST",
-          body: modelChoice,
+          body: modelChoice(),
           timeoutMs: 5_000,
         })
         .pipe(Effect.ignore);
     },
     step: (prompt, image, drawing, taskId) => {
-      const input = { prompt, ...(image ? { image } : {}), ...(taskId ? { taskId } : {}), ...modelChoice };
+      const input = { prompt, ...(image ? { image } : {}), ...(taskId ? { taskId } : {}), ...modelChoice() };
       if (serverId === LOCAL_SERVER_ID)
         return options.service
           .screenAssistantStep(input, drawing ? observeInk(drawing) : undefined)

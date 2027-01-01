@@ -1,4 +1,5 @@
 import type { ExpressionId } from "@norbert_bodziony/bloub";
+import type { GlowCharacterId } from "@norbert_bodziony/bloub/glow/appearance";
 import {
   type AvatarStyle,
   avatarCandidateSeeds,
@@ -22,12 +23,17 @@ export function createAvatarCandidates(seed: string, previous?: AvatarCandidates
 
 export type AvatarFace = { shape: SupportedAvatarSilhouetteId; expression: ExpressionId };
 
-export function avatarSeedForStyledFace(faceKey: string, face: AvatarFace, style: AvatarStyle): string {
+export function avatarSeedForStyledFace(
+  faceKey: string,
+  face: AvatarFace,
+  style: AvatarStyle,
+  currentCharacter: GlowCharacterId | null,
+): string {
   if (style === "plush") {
     const own = bloubAvatarProfile(faceKey, null);
     if (own.shape === face.shape && own.expression === face.expression) return faceKey;
   }
-  return avatarSeedForFace(faceKey, face, style);
+  return avatarSeedForFace(faceKey, face, style, currentCharacter);
 }
 
 export function newAvatarSeed(): string {

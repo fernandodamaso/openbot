@@ -294,7 +294,7 @@ export const messages = {
   "vault.near.disconnectTitle": "Odłączyć portfel kryptowalut?",
   "vault.near.disconnectDescription":
     "Agenci nie będą już mogli płacić z tego portfela, a OpenBot go zapomni. Środki zostaną w portfelu w NEAR Intents.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "Zapłać {amount} {symbol}",
   "vault.near.overLimit": "Ponad dzienny limit",
   "vault.near.approve": "Zatwierdź",
   "vault.near.reject": "Odrzuć",

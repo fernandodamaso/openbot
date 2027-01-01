@@ -64,7 +64,7 @@
     article:has(> :is(.ui-block-card, .result-wave-stack, .task-list, .subagents-group, .meet-transcript-card))
   ),
 .conversation-live[data-authors] > :is(.ui-block-card, .result-wave-stack) {
-  max-width: calc(100% - var(--message-author-column) - var(--openbot-space-2));
+  max-width: min(var(--ui-card-max-width, 100%), calc(100% - var(--message-author-column) - var(--openbot-space-2)));
   margin-inline-start: calc(var(--message-author-column) + var(--openbot-space-2));
 }
 
@@ -97,40 +97,6 @@
 .virtual-chat-list-static .virtual-chat-row {
   position: relative;
   inset: auto;
-}
-
-.virtual-chat-row[data-reply-flash] {
-  isolation: isolate;
-}
-
-.virtual-chat-row[data-reply-flash]::before {
-  position: absolute;
-  z-index: -1;
-  inset: var(--openbot-chat-entry-gap) -12px 0;
-  background: var(--openbot-accent-soft);
-  content: "";
-  opacity: 0;
-  pointer-events: none;
-  animation: reply-flash 1.6s var(--openbot-ease-out);
-}
-
-.virtual-chat-row[data-grouped][data-reply-flash]::before {
-  top: var(--openbot-chat-marker-gap);
-}
-
-.virtual-chat-row[data-grouped="sender"][data-reply-flash]::before {
-  top: var(--openbot-chat-sender-gap);
-}
-
-@keyframes reply-flash {
-  0%,
-  45% {
-    opacity: 1;
-  }
-
-  100% {
-    opacity: 0;
-  }
 }
 
 .conversation-history-status {

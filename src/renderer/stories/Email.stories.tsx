@@ -133,6 +133,55 @@ function longInboxSeed(): MockEmailSeed {
   return { ...demo, messages: [...newest, ...older.flat()] };
 }
 
+const BLOCKED_PICTURES_HTML = [
+  "<style>.icon-sm{width:14px;height:14px}.footer-cell span{font-size:0;line-height:0}</style>",
+  '<table width="560" cellpadding="0" cellspacing="0" style="font-family:Arial,sans-serif;color:#1f2937">',
+  '<tr><td style="padding:16px 0">',
+  '<img src="https://img.example.test/track.gif" width="1" height="1" alt="">',
+  '<img src="https://img.example.test/brand.png" name="createElement" width="160" height="40" alt="Northwind Status" style="display:block!important">',
+  '<img src="https://img.example.test/brand-dark.png" width="160" height="40" alt="Northwind Status dark" style="display:none">',
+  "</td></tr>",
+  '<tr><td style="padding:16px;border:1px solid #d1d5db">',
+  '<h2 style="margin:0 0 12px;font-size:18px">Rotate your build token</h2>',
+  '<table cellpadding="0" cellspacing="0" style="table-layout:fixed;width:400px">',
+  '<tr><td width="12" style="width:12px"><img src="https://img.example.test/repo.png" width="12" alt="repo-icon-badge"></td>',
+  '<td style="padding-left:8px">northwind/web</td></tr>',
+  '<tr><td width="12" style="width:12px"><img src="https://img.example.test/branch.png" width="12" alt="branch-icon-badge" style="display:block;width:100%"></td>',
+  '<td style="padding-left:8px">release/v2</td></tr>',
+  '<tr><td width="14" style="width:14px"><img src="https://img.example.test/env.png" class="icon-sm" alt="env-icon-badge"></td>',
+  '<td style="padding-left:8px">production</td></tr>',
+  "</table>",
+  '<table cellpadding="0" cellspacing="0" width="500"><tr><td width="500" style="width:500px;padding:8px 0">',
+  '<img src="https://img.example.test/banner.png" width="16" style="display:block;width:100%" alt="Security banner">',
+  "</td></tr></table>",
+  '<table cellpadding="0" cellspacing="0"><tr><td style="padding:8px">',
+  '<img src="https://img.example.test/hero.png" width="560" style="display:block!important;width:100%" alt="Hero banner">',
+  "</td></tr></table>",
+  '<p style="margin:12px 0">Review the token and create a new one.</p>',
+  '<p style="margin:8px 0"><a href="https://example.test/alert/42">',
+  '<img src="https://img.example.test/arrow.png" width="16" height="16" alt="arrow-icon">',
+  '<img src="https://img.example.test/cta.png" width="180" height="44" alt="Open alert" style="display:block"></a></p>',
+  '<p style="margin:8px 0"><a href="https://example.test/audit/42">',
+  '<img src="https://img.example.test/audit-a.png" width="120" height="32" alt="Audit log">',
+  '<img src="https://img.example.test/audit-b.png" width="120" height="32" alt="Full report"></a></p>',
+  "</td></tr>",
+  '<tr><td class="footer-cell" style="padding:16px 0;font-size:0;line-height:0">',
+  '<a href="https://example.test/status"><img src="https://img.example.test/status.png" width="24" height="24" alt="Status"></a>',
+  '<a href="https://example.test/docs"><img src="https://img.example.test/docs.png" width="24" height="24" alt="Docs"></a>',
+  "</td></tr>",
+  '<tr><td><img src="cid:fieldnotes-logo@fieldnotes.io" width="48" height="48" alt="Inline badge">',
+  '<img src="cid:missing-seal@example.test" width="180" alt="Verification seal"></td></tr>',
+  "</table>",
+].join("");
+
+function blockedPicturesSeed(): MockEmailSeed {
+  const demo = mockEmailDemo();
+  const messages = (demo.messages ?? [])
+    .filter((message) => message.html !== undefined)
+    .map((message) => ({ ...message, subject: "Rotate your build token", html: BLOCKED_PICTURES_HTML }));
+  return { ...demo, messages };
+}
+
 const meta = {
   title: "Features/Email",
   parameters: { layout: "fullscreen", a11y: { test: "error" } },
@@ -142,6 +191,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Inbox: Story = { render: () => <EmailStory seed={mockEmailDemo()} /> };
+export const BlockedPictures: Story = { render: () => <EmailStory seed={blockedPicturesSeed()} /> };
 export const TwoAccounts: Story = { render: () => <EmailStory seed={mockEmailTwoAccounts()} /> };
 export const AccountsWithoutNames: Story = { render: () => <EmailStory seed={mockEmailWithoutNames()} /> };
 export const LongInbox: Story = { render: () => <EmailStory seed={longInboxSeed()} /> };

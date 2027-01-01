@@ -421,7 +421,7 @@ export const messages = {
   "error.backend.mcpServerKeyForProvider":
     "{provider} 無法使用 MCP 伺服器 {name}，因為該伺服器要求提供金鑰。請在 市場、應用 中開啟 {name}，選擇「編輯」，然後在「請求標頭」中輸入正確的金鑰。",
   "error.backend.mcpServerFailedForProvider":
-    "{provider} 無法啟動 MCP 伺服器 {name}。請在 市場、應用 中開啟 {name} 並選擇「測試連線」檢視原因。",
+    "{provider} 無法啟動 MCP 伺服器 {name}。請在 市場、應用 中開啟 {name} 並選擇「測試連線情況」檢視原因。",
   "error.backend.mcpServerFailedInProvider":
     "{provider} 無法啟動 MCP 伺服器 {name}，{provider} 無法使用它的工具。{provider} 會自行啟動伺服器，因此 OpenBot 中的連線測試可能會成功。請開始新的聊天后再試一次。",
   "error.backend.mcpServerRateLimitedInProvider":

@@ -20,7 +20,7 @@ function timeOf(value: Date, options: DayMarkerOptions): string {
   return (options.format ?? currentText().format).date(value, { hour: "numeric", minute: "2-digit" });
 }
 
-function dateOf(value: Date, now: Date, options: DayMarkerOptions): string {
+export function dayDateLabel(value: Date, now: Date, options: DayMarkerOptions = {}): string {
   const date: Intl.DateTimeFormatOptions =
     value.getFullYear() === now.getFullYear()
       ? { weekday: "short", month: "short", day: "numeric" }
@@ -47,5 +47,5 @@ export function dayMarkerLabel(
   const time = timeOf(current, options);
   if (age === 0) return t("chat.day.today", { time });
   if (age === 1) return t("chat.day.yesterday", { time });
-  return t("chat.day.date", { date: dateOf(current, now, options), time });
+  return t("chat.day.date", { date: dayDateLabel(current, now, options), time });
 }

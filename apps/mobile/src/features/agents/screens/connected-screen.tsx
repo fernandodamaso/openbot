@@ -45,6 +45,7 @@ import {
   AgentThreadReplies,
   AttentionQueueSection,
   attentionQueueEntries,
+  entryChannel,
   type QueueEntry,
   splitAttentionQueue,
 } from "@/features/agents/components/attention-queue-section";
@@ -97,6 +98,7 @@ import {
 } from "@/features/app-update/components/ota-update-banner";
 import { useAppUpdate } from "@/features/app-update/model/app-update";
 import { ChannelListRow } from "@/features/channels/components/channel-list";
+import { useChannelRequests } from "@/features/channels/components/use-channel-requests";
 import { useChannels } from "@/features/channels/components/use-channels";
 import { useApplyThreadRead } from "@/features/chat/components/use-agent-thread-reads";
 import { LowPowerBlock, LowPowerSpacer, useLowPowerBanner } from "@/features/low-power/components/low-power-banner";
@@ -120,7 +122,7 @@ import { usePlanLimits } from "@/features/servers/model/plan-limits";
 import { saveChatOrderPreference, useChatOrderPreference } from "@/features/settings/model/chat-order";
 import { useMutedAgentIds } from "@/features/settings/model/notification-levels";
 import { ConnectionHeaderStatus } from "@/features/workspace/components/connection-header-status";
-import { useWaitingAgentIds } from "@/features/workspace/components/use-agent-activity";
+import { useWaitingChatIds } from "@/features/workspace/components/use-agent-activity";
 import { useHomeThreadState } from "@/features/workspace/components/use-home-thread-state";
 import { useUnreadAgentIds, useUnreadCounts } from "@/features/workspace/components/use-live-workspace";
 import {
@@ -458,10 +460,20 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   }, [activeAgents, pinnedAgentIds]);
   const sidebar = sidebarByServer[activeServer.id];
   const attentionQueue = useAttentionQueue(activeServer.id);
-  const { needs: queueEntries, replies: allReplyEntries } = useMemo(
-    () => splitAttentionQueue(attentionQueueEntries(attentionQueue.data, activeAgents)),
-    [attentionQueue.data, activeAgents],
+  const channelRequests = useChannelRequests(activeServer.id);
+  const channelsById = useMemo(
+    () => new Map(channels.channels.filter((channel) => !channel.archived).map((channel) => [channel.id, channel])),
+    [channels.channels],
   );
+  const { needs: queueEntries, replies: allReplyEntries } = useMemo(() => {
+    const listed = new Set(activeAgents.map((agent) => agent.id));
+    const serverAgents = agents.filter((agent) => agent.serverId === activeServer.id);
+    return splitAttentionQueue(
+      attentionQueueEntries(attentionQueue.data, serverAgents).filter(
+        (entry) => listed.has(entry.agent.id) || entryChannel(entry, channelRequests.known, channelsById) !== null,
+      ),
+    );
+  }, [attentionQueue.data, activeAgents, agents, activeServer.id, channelRequests, channelsById]);
   const keptReplyEntries = useRef<ReadonlyMap<string, readonly QueueEntry[]>>(NO_REPLY_ENTRIES);
   const replyEntries = useMemo<ReadonlyMap<string, readonly QueueEntry[]>>(() => {
     const next =
@@ -503,17 +515,24 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       )
       .finally(() => setMarkingAllRead(false));
   }, [canMarkAllRead, replyEntries, workspace, activeServer.id, applyThreadRead, markAllRead]);
-  const queueAgentIds = useMemo<ReadonlySet<string>>(
-    () => (queueEntries.length > 0 ? new Set(queueEntries.map((entry) => entry.agent.id)) : NO_CHAT_IDS),
-    [queueEntries],
+  const queueChatIds = useMemo<ReadonlySet<string>>(
+    () =>
+      queueEntries.length > 0
+        ? new Set(
+            queueEntries.map(
+              (entry) => entryChannel(entry, channelRequests.known, channelsById)?.channel.id ?? entry.agent.id,
+            ),
+          )
+        : NO_CHAT_IDS,
+    [queueEntries, channelRequests, channelsById],
   );
-  const listedWaitingAgentIds = useWaitingAgentIds();
+  const listedWaitingChatIds = useWaitingChatIds(activeServer.id, channelRequests.live);
   const queueShown =
     attentionQueue.supported &&
     !attentionQueue.isPending &&
     (attentionQueue.online || attentionQueue.data !== undefined);
-  const waitingAgentIds = queueShown ? NO_CHAT_IDS : listedWaitingAgentIds;
-  const agentIdsOutOfList = queueShown ? queueAgentIds : listedWaitingAgentIds;
+  const waitingChatIds = queueShown ? NO_CHAT_IDS : listedWaitingChatIds;
+  const chatIdsOutOfList = queueShown ? queueChatIds : listedWaitingChatIds;
   const unreadChatIds = useMemo(
     () =>
       chatOrder === "manual" || chatOrder === "recent"
@@ -527,13 +546,18 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   const [dragging, setDragging] = useState(false);
   const sortedItems = useMemo(() => {
     const layout = sidebar?.layout ?? null;
-    const listedAgents = unpinnedAgents.filter((agent) => !agentIdsOutOfList.has(agent.id));
-    const listedChannels = openChannels.filter((channel) => !pinnedChannelIds.includes(channel.id));
+    const listedAgents = unpinnedAgents.filter((agent) => !chatIdsOutOfList.has(agent.id));
+    const listedChannels = openChannels.filter(
+      (channel) => !pinnedChannelIds.includes(channel.id) && !chatIdsOutOfList.has(channel.id),
+    );
     const aside = chatOrder === "unread-group" ? unreadChatIds : null;
     return [
       ...mobileWaitingItems(
         layout,
-        unpinnedAgents.filter((agent) => waitingAgentIds.has(agent.id)),
+        unpinnedAgents.filter((agent) => waitingChatIds.has(agent.id)),
+        [...channelsById.values()].filter(
+          (channel) => waitingChatIds.has(channel.id) && !pinnedChannelIds.includes(channel.id),
+        ),
       ),
       ...(aside
         ? mobileUnreadItems(
@@ -552,9 +576,10 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
   }, [
     sidebar?.layout,
     unpinnedAgents,
-    waitingAgentIds,
-    agentIdsOutOfList,
+    waitingChatIds,
+    chatIdsOutOfList,
     openChannels,
+    channelsById,
     pinnedChannelIds,
     folderPins,
     chatOrder,
@@ -1146,6 +1171,9 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
               queue={attentionQueue}
               entries={queueEntries}
               replies={replyEntries}
+              requests={channelRequests.known}
+              channels={channelsById}
+              channelAgents={channelAgents}
             />
           </HomeCardRow>
         ) : null}
@@ -1178,6 +1206,8 @@ export function ConnectedScreen({ variant = "screen" }: { variant?: "screen" | "
       attentionQueue,
       queueEntries,
       replyEntries,
+      channelRequests,
+      channelsById,
       homeCard,
       cardBackground,
       cardServer,

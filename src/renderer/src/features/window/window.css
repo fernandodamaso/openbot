@@ -233,7 +233,7 @@
   > .window-rail:not([hidden])
   ~ .app-frame-edge-layout[data-window-page-kind="agents"].app-frame-sidebar-compact
   :is(
-    .conversation-panel > :is(.conversation-header, .first-agent-setup-header),
+    .conversation-panel > .conversation-header,
     .side-panel-overlay > .side-panel-header,
     .direct-conversation > .direct-conversation-header,
     .app-frame-panes > .payment-due-notice
@@ -252,10 +252,7 @@
 .app-window
   > .window-rail:not([hidden])
   ~ .app-frame-edge-layout[data-window-page-kind="agents"]
-  :is(
-    .conversation-panel > :is(.conversation-header, .first-agent-setup-header),
-    .direct-conversation > .direct-conversation-header
-  ) {
+  :is(.conversation-panel > .conversation-header, .direct-conversation > .direct-conversation-header) {
   max-width: calc(100% - var(--conversation-header-shift, 0px));
   margin-inline-start: var(--conversation-header-shift, 0px);
   transition:
@@ -299,7 +296,7 @@
   > .window-rail:not([hidden])
   ~ .app-frame-edge-layout[data-window-page-kind="agents"].app-frame-sidebar-closed
   :is(
-    .conversation-panel > :is(.conversation-header, .first-agent-setup-header),
+    .conversation-panel > .conversation-header,
     .side-panel-overlay > .side-panel-header,
     .direct-conversation > .direct-conversation-header,
     .app-frame-panes > .payment-due-notice
@@ -446,7 +443,7 @@
     .agent-threads-tab.ui-sliding-tabs-trigger[aria-selected="true"]:not([data-renaming], [data-dragged=""]),
     .agent-threads-switcher.ui-button:not(:hover, [aria-expanded="true"])
   ) {
-  background: transparent;
+  background-color: transparent;
 }
 
 :root:not([data-openbot-window-glass])

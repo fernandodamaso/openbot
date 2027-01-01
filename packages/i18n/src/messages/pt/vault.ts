@@ -274,7 +274,7 @@ export const messages = {
   "vault.near.disconnectTitle": "Desconectar a carteira cripto?",
   "vault.near.disconnectDescription":
     "Os agentes não poderão mais pagar por esta carteira, e o OpenBot vai esquecê-la. Os fundos continuam na carteira no NEAR Intents.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "Pagar {amount} {symbol}",
   "vault.near.overLimit": "Acima do limite diário",
   "vault.near.approve": "Aprovar",
   "vault.near.reject": "Rejeitar",

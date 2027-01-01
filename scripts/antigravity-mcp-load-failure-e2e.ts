@@ -624,11 +624,17 @@ try {
     assert.equal(turn.status, "completed", `${name}: the turn completes.`);
     assert.equal(turn.error, null, `${name}: the turn has no error.`);
   }
-  assert.equal(await opens(lostEach.log), 2, "A session that loses its lists each time opens again only once.");
-  const lostTurn = await runTurn(lostEach.listClient, lostEach.threadId, plain);
-  report.turns.listNeverReceived = lostTurn;
-  assert.equal(lostTurn.status, "failed", "A turn whose tool lists did not arrive fails.");
-  assert.match(lostTurn.error ?? "", /without OpenBot's tools/u, "The error says that the tools were missing.");
+  assert.equal(await opens(lostEach.log), 4, "A session that loses its lists each time opens again three times.");
+  await assert.rejects(
+    runTurn(lostEach.listClient, lostEach.threadId, plain),
+    (error: Error) =>
+      error.message.includes(sourceText("error.provider.acpToolsNotLoadedBeforeStart", { provider: "Gemini" })),
+    "A message whose tool lists did not arrive does not start.",
+  );
+  assert.ok(
+    (await readJsonl<{ method: string }>(lostEach.log)).every((entry) => entry.method !== "session/prompt"),
+    "The agent does not get a message that it cannot do with OpenBot's tools.",
+  );
   const recovered = await runTurn(lostEach.listClient, lostEach.threadId, plain);
   report.turns.listReceivedAfterFailure = recovered;
   assert.equal(recovered.status, "completed", "The next message opens the session again and has the tools.");
@@ -652,8 +658,8 @@ try {
     await appTested;
     const movedTurn = await runTurn(moved.listClient, moved.threadId, plain);
     report.turns.listLostInNewProcess = movedTurn;
-    assert.equal(movedTurn.status, "failed", "A chat that loses its lists in a new process fails.");
-    assert.match(movedTurn.error ?? "", /without OpenBot's tools/u, "The error says that the tools were missing.");
+    assert.equal(movedTurn.status, "completed", "A chat that loses its lists in a new process opens again.");
+    assert.equal(movedTurn.error, null, "The turn of the moved chat has no error.");
     const afterMove = await runTurn(moved.listClient, moved.threadId, plain);
     report.turns.listReceivedAfterMove = afterMove;
     assert.equal(afterMove.status, "completed", "The next message of the moved chat has the tools.");

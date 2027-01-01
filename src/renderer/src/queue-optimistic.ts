@@ -68,7 +68,7 @@ export function reorderQueueEdit(
   const sequence = ordered.map((delivery) => (requested.has(delivery.id) ? (moved[next++] ?? delivery) : delivery));
   return queueEdit(
     snapshot,
-    sequence.map((delivery, position) => ({ ...delivery, position })),
+    sequence.map((delivery, position) => ({ ...delivery, position: delivery.position === null ? null : position })),
   );
 }
 

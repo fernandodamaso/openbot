@@ -4,28 +4,19 @@
 }
 
 .browser-takeover-preview {
+  display: grid;
   min-width: 0;
-  overflow: hidden;
-  border-radius: var(--openbot-radius-md);
+  gap: var(--openbot-space-1-5);
   margin-block: var(--openbot-space-1) 0;
   margin-inline-end: 0;
-  background: var(--openbot-bg-control);
 }
 
 .browser-takeover-preview-bar {
   display: flex;
-  height: var(--openbot-control-sm);
   min-width: 0;
   align-items: center;
   gap: var(--openbot-space-2);
   color: var(--openbot-text-muted);
-}
-
-.browser-takeover-preview-bar svg {
-  width: var(--openbot-icon-sm);
-  height: var(--openbot-icon-sm);
-  flex: 0 0 auto;
-  margin-inline: calc((var(--ui-card-mark) - var(--openbot-icon-sm)) / 2);
 }
 
 .browser-takeover-preview-bar span,
@@ -52,14 +43,9 @@
   display: grid;
   aspect-ratio: 16 / 10;
   overflow: hidden;
+  border-radius: var(--openbot-radius-md);
   place-items: stretch;
   background: var(--openbot-bg-control);
-}
-
-.browser-takeover-preview-viewport:has(.browser-takeover-preview-fallback) {
-  aspect-ratio: auto;
-  border-radius: var(--openbot-radius-md);
-  background: var(--openbot-bg-canvas);
 }
 
 .browser-takeover-preview-open.ui-button {
@@ -67,7 +53,8 @@
   width: 100%;
   height: auto;
   border: 0;
-  border-radius: 0;
+  border-radius: var(--openbot-radius-md);
+  justify-content: stretch;
   padding: 0;
 }
 
@@ -113,43 +100,6 @@
   object-fit: cover;
 }
 
-.browser-takeover-preview-fallback {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: center;
-  flex-direction: column;
-  gap: var(--openbot-space-1);
-  color: var(--openbot-text-muted);
-  padding: var(--openbot-space-4);
-  text-align: center;
-}
-
-.browser-takeover-preview-fallback svg {
-  width: var(--openbot-icon-lg);
-  height: var(--openbot-icon-lg);
-  margin-bottom: var(--openbot-space-1);
-}
-
-.browser-takeover-preview-fallback strong {
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--openbot-text-secondary);
-  font-size: var(--openbot-text-sm);
-  font-weight: var(--openbot-weight-medium);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.browser-takeover-preview-fallback span {
-  max-width: 100%;
-  overflow: hidden;
-  color: var(--openbot-text-readable);
-  font-size: var(--openbot-text-sm);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 @keyframes browser-takeover-in {
   from {
     opacity: 0;
@@ -169,45 +119,77 @@
   animation: approval-card-in var(--openbot-duration-slow) var(--openbot-ease-out) both;
 }
 
-.approval-command-block {
+.approval-details {
+  min-inline-size: 0;
   display: grid;
-  min-width: 0;
   gap: var(--openbot-space-1);
-  font-family: var(--openbot-font-mono);
-  font-size: var(--openbot-text-sm);
   overflow-wrap: anywhere;
 }
 
-.approval-command-block code {
-  color: var(--openbot-text-secondary);
-  font: inherit;
-  white-space: pre-wrap;
-}
-
-.approval-cwd,
-.approval-cut-note {
-  color: var(--openbot-text-muted);
-}
-
-.approval-cut-note {
+.approval-details-heading,
+.approval-details-row,
+.approval-details-code {
   margin: 0;
 }
 
-.approval-permissions {
+.approval-details-heading {
+  color: var(--openbot-text-primary);
+  font-weight: var(--openbot-weight-medium);
+}
+
+.approval-details-rows {
   display: grid;
-  min-width: 0;
-  gap: var(--openbot-space-1);
-  color: var(--openbot-text-secondary);
-  overflow-wrap: anywhere;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  column-gap: var(--openbot-space-4);
+  row-gap: var(--openbot-space-1);
+  margin: 0;
 }
 
-.approval-permissions:empty {
-  display: none;
+.approval-details-row {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
 }
 
-.approval-input-fields dd {
-  color: var(--openbot-text-secondary);
+.approval-details-row[data-unnamed] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.approval-details-row dt {
+  color: var(--openbot-text-muted);
+}
+
+.approval-details-row dd {
+  margin: 0;
+  color: var(--openbot-text-primary);
   white-space: pre-wrap;
+}
+
+.approval-details-rows:has(+ .approval-details-code) dd {
+  color: var(--openbot-text-muted);
+}
+
+.approval-details-code {
+  display: block;
+  color: var(--openbot-text-primary);
+  font-family: var(--openbot-font-mono);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-md);
+  white-space: pre-wrap;
+}
+
+.approval-cut-note,
+.approval-scope-note {
+  margin: 0;
+  color: var(--openbot-text-muted);
+  font-size: var(--openbot-text-sm);
+  line-height: var(--openbot-leading-sm);
+}
+
+.approval-scope-note > strong {
+  color: var(--openbot-text-secondary);
+  font-weight: var(--openbot-weight-medium);
 }
 
 @keyframes approval-card-in {

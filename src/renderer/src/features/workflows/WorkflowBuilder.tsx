@@ -402,12 +402,10 @@ function createFileDrop(session: WorkflowBuilderSessionApi, target: () => HTMLEl
   onSettled(() => {
     const element = target();
     if (!element) return;
-    let depth = 0;
     const enter = (event: DragEvent) => {
       if (!draggedFiles(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      depth += 1;
       setOver(true);
     };
     const move = (event: DragEvent) => {
@@ -419,14 +417,13 @@ function createFileDrop(session: WorkflowBuilderSessionApi, target: () => HTMLEl
     const leave = (event: DragEvent) => {
       if (!draggedFiles(event)) return;
       event.stopPropagation();
-      depth = Math.max(0, depth - 1);
-      if (depth === 0) setOver(false);
+      if (event.relatedTarget instanceof Node && element.contains(event.relatedTarget)) return;
+      setOver(false);
     };
     const drop = (event: DragEvent) => {
       if (!draggedFiles(event)) return;
       event.preventDefault();
       event.stopPropagation();
-      depth = 0;
       setOver(false);
       const files = [...(event.dataTransfer?.files ?? [])];
       if (files.length > 0) void session.addFiles(files);

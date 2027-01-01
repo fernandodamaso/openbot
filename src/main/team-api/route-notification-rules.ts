@@ -1,4 +1,6 @@
 import {
+  type NotificationDefaults,
+  type NotificationException,
   type NotificationRules,
   type NotificationScope,
   parseRemoveNotificationExceptionInput,
@@ -11,6 +13,7 @@ import {
   NOTIFICATION_RULES_ROUTES,
 } from "@openbot/contracts/team-protocol/notification-rules-v1";
 import { sourceText } from "@openbot/i18n/source";
+import { findNotificationException } from "@openbot/team-client/notification-rules";
 import type { ChannelService } from "../../backend/channel-service";
 import { runCauseEffect } from "../../backend/effect-boundary";
 import type { TeamApiAgents, TeamApiNotificationRules } from "./dependencies";
@@ -42,16 +45,14 @@ export async function routeNotificationRules(
   if (url.pathname === NOTIFICATION_RULES_ROUTES.read) return json(200, visible(rules.rules(member.id)));
   if (url.pathname === NOTIFICATION_RULES_ROUTES.defaults) {
     const { defaults } = parseSetNotificationDefaultsInput(body);
-    const keepsOnlyMyAgents =
-      !capabilities.has(NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY) &&
-      rules.rules(member.id).defaults.onlyMyAgents === true;
-    const saved = keepsOnlyMyAgents ? { ...defaults, onlyMyAgents: true } : defaults;
+    const saved = withUnknownDefaults(defaults, rules.rules(member.id).defaults, capabilities);
     return json(200, visible(await runCauseEffect(rules.setDefaults(member.id, saved))));
   }
   if (url.pathname === NOTIFICATION_RULES_ROUTES.exception) {
     const { exception } = parseSetNotificationExceptionInput(body);
     requireVisibleTarget(exception.scope, exception.id, agents, hiddenAgentIds, visibleChannelIds);
-    return json(200, visible(await runCauseEffect(rules.setException(member.id, exception))));
+    const saved = withSilentMute(exception, rules.rules(member.id));
+    return json(200, visible(await runCauseEffect(rules.setException(member.id, saved))));
   }
   if (url.pathname === NOTIFICATION_RULES_ROUTES.removeException) {
     const input = parseRemoveNotificationExceptionInput(body);
@@ -62,6 +63,30 @@ export async function routeNotificationRules(
     return json(200, visible(await runCauseEffect(rules.removeException(member.id, input))));
   }
   return "unmatched";
+}
+
+function withUnknownDefaults(
+  { phoneOff, ...defaults }: NotificationDefaults,
+  current: NotificationDefaults,
+  capabilities: ReadonlySet<string>,
+): NotificationDefaults {
+  const keepsOnlyMyAgents = !capabilities.has(NOTIFICATION_ONLY_MY_AGENTS_CAPABILITY) && current.onlyMyAgents === true;
+  const knowsPause = phoneOff !== undefined;
+  const pausedUntil = knowsPause ? defaults.pausedUntil : current.pausedUntil;
+  return {
+    ...defaults,
+    ...(keepsOnlyMyAgents ? { onlyMyAgents: true } : {}),
+    ...(pausedUntil === undefined ? {} : { pausedUntil }),
+    ...((knowsPause ? phoneOff : current.phoneOff) ? { phoneOff: true } : {}),
+  };
+}
+
+function withSilentMute(exception: NotificationException, rules: NotificationRules): NotificationException {
+  if (!exception.mute) return exception;
+  const { until, silent } = exception.mute;
+  const current = findNotificationException(rules, exception.scope, exception.id)?.mute;
+  const keeps = silent ?? (current?.silent === true && current.until === until);
+  return { ...exception, mute: { until, ...(keeps ? { silent: true } : {}) } };
 }
 
 function requireVisibleTarget(

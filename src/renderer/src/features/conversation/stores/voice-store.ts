@@ -28,6 +28,7 @@ import { onCleanup } from "solid-js";
 import { desktopAnalytics } from "../../../analytics";
 import { unlockCompletionSound } from "../../../completion-sound";
 import { playVoiceLimitWarning, playVoiceStop } from "../../../voice-limit-sound";
+import { maybeShowVoiceModelUpgradeToast } from "../../settings/voice-model-nudge";
 import { forgetDictatedMessage, noteDictatedMessage, stopSpokenReply } from "../../speech/speech-replies";
 import { closeVoiceKeyNotice, showDictationKeyNotice, voiceKeyMissing } from "../../speech/voice-key-notice";
 import { EMPTY_DRAFT } from "../composer-draft";
@@ -35,6 +36,7 @@ import { composerDraftKey } from "../conversation-keys";
 import { type ConversationRuntime, conversationRuntime } from "../conversation-runtime";
 import type { ComposerDraft, ConversationProps, ConversationTarget, VoiceLiveTranscript } from "../conversation-types";
 import { openDictationMicrophone } from "../microphone-start";
+import { voiceLanguageNoticeShown } from "../voice-language-notice";
 import {
   microphoneName,
   noSpeechText,
@@ -1058,6 +1060,13 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
         }
       }
       if (offerLanguageChoice) deps.offerVoiceLanguageChoice?.(recordingTarget);
+      if (
+        !deps.props.runtime &&
+        window.openbot?.voice &&
+        result.text.trim() &&
+        (!offerLanguageChoice || voiceLanguageNoticeShown())
+      )
+        void maybeShowVoiceModelUpgradeToast(window.openbot.voice);
     } catch (error) {
       analytics.track("voice_transcription", {
         result: "failed",
@@ -1168,8 +1177,13 @@ export function createVoiceStore(deps: VoiceStoreDeps) {
     const modelId = voiceModelForSpokenLanguage(language);
     changeKeptRecording(kept, { otherLanguage: { phase: "downloading", modelId, progress: null } });
     try {
-      const { preferredLanguages } = await kept.voice.getSettings();
-      await kept.voice.setSettings({ modelId, language, preferredLanguages });
+      const { preferredLanguages, autoUpdateModel } = await kept.voice.getSettings();
+      await kept.voice.setSettings({
+        modelId,
+        language,
+        preferredLanguages,
+        ...(autoUpdateModel === false ? { autoUpdateModel: false } : {}),
+      });
     } catch (error) {
       const { t, errorMessage } = currentText();
       changeKeptRecording(kept, {

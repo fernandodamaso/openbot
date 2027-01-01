@@ -4,7 +4,11 @@ import {
   type NotificationDevice,
   type NotificationRules,
 } from "@openbot/contracts/ipc";
-import { notificationAllowed, otherMembersAgentMuted } from "@openbot/team-client/notification-rules";
+import {
+  notificationAllowed,
+  otherMembersAgentMuted,
+  withoutTimedNotificationPauses,
+} from "@openbot/team-client/notification-rules";
 
 export const LONGEST_AWAY_MS = Math.max(...NOTIFICATION_AWAY_SECONDS) * 1_000;
 
@@ -23,9 +27,10 @@ export function notificationRulesQuietAgents(
   device: NotificationDevice,
   now: number,
 ): Set<string> {
+  const lasting = withoutTimedNotificationPauses(rules);
   const quiet = new Set<string>();
   for (const agentId of agentIds) {
-    if (otherMembersAgentMuted(rules, agentId) || !notificationRulesAllowAnything(rules, agentId, device, now))
+    if (otherMembersAgentMuted(rules, agentId) || !notificationRulesAllowAnything(lasting, agentId, device, now))
       quiet.add(agentId);
   }
   return quiet;

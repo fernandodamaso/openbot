@@ -1,4 +1,4 @@
-import { isKnownAgentProvider, providerDisplayName } from "@openbot/contracts/agent-providers";
+import { isKeyOnlyProvider, isKnownAgentProvider, providerDisplayName } from "@openbot/contracts/agent-providers";
 import { agentTemplateShareOrigin } from "@openbot/contracts/agent-template-links";
 import type { AppAppearance } from "@openbot/contracts/app-appearance";
 import type { AppLanguage } from "@openbot/contracts/app-language";
@@ -30,6 +30,7 @@ import {
   decodeAgentBackupModelSettings,
   decodeAgentBuiltinMemorySettings,
   decodeAgentCompactionSizeSettings,
+  decodeAgentCyberAccessSettings,
   decodeAgentDefaultsOverview,
   decodeAgentHostSettings,
   decodeAgentNewChatSettings,
@@ -43,6 +44,8 @@ import {
   type McpSignInState,
   mediaApprovalDefaultModelUpdate,
   NO_AGENT_VOICE,
+  NOTIFICATION_SERVER_SCOPE_ID,
+  type NotificationRules,
   openRequestTimes,
   type RoutineFields,
   SERVER_RECAP_EDITION,
@@ -60,6 +63,7 @@ import { AGENT_BACKGROUND_WORK_STOP_CAPABILITY } from "@openbot/contracts/team-p
 import { AGENT_BACKUP_MODELS_ROUTES } from "@openbot/contracts/team-protocol/agent-backup-models-v1";
 import { AGENT_BUILTIN_MEMORY_ROUTES } from "@openbot/contracts/team-protocol/agent-builtin-memory-v1";
 import { AGENT_COMPACTION_SIZE_ROUTES } from "@openbot/contracts/team-protocol/agent-compaction-size-v1";
+import { AGENT_CYBER_ACCESS_ROUTES } from "@openbot/contracts/team-protocol/agent-cyber-access-v1";
 import { AGENT_DEFAULTS_ROUTES } from "@openbot/contracts/team-protocol/agent-defaults-v1";
 import { AGENT_DELETE_PROVIDER_HISTORY_CAPABILITY } from "@openbot/contracts/team-protocol/agent-delete-provider-history-v1";
 import { AGENT_FAST_MODE_CAPABILITY } from "@openbot/contracts/team-protocol/agent-fast-mode-v1";
@@ -193,6 +197,7 @@ import {
   requestFollowUpStatus,
   requestFollowUps,
 } from "@openbot/team-client/follow-ups";
+import type { ServerNotificationChange } from "@openbot/team-client/notification-rules";
 import { REMOTE_ACCOUNT_CHECK_INTERVAL_MS } from "@openbot/team-client/remote-directory";
 import { MOBILE_ATTACHMENT_BYTES } from "@openbot/team-client/remote-peer";
 import {
@@ -276,6 +281,7 @@ import {
 } from "@openbot/team-client/team-api-requests";
 import { classifyFailure } from "@openbot/telemetry";
 import { toast } from "@openbot/ui";
+import { type AvatarStyle, sharedAvatarStyle } from "@openbot/ui/bloub-avatar";
 import type { GlobalSearchRoutine } from "@openbot/ui/components/GlobalSearch";
 import type { AgentMessage, AgentProfile, ComposerThreadMessageMatch } from "@openbot/ui/data";
 import { accountUsageProviderRows } from "@openbot/ui/features/account/account-usage-view";
@@ -461,6 +467,8 @@ import { composerDraftKey } from "../conversation/conversation-keys";
 import type {
   AgentSettingsRequest,
   ConversationThreads,
+  MessageFocusOptions,
+  MessageFocusRequest,
   PromptAnswerOptions,
 } from "../conversation/conversation-types";
 import { trackedMediaApproval } from "../conversation/credits-card-analytics";
@@ -523,7 +531,11 @@ import type { HostMemoryReviewCalls } from "../servers/ServerMemoryReviewSetting
 import type { OwnerTransferCalls } from "../servers/ServerOwnerTransferSection";
 import { refreshMissingPlanDates, ServerPlanCountryPrompt, ServerPlanReminder } from "../servers/ServerPlanReminder";
 import type { HostAgentAccessCalls } from "../servers/ServerRolesSection";
-import type { ServerHostedSitesOptions, ServerSettingsSection } from "../servers/ServerSettingsModal";
+import type {
+  ServerHostedSitesOptions,
+  ServerSettingsFocus,
+  ServerSettingsSection,
+} from "../servers/ServerSettingsModal";
 import type { HostSharedInstructionsCalls } from "../servers/ServerSharedInstructionsSetting";
 import type { HostSignalHomeCalls } from "../servers/ServerSignalHomeSetting";
 import type { HostSkillLearningCalls } from "../servers/ServerSkillLearningSetting";
@@ -543,6 +555,7 @@ import {
 } from "../servers/server-capabilities";
 import { createServerConnectionToast } from "../servers/server-connection-toast";
 import { offlineNextStep, serverLastOnline, trackServerLastOnline } from "../servers/server-last-online";
+import { changeServerNotifications } from "../servers/server-notification-change";
 import { createServerOpenTiming } from "../servers/server-open-timing";
 import { type HostPersonalityCalls, loadServerPersonality, serverResponseStyle } from "../servers/server-personality";
 import { serverWaveRunning, sweepToServer } from "../servers/server-sweep";
@@ -562,6 +575,8 @@ import type { HostModelVisibilityCalls } from "../settings/provider-model-visibi
 import type { HostPromptCacheTtlCalls } from "../settings/provider-prompt-cache";
 import type { HostPromptSuggestionsCalls } from "../settings/provider-prompt-suggestions";
 import type { HostVoiceAudioCalls } from "../settings/provider-voice-audio";
+import { type AppSettingLinkId, type AppSettingOpener, appSettingLinkTarget } from "../settings/setting-link-targets";
+import { spotlightSettingsRow } from "../settings/settings-row-reveal";
 import { createSettingsShortcut } from "../settings/settings-shortcut";
 import { createOpenAnswerDrafts, createOpenRequests } from "../sidebar/open-requests";
 import { createSidebarAlertCards, SidebarAlertCards } from "../sidebar/SidebarAlertCards";
@@ -591,6 +606,7 @@ import { createNeighborAgentShortcuts, useWorkspaceShortcuts } from "../window/w
 import { workflowAgentProgress } from "../workflows/workflow-agent-progress";
 import { createWorkflowMediaCredits } from "../workflows/workflow-media-credits";
 import { createWrappedController } from "../wrapped/wrapped-controller";
+import type { WebAccountSettingsTab, WebSettingRowRequest } from "./WebAccountSettings";
 import { WebAgentSettings } from "./WebAgentSettings";
 import { WebChannel } from "./WebChannel";
 import { WebConnectComputer } from "./WebConnectComputer";
@@ -659,9 +675,11 @@ const SEARCH_ROUTINE_REQUESTS = 4;
 const SIDEBAR_WAIT_MS = 5000;
 const THREAD_DELETE_WAIT_MS = 3000;
 
-function newAgentAvatar(): Pick<FirstAgentDraft, "avatarSeed" | "avatarHue" | "avatarColor"> {
-  const { avatarSeed, avatarHue } = createFirstAgentDraft();
-  return { avatarSeed, avatarHue, avatarColor: null };
+function newAgentAvatar(
+  style: AvatarStyle | null = null,
+): Pick<FirstAgentDraft, "avatarSeed" | "avatarHue" | "avatarColor" | "facePicked" | "faceKey"> {
+  const { avatarSeed, avatarHue, avatarColor = null } = createFirstAgentDraft(style);
+  return { avatarSeed, avatarHue, avatarColor };
 }
 
 async function reportedFailure(send: () => Promise<unknown>, options: PromptAnswerOptions | undefined) {
@@ -716,6 +734,28 @@ type WebWorkspaceProps = {
 };
 
 const WebAccountSettings = lazy(() => import("./WebAccountSettings"));
+
+const WEB_PREFERENCE_SETTINGS: ReadonlySet<AppSettingLinkId> = new Set<AppSettingLinkId>([
+  "general.send-shortcut",
+  "general.sort-chats",
+  "general.agent-steps",
+  "general.acp-notes",
+  "general.compact-message-actions",
+  "general.analytics",
+  "appearance.theme",
+  "appearance.language",
+  "appearance.chat-color",
+  "appearance.bubble-style",
+  "appearance.chat-background",
+  "appearance.chat-backdrop",
+  "notifications.rules",
+  "notifications.task-sound",
+  "notifications.action-sounds",
+  "voice.codex-live",
+  "voice.gemini-live",
+  "voice.preferred-languages",
+  "voice.talk-key",
+]);
 
 export function WebWorkspace(props: WebWorkspaceProps) {
   const creditModels = createCreditModels(() => readCreditCatalog(props.accountFetch));
@@ -837,6 +877,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       controller.setDrafts(draftsOfOtherHosts);
       controller.setEditingDraftBackup(null);
       controller.setEditingOriginalAttachmentIds([]);
+      controller.setEditingOriginalText(undefined);
       controller.setEditingPendingSave(null);
       controller.setEditingAgentId(null);
       controller.setEditingServerId(null);
@@ -939,6 +980,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         notificationsMuted: notice.muted,
         notificationsMutedUntil: notice.mutedUntil,
         notificationLevel: notice.level,
+        ...(notice.choice ? { notificationChoice: notice.choice } : {}),
+        ...(notice.everythingPausedUntil === null ? {} : { everythingPausedUntil: notice.everythingPausedUntil }),
         remoteDesktopAvailable: false,
         hidden: host.hidden === true,
         ...(appearance === undefined ? {} : { appearance }),
@@ -1238,6 +1281,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const noAgentIds: ReadonlySet<string> = new Set();
   const hiddenAgentsWork = () => workspace.state.capabilities.includes(AGENT_HIDDEN_WORK_CAPABILITY);
   const {
+    askPermission: askNotificationPermission,
     setMuted,
     setNotificationLevel,
     notifyChannelReplies,
@@ -1304,15 +1348,19 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   let keyboardFocusNonce = 0;
   const [followUpsFocusRequest, setFollowUpsFocusRequest] = createSignal<number | null>(null);
   let followUpsFocusNonce = 0;
-  const [liveVoiceFocusRequest, setLiveVoiceFocusRequest] = createSignal<number | null>(null);
-  let liveVoiceFocusNonce = 0;
+  const [accountRowRequest, setAccountRowRequest] = createSignal<WebSettingRowRequest | null>(null);
+  let accountRowNonce = 0;
   createEffect(accountSettingsOpen, (open) => {
     if (open) return;
     setNotificationFocusRequest(null);
     setKeyboardFocusRequest(null);
     setFollowUpsFocusRequest(null);
-    setLiveVoiceFocusRequest(null);
+    setAccountRowRequest(null);
   });
+  function openAccountSettingsRow(row: Omit<WebSettingRowRequest, "nonce">): void {
+    setAccountRowRequest({ ...row, nonce: ++accountRowNonce });
+    openAccountSettings();
+  }
   function openNotificationSettings(serverId: string): void {
     setNotificationFocusRequest({ serverId, nonce: ++notificationFocusNonce });
     openAccountSettings();
@@ -1328,11 +1376,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       hiddenAgentIds: hiddenAgentIds(),
     }),
   );
-  const [messageFocusRequest, setMessageFocusRequest] = createSignal<{
-    agentId: string;
-    messageId: string;
-    nonce: number;
-  } | null>(null);
+  const [messageFocusRequest, setMessageFocusRequest] = createSignal<MessageFocusRequest | null>(null);
   createShortcut("globalSearch", () => searchVisibility.setOpen(true));
   const searchVisibleGlobalMessages = createVisibleMessageSearch();
   const searchHitThreads = new Map<string, string>();
@@ -1404,10 +1448,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       await openSelectedMessage(agentId, messageId);
     });
   }
-  async function openSelectedMessage(agentId: string, messageId: string): Promise<boolean> {
+  async function openSelectedMessage(
+    agentId: string,
+    messageId: string,
+    options?: MessageFocusOptions,
+  ): Promise<boolean> {
     if (workspace.state.selectedId !== agentId) return false;
     const found = await workspace.openSearchMessage(messageId);
-    if (found) setMessageFocusRequest({ agentId, messageId, nonce: Date.now() });
+    if (found) setMessageFocusRequest({ ownerId: agentId, messageId, nonce: Date.now(), ...options });
     return found;
   }
   function hostAdmin(serverId?: string): WebAdminRuntime {
@@ -1482,8 +1530,11 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       void usageReading.refreshUsage().catch(() => undefined);
     },
   });
-  const connectFromComposer = (provider: AgentProviderId) =>
-    providerSettings()?.connection?.connect(provider, "composer");
+  const connectFromComposer = async (provider: AgentProviderId) => {
+    const current = server();
+    if (isKeyOnlyProvider(provider) && current) await openServerSettings(current.id, null, "providers", { provider });
+    else await providerSettings()?.connection?.connect(provider, "composer");
+  };
   const composerSignIn = () => {
     const provider = conversationAgent()?.provider;
     return (
@@ -1643,6 +1694,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
         readWebAgentSpeed(hostRequest(serverId), workspace.state.capabilities, agentId),
       updateAgentFastMode: (input, serverId) =>
         updateWebAgentSpeed(hostRequest(serverId), workspace.state.capabilities, input),
+      getAgentCyberAccess: (agentId, serverId) =>
+        hostRequest(serverId)("POST", AGENT_CYBER_ACCESS_ROUTES.settings, decodeAgentCyberAccessSettings, { agentId }),
+      updateAgentCyberAccess: ({ agentId, cyberAccessProgram }, serverId) =>
+        hostRequest(serverId)("POST", AGENT_CYBER_ACCESS_ROUTES.update, decodeAgentCyberAccessSettings, {
+          agentId,
+          cyberAccessProgram,
+        }),
       getAgentAdminSettings: (agentId, serverId) =>
         runTeamRequest(getAgentAdminSettings(hostRequest(serverId), agentId)),
       updateAgentAdminSettings: (input, serverId) =>
@@ -2155,6 +2213,18 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return hostId ? chatLinkCopy(hostId, agentTemplateShareOrigin(window.location.origin)) : undefined;
   });
   const [billingOpen, setBillingOpen] = createSignal(false);
+  const [billingRowRequest, setBillingRowRequest] = createSignal<Omit<WebSettingRowRequest, "tab" | "nonce"> | null>(
+    null,
+  );
+  createEffect(
+    () => (billingOpen() ? billingRowRequest() : null),
+    (request) => {
+      if (request) return spotlightSettingsRow(document.body, request, request.suggestedBy);
+    },
+  );
+  createEffect(billingOpen, (open) => {
+    if (!open) setBillingRowRequest(null);
+  });
   const [licenseStart, setLicenseStart] = createSignal<{ order: PricingOrder | null } | null>(null);
   const billingCalls = createWebBillingCalls(props.accountFetch);
   const billing = createBillingStore(() => billingCalls, billingOpen);
@@ -2726,9 +2796,14 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
   const hostServerAuditCalls: HostServerAuditCalls = {
     getAuditLog: async (serverId) => runTeamRequest(getHostAuditLog(hostRequest(serverId))),
   };
+  async function listColoredAgents(fromHost?: boolean) {
+    const agents = await workspace.listShownAgents(fromHost);
+    const colors = new Map(workspace.state.agentColors.map((entry) => [entry.agentId, entry.color]));
+    return agents.map((agent) => ({ ...agent, avatarColor: colors.get(agent.id) ?? null }));
+  }
   async function listWebVoicedAgents() {
     const [agents, voices] = await Promise.all([
-      listAgentsWithAccounts(server(), workspace.listShownAgents, providerAdmin.readAccounts),
+      listAgentsWithAccounts(server(), listColoredAgents, providerAdmin.readAccounts),
       workspace.runtime.listAgentVoices?.() ?? { agents: [] },
     ]);
     const byAgent = new Map(voices.agents.map((entry) => [entry.agentId, entry]));
@@ -2744,7 +2819,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     listModels: () => workspace.runtime.models(),
     listAgents: async (serverId) => {
       hostAdmin(serverId);
-      return listAgentsWithAccounts(server(), () => workspace.listShownAgents(true), providerAdmin.readAccounts);
+      return listAgentsWithAccounts(server(), () => listColoredAgents(true), providerAdmin.readAccounts);
     },
     updateAgent: async (input, serverId) => {
       hostAdmin(serverId);
@@ -2764,6 +2839,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       }),
   };
   const [serverSettingsSection, setServerSettingsSection] = createSignal<ServerSettingsSection | null>(null);
+  const [serverSettingsFocus, setServerSettingsFocus] = createSignal<ServerSettingsFocus | null>(null);
   const [serverSettingsRequest, setServerSettingsRequest] = createSignal(0);
   const [serverSettingsShownSection, setServerSettingsShownSection] = createSignal<ServerSettingsSection | null>(null);
   const [mcpSignInRequest, setMcpSignInRequest] = createSignal<string | null>(null);
@@ -2779,6 +2855,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     serverId: string,
     trigger: HTMLElement | null,
     section: ServerSettingsSection | null = null,
+    focus: ServerSettingsFocus | null = null,
   ): Promise<void> {
     if (server()?.id !== serverId || workspace.state.status !== "online") {
       const host = workspace.state.hosts.find((item) => item.hostId === serverId);
@@ -2788,6 +2865,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       if (server()?.id !== serverId || workspace.state.status !== "online") return;
     }
     setServerSettingsSection(section);
+    setServerSettingsFocus(focus);
     setServerSettingsRequest((count) => count + 1);
     setMobilePane("conversation");
     setHostPage(null);
@@ -2796,9 +2874,45 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     setServerSettingsLoaded(true);
     serverSettings.open(trigger);
   }
+  async function changeNotifications(hostId: string, change: ServerNotificationChange): Promise<void> {
+    const current = servers().find((candidate) => candidate.id === hostId);
+    if (!current) return;
+    if (change.type === "resume" || (change.type === "level" && change.level !== "nothing"))
+      askNotificationPermission();
+    const { runtime } = workspace;
+    const unsupported = () => Promise.reject(new Error(t("error.team.notificationRulesUnsupported")));
+    await changeServerNotifications(current, change, {
+      readRules: async () =>
+        current.state === "online" ? ((await runtime.notificationRules?.(hostId)) ?? null) : null,
+      setException: async (exception) =>
+        rememberNotificationRules(
+          hostId,
+          await (runtime.setNotificationException?.(hostId, { exception }) ?? unsupported()),
+        ),
+      removeException: async () =>
+        rememberNotificationRules(
+          hostId,
+          await (runtime.removeNotificationException?.(hostId, { scope: "server", id: NOTIFICATION_SERVER_SCOPE_ID }) ??
+            unsupported()),
+        ),
+      setLevel: (level) => notificationSettings.setServerLevel(hostId, level),
+      setMuted: async (muted, durationMs) => setMuted(hostId, muted, durationMs),
+    });
+  }
+  function rememberNotificationRules(hostId: string, rules: NotificationRules): void {
+    applyNotificationRules(hostId, rules);
+    notificationSettings.rules.applyRules(hostId, rules);
+  }
   const serverActionCallbacks = {
     onOpenSettings: (serverId, trigger) => void openServerSettings(serverId, trigger),
-    onSetMuted: setMuted,
+    onChangeNotifications: (serverId, change) =>
+      void changeNotifications(serverId, change).catch((error: unknown) =>
+        actionToast.error(t("server.notifications.changeFailedTitle"), {
+          error,
+          fallback: t("server.notifications.changeFailedDescription"),
+          report: { operation: "team", source: "action", cause_code: classifyFailure(error) },
+        }),
+      ),
     onOpenNotificationSettings: (serverId) => openNotificationSettings(serverId),
     onLeave: (hostId, trigger) => setLeaveRequest({ hostId, trigger }),
     onRemove: (hostId, trigger) => setLeaveRequest({ hostId, trigger, removeOwned: true }),
@@ -3783,7 +3897,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     return conversationThreads({
       canChat: canChatWithAgent(agent.id),
       canManage: deletesAnyAgentMessage(agent.id),
-      agent: { id: agent.id, updatedAt: agent.updatedAt ?? agent.time },
+      agent: { id: agent.id, threadId: agent.threadId, updatedAt: agent.updatedAt ?? agent.time },
       tasks: current.tasks,
       tabs: current.tabs,
       approvals: workspace.state.approvals,
@@ -4104,8 +4218,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
     setMobilePane("conversation");
     channels.close();
     showAgents();
+    if (!creating()) setAgentAvatar(newAgentAvatar(sharedAvatarStyle(workspace.state.agents)));
     setCreating(true);
   }
+  const openKeyboardSettings = () => {
+    setKeyboardFocusRequest(++keyboardFocusNonce);
+    openAccountSettings();
+  };
   createSettingsShortcut(openAccountSettings);
   useWorkspaceShortcuts({
     canCreateAgent: createSupported,
@@ -4115,10 +4234,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       else if (layout.sidebarClosed()) layout.expandSidebar();
       else closeSidebar();
     },
-    showShortcuts: () => {
-      setKeyboardFocusRequest(++keyboardFocusNonce);
-      openAccountSettings();
-    },
+    showShortcuts: openKeyboardSettings,
   });
   createNeighborAgentShortcuts({
     order: () =>
@@ -4188,9 +4304,18 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       await connectFollowUpHost(id);
       openMarketplace();
     },
-    openMessage: async (id, agentId, messageId) => {
+    openMessage: async (id, { agentId, messageId, channelId }) => {
       await connectFollowUpHost(id);
       showAgentsPage();
+      if (channelId) {
+        userOpensChat("channel", channelId);
+        setMobilePane("conversation");
+        if (await channels.openMessage(channelId, messageId))
+          setMessageFocusRequest({ ownerId: channelId, messageId, nonce: Date.now() });
+        else if (workspace.state.host?.hostId === id && channels.state.selectedId === channelId)
+          toast.error(t("app.errorStatus.messageLoad"), { id: "message-open-failed" });
+        return;
+      }
       agentThreads()?.tabs.open(agentId, MAIN_THREAD_ID);
       await openMessage(agentId, messageId);
     },
@@ -4199,15 +4324,27 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
       openAccountSettings();
     },
   });
-  const openLiveVoiceSettings = () => {
-    setLiveVoiceFocusRequest(++liveVoiceFocusNonce);
-    openAccountSettings();
-  };
-  const webSettingOpener = (id: string) => {
-    if (id === "voice.codex-live") return openLiveVoiceSettings;
+  const webSettingOpener: AppSettingOpener = (id, suggestedBy) => {
+    const anchor = appSettingLinkTarget(id, undefined).row;
+    const openRow = (tab: WebAccountSettingsTab) => () => openAccountSettingsRow({ tab, anchor, suggestedBy });
+    if (id === "keyboard.shortcuts") return openRow("keyboard");
+    if (id === "profile.account" || id === "profile.sessions" || id === "profile.delete-account")
+      return openRow("profile");
+    if (id === "referral.invite") return openRow("referral");
+    if (id === "billing.plans" || id === "billing.license" || id === "billing.credits")
+      return () => {
+        setBillingRowRequest({ anchor, suggestedBy });
+        setBillingOpen(true);
+      };
+    if (WEB_PREFERENCE_SETTINGS.has(id)) return openRow("preferences");
     const active = server();
     if (id !== "proactivity.enabled" || !active || !workspace.runtime.followUpRequest?.(active.id)) return;
-    return () => followUps.search()?.open();
+    return () => {
+      const search = followUps.search();
+      if (!search) return;
+      search.open();
+      openRow("proactivity")();
+    };
   };
   const railPage = (): PageRailPage | null => {
     const current = page();
@@ -5220,7 +5357,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         notificationFocusRequest={notificationFocusRequest()}
                         keyboardFocusRequest={keyboardFocusRequest()}
                         followUpsFocusRequest={followUpsFocusRequest()}
-                        liveVoiceFocusRequest={liveVoiceFocusRequest()}
+                        rowRequest={accountRowRequest()}
                         extensionSignInReloadKey={extensionSignInReloadKey()}
                         server={server()}
                         usage={usageCalls}
@@ -5270,6 +5407,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                         restoreFocusTarget={serverSettings.restoreTarget()}
                         initialSection={serverSettingsSection()}
                         initialSectionRequest={serverSettingsRequest()}
+                        focus={serverSettingsFocus()}
                         onSectionChange={setServerSettingsShownSection}
                         platform="darwin"
                         remoteDesktopSupported={false}
@@ -5581,6 +5719,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                 <WebAgentSettings
                   runtime={workspace.runtime}
                   capabilities={workspace.state.capabilities}
+                  agents={workspace.shownAgents()}
                   first={firstAgent()}
                   host={agentHost()}
                   preference={creationPreference()}
@@ -5591,8 +5730,8 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   accountChoice={agentAccountChoice()}
                   accountUsage={agentAccountUsage()}
                   initialDraft={{ ...createFirstAgentDraft(), ...untrack(agentAvatar) }}
-                  onDraftChange={({ avatarSeed, avatarHue, avatarColor }) =>
-                    setAgentAvatar({ avatarSeed, avatarHue, avatarColor })
+                  onDraftChange={({ avatarSeed, avatarHue, avatarColor, facePicked, faceKey }) =>
+                    setAgentAvatar({ avatarSeed, avatarHue, avatarColor, facePicked, faceKey })
                   }
                   onClose={() => setCreating(false)}
                   onSave={() => {
@@ -5601,7 +5740,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                       if (firstAgentServerId)
                         startFirstMorning({ accountId: props.accountId, serverId: firstAgentServerId, agentId });
                       await workspace.refresh();
-                      setAgentAvatar(newAgentAvatar());
+                      setAgentAvatar(newAgentAvatar(sharedAvatarStyle(workspace.state.agents)));
                       await select(agentId);
                     };
                   }}
@@ -5757,6 +5896,7 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                   onCancelProviderDownload={providerSettings()?.onCancelProviderDownload}
                   onConnectProvider={providerSettings() ? connectFromComposer : undefined}
                   canConnectProvider={(provider) =>
+                    isKeyOnlyProvider(provider) ||
                     (providerSettings()?.connection?.connectKind(provider) ?? null) !== null
                   }
                   onSignInProvider={composerSignIn() ? connectFromComposer : undefined}
@@ -5913,10 +6053,13 @@ function WebWorkspaceFrame(props: WebWorkspaceProps) {
                     return { messageIds: result.results.map((item) => item.message.id), total: result.total };
                   }}
                   onSearchThreads={threadSearch()}
-                  onOpenSearchMessage={async (messageId) => {
+                  onOpenSearchMessage={async (messageId, options) => {
                     const id = workspace.state.selectedId;
-                    if (id) await openSelectedMessage(id, messageId);
+                    if (id) await openSelectedMessage(id, messageId, options);
                   }}
+                  onReadHistoryDates={async (agentId, messageId) =>
+                    (await workspace.runtime.conversationAround?.(agentId, messageId, 1))?.pageInfo.dates
+                  }
                   onTypingChange={setTyping}
                   onAnswerPrompt={view.answerPrompt}
                   onPromptResolutionPresented={(_agentId, turnId, requestId) =>

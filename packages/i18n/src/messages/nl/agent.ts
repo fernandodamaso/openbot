@@ -6,14 +6,10 @@ export const messages = {
   "agent.setup.nameFallback": "Nieuwe agent",
   "agent.setup.titleAdditional": "Maak een nieuwe agent",
   "agent.setup.titleFirst": "Maak je eerste agent",
-  "agent.setup.color": "Agentkleur",
-  "agent.setup.colorAutomatic": "Automatische agentkleur",
-  "agent.setup.colorOption": "Agentkleur {color}",
   "agent.setup.face": "Agentgezicht",
   "agent.setup.faceOption": "Agentgezicht {number}",
   "agent.setup.name": "Naam",
   "agent.setup.purpose": "Waarmee moet deze agent helpen?",
-  "agent.setup.purposePlaceholder": "Reizen plannen, opties vergelijken of helpen met dagelijks werk.",
   "agent.description.tooLong":
     "Kort de beschrijving in tot {limit} tekens. Een langere beschrijving wordt niet opgeslagen.",
   "agent.instructions.length": "{length} / {limit}",
@@ -25,33 +21,6 @@ export const messages = {
   "agent.setup.runsOn": "Draait op {name}",
   "agent.setup.runsOnThisComputer": "Draait op deze computer",
   "agent.setup.runsOnThisMac": "Draait op deze Mac",
-  "agent.setup.suggestions": "Suggesties",
-  "agent.setup.suggestion.label": "{name}. {description}",
-  "agent.setup.suggestion.inboxHelper.name": "Inbox-hulp",
-  "agent.setup.suggestion.inboxHelper.description": "Schrijft concepten van antwoorden en houdt follow-ups bij.",
-  "agent.setup.suggestion.inboxHelper.purpose":
-    "Schrijf duidelijke e-mailantwoorden in mijn stijl, vat lange threads samen en houd follow-ups bij.",
-  "agent.setup.suggestion.tripPlanner.name": "Reisplanner",
-  "agent.setup.suggestion.tripPlanner.description": "Vergelijkt opties en maakt praktische reisschema’s.",
-  "agent.setup.suggestion.tripPlanner.purpose":
-    "Vergelijk reisopties en maak van mijn ruwe ideeën praktische reisschema’s per dag.",
-  "agent.setup.suggestion.personalOrganizer.name": "Persoonlijke organizer",
-  "agent.setup.suggestion.personalOrganizer.description":
-    "Maakt van notities, boodschappen en taken een eenvoudig plan.",
-  "agent.setup.suggestion.personalOrganizer.purpose":
-    "Orden mijn notities, boodschappen en losse taken in duidelijke prioriteiten en eenvoudige volgende stappen.",
-  "agent.setup.suggestion.shoppingScout.name": "Winkelverkenner",
-  "agent.setup.suggestion.shoppingScout.description": "Vergelijkt producten, prijzen en reviews voordat ik koop.",
-  "agent.setup.suggestion.shoppingScout.purpose":
-    "Vergelijk producten, prijzen en reviews zodat ik met minder zoekwerk praktische aankoopbeslissingen kan nemen.",
-  "agent.setup.suggestion.writingPartner.name": "Schrijfpartner",
-  "agent.setup.suggestion.writingPartner.description": "Schrijft berichten en documenten in een natuurlijke stijl.",
-  "agent.setup.suggestion.writingPartner.purpose":
-    "Help me berichten en documenten te schrijven en te verbeteren, met duidelijke en natuurlijke tekst.",
-  "agent.setup.suggestion.learningCoach.name": "Leercoach",
-  "agent.setup.suggestion.learningCoach.description": "Legt moeilijke onderwerpen uit en maakt studieplannen.",
-  "agent.setup.suggestion.learningCoach.purpose":
-    "Leg moeilijke onderwerpen duidelijk uit en maak studieplannen die passen bij mijn tempo en doelen.",
   "agent.deleteUndo.title": "{name} verwijderd",
   "agent.deleteUndo.action": "Ongedaan maken",
   "agent.screenAsk.title": "Vraag over het scherm",

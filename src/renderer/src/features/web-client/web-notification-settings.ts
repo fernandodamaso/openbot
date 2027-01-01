@@ -6,6 +6,7 @@ import {
   type ServerNotificationLevel,
   type ServerSummary,
 } from "@openbot/contracts/ipc";
+import { ownServerPause } from "@openbot/team-client/notification-rules";
 import type {
   NotificationMatrixAgents,
   NotificationMatrixServer,
@@ -198,7 +199,7 @@ export function createWebNotificationSettings(options: {
         name: server.name,
         logoUrl: server.logoUrl,
         level: server.notificationLevel,
-        muted: server.notificationsMuted,
+        muted: ownServerPause(server) !== null,
         mutedUntil: server.notificationsMutedUntil,
         offline: server.state !== "online",
         deviceOnly: keepsLevels(server.id) === false,
@@ -227,9 +228,8 @@ export function createWebNotificationSettings(options: {
     });
   }
 
-  async function mute(hostId: string, durationMs: number | null): Promise<void> {
-    if (durationMs === null) options.setMuted(hostId, true);
-    else options.setMuted(hostId, true, durationMs);
+  async function mute(hostId: string, durationMs: number): Promise<void> {
+    options.setMuted(hostId, true, durationMs);
   }
 
   async function unmute(hostId: string): Promise<void> {

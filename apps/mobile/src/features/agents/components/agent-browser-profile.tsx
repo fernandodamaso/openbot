@@ -10,6 +10,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { useCSSVariable } from "uniwind";
 import { BrowserProfileDot } from "@/features/servers/components/browser-profile-dot";
+import { BrowserServerComputerSection } from "@/features/servers/components/browser-server-computer-section";
 import { ServerUnavailablePage } from "@/features/servers/components/server-unavailable-page";
 import { TrailingValue } from "@/features/servers/components/trailing-value";
 import { openBrowserProfilePage, openBrowserProfilesPage } from "@/features/servers/model/browser-profile-pages";
@@ -131,6 +132,7 @@ export function AgentBrowserProfileScreen() {
   return (
     <SettingsContent>
       <SaveError failure={failure} className="px-4" />
+      <BrowserServerComputerSection serverId={serverId} />
       <SettingsSection footer={t("mobile.agent.browserProfile.footer")}>
         {choices.map((choice) => {
           const selected = sameAgentBrowserProfile(choice, current);

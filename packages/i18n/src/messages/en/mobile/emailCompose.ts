@@ -23,6 +23,7 @@ export const messages = defineMessages("mobile.emailCompose", {
   "mobile.emailCompose.previewShow": "Show preview",
   "mobile.emailCompose.previewHide": "Hide preview",
   "mobile.emailCompose.replyAll": "Reply all",
+  "mobile.emailCompose.replyOnly": "Reply only to {name}",
   "mobile.emailCompose.subject": "Subject",
   "mobile.emailCompose.subjectPlaceholder": "Meeting on Friday",
   "mobile.emailCompose.message": "Message",

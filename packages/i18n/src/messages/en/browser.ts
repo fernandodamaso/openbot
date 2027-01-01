@@ -271,6 +271,7 @@ export const messages = defineMessages("browser", {
   "browser.proxies.unknownComputer": "A member's computer",
   "browser.proxies.useComputer": "Use your computer…",
   "browser.proxies.computerSummary": "{state} · {profiles}",
+  "browser.proxies.allAgents": "All agents",
   "browser.proxies.online": "Online",
   "browser.proxies.offline": "Offline",
   "browser.proxies.offlineBadge": "{name} is offline",

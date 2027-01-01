@@ -59,6 +59,8 @@ export const messages = {
   "error.voice.live.limited":
     "وصل الصوت المباشر إلى حد الاستخدام. حاول مرة أخرى لاحقًا، أو أوقف الصوت المباشر من الإعدادات للتحدث بالصوت.",
   "error.voice.live.off": "صوت Codex المباشر متوقف. شغّله من الإعدادات ← الصوت.",
+  "error.voice.layered.off": "الصوت السريع متوقف. شغّله من الإعدادات ← الصوت.",
+  "error.voice.layered.noModel": "يعمل الصوت السريع مع وكلاء Claude وGPT وGemini فقط. تحقق من أن مزوّد هذا الوكيل متصل.",
   "error.voice.geminiLive.off": "صوت Gemini المباشر متوقف. شغّله من الإعدادات ← الصوت.",
   "error.voice.geminiLive.serverKeyRequired":
     "لا يوجد مفتاح Gemini API على هذا الخادم. يضيفه المالك أو مسؤول في إعدادات الخادم ← الإعدادات الافتراضية للوكلاء.",

@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { copyFile, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import {
   type AccountUsage,
   AGENT_PROVIDERS,
@@ -57,6 +58,8 @@ const hermesSlowVersion = join(root, "hermes-version-is-slow");
 const fakeLog = join(root, "codex.jsonl");
 const releaseFile = join(root, "release-held-turn");
 const turnAccountLog = join(root, "turn-accounts.jsonl");
+const secondCheckHeld = join(root, "second-account-check-is-held");
+const secondCheckResult = join(root, "second-account-check-result");
 
 process.env.HOME = home;
 process.env.CODEX_HOME = join(home, ".codex");
@@ -143,9 +146,25 @@ if (process.argv.includes("--with-api-key")) {
   process.exit(0);
 }
 threads = process.pid * 1000;
-const second = process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)});`,
+const second = process.env.CODEX_HOME.startsWith(${JSON.stringify(accountsRoot)});
+const secondAccount = (message) => {
+  const result = fs.existsSync(${JSON.stringify(secondCheckResult)}) ? fs.readFileSync(${JSON.stringify(secondCheckResult)}, "utf8") : "";
+  if (result === "error") return write({ id: message.id, error: { code: -32603, message: "The account service failed." } });
+  if (result === "signed-out") return reply(message, { account: null, requiresOpenaiAuth: true });
+  return reply(message, { account: fs.existsSync(keyMark) ? { type: "apiKey" } : { type: "chatgpt", email: "team-b@example.com" } });
+};`,
   cases: `
-    case "account/read": return reply(message, { account: fs.existsSync(keyMark) ? { type: "apiKey" } : { type: "chatgpt", email: second || fs.existsSync(${JSON.stringify(sharedLoginFile)}) ? "team-b@example.com" : "codex@example.com" } });
+    case "account/read":
+      if (second && fs.existsSync(${JSON.stringify(secondCheckHeld)})) {
+        const held = setInterval(() => {
+          if (fs.existsSync(${JSON.stringify(secondCheckHeld)})) return;
+          clearInterval(held);
+          secondAccount(message);
+        }, 20);
+        return;
+      }
+      if (second) return secondAccount(message);
+      return reply(message, { account: fs.existsSync(keyMark) ? { type: "apiKey" } : { type: "chatgpt", email: fs.existsSync(${JSON.stringify(sharedLoginFile)}) ? "team-b@example.com" : "codex@example.com" } });
     case "account/rateLimits/read": return reply(message, { rateLimits: second ? ${JSON.stringify(TEAM_LIMITS)} : ${JSON.stringify(OWN_LIMITS)}, rateLimitsByLimitId: null });
     case "model/list": return reply(message, { data: second ? ${JSON.stringify(ACCOUNT_CATALOG)} : ${JSON.stringify(CATALOG)} });
     case "turn/start": {
@@ -232,6 +251,10 @@ const report: {
     pinnedBefore: string | null;
     created: { model: string; account: string | null; pin: string | null };
   };
+  accountCheck?: Record<
+    "kept" | "leftOut" | "signedOut" | "failed",
+    { status: string; ranOn: string | null; account: string | null; pin: string | null }
+  >;
   keyAccount?: {
     id: string;
     poolAccount: string;
@@ -269,23 +292,25 @@ let visibleToMembers = true;
 const database = new OpenBotDatabase(userData);
 const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-const agents = new AgentService({
-  store,
-  mailbox,
-  browser: idleAgentBrowser,
-  providerAccounts: accounts,
-  preferredProvider: "codex",
-  offProviders: AGENT_PROVIDERS.filter((provider) => !RUNNING_PROVIDERS.includes(provider)),
-  credentials: {
-    ...NO_PROVIDER_CREDENTIALS,
-    apiKey: (provider) => (provider === "deepseek" ? "sk-deepseek-e2e-key" : null),
-    customProviders: () => [ENDPOINT],
-  },
-  hiddenModels: (provider) => (provider === "codex" ? turnedOff : undefined),
-  personCanAdminister: (personId) => personId !== MEMBER.id,
-  channelRemotePerson: (personId) => personId === MEMBER.id,
-  crmAgentVisibleToMembers: () => visibleToMembers,
-});
+const createAgents = () =>
+  new AgentService({
+    store,
+    mailbox,
+    browser: idleAgentBrowser,
+    providerAccounts: accounts,
+    preferredProvider: "codex",
+    offProviders: AGENT_PROVIDERS.filter((provider) => !RUNNING_PROVIDERS.includes(provider)),
+    credentials: {
+      ...NO_PROVIDER_CREDENTIALS,
+      apiKey: (provider) => (provider === "deepseek" ? "sk-deepseek-e2e-key" : null),
+      customProviders: () => [ENDPOINT],
+    },
+    hiddenModels: (provider) => (provider === "codex" ? turnedOff : undefined),
+    personCanAdminister: (personId) => personId !== MEMBER.id,
+    channelRemotePerson: (personId) => personId === MEMBER.id,
+    crmAgentVisibleToMembers: () => visibleToMembers,
+  });
+let agents = createAgents();
 
 const idle = (agentId: string) => isIdle(agents, agentId);
 
@@ -1504,6 +1529,88 @@ try {
     await waitFor(`${name}'s first turn to end`, () => idle(agent.id));
     await runCauseEffect(agents.deleteAgent(agent.id));
   }
+  const secondState = () =>
+    agents
+      .getStatus()
+      .providers?.find((row) => row.id === "codex")
+      ?.accounts?.find((account) => account.id === second.id)?.state;
+  const restartAgents = async () => {
+    await runCauseEffect(agents.stop());
+    agents = createAgents();
+    await runCauseEffect(agents.initialize());
+  };
+  const turnDuringCheck = async (task: string, result: "connected" | "signed-out" | "error" = "connected") => {
+    writeFileSync(secondCheckHeld, "");
+    writeFileSync(secondCheckResult, result);
+    await restartAgents();
+    await waitFor("the check of the second account to start", () => secondState() === "checking");
+    const sent = await runCauseEffect(agents.sendMessage({ agentId: pooled.id, text: task }));
+    const sentId = sent.deliveries[0]?.id;
+    assert.ok(sentId, `${task}: no delivery`);
+    await waitFor(
+      `${task}: the turn to start or the agent to move`,
+      () => !idle(pooled.id) || storedAgent(pooled.id).providerAccountId !== second.id,
+    );
+    await rm(secondCheckHeld);
+    const status = await waitFor(`${task}: the turn to end`, () => {
+      const ended = mailbox.getDelivery(sentId)?.delivery.status;
+      return ended === "completed" || ended === "failed" ? ended : null;
+    });
+    await waitFor("the check of the second account to end", () => secondState() === result);
+    const { providerAccountId, pinnedAccountId } = storedAgent(pooled.id);
+    return {
+      status,
+      ranOn: firstTaskAccounts(task)[0] ?? null,
+      account: providerAccountId ?? null,
+      pin: pinnedAccountId ?? null,
+    };
+  };
+  const pinForCheck = (name: string) =>
+    callTool(name, coordinator.id, "update_profile", { agentId: pooled.id, providerAccountId: second.id });
+  await pinForCheck("pin the second account before its check");
+  const keptDuringCheck = await turnDuringCheck("Message during the account check.");
+  await pinForCheck("pin the second account before it leaves the pool");
+  await runCauseEffect(accounts.setPool("codex", { leftOut: [second.id] }));
+  const leftOutDuringCheck = await turnDuringCheck("Message during the check of an account outside the pool.");
+  await runCauseEffect(accounts.setPool("codex", { leftOut: [] }));
+  const signedOutDuringCheck = await turnDuringCheck("Message during a check that finds a sign-out.", "signed-out");
+  await rm(secondCheckResult);
+  await restartAgents();
+  await waitFor("the second account to connect after the sign-out", () => secondState() === "connected");
+  await pinForCheck("pin the second account before its check fails");
+  const failedDuringCheck = await turnDuringCheck("Message during a check that fails.", "error");
+  await rm(secondCheckResult);
+  await restartAgents();
+  await waitFor("the second account to connect after the failed check", () => secondState() === "connected");
+  report.accountCheck = {
+    kept: keptDuringCheck,
+    leftOut: leftOutDuringCheck,
+    signedOut: signedOutDuringCheck,
+    failed: failedDuringCheck,
+  };
+  pass(
+    "With Pool accounts on, an agent keeps its named account when a message comes during the check of that account",
+    isDeepStrictEqual(keptDuringCheck, { status: "completed", ranOn: "second", account: second.id, pin: second.id }),
+    JSON.stringify(keptDuringCheck),
+  );
+  pass(
+    "An agent also keeps its named account during the check when the pool leaves that account out",
+    isDeepStrictEqual(leftOutDuringCheck, { status: "completed", ranOn: "second", account: second.id, pin: second.id }),
+    JSON.stringify(leftOutDuringCheck),
+  );
+  for (const [name, moved] of [
+    ["finds a sign-out", signedOutDuringCheck],
+    ["fails", failedDuringCheck],
+  ] as const)
+    pass(
+      `A message during the check of the named account runs on another pool account when the check ${name}`,
+      isDeepStrictEqual(moved, { status: "completed", ranOn: "default", account: null, pin: null }),
+      JSON.stringify(moved),
+    );
+  await callTool("give the account to the pool after the checks", coordinator.id, "update_profile", {
+    agentId: pooled.id,
+    providerAccountId: null,
+  });
   const choiceOf = (agentId: string) => {
     const agent = storedAgent(agentId);
     return { model: agent.model, account: agent.providerAccountId ?? null, pin: agent.pinnedAccountId ?? null };

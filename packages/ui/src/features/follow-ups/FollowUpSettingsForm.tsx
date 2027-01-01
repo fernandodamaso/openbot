@@ -6,7 +6,10 @@ import {
   type FollowUpSnapshot,
 } from "@openbot/contracts/team-protocol/follow-ups-v1";
 import {
+  channelsToSave,
+  type FollowUpChannelDraft,
   type FollowUpSourceDraft,
+  followUpChannels,
   followUpMailAgent,
   followUpMailboxes,
   removesScope,
@@ -110,21 +113,34 @@ export function FollowUpSettingsForm(props: FollowUpFormProps) {
   const [picked, setPicked] = createSignal<FollowUpSourceDraft | null>(null);
   const sources = createMemo(() => sourceDraftFor(picked() ?? savedSources(), current()));
   const [recent, setRecent] = createSignal(false);
-  useUnsavedEdits(() => recent() || picked() !== null || JSON.stringify(current()) !== JSON.stringify(opened()));
+  const [channelDraft, setChannelDraft] = createSignal<FollowUpChannelDraft>({});
+  const channelChange = () => channelsToSave(props.snapshot, channelDraft());
+  useUnsavedEdits(
+    () => recent() || picked() !== null || !!channelChange() || JSON.stringify(current()) !== JSON.stringify(opened()),
+  );
   const [search, setSearch] = createSignal("");
+  const [channelSearch, setChannelSearch] = createSignal("");
   const [confirm, setConfirm] = createSignal<"scope" | "forget" | null>(null);
   function reload() {
     setOpened(initial());
     setSettings(initial());
     setPicked(null);
+    setChannelDraft({});
     setRecent(false);
     setSearch("");
+    setChannelSearch("");
     setConfirm(null);
     setBase(props.snapshot.revision);
   }
   const change = (patch: Partial<FollowUpSettings>) => setSettings((value) => ({ ...value, ...patch }));
   const agents = createMemo(() =>
     props.agents.filter((agent) => agent.name.toLocaleLowerCase().includes(search().trim().toLocaleLowerCase())),
+  );
+  const channels = createMemo(() => followUpChannels(props.snapshot, channelDraft()));
+  const shownChannels = createMemo(() =>
+    channels().filter((channel) =>
+      channel.name.toLocaleLowerCase().includes(channelSearch().trim().toLocaleLowerCase()),
+    ),
   );
   const ids = () => current().agentIds ?? [];
   const selected = (id: string) => ids().includes(id);
@@ -151,7 +167,13 @@ export function FollowUpSettingsForm(props: FollowUpFormProps) {
     const command: FollowUpChange =
       confirm() === "forget"
         ? { kind: "forget", revision: base() }
-        : { kind: "settings", revision: base(), settings: pendingSettings(), recent: recent() };
+        : {
+            kind: "settings",
+            revision: base(),
+            settings: pendingSettings(),
+            recent: recent(),
+            channels: channelChange(),
+          };
     const { controls } = props;
     const saved = await props.change(
       command,
@@ -170,7 +192,7 @@ export function FollowUpSettingsForm(props: FollowUpFormProps) {
     const removed = controls
       ? removesSources(controls, sources()) || removesScope({ ...before, mailboxId: null }, after)
       : removesScope(before, after);
-    if (removed) setConfirm("scope");
+    if (removed || channelChange()?.exclude.length) setConfirm("scope");
     else void save();
   }
   const confirmText = () => t(confirm() === "forget" ? "followUps.confirm" : "followUps.scope");
@@ -226,6 +248,38 @@ export function FollowUpSettingsForm(props: FollowUpFormProps) {
             </div>
           </Show>
         </fieldset>
+        <Show when={channels().length > 0}>
+          <fieldset>
+            <legend>{t("followUps.channels")}</legend>
+            <p class="follow-up-note">{t("followUps.channelsDetail")}</p>
+            <Show when={channels().length > 6}>
+              <Input
+                type="search"
+                aria-label={t("common.search")}
+                placeholder={t("common.search")}
+                value={channelSearch()}
+                onInput={(event) => setChannelSearch(event.currentTarget.value)}
+              />
+            </Show>
+            <div class="follow-up-grid follow-up-agents">
+              <For each={shownChannels()} keyed={(channel) => channel.id} fallback={<p>{t("common.noMatches")}</p>}>
+                {(channel) => (
+                  <label class="follow-up-choice" for={`${prefix}channel-${channel().id}`}>
+                    <Checkbox
+                      id={`${prefix}channel-${channel().id}`}
+                      checked={channel().included}
+                      onChange={(event) => {
+                        const included = event.currentTarget.checked;
+                        setChannelDraft((draft) => ({ ...draft, [channel().id]: included }));
+                      }}
+                    />
+                    <span dir="auto">{channel().name}</span>
+                  </label>
+                )}
+              </For>
+            </div>
+          </fieldset>
+        </Show>
         <Show
           when={
             current().topics.includes("waiting") || props.snapshot.settings.mailboxId || props.snapshot.settings.github

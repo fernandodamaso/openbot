@@ -42,6 +42,7 @@ const ENCODED_HTML_LIMIT = Math.ceil(EMAIL_LIMITS.html * 1.4);
 export interface ReadMessage {
   message: EmailMessage;
   messageId: string | null;
+  parents?: string[] | undefined;
   at: number;
   onlyFormattingLost?: boolean;
 }
@@ -295,7 +296,8 @@ const META_FIELDS = {
   bodyStructure: true,
   internalDate: true,
   size: true,
-} as const;
+  headers: ["references", "in-reply-to"],
+} satisfies FetchQueryObject;
 
 function threadField(session: ImapSession, threads: Set<string> | null): { threadId?: true } {
   return threads !== null && isGmail(session.client) ? { threadId: true } : {};
@@ -356,6 +358,7 @@ function readOf(fetched: FetchMessageObject, message: EmailMessage, onlyFormatti
   return {
     message,
     messageId: messageIds(fetched.envelope?.messageId)[0] ?? null,
+    parents: messageParents(fetched),
     at: messageTime(fetched),
     onlyFormattingLost,
   };
@@ -489,21 +492,37 @@ function newestIds(found: readonly ReadMessage[]): string[] {
   return [...new Set(newestFirst.flatMap((item) => (item.messageId ? [item.messageId] : [])))];
 }
 
-function searchedIds(ids: readonly string[]): string[] {
-  return ids.slice(0, SENT_SEARCH_IDS);
+interface ThreadSearch {
+  ids: readonly string[];
+  parents: readonly string[];
 }
 
-function sameSearch(left: readonly string[], right: readonly string[]): boolean {
-  const known = new Set(searchedIds(left));
-  const other = searchedIds(right);
-  return known.size === other.length && other.every((id) => known.has(id));
+function threadSearch(ids: readonly string[], parents: readonly string[]): ThreadSearch {
+  const known = new Set(ids);
+  return {
+    ids: ids.slice(0, SENT_SEARCH_IDS),
+    parents: [...new Set(parents)].filter((id) => !known.has(id)).slice(0, SENT_SEARCH_IDS),
+  };
 }
 
-function replySearches(ids: readonly string[], threads: readonly string[], confirmNoReply: boolean): SearchObject[][] {
-  const byHeader = ids.flatMap((id): SearchObject[] => [
-    { header: { "in-reply-to": id } },
-    { header: { references: id } },
-  ]);
+function sameIds(left: readonly string[], right: readonly string[]): boolean {
+  const known = new Set(left);
+  return known.size === right.length && right.every((id) => known.has(id));
+}
+
+function sameSearch(left: ThreadSearch, right: ThreadSearch): boolean {
+  return sameIds(left.ids, right.ids) && sameIds(left.parents, right.parents);
+}
+
+function replySearches(
+  { ids, parents }: ThreadSearch,
+  threads: readonly string[],
+  confirmNoReply: boolean,
+): SearchObject[][] {
+  const byHeader = [
+    ...ids.flatMap((id): SearchObject[] => [{ header: { "in-reply-to": id } }, { header: { references: id } }]),
+    ...parents.map((id): SearchObject => ({ header: { "message-id": id } })),
+  ];
   if (threads.length === 0) return [byHeader];
   const byThread = threads.slice(0, SENT_SEARCH_IDS).map((threadId): SearchObject => ({ threadId }));
   return confirmNoReply ? [byThread, byHeader] : [byThread];
@@ -512,25 +531,29 @@ function replySearches(ids: readonly string[], threads: readonly string[], confi
 const findReplies = Effect.fn("EmailRead.replies")(function* (
   session: ImapSession,
   folderPath: string,
-  ids: readonly string[],
+  search: ThreadSearch,
   threads: readonly string[] | null,
   { confirmNoReply, optionalReplies }: ThreadHints,
 ) {
-  const searched = searchedIds(ids);
-  if (searched.length === 0) return [];
-  const wanted = new Set(searched.map((id) => id.toLowerCase()));
+  if (search.ids.length === 0) return [];
+  const wanted = new Set(search.ids.map((id) => id.toLowerCase()));
+  const wantedParents = new Set(search.parents.map((id) => id.toLowerCase()));
   return yield* session.withMailbox(folderPath, (mailbox) =>
     Effect.gen(function* () {
       const byThread = isGmail(session.client) && mailbox.exists > HEADER_SEARCH_MESSAGES;
       if (byThread && threads === null) return null;
-      for (const terms of replySearches(searched, byThread ? (threads ?? []) : [], confirmNoReply)) {
+      for (const terms of replySearches(search, byThread ? (threads ?? []) : [], confirmNoReply)) {
         const found = yield* session.call((client) => client.search({ or: terms }, { uid: true }));
         if (found === false && (confirmNoReply || optionalReplies)) return yield* Effect.fail(emailError("server"));
         const newest = [...(found || [])].sort((left, right) => right - left).slice(0, SENT_REPLY_LIMIT);
         if (newest.length === 0) continue;
         const fetched = yield* session.call((client) => client.fetchAll(newest, REPLY_HEADER_FIELDS, { uid: true }));
         const replies = fetched
-          .filter((message) => messageParents(message).some((id) => wanted.has(id.toLowerCase())))
+          .filter(
+            (message) =>
+              messageParents(message).some((id) => wanted.has(id.toLowerCase())) ||
+              messageIds(message.envelope?.messageId).some((id) => wantedParents.has(id.toLowerCase())),
+          )
           .map((message) => message.uid)
           .sort((left, right) => right - left);
         if (replies.length > 0) return replies;
@@ -634,8 +657,13 @@ export type InFolder = <A>(
   use: (session: ImapSession) => Effect.Effect<A, EmailError>,
 ) => Effect.Effect<A, EmailError>;
 
+export interface ListedIds {
+  messageId: string | null;
+  parents: readonly string[];
+}
+
 export interface ThreadHints {
-  listedIds: readonly string[] | null;
+  listed: readonly ListedIds[] | null;
   empty: (folderPath: string) => boolean;
   confirmNoReply: boolean;
   optionalReplies: InFolder | null;
@@ -659,20 +687,20 @@ export const readThread = Effect.fn("EmailRead.thread")(function* (
     inFolder(folderPath, (session) => readFolder(session, scope(folderPath), uids, owner, cache, validity, threadIds));
   const byFolder = new Map<string, number[]>();
   for (const ref of refs) byFolder.set(ref.folderPath, [...(byFolder.get(ref.folderPath) ?? []), ref.uid]);
-  const searchReplies = (folderPath: string, ids: readonly string[], threads: string[] | null) =>
+  const searchReplies = (folderPath: string, search: ThreadSearch, threads: string[] | null) =>
     hints.optionalReplies
       ? hints.optionalReplies(folderPath, (session) =>
-          findReplies(session, folderPath, ids, threads, hints).pipe(
+          findReplies(session, folderPath, search, threads, hints).pipe(
             Effect.timeoutOrElse({
               duration: REPLY_SEARCH_TIMEOUT_MS,
               orElse: () => Effect.fail(emailError("timeout")),
             }),
           ),
         )
-      : inFolder(folderPath, (session) => findReplies(session, folderPath, ids, threads, hints));
-  const repliesIn = (folderPath: string, ids: readonly string[], threads: string[] | null) =>
+      : inFolder(folderPath, (session) => findReplies(session, folderPath, search, threads, hints));
+  const repliesIn = (folderPath: string, search: ThreadSearch, threads: string[] | null) =>
     Effect.flatMap(
-      searchReplies(folderPath, ids, threads),
+      searchReplies(folderPath, search, threads),
       (replies): Effect.Effect<FoundReplies | null, EmailError> =>
         replies === null
           ? Effect.succeed(null)
@@ -682,19 +710,24 @@ export const readThread = Effect.fn("EmailRead.thread")(function* (
     );
   const repliesFrom = (
     folderPath: string | null,
-    ids: readonly string[],
+    search: ThreadSearch,
     threads: string[] | null,
   ): Effect.Effect<FoundReplies | null, EmailError> => {
-    if (folderPath === null || ids.length === 0 || byFolder.has(folderPath) || hints.empty(folderPath))
+    if (folderPath === null || search.ids.length === 0 || byFolder.has(folderPath) || hints.empty(folderPath))
       return Effect.succeed(NO_REPLIES);
-    const found = repliesIn(folderPath, ids, threads);
+    const found = repliesIn(folderPath, search, threads);
     return hints.optionalReplies ? Effect.catch(found, () => Effect.succeed({ reads: [], complete: false })) : found;
   };
-  const allReplies = (ids: readonly string[], threads: string[] | null) =>
-    Effect.all([repliesFrom(sentFolder, ids, threads), repliesFrom(draftsFolder, ids, threads)], {
-      concurrency: "unbounded",
-    });
-  const guessed = hints.listedIds === null ? null : [...new Set([...hints.listedIds].reverse())];
+  const allReplies = (search: ThreadSearch, threads: string[] | null) =>
+    Effect.all(
+      [repliesFrom(sentFolder, search, threads), repliesFrom(draftsFolder, { ...search, parents: [] }, threads)],
+      { concurrency: "unbounded" },
+    );
+  const listed = [...(hints.listed ?? [])].reverse();
+  const listedIds = [...new Set(listed.flatMap((item) => (item.messageId ? [item.messageId] : [])))];
+  const parentsWith = (items: readonly { parents?: readonly string[] | undefined }[]) =>
+    hints.confirmNoReply ? [] : [...listed, ...items].flatMap((item) => item.parents ?? []);
+  const guessed = listedIds.length === 0 ? null : threadSearch(listedIds, parentsWith([]));
   const [groups, early] = yield* Effect.all(
     [
       Effect.forEach(
@@ -703,15 +736,16 @@ export const readThread = Effect.fn("EmailRead.thread")(function* (
           Effect.map(read(folderPath, uids), (found) => (folderPath === draftsFolder ? found.map(asDraft) : found)),
         { concurrency: "unbounded" },
       ),
-      guessed === null || guessed.length === 0 ? Effect.succeed(null) : allReplies(guessed, null),
+      guessed === null ? Effect.succeed(null) : allReplies(guessed, null),
     ],
     { concurrency: "unbounded" },
   );
   const found = groups.flat();
   const ids = newestIds(found);
   const known = new Set(ids);
-  const reused = early !== null && guessed !== null && sameSearch(guessed, ids) ? settled(early) : null;
-  const [sent, drafts] = reused ?? settled(yield* allReplies(ids, [...threadIds])) ?? [NO_REPLIES, NO_REPLIES];
+  const search = threadSearch(ids, parentsWith(found));
+  const reused = early !== null && guessed !== null && sameSearch(guessed, search) ? settled(early) : null;
+  const [sent, drafts] = reused ?? settled(yield* allReplies(search, [...threadIds])) ?? [NO_REPLIES, NO_REPLIES];
   found.push(...sent.reads.filter((item) => !item.messageId || !known.has(item.messageId)));
   found.push(...drafts.reads.filter((item) => !item.messageId || !known.has(item.messageId)).map(asDraft));
   const ordered = found.sort((left, right) => left.at - right.at || left.message.ref.uid - right.message.ref.uid);

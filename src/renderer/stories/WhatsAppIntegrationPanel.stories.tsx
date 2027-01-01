@@ -82,6 +82,7 @@ const args = (connections: MessagingConnection[], accounts: WhatsAppAccount[], l
   accounts,
   noticeLanguageForAll: true,
   noticeLanguageUz: true,
+  noticeLanguageCs: true,
   busy: false,
   statusMessages: createMockMessaging(() => ORCHESTRATOR.id).statusMessages,
   link,

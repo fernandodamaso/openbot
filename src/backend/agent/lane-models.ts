@@ -20,7 +20,7 @@ export interface LaneModelHooks {
   agent(agentId: string): AgentSummary | undefined;
   allowed(agent: AgentSummary, choice: AgentModelChoice): boolean;
   backupOrder(agent: AgentSummary): readonly AgentBackupModelChoice[];
-  offeredAccount(choice: AgentModelChoice): string | undefined;
+  offeredAccount(choice: AgentModelChoice, current: AgentModelChoice): string | undefined;
   held(agent: AgentSummary, choice: AgentModelChoice): boolean;
   mayTryRefused(agent: AgentSummary, choice: AgentModelChoice, chosenAt: number): boolean;
   ready(agent: AgentSummary, choice: AgentModelChoice): boolean;
@@ -77,7 +77,7 @@ export class LaneModels {
     const model = withAccount(requested, agent);
     if (isSame(saved, model)) return model;
     if (!this.#hooks.allowed(agent, model)) throw new this.#tables.error(workspaceOnlyRefusedText(agent.provider));
-    const providerAccountId = this.#hooks.offeredAccount(withoutDefaultAccount(model));
+    const providerAccountId = this.#hooks.offeredAccount(withoutDefaultAccount(model), agent);
     if (providerAccountId === undefined) throw new this.#tables.error(sourceText("error.agent.modelUnavailable"));
     return { ...model, providerAccountId };
   }
@@ -171,18 +171,23 @@ export class LaneModels {
     return this.#ownChoice(agent, key) !== null;
   }
 
-  runAgent(agent: AgentSummary, key: string | null): AgentSummary {
-    return this.runAgentOn(agent, key === null ? null : this.choice(key), key);
+  runAgent(agent: AgentSummary, key: string | null, movesToBackup = true): AgentSummary {
+    return this.runAgentOn(agent, key === null ? null : this.choice(key), key, movesToBackup);
   }
 
-  runAgentOn(agent: AgentSummary, choice: AgentBackupModelChoice | null, key: string | null): AgentSummary {
+  runAgentOn(
+    agent: AgentSummary,
+    choice: AgentBackupModelChoice | null,
+    key: string | null,
+    movesToBackup = true,
+  ): AgentSummary {
     const own = this.#allowedChoice(agent, choice);
     if (!own) return agent;
     const target = this.#hooks.account(agent, own);
     const chosenAt = key === null ? undefined : this.#chosenAt.get(key);
     const triesRefused = chosenAt !== undefined && this.#hooks.mayTryRefused(agent, target, chosenAt);
     const backup =
-      agent.backupModels?.automatic && !triesRefused && this.#hooks.held(agent, target)
+      movesToBackup && agent.backupModels?.automatic && !triesRefused && this.#hooks.held(agent, target)
         ? this.#backup(agent, target)
         : undefined;
     const chosen = backup ?? { ...own, ...target };
@@ -195,10 +200,12 @@ export class LaneModels {
     this.#lastRuns.set(lastRunKey(agent, key), { model: copyRoutineModel(run), own: run !== agent });
   }
 
-  lastRunAgent(agent: AgentSummary, key: string, threadId: string | null): AgentSummary {
+  lastRunAgent(agent: AgentSummary, key: string, threadId: string | null, movesToBackup = true): AgentSummary {
     const last =
       this.#lastRuns.get(lastRunKey(agent, key))?.model ?? (threadId ? this.#sessionModel(agent, key, threadId) : null);
-    return last ? onModel(agent, last, last.reasoningEffort ?? agent.reasoningEffort) : this.runAgent(agent, key);
+    return last
+      ? onModel(agent, last, last.reasoningEffort ?? agent.reasoningEffort)
+      : this.runAgent(agent, key, movesToBackup);
   }
 
   turnFailsOver(agent: AgentSummary, key: string): boolean | null {
@@ -262,6 +269,7 @@ function onModel(agent: AgentSummary, choice: AgentModelChoice, reasoningEffort:
     pinnedAccountId: _pinned,
     fastMode: _fast,
     ultrafast: _ultrafast,
+    cyberAccessProgram: _cyberAccess,
     usageLimitReturn: _return,
     pendingRuntime: _pending,
     ...rest

@@ -6,6 +6,7 @@ import type {
   AgentTaskHold,
   AttachmentSummary,
   AvatarColor,
+  ConversationMessageSender,
   DraftAttachment,
   InstalledSkill,
   QueueDelivery,
@@ -48,7 +49,7 @@ import { agentActivityExitDuration } from "@openbot/ui/features/conversation/act
 import { branchPointIds } from "@openbot/ui/features/conversation/branch-points";
 import { CardAgent } from "@openbot/ui/features/conversation/CardAgent";
 import { type ChangeMarkerActions, ChatActionMarker } from "@openbot/ui/features/conversation/ChatActionMarker";
-import { type ChatMessageAuthor, ChatMessageRow } from "@openbot/ui/features/conversation/ChatMessageRow";
+import { type ChatMessageAuthor, ChatMessageRow, messageSide } from "@openbot/ui/features/conversation/ChatMessageRow";
 import { ComposerAddMenu } from "@openbot/ui/features/conversation/ComposerAddMenu";
 import {
   ComposerAttachmentRow,
@@ -102,6 +103,7 @@ import {
   type MessageStepsMenu,
   MessageStepsMenuItems,
 } from "@openbot/ui/features/conversation/MessageRendering";
+import { spotlightMessage } from "@openbot/ui/features/conversation/message-spotlight";
 import { emptyEndedAnswerLabel } from "@openbot/ui/features/conversation/new-message-tally";
 import { type ChatBubbleStyle, ownMessageAuthor } from "@openbot/ui/features/conversation/own-bubble";
 import { QueuePanel } from "@openbot/ui/features/conversation/QueuePanel";
@@ -275,7 +277,8 @@ export interface AgentThreadQueue {
 
 export interface AgentThreadChannel {
   name: string;
-  member: (message: AgentMessage) => { id: string; name: string } | undefined;
+  member: (message: AgentMessage) => ConversationMessageSender | undefined;
+  author: (member: ConversationMessageSender) => ChatMessageAuthor;
 }
 
 export interface AgentThreadViewProps {
@@ -748,9 +751,8 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   function showMessage(messageId: string, remainingVirtualRetries = 4): boolean {
     stopShowMessageWait();
     const id = CSS.escape(messageId);
-    const message = scroller?.querySelector<HTMLElement>(
-      `[data-chat-search-message="${id}"],[data-chat-search-group~="${id}"]`,
-    );
+    const selector = `[data-chat-search-message="${id}"],[data-chat-search-group~="${id}"]`;
+    const message = scroller?.querySelector<HTMLElement>(selector);
     const row = message?.closest<HTMLElement>(".virtual-chat-row");
     if (!row || !scroller) {
       if (remainingVirtualRetries > 0 && scroller && untrack(messageVirtualizer.isVirtualized)) {
@@ -778,15 +780,10 @@ export function AgentThreadView(props: AgentThreadViewProps) {
     const distance = Math.abs(bounds.top + bounds.height / 2 - (view.top + view.height / 2));
     const behavior = distance <= view.height * NEAR_SCROLL_VIEWS ? preferredMessageScrollBehavior() : "auto";
     row.scrollIntoView({ behavior, block: "center", inline: "nearest" });
-    delete row.dataset.replyFlash;
-    void row.offsetWidth;
-    row.dataset.replyFlash = "";
-    const end = (event: AnimationEvent) => {
-      if (event.target !== row || event.animationName !== "reply-flash") return;
-      row.removeEventListener("animationend", end);
-      delete row.dataset.replyFlash;
-    };
-    row.addEventListener("animationend", end);
+    spotlightMessage(
+      () => scroller?.querySelector<HTMLElement>(selector),
+      untrack(() => props.agent),
+    );
     return true;
   }
   const revealSteps = (steps: HTMLElement) =>
@@ -882,8 +879,9 @@ export function AgentThreadView(props: AgentThreadViewProps) {
   };
   const author = (message: AgentMessage): ChatMessageAuthor => {
     if (message.meetSpeaker) return { kind: "member", name: message.meetSpeaker, avatarSeed: message.meetSpeaker };
-    const member = props.channel?.member(message);
-    if (member) return { kind: "member", name: member.name, avatarSeed: member.id };
+    const channel = props.channel;
+    const member = channel?.member(message);
+    if (channel && member) return channel.author(member);
     if (message.author === "you") {
       const style = props.channel ? "classic" : (props.bubbleStyle ?? "classic");
       return ownMessageAuthor({
@@ -1294,6 +1292,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
         )}
       </Show>
       <ChatRunDock
+        agent={props.agent}
         dock={runDock}
         routineCard={props.changeMarkerActions?.routineCard}
         hasRoutine={props.changeMarkerActions?.hasRoutine}
@@ -1450,12 +1449,13 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                     facts,
                   };
                 };
+                const showAuthor = () => showsAuthor(message()) || (props.channel ? false : undefined);
                 const separateCard = () => Boolean(card()) && message().questionPrompt === undefined;
                 const opensRun = createMemo((): "agent" | "user" | undefined => {
                   const current = message();
                   if (separateCard() || !continuesRunIds().has(current.id)) return undefined;
                   if (!stepsInMenu() && props.stepsAbove?.(current.id)) return undefined;
-                  return author(current).kind === "agent" ? "agent" : "user";
+                  return messageSide(author(current));
                 });
                 createEffect(
                   () => ({ id: message().id, kind: opensRun() ?? false }),
@@ -1473,7 +1473,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                     if (known !== undefined) return known || undefined;
                     if (!continuesRunIds().has(next.id)) return undefined;
                     if (next.uiBlock !== undefined && next.questionPrompt === undefined) return undefined;
-                    return author(next).kind === "agent" ? "agent" : "user";
+                    return messageSide(author(next));
                   }
                   return liveCardContinuesRun() ? "agent" : undefined;
                 };
@@ -1569,7 +1569,7 @@ export function AgentThreadView(props: AgentThreadViewProps) {
                           <ChatMessageRow
                             message={localizeTeammateAnswer(message(), teammateTurns(), t)}
                             author={author(message())}
-                            showAuthor={showsAuthor(message()) ? true : undefined}
+                            showAuthor={showAuthor()}
                             showFull={props.showFullMessage?.(message())}
                             agents={props.agents}
                             skills={props.skills}

@@ -8,7 +8,7 @@ function innerWidth(element: HTMLElement): number {
 
 function rowOverflows(row: HTMLElement): boolean {
   const container = row.parentElement;
-  if (!container?.clientWidth) return false;
+  if (!container?.clientWidth || row.childElementCount < 2) return false;
   const stacked = row.hasAttribute("data-stacked");
   row.removeAttribute("data-stacked");
   const gap = Number.parseFloat(getComputedStyle(row).columnGap) || 0;

@@ -234,6 +234,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "Bekor qilish",
   "mobile.chat.backdrop.dismiss": "Yopish",
   "mobile.chat.attachment.sharingUnavailable": "Ushbu qurilmada fayl ulashish mavjud emas.",
+  "mobile.chat.attachment.missing": "Endi mavjud emas. Uni qayta biriktiring.",
   "mobile.chat.attachment.unavailable": "Biriktirma mavjud emas. Qayta urinib koʻring.",
   "mobile.chat.attachment.downloadStopped": "Yuklab olish toʻxtadi. Server ulanganda qaytadan boshlanadi.",
   "mobile.chat.attachment.openFailed": "Biriktirmani ochib boʻlmadi",

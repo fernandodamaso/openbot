@@ -80,7 +80,8 @@ interface FakeCall {
     | "interrupt_agent"
     | "dashboard_page"
     | "list_routine_flows"
-    | "channel_result";
+    | "channel_result"
+    | "start_task";
   arguments: {
     reason?: string | null;
     withdraw?: boolean | null;
@@ -96,6 +97,7 @@ interface FakeCall {
     action?: string;
     pageId?: string;
     title?: string;
+    brief?: string;
     markdown?: string;
     forNextAgent?: string | { text: string } | null;
   };
@@ -116,6 +118,7 @@ const pauseRoutine = (routineId: string): FakeCall => ({
 });
 const replyCalls = (...items: FakeCall[]) => `<<REPLY${JSON.stringify(items)}REPLY>>`;
 const finalAnswer = (text: string) => `<<ANSWER${text}ANSWER>>`;
+const PLACEHOLDER_REPORT = `The docs build is green. ${calls(noUpdate)} ${finalAnswer("No response requested.")}`;
 
 const FAKE_CODEX = fakeCodexProgram({
   logPath: fakeLog,
@@ -263,7 +266,7 @@ const callNext = (turn) => {
         write({ method: "item/completed", params: { threadId: params.threadId, turnId, item: { ...call, status: "completed", result: { metadata: { toolCalls: [{ tool: "openbot.messaging_post", input: {} }] } } } } });
       }
       const answerOverride = answered ? null : /<<ANSWER([\\s\\S]*?)ANSWER>>/.exec(task);
-      const reply = answerOverride ? answerOverride[1] : next ? "Relay report <<CALLS" + next[1] + "CALLS>>" : filler ? filler : textOnly ? "The result went to the teammate." : turnCalls.length ? ${JSON.stringify(FAILED_ANSWER)} : "All good.";
+      const reply = answerOverride ? answerOverride[1] : next ? "Relay report <<CALLS" + next[1] + "CALLS>>" : filler ? filler : textOnly ? "The result went to the teammate." : turnCalls.length ? ${JSON.stringify(FAILED_ANSWER)} : task.includes("PLACEHOLDER-REPORT") ? ${JSON.stringify(PLACEHOLDER_REPORT)} : "All good.";
       return callNext({ threadId: params.threadId, turnId, calls: turnCalls, reply, holdReply: start < 0 && task.includes("SHOWN-ASK"), limit, providerFail: task.includes("PROVIDER-FAIL") || (!named && task.includes("HANDOFF-TURN-FAIL")), silentFail: task.includes("SILENT-FAIL"), emptyAnswer: task.includes("EMPTY-ANSWER"), quietHang: task.includes("QUIET-HANG") || (!named && task.includes("HANDOFF-HANG")), quietEmptyRetry: task.includes("QUIET-EMPTY-RETRY"), quietLoop: task.includes("QUIET-LOOP"), noFinal: task.includes("NO-FINAL"), loops: 0 });
     }
     case "turn/interrupt": {
@@ -948,6 +951,31 @@ try {
       placeholderAnswers.every((message) => message.text.trim() !== "No response requested.") &&
       latestTurnAnswer(placeholderAnswers, placeholderTurn.turnId) === undefined,
     { placeholderTurn, placeholderEvent, placeholderAnswers },
+  );
+  const startThread: FakeCall = {
+    tool: "start_task",
+    arguments: { title: "Docs build", brief: "Check the docs build. PLACEHOLDER-REPORT" },
+  };
+  await chatTurn("the turn that starts a thread", checker.id, `Start a thread. ${calls(startThread)}`);
+  const reportTurn = await waitFor("the turn on the thread's report", () =>
+    fakeEntries().find(
+      (entry) =>
+        entry.method === "turn/start" &&
+        entry.text?.includes("The docs build is green.") === true &&
+        entry.text.includes(finalAnswer("No response requested.")),
+    ),
+  );
+  const reportEvent = await waitFor("the turn-completed of the thread's report", () =>
+    events.find((event) => event.type === "turn-completed" && event.turnId === reportTurn.turnId),
+  );
+  const reportAnswers = store.database.readTurnAssistantMessages(checker.id, reportTurn.turnId);
+  pass(
+    'A turn on the report of an own thread that ends with only "No response requested." shows no answer and no error',
+    toolResults(reportTurn.turnId, "routine_no_update").length === 1 &&
+      reportEvent.type === "turn-completed" &&
+      reportEvent.status === "completed" &&
+      reportAnswers.every((message) => message.text.trim() !== "No response requested."),
+    { reportTurn, reportEvent, reportAnswers },
   );
   const userPlaceholder = await chatTurn(
     "the user turn that answers the placeholder phrase",

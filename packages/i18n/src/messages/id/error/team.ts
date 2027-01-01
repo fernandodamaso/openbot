@@ -140,6 +140,8 @@ export const messages = {
     "Server ini tidak mendukung suara langsung Codex. Perbarui OpenBot di komputer yang menjalankannya.",
   "error.team.geminiLiveVoiceUnsupported":
     "Server ini tidak mendukung suara langsung Gemini. Perbarui OpenBot di komputer yang menjalankannya.",
+  "error.team.layeredVoiceUnsupported":
+    "Server ini tidak mendukung suara cepat. Perbarui OpenBot di komputer yang menjalankannya.",
   "error.team.voiceTranscriptionUnsupported":
     "Server ini tidak mendukung dikte. Perbarui OpenBot di komputer yang menjalankannya.",
   "error.team.clientBrowserUnsupported":

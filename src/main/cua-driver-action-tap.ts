@@ -263,7 +263,13 @@ const DRIVER_CURSOR_TOOLS = ["set_agent_cursor", "get_agent_cursor_state"];
 
 const UNSHIPPED_EXTENSION_TOOL = "parse_visual_regions";
 
-export const HIDDEN_TOOLS: ReadonlySet<string> = new Set([...DRIVER_CURSOR_TOOLS, UNSHIPPED_EXTENSION_TOOL]);
+const DRIVER_UPDATE_TOOL = "check_for_update";
+
+export const HIDDEN_TOOLS: ReadonlySet<string> = new Set([
+  ...DRIVER_CURSOR_TOOLS,
+  UNSHIPPED_EXTENSION_TOOL,
+  DRIVER_UPDATE_TOOL,
+]);
 
 const FOREGROUND_HIDDEN_TOOLS = new Set([...HIDDEN_TOOLS, "parallel_mouse_drag"]);
 
@@ -275,7 +281,7 @@ const POINTER_TOOLS = new Set(["click", HOVER_TOOL, "scroll", "drag"]);
 
 const INPUT_TOOLS = new Set(["click", "drag", "parallel_mouse_drag", "scroll", "type_text", "press_key"]);
 
-const CONTROL_TOOLS = new Set([...INPUT_TOOLS, "set_value", "invoke_menu", "browser_cdp"]);
+const CONTROL_TOOLS = new Set([...INPUT_TOOLS, "set_value", "invoke_menu", "browser_cdp", "select_browser_tab"]);
 
 function readRequest(
   line: string,

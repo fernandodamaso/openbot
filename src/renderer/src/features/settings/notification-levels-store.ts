@@ -11,6 +11,7 @@ import {
   AGENTS_SYNC_COLLECTION,
   NOTIFICATION_LEVELS_SYNC_COLLECTION,
 } from "@openbot/contracts/team-protocol/sync-collections";
+import { ownServerPause } from "@openbot/team-client/notification-rules";
 import type {
   NotificationMatrixAgents,
   NotificationMatrixServer,
@@ -134,7 +135,7 @@ export function createNotificationLevelsStore(options: {
       name: server.name,
       logoUrl: server.logoUrl,
       level: server.notificationLevel,
-      muted: server.notificationsMuted,
+      muted: ownServerPause(server) !== null,
       mutedUntil: server.notificationsMutedUntil,
       offline: serverOffline(server),
       deviceOnly: !serverKeepsLevels(server),

@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { AGENT_PROVIDERS } from "@openbot/contracts/ipc";
+import { sourceText } from "@openbot/i18n/source";
 import { getRecord, getString, isRecord } from "../src/backend/protocol";
 import { readJsonLines } from "./complete-lines";
 import { fakeCodexProgram } from "./provider-fakes/codex-app-server";
@@ -71,6 +72,17 @@ const endTurn = (turnId, status) => {
         replaced.set(turnId, newerId);
         if (text.includes("report it late")) announced.add(turnId);
       }
+      const sent = text.includes("Send an update")
+        ? { phase: "final_answer", delivery: "async" }
+        : text.includes("Send the answer")
+          ? { phase: "final_answer", delivery: null }
+          : text.includes("Send a plain answer")
+            ? { phase: null }
+            : null;
+      if (sent && holdTurns) {
+        const item = { type: "agentMessage", id: "message-" + turnId, text: "Still at 12 percent.", ...sent };
+        write({ method: "item/completed", params: { threadId: params.threadId, turnId, item } });
+      }
       return;
     }
     case "turn/interrupt": {
@@ -105,17 +117,19 @@ function protocolLog(): unknown[] {
 const requests = (method: string) =>
   protocolLog().filter((entry) => isRecord(entry) && getString(entry, "method") === method);
 
-async function waitFor<T>(read: () => T | null | undefined | false, timeoutMs = WAIT_MS): Promise<T | null> {
+type Awaitable<T> = T | Promise<T>;
+
+async function waitFor<T>(read: () => Awaitable<T | null | undefined | false>, timeoutMs = WAIT_MS): Promise<T | null> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
-    const value = read();
+    const value = await read();
     if (value) return value;
     if (Date.now() > deadline) return null;
     await new Promise((done) => setTimeout(done, 25));
   }
 }
 
-async function need<T>(label: string, read: () => T | null | undefined | false): Promise<T> {
+async function need<T>(label: string, read: () => Awaitable<T | null | undefined | false>): Promise<T> {
   const value = await waitFor(read);
   if (!value) throw new Error(`Timed out waiting for ${label}.`);
   return value;
@@ -123,17 +137,23 @@ async function need<T>(label: string, read: () => T | null | undefined | false):
 
 await writeFile(fakeCodex, FAKE_CODEX, { mode: 0o755 });
 await writeFile(controlPath, JSON.stringify({ holdTurns: true }));
-const database = new OpenBotDatabase(userData);
-const store = new AgentStore(userData, home, database);
-const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
-const agents = new AgentService({
-  store,
-  mailbox,
-  browser,
-  preferredProvider: "codex",
-  offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
-  busyMessageMode: () => "queue",
-});
+function openApp() {
+  const database = new OpenBotDatabase(userData);
+  const store = new AgentStore(userData, home, database);
+  const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
+  const agents = new AgentService({
+    store,
+    mailbox,
+    browser,
+    preferredProvider: "codex",
+    offProviders: AGENT_PROVIDERS.filter((provider) => provider !== "codex"),
+    busyMessageMode: () => "queue",
+  });
+  return { database, store, mailbox, agents };
+}
+
+let app = openApp();
+const { database, store, mailbox, agents } = app;
 const errors: string[] = [];
 agents.on("event", (event) => {
   if (event.type === "error") errors.push(event.code);
@@ -188,6 +208,49 @@ function stoppedUnseenTurn(result: ReplacedTurnReport): boolean {
 
 function keptNewerTurn(result: ReplacedTurnReport): boolean {
   return result.stop === "sent" && result.shownAfterStop === "newer turn" && result.runningTurnEnds === 0;
+}
+
+async function startHeldTurn(name: string, initialMessage: string) {
+  const agent = await runCauseEffect(
+    app.agents.createAgent({
+      name,
+      description: "Checks a restart after a message.",
+      avatarSeed: "codex-restart",
+      avatarHue: null,
+      initialMessage,
+    }),
+  );
+  await need(`the message of ${name}`, async () =>
+    (await runCauseEffect(app.agents.readConversation(agent.id))).messages.some(
+      (message) => message.author === "assistant" && message.text === "Still at 12 percent.",
+    ),
+  );
+  const deliveryId = app.agents.listQueue(agent.id).deliveries[0]?.id;
+  if (!deliveryId) throw new Error(`The message of ${name} has no delivery.`);
+  return { agentId: agent.id, deliveryId };
+}
+
+async function restartAfterMessage() {
+  await writeFile(controlPath, JSON.stringify({ holdTurns: true }));
+  const working = await startHeldTurn("Working", "Send an update and keep watching.");
+  const answered = await startHeldTurn("Answered", "Send the answer.");
+  const plain = await startHeldTurn("Plain", "Send a plain answer.");
+  await runCauseEffect(app.agents.stop());
+  app.database.close();
+  await writeFile(controlPath, JSON.stringify({ holdTurns: false }));
+  app = openApp();
+  await runCauseEffect(app.agents.initialize());
+  const result = async ({ agentId, deliveryId }: { agentId: string; deliveryId: string }) => {
+    const delivery = () => app.mailbox.getDelivery(deliveryId)?.delivery.status ?? "missing";
+    await need("the end of the message after the restart", () => ["completed", "interrupted"].includes(delivery()));
+    const { messages } = await runCauseEffect(app.agents.readConversation(agentId));
+    return {
+      delivery: delivery(),
+      continues: messages.some((message) => message.text === sourceText("status.agent.restartContinues")),
+      stopped: messages.some((message) => message.text === sourceText("status.agent.restartStopped")),
+    };
+  };
+  return { working: await result(working), answered: await result(answered), plain: await result(plain) };
 }
 
 try {
@@ -248,16 +311,24 @@ try {
   const newerTurn = await stopReplacedTurn("Newer turn", "Replace this turn and report it late.");
   report.details.unseenTurn = unseenTurn;
   report.details.newerTurn = newerTurn;
+  const afterMessage = await restartAfterMessage();
+  report.details.afterMessage = afterMessage;
   if (report.details.stop !== "sent") report.failure = "Stop failed.";
   else if (status(secondId) !== "completed") report.failure = "The queued message did not run after Stop.";
   else if (!stoppedUnseenTurn(unseenTurn)) report.failure = "Stop left a turn that the chat does not show.";
   else if (!keptNewerTurn(newerTurn)) report.failure = "Stop did not keep the newer turn.";
+  else if (afterMessage.working.delivery !== "completed" || !afterMessage.working.continues)
+    report.failure = "A message that the agent sent while it worked stopped the request at a restart.";
+  else if (afterMessage.answered.delivery !== "interrupted" || !afterMessage.answered.stopped)
+    report.failure = "An answered request ran again after a restart.";
+  else if (afterMessage.plain.delivery !== "interrupted" || !afterMessage.plain.stopped)
+    report.failure = "A request with an answer that has no phase ran again after a restart.";
   report.passed = report.failure === null;
 } catch (error) {
   report.failure = error instanceof Error ? (error.stack ?? error.message) : String(error);
 } finally {
-  await runCauseEffect(agents.stop()).catch(() => {});
-  database.close();
+  await runCauseEffect(app.agents.stop()).catch(() => {});
+  app.database.close();
   mkdirSync(OUT, { recursive: true });
   writeFileSync(join(OUT, "report.json"), `${JSON.stringify(report, null, 2)}\n`);
   await rm(root, { recursive: true, force: true });

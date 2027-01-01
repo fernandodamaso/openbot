@@ -22,3 +22,19 @@ ecosystem = "npm"
 vulnerability.ignore = true
 effectiveUntil = 2027-03-01
 reason = "Mobile bundler only (metro); reads repository assets at build time; fix is only in the 2.x major that metro does not allow."
+
+[[PackageOverrides]]
+name = "parse5"
+version = "7.3.0"
+ecosystem = "npm"
+vulnerability.ignore = true
+effectiveUntil = 2027-03-01
+reason = "Build tooling only (babel-plugin-jsx-dom-expressions); parses the JSX templates of this repository at build time; no fixed 7.x release."
+
+[[PackageOverrides]]
+name = "domutils"
+version = "3.2.2"
+ecosystem = "npm"
+vulnerability.ignore = true
+effectiveUntil = 2027-03-01
+reason = "Used only by css-select in react-native-svg/css, which the mobile app does not import; fix is only in the 4.x major that css-select does not allow."

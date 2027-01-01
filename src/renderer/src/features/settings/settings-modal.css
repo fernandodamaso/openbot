@@ -134,6 +134,24 @@
   width: 100%;
 }
 
+.voice-upgrade-banner {
+  border-color: var(--openbot-accent-strong);
+  background: var(--openbot-accent-soft);
+}
+
+.voice-upgrade-banner-top {
+  margin-bottom: var(--openbot-space-3);
+}
+
+.voice-upgrade-banner-icon {
+  width: 32px;
+  height: 32px;
+  padding: 7px;
+  border-radius: var(--openbot-radius-md);
+  background: var(--openbot-accent-soft);
+  color: var(--openbot-accent-text);
+}
+
 .voice-model-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));

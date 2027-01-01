@@ -36,6 +36,7 @@ const CROWDED_CHARTS = [
 const TAP_CHARTS = ["line", "bar", "funnel", "pie", "waterfall", "boxplot", "composed", "band", "candlestick"] as const;
 const VISIBLE_TOOLTIP = ".openbot-chart-tooltip.is-visible";
 const SCROLLED_TYPES = new Set(["heatmap", "gantt"]);
+const STACK_LAST_VALUES = [30, 4, 3, 2, 1.5, 1, 0.7, 0.4, 0.1];
 const MESSAGE_SHIM =
   "<script>window.openbotTestMessages=[];window.ReactNativeWebView={postMessage:(message)=>window.openbotTestMessages.push(message)};</script>";
 
@@ -169,6 +170,31 @@ async function tooltipInside(page: Page): Promise<boolean> {
       () => true,
       () => false,
     );
+}
+
+async function stackCornerInsets(page: Page, horizontal: boolean): Promise<number[]> {
+  return page.locator("path.openbot-chart-bar").evaluateAll((elements, sideways) => {
+    const paths = elements.filter((element) => element instanceof SVGPathElement);
+    const shapes = paths.map((path) => {
+      const box = path.getBBox();
+      return sideways
+        ? { path, cross: box.y, size: box.height, end: box.x + box.width }
+        : { path, cross: box.x, size: box.width, end: -box.y };
+    });
+    const center = (shape: (typeof shapes)[number]) => Math.round(shape.cross + shape.size / 2);
+    return [...new Set(shapes.map(center))].map((position) => {
+      const stack = shapes.filter((shape) => center(shape) === position);
+      const end = Math.max(...stack.map((shape) => shape.end)) - 0.4;
+      const cross = Math.min(...stack.map((shape) => shape.cross));
+      const covers = (offset: number) =>
+        stack.some(({ path }) =>
+          path.isPointInFill(sideways ? { x: end, y: cross + offset } : { x: cross + offset, y: -end }),
+        );
+      let inset = 0;
+      while (inset < 20 && !covers(inset)) inset += 0.1;
+      return Math.round(inset * 10) / 10;
+    });
+  }, horizontal);
 }
 
 async function main(): Promise<void> {
@@ -361,6 +387,41 @@ async function main(): Promise<void> {
     }
 
     for (const horizontal of [false, true]) {
+      await check(`${horizontal ? "horizontal" : "vertical"} stacks have the same round end`, async () => {
+        const page = await browser.newPage({
+          viewport: { width: PHONE_HEIGHT, height: PHONE_HEIGHT },
+          reducedMotion: "reduce",
+        });
+        try {
+          await openDocument(page, document);
+          await showChart(page, {
+            source: [
+              "type: bar",
+              "stacked: true",
+              `horizontal: ${horizontal}`,
+              "Row,Large,Middle,Last",
+              "One series,,55,",
+              ...STACK_LAST_VALUES.map((last) => `Last ${last},60,30,${last}`),
+            ].join("\n"),
+            title: "Round ends",
+            height: horizontal ? PHONE_HEIGHT - 100 : CHART_HEIGHT,
+            scheme: "light",
+          });
+          await waitForMessage(page, "shown");
+          await waitForStillChart(page);
+          const insets = await stackCornerInsets(page, horizontal);
+          await page.screenshot({ path: join(OUT, `stack-ends-${horizontal ? "horizontal" : "vertical"}.png`) });
+          assert.equal(insets.length, STACK_LAST_VALUES.length + 1);
+          assert.ok(Math.min(...insets) > 1, `a stack has a square end: ${insets.join(", ")}`);
+          assert.ok(Math.max(...insets) - Math.min(...insets) <= 0.3, `the ends differ: ${insets.join(", ")}`);
+          return insets;
+        } finally {
+          await page.close();
+        }
+      });
+    }
+
+    for (const horizontal of [false, true]) {
       await check(
         `a ${horizontal ? "horizontal" : "vertical"} bar chart with no header draws its first row`,
         async () => {
@@ -471,6 +532,7 @@ async function main(): Promise<void> {
       const funnel = MOCK_DASHBOARD_ALL_CHARTS.cards.find((card) => card.id === "funnel");
       assert.ok(funnel && funnel.body.kind === "chart");
       for (const [locale, formatLocale, label] of [
+        ["cs", "cs-CZ", "Z první fáze"],
         ["de", "de-DE", "Von erster Phase"],
         ["id", "id-ID", "Dari tahap pertama"],
         ["uz", "uz-UZ", "Birinchi bosqichdan"],

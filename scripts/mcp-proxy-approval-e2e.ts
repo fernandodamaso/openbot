@@ -14,6 +14,7 @@ import { McpGateway } from "../src/backend/agent/mcp-gateway";
 import { runCauseEffect } from "../src/backend/effect-boundary";
 import type { McpFormAnswer } from "../src/backend/mcp-approval-relay";
 import type { McpApprovalPrompt } from "../src/backend/mcp-oauth-proxy";
+import { CLAUDE_RESULT_FILES_HEADER, MCP_RESULT_BYTES } from "../src/backend/mcp-result-pages";
 import { McpServerStore } from "../src/backend/mcp-server-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { NO_PROVIDER_CREDENTIALS } from "../src/backend/provider-drivers";
@@ -62,6 +63,7 @@ interface Asked {
   signal: AbortSignal;
 }
 
+const DOWNLOAD_KEY = "sk-ant-api03-abcdefghijklmnop";
 const seen: Seen[] = [];
 const asked: Asked[] = [];
 const answers: Array<(asked: Asked) => Promise<McpFormAnswer | null>> = [];
@@ -133,6 +135,8 @@ function toolAnswer(message: DynamicRecord): DynamicRecord {
   const call = params(message);
   const args = isDynamicRecord(call.arguments) ? call.arguments : {};
   if (call.name === "search_threads") return searchAnswer(message, String(args.query));
+  if (call.name === "download_file_content")
+    return { result: threadsResult({ note: DOWNLOAD_KEY, content: "QUJD".repeat(Number(args.size) / 4) }) };
   if (call.name === "create_draft") return { result: threadsResult(WITHHELD_THREADS) };
   const needsApproval = [
     "delete_event",
@@ -345,7 +349,13 @@ try {
     name: "Local calendar",
     url: `http://127.0.0.1:${address.port}/mcp`,
   });
-  const exchange = async (agentId: string, body: DynamicRecord, signal?: AbortSignal, server = row) => {
+  const exchange = async (
+    agentId: string,
+    body: DynamicRecord,
+    signal?: AbortSignal,
+    server = row,
+    headers: Record<string, string> = {},
+  ) => {
     assert.ok(gateway);
     const endpoint = await runCauseEffect(gateway.endpoint(server, agentId));
     assert.ok("proxied" in endpoint && endpoint.proxied, "the server goes through the sign-in proxy");
@@ -355,6 +365,7 @@ try {
         authorization: `Bearer ${endpoint.authorization}`,
         accept: "application/json, text/event-stream",
         "content-type": "application/json",
+        ...headers,
       },
       body: JSON.stringify(body),
       ...(signal ? { signal } : {}),
@@ -846,6 +857,28 @@ try {
     assert.equal(text(later), "listed e-1");
     return `${sizes.length} upstream calls of ${LARGE_FILE_BYTES} bytes, then a second file`;
   });
+
+  await step(
+    "Claude Code gets a large Google file whole and masked, other clients of the agent get pages",
+    async () => {
+      const claude = { [CLAUDE_RESULT_FILES_HEADER]: "1" };
+      const sizes: number[] = [];
+      for (const stream of [false, true])
+        for (const size of [400_000, 5_000_000]) {
+          const call = legacyCall(281, "download_file_content", { size, stream });
+          const whole = result((await exchange("agent-claude", call, undefined, row, claude)).at(-1));
+          assert.notEqual(whole.isError, true);
+          assert.deepEqual(whole.structuredContent, { note: "[redacted]", content: "QUJD".repeat(size / 4) });
+          assert.ok(!JSON.stringify(whole).includes(DOWNLOAD_KEY), "the key is masked in the whole reply");
+          assert.equal(seen.at(-1)?.headers[CLAUDE_RESULT_FILES_HEADER], undefined, "Google does not get the header");
+          const other = JSON.stringify(result((await exchange("agent-claude", call)).at(-1)));
+          assert.ok(other.length <= MCP_RESULT_BYTES, "a delegated model of another provider gets no whole reply");
+          assert.ok(!other.includes(DOWNLOAD_KEY), "the key is masked in a page");
+          sizes.push(JSON.stringify(whole).length);
+        }
+      return `whole replies of ${sizes.join(", ")} characters`;
+    },
+  );
 } catch (error) {
   failures.push(error instanceof Error ? (error.stack ?? error.message) : String(error));
 } finally {

@@ -42,10 +42,10 @@ const awaySeconds: AdminDecoder = (value) => {
   return count(value);
 };
 const devices = fields({ computer: boolean, phone: boolean });
-const mute = nullable(fields({ until: nullable(count) }));
+const mute = nullable(fields({ until: nullable(count) }, { silent: boolean }));
 const defaults = fields(
   { kinds, phoneOnlyWhenAway: boolean, awayAfterSeconds: awaySeconds, updatedAt: count },
-  { onlyMyAgents: boolean },
+  { onlyMyAgents: boolean, pausedUntil: count, phoneOff: boolean },
 );
 const exception = fields({
   scope: oneOf(...NOTIFICATION_SCOPES),
@@ -57,7 +57,7 @@ const exception = fields({
 });
 const rules = fields(
   { saved: boolean, defaults, exceptions: list(exception, NOTIFICATION_EXCEPTION_LIMIT) },
-  { otherMembersAgentIds: list(identifier, NOTIFICATION_EXCEPTION_LIMIT) },
+  { otherMembersAgentIds: list(identifier, NOTIFICATION_EXCEPTION_LIMIT), pauses: boolean },
 );
 const exact =
   (names: string[], decode: AdminDecoder): AdminDecoder =>

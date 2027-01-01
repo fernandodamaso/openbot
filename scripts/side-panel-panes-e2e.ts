@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { translateFor } from "@openbot/i18n";
 import type { Page } from "playwright-core";
 import { checkPlaygroundStory, selectAgent, WAIT_MS } from "./playground-story-check";
 
+const english = translateFor("en");
 const LISTED = ["Browser", "Files", "Threads", "Terminal", "Agent settings"];
 
 const PAGE = "OpenBot documentation";
@@ -142,6 +144,29 @@ async function sampleWhileSwitching(page: Page): Promise<{ toggle: string[]; hea
         requestAnimationFrame(read);
       }),
   );
+}
+
+async function panelSpaceWhileOpening(page: Page, chat: string): Promise<number[]> {
+  return page.evaluate(async (name) => {
+    const read = () => {
+      const panel = document.querySelector(".conversation-panel");
+      return panel ? Math.round(Number.parseFloat(getComputedStyle(panel).paddingInlineEnd)) : -1;
+    };
+    const opened = () => document.querySelector(".conversation-header")?.textContent?.includes(name) === true;
+    const row = [...document.querySelectorAll(".sidebar button")].find((button) =>
+      button.getAttribute("aria-label")?.startsWith(`${name},`),
+    );
+    if (!(row instanceof HTMLElement)) throw new Error(`The sidebar does not show ${name}.`);
+    const spaces = [read()];
+    row.click();
+    for (let still = 0; still < 20; ) {
+      await new Promise((done) => requestAnimationFrame(done));
+      const space = read();
+      still = opened() && space === spaces.at(-1) ? still + 1 : 0;
+      if (space !== spaces.at(-1)) spaces.push(space);
+    }
+    return spaces;
+  }, chat);
 }
 
 async function chatWidth(page: Page): Promise<number> {
@@ -538,6 +563,24 @@ await checkPlaygroundStory(
       researchClosed && same(researchReopened, ["Page*"]) && same(chiefOpen, ["Agent settings", "Files*"]),
       { researchClosed, researchReopened, chiefOpen },
     );
+
+    await page.getByRole("button", { name: english("sidebar.new.menuWithChannel"), exact: true }).click();
+    await page.getByRole("menuitem", { name: english("sidebar.new.channel"), exact: true }).click();
+    const channelForm = page.getByRole("dialog", { name: english("sidebar.new.channel") });
+    await channelForm.getByRole("textbox", { name: english("channel.form.name") }).fill("Panel room");
+    await channelForm.getByRole("checkbox").first().check();
+    await channelForm.getByRole("button", { name: english("common.create"), exact: true }).click();
+    await channelForm.waitFor({ state: "detached", timeout: WAIT_MS });
+    await page.locator(".conversation-header").getByText("Panel room", { exact: true }).first().waitFor();
+    await page.locator(".side-panel-launcher").waitFor({ timeout: WAIT_MS });
+    const openSpace = await panelSpaceWhileOpening(page, "Sales Outbound");
+    check(
+      "agents: the chat keeps its width when a new agent opens from a channel",
+      openSpace.length === 1 && openSpace[0] !== undefined && openSpace[0] > 0,
+      openSpace,
+    );
+    await selectAgent(page, "Chief");
+    await tabsBecome(page, ["Agent settings", "Files*"]);
 
     const composerAdd = page.getByRole("button", { name: "Add to prompt" });
     await composerAdd.click();

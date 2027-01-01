@@ -1,10 +1,20 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
-import { BotEngine, dotPulse, EXPRESSION_BY_ID, POSES, SHAPE_BY_ID } from "@norbert_bodziony/bloub";
+import { basename, dirname, join } from "node:path";
+import { BotEngine, dotPulse, EXPRESSION_BY_ID, type ExpressionId, POSES, SHAPE_BY_ID } from "@norbert_bodziony/bloub";
+import { GlowBot } from "@norbert_bodziony/bloub/glow";
 import { PlushBot, type PlushState } from "@norbert_bodziony/bloub/plush";
 import { BODY_EDGE_ALPHA, bodyTintRamp, tintRamp } from "@norbert_bodziony/bloub/plush/appearance";
 import { avatarStyleForSeed, bloubAvatarProfile, plushAvatarExpression } from "@openbot/brand/bloub-avatar";
+import {
+  drawGlowPicture,
+  GLOW_VIEW_SPAN,
+  type GlowMark,
+  glowAvatarLook,
+  glowAvatarRamp,
+  glowEyeScale,
+  parseGlowMarks,
+} from "@openbot/brand/glow-picture";
 import type { AvatarMimeType } from "@openbot/contracts/avatar-images";
 import { createOpenBotLogger } from "@openbot/logging";
 import { renderToString } from "@solidjs/web";
@@ -438,6 +448,43 @@ function plushStateFor(state: AgentAvatarState): PlushState {
   return state === "needs-person" ? "notify" : "idle";
 }
 
+function glowFrame(
+  look: ReturnType<typeof glowAvatarLook>,
+  expression: ExpressionId,
+  options: AgentAvatarRenderOptions,
+  index: number,
+): GlowMark[] {
+  const marksAt = (frozenAt: number) =>
+    parseGlowMarks(
+      renderToString(() =>
+        GlowBot({
+          ...look,
+          size: options.size,
+          expression,
+          state: plushStateFor(options.state),
+          frozenAt,
+          eyeScale: glowEyeScale(options.size),
+          assetBase: "",
+          glowFit: true,
+        }),
+      ),
+      look.character,
+    ).map((mark) => ("source" in mark ? { ...mark, source: basename(mark.source) } : mark));
+  const [dot] = stateDots(options.state, index, options.frames);
+  const marks = marksAt(samplePoseTime(options.state, index, options.frames));
+  if (options.state !== "working") {
+    return marks.map((mark) =>
+      mark.kind === "ball" && dot ? { ...mark, r: (mark.r * dot.r) / NOTIFY_DOT_RADIUS, alpha: dot.alpha } : mark,
+    );
+  }
+  const loop = AVATAR_LOOP_SECONDS.working;
+  const time = options.frames <= 1 ? 0.25 : (index / options.frames) * loop;
+  return [
+    ...marks.filter((mark) => mark.kind !== "ball"),
+    ...marksAt(loop + time).filter((mark) => mark.kind === "ball"),
+  ];
+}
+
 function decodePngDataUrl(value: unknown): Buffer {
   if (typeof value !== "string" || !value.startsWith(PNG_DATA_URL_PREFIX)) {
     throw new Error("OpenBot could not render the agent avatar.");
@@ -558,7 +605,21 @@ export class AgentAvatarPngRenderer {
     const expression = EXPRESSION_BY_ID.get(expressionId);
     if (!shape || !expression) throw new Error("Missing avatar face.");
     const phases = framePhases(options.frames);
-    if (avatarStyleForSeed(agent.avatarSeed) !== "plush" || !isPlushShape(face.shape)) {
+    const style = avatarStyleForSeed(agent.avatarSeed);
+    if (style === "glow") {
+      const look = glowAvatarLook(agent.avatarSeed, agent.avatarHue, agent.avatarColor);
+      const frames = phases.map((_, index) => glowFrame(look, expressionId, options, index));
+      const names = new Set(frames.flat().flatMap((mark) => ("source" in mark ? [mark.source] : [])));
+      const images = await Promise.all(Array.from(names, async (name) => [name, await this.#loadAsset(name)] as const));
+      return this.#runInWindow(drawGlowPicture, {
+        size: options.size,
+        viewSpan: GLOW_VIEW_SPAN,
+        images: Object.fromEntries(images),
+        ramp: glowAvatarRamp(look),
+        frames,
+      });
+    }
+    if (style === "flat" || !isPlushShape(face.shape)) {
       const botState = options.state === "needs-person" ? "notify" : "idle";
       const engine = new BotEngine(100, botState, shape.radii, expression);
       const frames: FlatFrameSpec[] = phases.map((phase, index) => {
@@ -604,9 +665,9 @@ export class AgentAvatarPngRenderer {
     });
     const needsBall = options.state !== "idle";
     const [body, ball, ...pads] = await Promise.all([
-      this.#loadPlushAsset(`forme-${plushShape}.webp`),
-      needsBall ? this.#loadPlushAsset("boule.webp") : Promise.resolve(null),
-      ...padNames.map((name) => this.#loadPlushAsset(name)),
+      this.#loadAsset(`forme-${plushShape}.webp`),
+      needsBall ? this.#loadAsset("boule.webp") : Promise.resolve(null),
+      ...padNames.map((name) => this.#loadAsset(name)),
     ]);
     if (!body) throw new Error("Missing plush avatar body.");
     return this.#runInWindow(drawPlushAvatar, {
@@ -625,7 +686,7 @@ export class AgentAvatarPngRenderer {
     });
   }
 
-  #loadPlushAsset(fileName: string): Promise<string> {
+  #loadAsset(fileName: string): Promise<string> {
     const cached = this.#assets.get(fileName);
     if (cached) return cached;
     this.#assetsDirectory ??= join(

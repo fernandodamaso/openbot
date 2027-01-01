@@ -387,7 +387,9 @@ function openCodeAuthRequired(
   if (model?.toLowerCase().startsWith("opencode/") && isFreeOpencodeModel(model, model))
     return sourceText("error.provider.opencodeFreeModelRefused");
   if (savedKey) {
-    if (refusal()?.status === 403) return sourceText("error.provider.opencodeGoRequestRefused");
+    const refused = refusal();
+    if (refused?.status === 403)
+      return goRefusal(redact(refused.reason ?? ""), sourceText("error.provider.opencodeGoRequestRefused"));
     return sourceText(
       savedKeyShadowed() ? "error.provider.opencodeOwnGoKeyRefused" : "error.provider.opencodeKeyRefused",
     );

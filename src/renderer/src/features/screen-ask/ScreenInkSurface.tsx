@@ -8,6 +8,7 @@ import {
 import { GooFilter } from "@openbot/ui/liquid";
 import { createEffect, createMemo, createSignal, createUniqueId, For, onSettled, Show, untrack } from "solid-js";
 import { ComputerUseAgentCursor } from "../computer-use/ComputerUseAgentCursor";
+import { createPlaceFrames, splitPlaces } from "./screen-ink-frames";
 import { screenInkPort } from "./screen-ink-port";
 import { createReplyMorph } from "./screen-reply-morph";
 import { type ReplyScene, replyPlacement, replySpace, roomBesideTarget } from "./screen-reply-placement";
@@ -271,6 +272,19 @@ function InkDrawing(props: { marks: readonly ScreenInkMark[] }) {
   return <canvas ref={canvas} />;
 }
 
+function InkFrames(props: { places: readonly ScreenInkMark[] }) {
+  let host!: HTMLDivElement;
+  let update: ReturnType<typeof createPlaceFrames> | undefined;
+  createEffect(
+    () => props.places,
+    (places) => {
+      update ??= createPlaceFrames(host, () => palette("accent"));
+      update(places);
+    },
+  );
+  return <div class="screen-ink-frames" ref={host} />;
+}
+
 function fitReply(box: HTMLDivElement, width: number, height: number, size: number, dense = false) {
   const minimum = Math.min(size, dense ? 10 : 14);
   box.toggleAttribute("data-dense", dense);
@@ -490,9 +504,10 @@ export function ScreenInkSurface() {
   const [view, setView] = createSignal<ScreenAssistantView | null>(null);
   const viewport = () => ({ width: window.innerWidth, height: window.innerHeight });
   const [bounds, setBounds] = createSignal(viewport());
+  const ink = createMemo(() => splitPlaces(view()?.marks ?? []));
   const drawing = createMemo(() => {
-    const marks = view()?.marks.filter((mark) => mark.kind !== "pointer");
-    return marks?.length ? marks : undefined;
+    const marks = ink().drawn.filter((mark) => mark.kind !== "pointer");
+    return marks.length ? marks : undefined;
   });
   const cursor = createRestingCursor(view);
   const preview = () => cursor()?.id === "target";
@@ -530,6 +545,7 @@ export function ScreenInkSurface() {
   return (
     <div class="screen-ink" inert>
       <Show when={drawing()}>{(marks) => <InkDrawing marks={marks()} />}</Show>
+      <InkFrames places={ink().places} />
       <Show when={cursor()}>
         {(point) => (
           <ComputerUseAgentCursor

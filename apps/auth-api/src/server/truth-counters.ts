@@ -25,6 +25,17 @@ export const TRUTH_COUNTER_SINK_NAME = "truth-counters";
 export const TRUTH_COUNTER_SINK_FLUSH_MS = 60_000;
 export const TRUTH_COUNTER_SEND_MS = 300_000;
 const TRUTH_COUNTER_SINK_CALL_LIMIT = "5 seconds";
+const TRUTH_COUNTER_SAMPLE = 10;
+const ORDINARY_KIND =
+  /^(?:object\.(?:AccountLive|HostState|valid)|answer|open\.session|credential|ticket\.(?:valid|newer|host|account)|membership\.(?:read\.object|rows\.(?:same|incomplete))|billing\.(?:read\.(?:object|old)|sync\.(?:refreshed|confirmed|written|older)))(?:\.|$)/;
+
+let ordinaryWeight: number | null = null;
+
+export function sinkCountWeight(kind: string): number {
+  if (!ORDINARY_KIND.test(kind)) return 1;
+  ordinaryWeight ??= Math.random() * TRUTH_COUNTER_SAMPLE < 1 ? TRUTH_COUNTER_SAMPLE : 0;
+  return ordinaryWeight;
+}
 
 export function truthCounterDay(now: number): string {
   return new Date(now).toISOString().slice(0, 10);
@@ -59,8 +70,12 @@ export function countTruthLater(
 ): Effect.Effect<void> {
   waiting.flushedAt ??= now;
   const counts = waiting.counts[table];
-  for (const kind of kinds) counts.set(kind, (counts.get(kind) ?? 0) + 1);
-  const flushMs = truthCounterSink(bindings) ? TRUTH_COUNTER_SEND_MS : directFlushMs;
+  const sink = truthCounterSink(bindings);
+  for (const kind of kinds) {
+    const weight = sink ? sinkCountWeight(kind) : 1;
+    if (weight > 0) counts.set(kind, (counts.get(kind) ?? 0) + weight);
+  }
+  const flushMs = sink ? TRUTH_COUNTER_SEND_MS : directFlushMs;
   return now - waiting.flushedAt >= flushMs ? flushTruthCounts(bindings, database, now) : Effect.void;
 }
 

@@ -6,6 +6,7 @@ import { type SiteChrome, siteText } from "./site-text";
 export const SITE_OPEN_GRAPH_LOCALES: Record<SiteLocale, string> = {
   en: "en_US",
   ar: "ar_AR",
+  cs: "cs_CZ",
   de: "de_DE",
   es: "es_ES",
   fr: "fr_FR",

@@ -64,7 +64,8 @@ import { useServers } from "../servers/servers-context";
 import { appSettingLinkTarget } from "../settings/setting-link-targets";
 import { useSettings } from "../settings/settings-context";
 import { useSidebar } from "../sidebar/sidebar-context";
-import { readDictatedReplies, setAgentSpeechVoices } from "../speech/speech-replies";
+import { speechPort } from "../speech/speech-port";
+import { readAnswerDelta, readDictatedReplies, readSpokenReply, setAgentSpeechVoices } from "../speech/speech-replies";
 import { setVoiceSettingOpener } from "../speech/voice-key-notice";
 import { isReaderAuthor } from "../team/reader-identity";
 import { usePresence } from "../team/team-context";
@@ -970,6 +971,7 @@ export function AgentEventBridge() {
       }
       if (DEFERRED_FLUSH_EVENTS.has(event.type)) {
         handleAgentEvent(event);
+        if (event.type === "conversation-delta") readAnswerDelta(event, activeServerId());
         return;
       }
       flush(() => handleAgentEvent(event));
@@ -978,6 +980,9 @@ export function AgentEventBridge() {
       if (platform.secondaryWindow) return;
       playAgentEventSound(event);
     });
+    const stopSpokenReplies = speechPort().voice.onSpokenReplyEvent(({ serverId, event }) =>
+      readSpokenReply(serverId, event),
+    );
     const stopSync = agentsPort().agent.onSyncChanged((change) => {
       if (change.serverId === activeServerId()) queueSyncedReload(change.serverId, change.name);
     });
@@ -991,6 +996,7 @@ export function AgentEventBridge() {
       readRefresh += 1;
       promptListScope += 1;
       unsubscribe();
+      stopSpokenReplies();
       stopSync();
       stopStepFrame?.();
       queuedSteps.length = 0;

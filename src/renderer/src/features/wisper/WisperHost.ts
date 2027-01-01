@@ -2,6 +2,8 @@ import type { GlobalShortcutStatus } from "@openbot/contracts/ipc";
 import { createEffect, createSignal, onSettled } from "solid-js";
 import { usePlatform } from "../../platform";
 import { useVoiceTalkKey } from "../conversation/voice-talk-key";
+import { maybeShowVoiceModelUpgradeToast } from "../settings/voice-model-nudge";
+import { onDictationCompleted } from "../settings/voice-settings-channel";
 import { wisperPort } from "./wisper-port";
 import { wisperPreferences, wisperRecordingTalkKey } from "./wisper-preference";
 
@@ -55,7 +57,11 @@ export function WisperHost() {
   );
 
   onSettled(() => {
+    const stopDictationWatch = onDictationCompleted(() => {
+      if (window.openbot?.voice) void maybeShowVoiceModelUpgradeToast(window.openbot.voice);
+    });
     return () => {
+      stopDictationWatch();
       generation++;
       void port.configure(null).catch(() => undefined);
     };

@@ -11,6 +11,7 @@ import {
   type AttachmentSummary,
   agentProviderName,
   type BrowserTakeoverRequest,
+  promptQuestionText,
   type TurnRetryOffer,
 } from "@openbot/contracts/ipc";
 import { markdownCopyText, markdownInlinePlainText, markdownPlainText } from "@openbot/contracts/markdown-preview-text";
@@ -519,7 +520,7 @@ interface ChatMessageListProps {
   onOpenSubagents?: (messageId: string) => void;
   onOpenMemoryChanges?: (messageId: string) => void;
   onKeepWorking?: () => void;
-  onSendCardReply?: (text: string) => boolean;
+  onSendCardReply?: (text: string, replyToMessageId: string) => boolean;
   questionForm?: QuestionPromptController;
   onSelectQuestion?: (messageId: string) => void;
   selectableQuestionIds?: ReadonlySet<string>;
@@ -1423,7 +1424,9 @@ const MessageRow = memo(function MessageRow({
         ? mentionDraft(source.body).text || t("mobile.chat.reply.attachment")
         : source?.kind === "routine" && source.card
           ? source.routineName
-          : t("mobile.chat.reply.unavailable");
+          : source?.kind === "skill-suggestion"
+            ? source.suggestion.question
+            : t("mobile.chat.reply.unavailable");
   return (
     <View
       key={message.id}
@@ -2811,9 +2814,11 @@ export const ChatMessageList = memo(function ChatMessageList({
     if (!questionForm?.question || !promptId || announcedPromptId.current === promptId) return;
     announcedPromptId.current = promptId;
     AccessibilityInfo.announceForAccessibility(
-      t("mobile.chat.question.inputRequired", { question: markdownInlinePlainText(questionForm.question.question) }),
+      t("mobile.chat.question.inputRequired", {
+        question: markdownInlinePlainText(promptQuestionText(questionForm.question, sourceText)),
+      }),
     );
-  }, [questionForm?.messageId, questionForm?.question, t]);
+  }, [questionForm?.messageId, questionForm?.question, sourceText, t]);
   const announcedApprovals = useRef(new Set<string>());
   useEffect(() => {
     for (const approval of approvals) {

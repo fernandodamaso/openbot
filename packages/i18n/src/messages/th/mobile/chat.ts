@@ -193,6 +193,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "เลิกทำ",
   "mobile.chat.backdrop.dismiss": "ปิด",
   "mobile.chat.attachment.sharingUnavailable": "การแชร์ไฟล์ใช้งานไม่ได้บนอุปกรณ์นี้",
+  "mobile.chat.attachment.missing": "ไม่มีไฟล์นี้แล้ว แนบอีกครั้ง",
   "mobile.chat.attachment.unavailable": "ไฟล์แนบใช้งานไม่ได้ ลองอีกครั้ง",
   "mobile.chat.attachment.downloadStopped": "การดาวน์โหลดหยุดแล้ว จะเริ่มอีกครั้งเมื่อเชื่อมต่อเซิร์ฟเวอร์",
   "mobile.chat.attachment.openFailed": "เปิดไฟล์แนบไม่ได้",

@@ -265,6 +265,7 @@ export const messages = {
   "browser.proxies.unknownComputer": "メンバーのコンピュータ",
   "browser.proxies.useComputer": "あなたのコンピュータを使用…",
   "browser.proxies.computerSummary": "{state} · {profiles}",
+  "browser.proxies.allAgents": "すべてのエージェント",
   "browser.proxies.online": "オンライン",
   "browser.proxies.offline": "オフライン",
   "browser.proxies.offlineBadge": "{name} はオフラインです",

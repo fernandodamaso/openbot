@@ -3,6 +3,7 @@ import { adminRoute, empty, type OptionalRouteCodec } from "./admin-wire";
 
 export const CLIENT_COMPUTER_CAPABILITY = "client-computer-v1";
 export const CLIENT_COMPUTER_USE_CAPABILITY = "client-computer-use-v1";
+export const CLIENT_COMPUTER_UNATTENDED_CAPABILITY = "client-computer-unattended-v1";
 
 export const CLIENT_COMPUTER_ROUTES = {
   presence: "/v1/client-computer/presence",
@@ -20,7 +21,9 @@ export const CLIENT_COMPUTER_LIMITS = {
   name: 80,
   path: 4_096,
   shell: 200,
+  agentId: 128,
   agentName: 200,
+  unattendedAgents: 1_000,
   commandId: 128,
   command: 20_000,
   runMinMs: 1_000,
@@ -41,6 +44,8 @@ export type ClientComputerPlatform = (typeof CLIENT_COMPUTER_PLATFORMS)[number];
 export const CLIENT_COMPUTER_ACCESS = ["ask", "full"] as const;
 export type ClientComputerAccess = (typeof CLIENT_COMPUTER_ACCESS)[number];
 
+export type ClientComputerUnattended = "all" | string[];
+
 export type ClientComputerInfo = {
   id: string;
   name: string;
@@ -49,6 +54,7 @@ export type ClientComputerInfo = {
   shell: string;
   access: ClientComputerAccess;
   computerUse?: true;
+  unattended?: ClientComputerUnattended;
 };
 
 export type ClientComputerPresence = { sharing: false } | { sharing: true; computer: ClientComputerInfo };
@@ -71,6 +77,7 @@ export type ClientComputerCommandEvent = {
   agentName: string;
   agentColor: string | null;
   command: ClientComputerCommand;
+  unattended?: true;
 };
 
 export type ClientComputerCancelEvent = {
@@ -141,6 +148,19 @@ function openTarget(value: unknown): string {
   return /^[A-Za-z]:[\\/]/u.test(target) ? target : invalid();
 }
 
+export function decodeClientComputerUnattended(value: unknown): ClientComputerUnattended {
+  if (value === "all") return "all";
+  if (!Array.isArray(value) || value.length > CLIENT_COMPUTER_LIMITS.unattendedAgents) return invalid();
+  return [...new Set(value.map((agentId) => text(agentId, CLIENT_COMPUTER_LIMITS.agentId, 1)))];
+}
+
+export function clientComputerAllowsUnattended(
+  unattended: ClientComputerUnattended | undefined,
+  agentId: string,
+): boolean {
+  return unattended === "all" || unattended?.includes(agentId) === true;
+}
+
 export function decodeClientComputerInfo(value: unknown): ClientComputerInfo {
   if (!isDynamicRecord(value) || !isOneOf(CLIENT_COMPUTER_PLATFORMS, value.platform)) return invalid();
   if (!isOneOf(CLIENT_COMPUTER_ACCESS, value.access)) return invalid();
@@ -152,6 +172,7 @@ export function decodeClientComputerInfo(value: unknown): ClientComputerInfo {
     shell: text(value.shell, CLIENT_COMPUTER_LIMITS.shell),
     access: value.access,
     ...(value.computerUse === true ? { computerUse: true as const } : {}),
+    ...(value.unattended === undefined ? {} : { unattended: decodeClientComputerUnattended(value.unattended) }),
   };
 }
 
@@ -233,10 +254,11 @@ export function clientComputerEvent(value: unknown): ClientComputerEvent | null 
   return {
     type: CLIENT_COMPUTER_EVENT,
     id: text(value.id, CLIENT_COMPUTER_LIMITS.commandId, 1),
-    agentId: text(value.agentId, 128, 1),
+    agentId: text(value.agentId, CLIENT_COMPUTER_LIMITS.agentId, 1),
     agentName: text(value.agentName, CLIENT_COMPUTER_LIMITS.agentName),
     agentColor: clientComputerAgentColor(value.agentColor),
     command: decodeClientComputerCommand(value.command),
+    ...(value.unattended === true ? { unattended: true as const } : {}),
   };
 }
 

@@ -22,8 +22,11 @@ export const messages = {
   "prompt.approval.grantFailed": "Die dauerhafte Genehmigung konnte nicht gespeichert werden. Versuche es erneut.",
   "prompt.approval.files": "Dateien",
   "prompt.approval.agentWorkspace": "Arbeitsbereich des Agenten",
+  "prompt.approval.outsideWorkspace":
+    "Das liegt außerhalb des Agentenarbeitsbereichs, des geteilten Ordners und der temporären Ordner.",
   "prompt.approval.allow": "Erlauben",
   "prompt.approval.alwaysAllow": "Immer erlauben",
+  "prompt.approval.alwaysAllowScope": "{name} erhält Vollen Zugriff und fragt nicht mehr.",
   "prompt.approval.allowForRequest": "Für diese Anfrage",
   "prompt.approval.deny": "Ablehnen",
   "prompt.approval.cut":
@@ -61,7 +64,9 @@ export const messages = {
   "prompt.approval.title.fileChange": "Dateien ändern",
   "prompt.approval.title.permissions": "Berechtigungen erteilen",
   "prompt.approval.title.appTool": "{app}: {tool}",
-  "prompt.approval.appTool.agentAsks": "{agent} möchte dieses App-Werkzeug verwenden.",
+  "prompt.approval.ask.command": "{name} erlauben, einen Befehl auszuführen?",
+  "prompt.approval.ask.fileChange": "{name} erlauben, Dateien zu ändern?",
+  "prompt.approval.ask.permissions": "{name} mehr Zugriff geben?",
   "prompt.approval.appTool.asks": "Der Agent möchte dieses App-Werkzeug verwenden.",
   "prompt.approval.appTool.input": "Werkzeugeingabe",
   "prompt.approval.permissions": "Angeforderte Berechtigungen",
@@ -85,7 +90,6 @@ export const messages = {
   "prompt.browser.pageFallback": "Browserseite",
   "prompt.browser.hostFallback": "dem Browser",
   "prompt.browser.signInBlocked.title": "{host} hat die Anmeldung von {server} blockiert",
-  "prompt.browser.signInBlocked.cancelledTitle": "Anmeldung bei {host} abgebrochen",
   "prompt.browser.signInBlocked.body":
     "Melde dich auf diesem Computer an. OpenBot sendet nur die Anmeldung für {host} an {server}, und {name} fährt fort.",
   "prompt.browser.signInBlocked.desktopBody":

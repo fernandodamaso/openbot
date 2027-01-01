@@ -2,6 +2,10 @@ import type { PartialTranslation } from "../../message";
 import type { messages as source } from "../en/vault";
 
 export const messages = {
+  "vault.agents.all": "Tutti gli agenti",
+  "vault.agents.some": "{chosen} di {total}",
+  "vault.agents.choose": "Scegli gli agenti per {name}: {agents}",
+  "vault.agents.list": "Agenti che possono usare {name}",
   "vault.unreadableTitle": "OpenBot non riesce a leggere il Vault",
   "vault.unreadableDescription":
     "Il file del Vault esiste ancora, ma OpenBot non riesce a decifrarlo. Può succedere quando il portachiavi di sistema è bloccato o è cambiato. Sul computer che conserva questo Vault, sblocca il portachiavi, poi esci da OpenBot e riaprilo. Reimposta il Vault solo se non basta.",
@@ -125,7 +129,7 @@ export const messages = {
   "vault.near.disconnectTitle": "Disconnettere il wallet crypto?",
   "vault.near.disconnectDescription":
     "Gli agenti non potranno più pagare da questo wallet e OpenBot lo dimenticherà. I fondi restano nel wallet su NEAR Intents.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "Paga {amount} {symbol}",
   "vault.near.overLimit": "Oltre il limite giornaliero",
   "vault.near.approve": "Approva",
   "vault.near.reject": "Rifiuta",

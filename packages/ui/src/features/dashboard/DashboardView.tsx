@@ -50,6 +50,7 @@ import type { AgentPickerAgent } from "@openbot/ui/features/agents/AgentPicker";
 import { useSparklineView } from "@openbot/ui/features/conversation/chat-chart-view";
 import { MarkdownMessageText } from "@openbot/ui/features/conversation/MarkdownMessageText";
 import { PageHeader } from "@openbot/ui/features/window/PageHeader";
+import { spotlight } from "@openbot/ui/spotlight";
 import { useText } from "@openbot/ui/text";
 import {
   createEffect,
@@ -165,7 +166,6 @@ const CHANGE_LABELS = {
 const RING_RADIUS = 15;
 const MIN_VALUE_CHARS = 3;
 
-const FOUND_DURATION = 1_600;
 const LIST_HIDDEN_QUERY = "(max-width: 720px)";
 const GRID_ROW = 136;
 const GRID_GAP = 8;
@@ -1392,14 +1392,10 @@ export function DashboardView(props: DashboardViewProps) {
   });
   createEffect(found, (target) => {
     if (!target) return;
-    const slot = panel?.querySelector(`[data-dashboard-card="${CSS.escape(target.cardId)}"]`);
-    slot?.setAttribute("data-found", "");
-    slot?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
-    const timer = window.setTimeout(() => slot?.removeAttribute("data-found"), FOUND_DURATION);
-    return () => {
-      window.clearTimeout(timer);
-      slot?.removeAttribute("data-found");
-    };
+    const find = () =>
+      panel?.querySelector<HTMLElement>(`[data-dashboard-card="${CSS.escape(target.cardId)}"]`) ?? null;
+    find()?.scrollIntoView({ block: "center", behavior: reducedMotion() ? "auto" : "smooth" });
+    return spotlight(find);
   });
   return (
     <section class="dashboard-page" aria-label={t("dashboard.page.title")}>

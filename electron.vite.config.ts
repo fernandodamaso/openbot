@@ -110,7 +110,7 @@ export default defineConfig({
       holdElectronUntilServicesReady(process.env.OPENBOT_DEV_SERVICES_READY_FILE),
     ],
     optimizeDeps: {
-      exclude: ["@norbert_bodziony/bloub", "@norbert_bodziony/bloub/plush"],
+      exclude: ["@norbert_bodziony/bloub", "@norbert_bodziony/bloub/plush", "@norbert_bodziony/bloub/glow"],
     },
     resolve: {
       dedupe: ["solid-js", "@solidjs/web"],

@@ -4,8 +4,20 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { IPC_ENDPOINTS, LOCAL_SERVER_ID, SERVER_MUTE_DURATIONS_MS, type ServerSummary } from "@openbot/contracts/ipc";
+import {
+  IPC_ENDPOINTS,
+  LOCAL_SERVER_ID,
+  LONGEST_SERVER_MUTE_MS,
+  type NotificationDefaults,
+  type NotificationRules,
+  type ServerSummary,
+} from "@openbot/contracts/ipc";
 import { createFormat, translateFor } from "@openbot/i18n";
+import {
+  newestNotificationDefaultsOf,
+  ownServerPause,
+  serverHasNotificationDefaults,
+} from "@openbot/team-client/notification-rules";
 import { Effect } from "effect";
 import { AgentService } from "../src/backend/agent-service";
 import { AgentStore } from "../src/backend/agent-store";
@@ -13,6 +25,7 @@ import { runCauseEffect } from "../src/backend/effect-boundary";
 import { MailboxStore } from "../src/backend/mailbox-store";
 import { OpenBotDatabase } from "../src/backend/openbot-database";
 import { SidebarLayoutStore } from "../src/backend/sidebar-layout-store";
+import { changeServerNotifications } from "../src/renderer/src/features/servers/server-notification-change";
 import { type E2eStep, makeStep } from "./e2e-report";
 import { stubElectron } from "./electron-stub";
 import { idleAgentBrowser, idleTeamBrowser } from "./provider-fakes/host";
@@ -240,7 +253,12 @@ try {
     const refusals: Record<string, string> = {};
     const attempts: [string, unknown, unknown][] = [
       ["untrusted sender", { serverId: LOCAL_SERVER_ID, muted: true }, UNTRUSTED_SENDER],
-      ["duration not in the menu", { serverId: LOCAL_SERVER_ID, muted: true, durationMs: 5_000 }, TRUSTED_SENDER],
+      ["a duration that is too short", { serverId: LOCAL_SERVER_ID, muted: true, durationMs: 5_000 }, TRUSTED_SENDER],
+      [
+        "a duration that is too long",
+        { serverId: LOCAL_SERVER_ID, muted: true, durationMs: LONGEST_SERVER_MUTE_MS + 1 },
+        TRUSTED_SENDER,
+      ],
       [
         "duration on an unmute",
         { serverId: LOCAL_SERVER_ID, muted: false, durationMs: FIFTEEN_MINUTES },
@@ -290,7 +308,6 @@ try {
   });
 
   const mutedUntil = await step("Timed mute: it records its end, and it survives a restart", async () => {
-    assert.ok(SERVER_MUTE_DURATIONS_MS.includes(FIFTEEN_MINUTES));
     const before = Date.now();
     const returned = localServer(await invoke({ serverId: LOCAL_SERVER_ID, muted: true, durationMs: FIFTEEN_MINUTES }));
     const after = Date.now();
@@ -319,6 +336,66 @@ try {
     assert.equal(localServer(manager.list()).notificationsMuted, false);
     assert.equal(shown.length, 3);
     return { shown: shown.length };
+  });
+
+  await step("A server that gets its update later receives the pause and Never that it dropped", async () => {
+    const chosen = {
+      kinds: ["input" as const],
+      phoneOnlyWhenAway: true,
+      awayAfterSeconds: 30,
+      updatedAt: 300,
+      pausedUntil: 900,
+      phoneOff: true,
+    };
+    const { pausedUntil: _pausedUntil, phoneOff: _phoneOff, ...dropped } = chosen;
+    const source = (defaults: NotificationDefaults) => ({ defaults, keepsOnlyMyAgents: false, keepsPause: true });
+    const keeps = { onlyMyAgents: false, pause: true };
+    for (const order of [
+      [chosen, dropped],
+      [dropped, chosen],
+    ]) {
+      const newest = newestNotificationDefaultsOf(order.map(source));
+      assert.deepEqual(newest, chosen, "The updated server hid the choice of the user.");
+      assert.equal(serverHasNotificationDefaults(dropped, chosen, keeps), false, "The choice is not sent again.");
+      assert.equal(serverHasNotificationDefaults(chosen, chosen, keeps), true, "The choice is sent without end.");
+    }
+    const resumed = { ...dropped, updatedAt: 301 };
+    assert.deepEqual(newestNotificationDefaultsOf([chosen, resumed].map(source)), resumed, "A resume did not win.");
+    return { chosen, dropped };
+  });
+
+  await step("A server offers Resume for its own pause only, also without notification rules", async () => {
+    const everythingPausedUntil = Date.now() + FIFTEEN_MINUTES;
+    const paused = (until: number | null) => ({ notificationsMuted: true, notificationsMutedUntil: until });
+    assert.equal(ownServerPause({ ...paused(everythingPausedUntil), everythingPausedUntil }), null);
+    assert.deepEqual(ownServerPause({ ...paused(null), everythingPausedUntil }), { until: null });
+    assert.deepEqual(ownServerPause(paused(everythingPausedUntil)), { until: everythingPausedUntil });
+    assert.equal(ownServerPause({ notificationsMuted: false, notificationsMutedUntil: null }), null);
+    return { everythingPausedUntil };
+  });
+
+  await step("A pause ends an older mute with no end, and an offline server gets the mute of this device", async () => {
+    const rules: NotificationRules = {
+      defaults: { kinds: ["input"], phoneOnlyWhenAway: true, awayAfterSeconds: 30, updatedAt: 1 },
+      exceptions: [],
+      saved: true,
+      pauses: true,
+    };
+    const change = { type: "pause" as const, until: Date.now() + FIFTEEN_MINUTES };
+    const writes: string[] = [];
+    const changeWith = (known: NotificationRules | null) =>
+      changeServerNotifications({ notificationsMuted: true }, change, {
+        readRules: async () => known,
+        setException: async ({ mute }) => writes.push(`exception until ${mute?.until === change.until}`),
+        removeException: async () => writes.push("remove"),
+        setLevel: async (level) => writes.push(`level ${level}`),
+        setMuted: async (muted) => writes.push(`muted ${muted}`),
+      });
+    await changeWith(rules);
+    assert.deepEqual(writes.splice(0), ["exception until true", "muted false"]);
+    await changeWith(null);
+    assert.deepEqual(writes, ["muted true"]);
+    return { offline: writes };
   });
 
   await step("A permanent mute does not end with time", async () => {

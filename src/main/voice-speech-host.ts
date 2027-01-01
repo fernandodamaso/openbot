@@ -1,5 +1,6 @@
 import { existsSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { PokkaFailure, synthesizeWithPokka } from "./pokka-native";
 import type { VoiceSpeechFailure, VoiceSpeechRequest, VoiceSpeechResponse } from "./voice-speech-protocol";
 
 const DENOISING_STEPS = 8;
@@ -14,6 +15,7 @@ const SESSION_CONFIG_PATTERN = /^(?:[a-z0-9-]+\.cfg)?$/u;
 const REPLY_GAIN_LIMIT = 10 ** (7 / 20);
 const REPLY_PEAK_LIMIT = 10 ** (-1 / 20);
 const NEAR_SILENT_PEAK = 0.01;
+const WARM_TEXT = "Hello, how are you doing today?";
 
 interface TtsConfig {
   model: {
@@ -51,6 +53,7 @@ interface LoadedTts {
   key: string;
   addon: SherpaOnnxAddon;
   tts: unknown;
+  warm: boolean;
 }
 
 class HostFailure extends Error {
@@ -123,7 +126,7 @@ function ttsConfig(request: VoiceSpeechRequest): TtsConfig {
 async function createTts(request: VoiceSpeechRequest, key: string): Promise<LoadedTts> {
   const addon = loadAddon(request.addonPath);
   try {
-    return { key, addon, tts: await addon.createOfflineTtsAsync(ttsConfig(request)) };
+    return { key, addon, tts: await addon.createOfflineTtsAsync(ttsConfig(request)), warm: false };
   } catch {
     throw new HostFailure("model-load-failed");
   }
@@ -177,9 +180,47 @@ function modelSpeed(language: string) {
   return language === "vi" ? VIETNAMESE_MODEL_SPEED : 1;
 }
 
+async function warm(loaded: LoadedTts): Promise<void> {
+  try {
+    await loaded.addon.offlineTtsGenerateAsyncWithConfig(loaded.tts, {
+      text: WARM_TEXT,
+      generationConfig: { sid: 0, speed: 1, numSteps: FAST_DENOISING_STEPS, extra: { lang: "en" } },
+      enableExternalBuffer: false,
+    });
+    loaded.warm = true;
+  } catch {
+    throw new HostFailure("inference-failed");
+  }
+}
+
 async function speak(request: VoiceSpeechRequest): Promise<{ pcm: Uint8Array; sampleRate: number }> {
-  const { addon, tts } = await ttsFor(request);
-  if (request.loadOnly) return { pcm: new Uint8Array(0), sampleRate: 0 };
+  if (request.engine === "pokka") {
+    try {
+      const audio = synthesizeWithPokka({
+        libraryPath: request.addonPath,
+        modelDirectory: request.modelDirectory,
+        text: request.text,
+        language: request.language,
+        voiceId: request.voiceId ?? request.language,
+        variety: request.variety,
+        loadOnly: request.loadOnly,
+      });
+      if (request.loadOnly) return { pcm: new Uint8Array(0), sampleRate: 0 };
+      return {
+        pcm: toPcm(audio.samples, audio.sampleRate, request),
+        sampleRate: audio.sampleRate,
+      };
+    } catch (error) {
+      if (error instanceof PokkaFailure) throw new HostFailure(error.category);
+      throw new HostFailure("inference-failed");
+    }
+  }
+  const loaded = await ttsFor(request);
+  const { addon, tts } = loaded;
+  if (request.loadOnly) {
+    if (!loaded.warm) await warm(loaded);
+    return { pcm: new Uint8Array(0), sampleRate: 0 };
+  }
   const fast = request.startOfVoiceReply || request.selectionSpeed === 2;
   try {
     const audio = await addon.offlineTtsGenerateAsyncWithConfig(tts, {
@@ -192,6 +233,7 @@ async function speak(request: VoiceSpeechRequest): Promise<{ pcm: Uint8Array; sa
       },
       enableExternalBuffer: false,
     });
+    loaded.warm = true;
     return {
       pcm: toPcm(audio.samples, audio.sampleRate, request),
       sampleRate: audio.sampleRate,
@@ -207,6 +249,8 @@ function isRequest(value: unknown): value is VoiceSpeechRequest {
     value !== null &&
     "id" in value &&
     typeof value.id === "number" &&
+    "engine" in value &&
+    (value.engine === "supertonic" || value.engine === "pokka") &&
     "addonPath" in value &&
     typeof value.addonPath === "string" &&
     "modelDirectory" in value &&
@@ -217,6 +261,8 @@ function isRequest(value: unknown): value is VoiceSpeechRequest {
     typeof value.language === "string" &&
     "speakerId" in value &&
     typeof value.speakerId === "number" &&
+    (!("voiceId" in value) || typeof value.voiceId === "string") &&
+    (!("variety" in value) || typeof value.variety === "string") &&
     "loadOnly" in value &&
     typeof value.loadOnly === "boolean" &&
     (!("startOfVoiceReply" in value) || typeof value.startOfVoiceReply === "boolean") &&

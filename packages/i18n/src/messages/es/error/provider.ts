@@ -33,6 +33,8 @@ export const messages = {
     "{provider} no cargó las herramientas de OpenBot, así que este agente no puede usarlas ni comunicarse con sus compañeros. Una política de equipo de {provider} puede bloquear los servidores MCP locales. Pide al administrador de tu equipo que los permita y vuelve a intentarlo.",
   "error.provider.acpToolsNotLoaded":
     "{provider} ejecutó este mensaje sin las herramientas de OpenBot, así que el agente no pudo comunicarse con sus compañeros, usar el navegador ni adjuntar archivos. Vuelve a intentarlo.",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} no pudo cargar las herramientas de OpenBot, así que este mensaje no empezó y no se hizo ningún trabajo. Espera un momento y vuelve a intentarlo.",
   "error.provider.acpToolsMissingInChat":
     "{provider} no cargó las herramientas de OpenBot en este chat, así que aquí el agente no puede comunicarse con sus compañeros, usar el navegador ni adjuntar archivos. Inicia un chat nuevo para cargarlas otra vez.",
   "error.provider.acpRefusesOpenBotTools":
@@ -197,6 +199,8 @@ export const messages = {
   "error.provider.codexManagedNotStarted":
     "ChatGPT se descargó, pero no se pudo iniciar. Vuelve a descargarlo en OpenBot.",
   "error.provider.codexMissing": "ChatGPT no está descargado. Descárgalo en OpenBot para continuar.",
+  "error.provider.codexToolHostMissing":
+    "A Codex le falta una parte que necesita para ejecutar comandos. En Ajustes del servidor > Proveedores > ChatGPT, usa la versión de OpenBot, o reinstala Codex. Luego envía el mensaje de nuevo. En un servidor, lo hace un propietario o administrador.",
   "error.provider.claudeOutdated": "Claude Code {version} es demasiado antiguo. OpenBot requiere 2.1.232 o posterior.",
   "error.provider.claudeNotStarted": "Se encontró Claude CLI, pero no se pudo iniciar.",
   "error.provider.claudeNotStartedHint":
@@ -243,6 +247,8 @@ export const messages = {
     "{provider} no puede conectarse a su servicio. Comprueba tu conexión a internet y luego actualiza los proveedores.",
   "error.provider.serviceUnreachableTryAgain":
     "{provider} no puede conectarse a su servicio. Comprueba tu conexión a internet y vuelve a intentarlo.",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} no puede conectarse a su servicio. Comprueba la conexión a internet del equipo que ejecuta este agente y su VPN, proxy o firewall, si los usa. Después, vuelve a intentarlo.\n{detail}",
   "error.provider.acpStartTimedOut":
     "{provider} no terminó de iniciarse en {seconds} s. El equipo puede estar ocupado.",
   "error.provider.acpModelsTimedOut": "{provider} no listó sus modelos en {seconds} s. El equipo puede estar ocupado.",

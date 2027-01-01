@@ -82,12 +82,16 @@ export function McpSignInChatCard(props: McpSignInChatCardProps) {
   const address = () => {
     if (!URL.canParse(props.config.url)) return props.config.url;
     const url = new URL(props.config.url);
-    return `${url.origin}${url.pathname}`;
+    const site = url.protocol === "https:" ? url.host : url.origin;
+    return url.pathname === "/" ? site : `${site}${url.pathname}`;
   };
+  const iconUrl = () =>
+    marketplacePlugins().find((plugin) => plugin.apps.some((app) => isPluginAppConfig(props.config, app)))?.iconUrl;
   return (
     <McpSignInCard
       name={props.config.name}
       address={address()}
+      iconUrl={iconUrl()}
       state={state()}
       unavailableText={t("chat.mcpSignIn.unavailable", { name: props.config.name })}
       notNeededText={t("chat.mcpSignIn.notNeeded", { name: props.config.name })}

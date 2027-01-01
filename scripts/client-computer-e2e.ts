@@ -2,14 +2,22 @@ import { execFileSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import type { ClientComputerAccess } from "@openbot/contracts/team-protocol/client-computer-v1";
+import type {
+  ClientComputerAccess,
+  ClientComputerUnattended,
+} from "@openbot/contracts/team-protocol/client-computer-v1";
 import {
   CLIENT_COMPUTER_ROUTES,
   decodeClientComputerAnswer,
   decodeClientComputerPresence,
 } from "@openbot/contracts/team-protocol/client-computer-v1";
 import { Effect, Fiber } from "effect";
-import { runUserComputerTool, userComputerTurnNote } from "../src/backend/agent/client-computer-tools";
+import {
+  type ComputerRequesters,
+  runUserComputerTool,
+  userComputerTurnNote,
+} from "../src/backend/agent/client-computer-tools";
+import type { WorkOrigin } from "../src/backend/agent/work-origin";
 import {
   type ClientComputerApproval,
   type ClientComputerApprovalRequest,
@@ -80,6 +88,7 @@ async function checkWindowsPaths(): Promise<void> {
       sharedServerIds: () => [SERVER_ID],
       computerUseHost: () => false,
       access: () => "ask",
+      unattended: () => null,
       serverName: () => "Team VPS",
       post: (_serverId, route, body) =>
         Effect.sync(() => {
@@ -148,9 +157,222 @@ async function checkWindowsPaths(): Promise<void> {
   }
 }
 
+async function checkUnattended(): Promise<void> {
+  const home = await mkdtemp(join(tmpdir(), "openbot-client-computer-work-"));
+  const hub = new ClientComputerHub({ presenceMs: 60_000, reconnectMs: 3_000, waitMs: () => 15_000 });
+  const settings: { access: ClientComputerAccess; unattended: ClientComputerUnattended | null } = {
+    access: "ask",
+    unattended: null,
+  };
+  const asked: ClientComputerApprovalRequest[] = [];
+  const answers: Answer[] = [];
+  const presences: unknown[] = [];
+  let openDialogs = 0;
+  const client = new ClientComputerClient(
+    {
+      computerId: () => "machine-bob-mac",
+      computerName: () => "bob-mac",
+      renameComputer: () => Effect.void,
+      sharedServerIds: () => [SERVER_ID],
+      computerUseHost: () => false,
+      access: () => settings.access,
+      unattended: () => settings.unattended,
+      serverName: () => "Team VPS",
+      post: (_serverId, route, body) =>
+        Effect.sync(() => {
+          const wire = JSON.parse(JSON.stringify(body));
+          if (route === CLIENT_COMPUTER_ROUTES.presence) {
+            presences.push(wire);
+            hub.setPresence(MEMBER_ID, SESSION_ID, decodeClientComputerPresence(wire));
+          } else hub.resolve(MEMBER_ID, SESSION_ID, decodeClientComputerAnswer(wire));
+        }),
+    },
+    {
+      approve: (request, signal) => {
+        asked.push(request);
+        const answer = answers.shift() ?? "never";
+        if (answer !== "never") return Promise.resolve(answer);
+        openDialogs += 1;
+        return new Promise((resolveAnswer) =>
+          signal.addEventListener(
+            "abort",
+            () => {
+              openDialogs -= 1;
+              resolveAnswer("deny");
+            },
+            { once: true },
+          ),
+        );
+      },
+      screenshot: () => Effect.succeed({ base64: PIXEL, width: 1, height: 1 }),
+      imageFile: async () => null,
+      open: async () => undefined,
+    },
+    { platform: process.platform, home, shell: process.env.SHELL, environment: process.env },
+  );
+  hub.subscribe((_memberId, _sessionId, event) => {
+    client.receive(SERVER_ID, event);
+    return true;
+  });
+  const work = (
+    args: unknown,
+    {
+      agent = AGENT,
+      origin = "inside",
+      requesters = "unknown",
+      place = "chat",
+    }: {
+      agent?: typeof AGENT;
+      origin?: WorkOrigin;
+      requesters?: ComputerRequesters;
+      place?: "chat" | "channel";
+    } = {},
+  ) =>
+    Effect.runPromise(
+      runUserComputerTool(hub, requesters, agent, args, place, false, undefined, undefined, () => origin),
+    );
+  const own = (args: unknown) => Effect.runPromise(runUserComputerTool(hub, [MEMBER_ID], AGENT, args));
+  const echo = { action: "run", command: "echo updated" };
+  const announce = async (unattended: ClientComputerUnattended | null, access = settings.access) => {
+    const before = presences.length;
+    settings.unattended = unattended;
+    settings.access = access;
+    client.reconcile();
+    await until(() => presences.length > before);
+  };
+
+  try {
+    await announce(null);
+    const noChoice = await work(echo);
+    check(
+      "a desktop app that has no choice for work without a message sends no such field, and that work gets no computer",
+      !JSON.stringify(presences).includes("unattended") && !noChoice.success && asked.length === 0,
+      { presences: [...presences], noChoice },
+    );
+
+    await announce([AGENT.id]);
+    answers.push("allow", "allow", "allow");
+    const allowed = [
+      await work(echo),
+      await work(echo, { requesters: ["member-other"] }),
+      await work(echo, { requesters: ["member-other"], place: "channel" }),
+    ];
+    check(
+      "a chosen agent uses the computer in work without its owner, for another member and in a channel; each question says that no message from the owner started it",
+      allowed.every((result) => result.success && text(result).includes("updated")) &&
+        asked.length === 3 &&
+        asked.every((request) => request.unattended && request.agentName === AGENT.name),
+      { allowed, asked: [...asked] },
+    );
+
+    const refused = {
+      otherAgent: await work(echo, { agent: OTHER_AGENT }),
+      outside: await work(echo, { origin: "outside" }),
+      unknown: await work(echo, { origin: "unknown" }),
+      outsideChannel: await work(echo, { origin: "outside", place: "channel" }),
+      script: await work(echo, { origin: "outside", requesters: "script" }),
+    };
+    check(
+      "an agent that is not chosen, and work from outside or with an unknown start, open no question and run nothing",
+      Object.values(refused).every((result) => !result.success) &&
+        [refused.outside, refused.unknown, refused.outsideChannel].every((result) =>
+          text(result).includes("no setting changes that"),
+        ) &&
+        asked.length === 3,
+      refused,
+    );
+
+    answers.push("always", "deny");
+    const alwaysForWork = await work(echo);
+    const workAgain = await work(echo);
+    const ownAfterWork = await own(echo);
+    check(
+      "always allow for work without the owner's message does not also allow the owner's own messages",
+      alwaysForWork.success &&
+        workAgain.success &&
+        !ownAfterWork.success &&
+        asked.length === 5 &&
+        asked[3]?.unattended === true &&
+        asked[4]?.unattended === false,
+      { alwaysForWork, workAgain, ownAfterWork, questions: asked.length },
+    );
+
+    await announce([]);
+    await announce([AGENT.id]);
+    answers.push("deny", "always", "deny");
+    const askedAgain = await work(echo);
+    const alwaysForOwn = await own(echo);
+    const workAfterOwn = await work(echo);
+    check(
+      "taking the choice away forgets its always allow, and always allow for the owner's messages does not cover work without them",
+      !askedAgain.success && alwaysForOwn.success && !workAfterOwn.success && asked.length === 8,
+      { askedAgain, alwaysForOwn, workAfterOwn, questions: asked.length },
+    );
+
+    const waitingQuestion = work({ action: "run", command: "echo no > never.txt" });
+    const questionOpen = await until(() => openDialogs === 1);
+    await announce([OTHER_AGENT.id]);
+    const closed = await waitingQuestion;
+    const questionClosed = await until(() => openDialogs === 0);
+    const ownStill = await own(echo);
+    check(
+      "choosing other agents closes the open question of the first agent, and the owner's own messages still work",
+      questionOpen && questionClosed && !closed.success && ownStill.success,
+      { questionOpen, questionClosed, closed, ownStill },
+    );
+
+    await announce("all", "full");
+    const questionsBefore = asked.length;
+    const full = [await work(echo), await work(echo, { agent: OTHER_AGENT, place: "channel" })];
+    const outsideFull = await work(echo, { origin: "outside" });
+    check(
+      "with all agents and full access, work without a person opens no question, and work from outside stays blocked",
+      full.every((result) => result.success) && !outsideFull.success && asked.length === questionsBefore,
+      { full, outsideFull },
+    );
+
+    const pidFile = join(home, "work.pid");
+    const running = work({ action: "run", command: `sleep 30 & echo $! > "${pidFile}"; wait` });
+    const pid = async () => Number(await readFile(pidFile, "utf8").catch(() => ""));
+    const startedRun = await until(async () => (await pid()) > 0);
+    const sleepPid = await pid();
+    await announce([]);
+    const ended = await running;
+    const processEnded = startedRun && (await until(() => !alive(sleepPid)));
+    const afterwards = await work(echo);
+    check(
+      "taking the choice away stops a command that runs now, and its process, and the next work gets no computer",
+      processEnded && !ended.success && !afterwards.success,
+      { ended, processEnded, afterwards },
+    );
+
+    await announce([AGENT.id]);
+    hub.connectionLost(SESSION_ID);
+    const lost = await until(() => hub.lostGranted(AGENT.id).length > 0);
+    const routineAfterLoss = await work(echo);
+    const memberAfterLoss = await work(echo, { requesters: ["member-other"] });
+    check(
+      "when the shared computer is gone, a routine learns its name; another member in a direct chat does not",
+      lost &&
+        text(routineAfterLoss).includes("bob-mac") &&
+        !memberAfterLoss.success &&
+        !text(memberAfterLoss).includes("bob-mac"),
+      { routineAfterLoss, memberAfterLoss },
+    );
+  } finally {
+    client.dispose();
+    hub.dispose();
+    await rm(home, { recursive: true, force: true });
+  }
+}
+
 async function main() {
   const home = await mkdtemp(join(tmpdir(), "openbot-client-computer-"));
-  const settings: { sharing: boolean; access: ClientComputerAccess } = { sharing: true, access: "ask" };
+  const settings: { sharing: boolean; access: ClientComputerAccess; unattended: ClientComputerUnattended | null } = {
+    sharing: true,
+    access: "ask",
+    unattended: null,
+  };
   const hub = new ClientComputerHub({ presenceMs: 60_000, reconnectMs: 3_000, waitMs: () => 15_000 });
   const posts: { route: string; body: unknown; accepted: boolean }[] = [];
   const asked: ClientComputerApprovalRequest[] = [];
@@ -174,6 +396,7 @@ async function main() {
       sharedServerIds: () => (settings.sharing ? [SERVER_ID] : []),
       computerUseHost: () => false,
       access: (serverId) => (serverId === SERVER_ID && settings.sharing ? settings.access : null),
+      unattended: () => settings.unattended,
       serverName: () => "Team VPS",
       post: (_serverId, route, body) =>
         Effect.try({
@@ -229,6 +452,7 @@ async function main() {
       sharedServerIds: () => [SERVER_ID],
       computerUseHost: () => false,
       access: () => "full",
+      unattended: () => null,
       serverName: () => "Team VPS",
       post: (_serverId, route, body) =>
         Effect.try({
@@ -338,7 +562,8 @@ async function main() {
       channelCalls.every(
         (call) =>
           !call.success &&
-          text(call).includes("does not work in a channel") &&
+          text(call).includes("does not work here") &&
+          text(call).includes("Use without my message") &&
           text(call).includes("direct chat") &&
           !text(call).includes("Share this computer"),
       ) &&
@@ -852,6 +1077,7 @@ async function main() {
   }
 
   await checkWindowsPaths();
+  await checkUnattended();
 
   await mkdir(OUT, { recursive: true });
   const passed = checks.every((entry) => entry.passed);

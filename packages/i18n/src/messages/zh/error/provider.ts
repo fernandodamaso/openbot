@@ -27,6 +27,8 @@ export const messages = {
     "{provider} 没有加载 OpenBot 的工具，因此此智能体无法使用这些工具，也无法联系队友。{provider} 的团队策略可能会阻止本地 MCP 服务器。请让团队管理员允许它们，然后重试。",
   "error.provider.acpToolsNotLoaded":
     "{provider} 在没有 OpenBot 工具的情况下处理了这条消息，因此智能体无法联系队友、使用浏览器或附加文件。请重试。",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} 无法加载 OpenBot 的工具，因此此消息没有开始，也没有执行任何工作。请稍等片刻，然后重试。",
   "error.provider.acpToolsMissingInChat":
     "{provider} 未在此聊天中加载 OpenBot 工具，因此智能体在这里无法联系队友、使用浏览器或附加文件。开始新的聊天即可重新加载。",
   "error.provider.acpRefusesOpenBotTools":
@@ -169,6 +171,8 @@ export const messages = {
   "error.provider.codexNotStartedHint": "找到了 Codex CLI，但无法启动。请在新的终端中运行 `codex --version`。",
   "error.provider.codexManagedNotStarted": "ChatGPT 下载好了，但启动不了。请在 OpenBot 里重新下载。",
   "error.provider.codexMissing": "尚未下载 ChatGPT。请在 OpenBot 中下载后继续。",
+  "error.provider.codexToolHostMissing":
+    "Codex 缺少运行命令所需的组件。请在“服务器选项 > 提供商 > ChatGPT”中使用 OpenBot 的版本，或重新安装 Codex，然后重新发送消息。在服务器上，由所有者或管理员操作。",
   "error.provider.claudeOutdated": "Claude Code {version} 太旧。OpenBot 需要 2.1.232 或更新的版本。",
   "error.provider.claudeNotStarted": "已找到 Claude CLI，但无法启动。",
   "error.provider.claudeNotStartedHint": "找到了 Claude CLI，但无法启动。请在新的终端中运行 `claude --version`。",
@@ -203,6 +207,8 @@ export const messages = {
   "error.provider.serviceUnreachable": "{provider} 无法连接到其服务。请检查网络连接。OpenBot 将重试。",
   "error.provider.serviceUnreachableRefresh": "{provider} 无法连接到其服务。请检查网络连接，然后刷新服务商。",
   "error.provider.serviceUnreachableTryAgain": "{provider} 无法连接到其服务。请检查网络连接，然后重试。",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} 无法连接到其服务。请检查运行此助手的电脑的互联网连接，以及该电脑上的 VPN、代理或防火墙。然后重试。\n{detail}",
   "error.provider.acpStartTimedOut": "{provider} 未能在 {seconds} 秒内完成启动。电脑可能正忙。",
   "error.provider.acpModelsTimedOut": "{provider} 未能在 {seconds} 秒内列出它的模型。电脑可能正忙。",
   "error.provider.acpChatUnsupported":

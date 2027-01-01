@@ -436,6 +436,27 @@ try {
     "projection_channel_memories",
   ].filter((table) => database.connection.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get() !== undefined);
   pass("Deleting the channel deletes its threads", leftovers.length === 0, leftovers.join());
+  const sharedId = randomUUID();
+  await save(sharedId, ["lead"], null);
+  const mainChat = service.store.context(sharedId, "lead").threadId;
+  database.connection.prepare("DELETE FROM projection_channel_contexts WHERE channel_id = ?").run(sharedId);
+  database.connection
+    .prepare(
+      `INSERT INTO projection_agents (agent_id, thread_id, model, updated_at, sort_order, agent_json, last_event_sequence)
+       VALUES ('lead', ?, 'gpt-5.5', NULL, 0, '{}', 0)`,
+    )
+    .run(mainChat);
+  const replacement = service.store.context(sharedId, "lead").threadId;
+  service.store.rebuild(sharedId);
+  pass(
+    "A channel does not take back a thread that became an agent's main chat",
+    replacement !== mainChat && service.store.contextThreads(sharedId).join() === replacement,
+  );
+  await runCauseEffect(service.deleteChannel(sharedId));
+  pass(
+    "Deleting that channel keeps the main chat",
+    database.connection.prepare("SELECT 1 FROM projection_threads WHERE thread_id = ?").get(mainChat) !== undefined,
+  );
   report.passed = true;
 } catch (error) {
   report.failure = error instanceof Error ? (error.stack ?? error.message) : String(error);

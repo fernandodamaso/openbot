@@ -296,6 +296,7 @@ export type ChannelCommand =
       recipientAgentId: string | null;
       replyToMessageId: string | null;
       attachmentDraftIds: string[];
+      voiceRecordingDraftId?: string;
     }
   | {
       type: "request";
@@ -763,6 +764,12 @@ export function parseChannelRead(value: unknown): ChannelReadInput {
   return { channelId: value.channelId, beforeSequence: value.beforeSequence };
 }
 
+export function withoutChannelVoiceRecording(command: ChannelCommand): ChannelCommand {
+  if (command.type !== "send") return command;
+  const { voiceRecordingDraftId: _, ...released } = command;
+  return released;
+}
+
 export function parseChannelCommand(value: unknown): ChannelCommand {
   if (!isDynamicRecord(value) || !isIdentifier(value.operationId) || !isIdentifier(value.channelId))
     throw new Error("Provide a valid channel command.");
@@ -803,7 +810,9 @@ export function parseChannelCommand(value: unknown): ChannelCommand {
     (value.recipientAgentId === null || isIdentifier(value.recipientAgentId)) &&
     (value.replyToMessageId === null || isIdentifier(value.replyToMessageId)) &&
     isIdList(value.attachmentDraftIds, INPUT_LIMITS.agents) &&
-    (value.text.trim().length > 0 || value.attachmentDraftIds.length > 0)
+    (value.text.trim().length > 0 || value.attachmentDraftIds.length > 0) &&
+    (value.voiceRecordingDraftId === undefined ||
+      (isIdentifier(value.voiceRecordingDraftId) && !value.attachmentDraftIds.includes(value.voiceRecordingDraftId)))
   ) {
     return {
       ...common,
@@ -812,6 +821,7 @@ export function parseChannelCommand(value: unknown): ChannelCommand {
       recipientAgentId: value.recipientAgentId,
       replyToMessageId: value.replyToMessageId,
       attachmentDraftIds: value.attachmentDraftIds,
+      ...(value.voiceRecordingDraftId === undefined ? {} : { voiceRecordingDraftId: value.voiceRecordingDraftId }),
     };
   }
   if (

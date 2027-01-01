@@ -23,7 +23,7 @@ const approval: AgentApproval = {
 const meta = {
   title: "Conversation/ApprovalCard",
   component: ApprovalCard,
-  args: { approval, onApprove: fn(async () => false), onReject: fn(async () => false) },
+  args: { approval, agentName: "Chief", onApprove: fn(async () => false), onReject: fn(async () => false) },
   decorators: [
     (Story) => (
       <main class="foundation-story">

@@ -9,6 +9,10 @@ export const messages = {
   "status.computerUse.driverStopped": "Computer Use 驅動程式已停止。",
   "status.computerUse.unsupported": "Computer Use 適用於 macOS、Windows 和 Linux。",
   "status.computerUse.driverMissing": "此 OpenBot 建置不含 Computer Use 驅動程式。",
+  "status.computerUse.restartServer":
+    "雖然兩項權限都已開啟，macOS 仍在阻止點選和輸入。請在這台 Mac 的 OpenBot 中右鍵點選此伺服器，然後選擇「重新啟動伺服器」。如果再次出現，請從「輔助功能」（在 macOS 27 中為「系統與App保護覆蓋」）中移除 OpenBot，重新新增，然後重新啟動伺服器。",
+  "status.computerUse.restartApp":
+    "雖然兩項權限都已開啟，macOS 仍在阻止點選和輸入。請在這台 Mac 的 OpenBot 中開啟「設定」>「Computer Use」，然後選擇「重新啟動 OpenBot」。如果再次出現，請從「輔助功能」（在 macOS 27 中為「系統與App保護覆蓋」）中移除 OpenBot，重新新增，然後重新啟動 OpenBot。",
   "status.computerUse.inputRefused":
     "在此桌面上，OpenBot 無法在其他應用中輸入或點選。對於網站上的任務，請讓智慧體使用 OpenBot 瀏覽器。",
   "status.computerUse.progressActing": "正在這台電腦上使用應用…",

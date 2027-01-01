@@ -85,16 +85,12 @@ export function SettingsNotificationsTab(props: SettingsNotificationsTabProps) {
           description={props.rules.hasRulesServers() ? i18n.t("settings.notificationRules.olderServers") : undefined}
         >
           <NotificationMatrix
-            data-settings-row={props.rules.hasRulesServers() ? undefined : "settings.notifications.whatYouHear"}
+            data-settings-row={props.rules.hasRulesServers() ? undefined : "settings.notificationRules.notifyAbout"}
             servers={props.levels.matrixServers()}
             device="computer"
             onSetServerLevel={props.onSetServerLevel}
             onSetAgentLevel={props.levels.setAgentLevel}
-            onMute={(serverId, durationMs) =>
-              durationMs === null
-                ? props.onSetServerMuted(serverId, true)
-                : props.onSetServerMuted(serverId, true, durationMs)
-            }
+            onMute={(serverId, durationMs) => props.onSetServerMuted(serverId, true, durationMs)}
             onUnmute={(serverId) => props.onSetServerMuted(serverId, false)}
             onRetry={props.levels.retry}
             focusRequest={matrixFocus()}
@@ -103,15 +99,26 @@ export function SettingsNotificationsTab(props: SettingsNotificationsTabProps) {
         </SettingsSection>
       </Show>
 
-      <SettingsSection title={i18n.t("settings.notifications.thisComputer")}>
+      <SettingsSection title={i18n.t("settings.notifications.soundAndPreview")}>
         <ItemGroup class="settings-modal-card">
-          <SwitchField
-            data-settings-row="settings.desktopNotifications.title"
-            checked={props.value.desktopNotifications}
-            onChange={(checked) => props.onUpdateSetting("desktopNotifications", checked)}
-            label={i18n.t("settings.desktopNotifications.title")}
-            description={i18n.t("settings.desktopNotifications.description")}
-          />
+          <Show when={!props.value.desktopNotifications}>
+            <Item data-settings-row="settings.desktopNotifications.title" class="settings-modal-row">
+              <ItemContent>
+                <ItemTitle>{i18n.t("settings.desktopNotifications.title")}</ItemTitle>
+                <ItemDescription>{i18n.t("settings.desktopNotifications.off")}</ItemDescription>
+              </ItemContent>
+              <ItemActions>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => props.onUpdateSetting("desktopNotifications", true)}
+                >
+                  {i18n.t("settings.desktopNotifications.turnOn")}
+                </Button>
+              </ItemActions>
+            </Item>
+          </Show>
           <SwitchField
             data-settings-row="settings.notificationPreview.title"
             checked={props.value.notificationPreview}

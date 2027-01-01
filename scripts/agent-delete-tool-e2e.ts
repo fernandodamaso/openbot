@@ -70,6 +70,9 @@ const { LibraryFoldersStore } = await import("../src/backend/library-folders-sto
 const { callMcpServerTool } = await import("../src/backend/mcp-probe");
 const { NO_MCP_TOOL_RUNTIMES } = await import("../src/backend/mcp-provider-shapes");
 const { OpenBotMcpServer } = await import("../src/main/openbot-mcp-server");
+const { AgentApiKeys } = await import("../src/backend/agent-api-keys");
+const { VaultService } = await import("../src/main/vault-service");
+const { VaultStore } = await import("../src/main/vault-store");
 
 const CALL_MARK = "DELETE-CALL";
 const HOLD_MARK = "HOLD-RELEASE";
@@ -109,7 +112,17 @@ const store = new AgentStore(userData, home, database);
 const mailbox = new MailboxStore(userData, store.sharedRoot, store.database);
 const sidebar = new SidebarLayoutStore(join(userData, "sidebar-layout.json"));
 const library = new LibraryFoldersStore(join(userData, "library-folders.json"));
+const vault = new VaultService({
+  store: new VaultStore(join(userData, "vault.json"), {
+    encrypt: (value) => Buffer.from(value, "utf8").reverse(),
+    decrypt: (value) => Buffer.from(value).reverse().toString("utf8"),
+  }),
+  canPersist: () => true,
+});
+await Effect.runPromise(vault.load());
+const apiKeys = new AgentApiKeys(join(userData, "agent-api-keys"), vault.items);
 const agents = new AgentService({
+  agentApiKeys: apiKeys,
   store,
   mailbox,
   browser: idleAgentBrowser,
@@ -632,6 +645,19 @@ try {
   const foreign = await profile("Foreign Folder");
   foreignFolder = readOnlyFolder(foreign.id, "foreign");
   const ownedFolders = ["before", "later"].map((name) => readOnlyFolder(foreign.id, name));
+  const foreignKey = join(userData, "agent-api-keys", ".vault", foreign.id, "SERVICE_TOKEN");
+  await Effect.runPromise(
+    vault.save({
+      kind: "apiKey",
+      id: null,
+      name: "SERVICE_TOKEN",
+      notes: "",
+      key: "e2e-delete-key-51c7",
+      agents: [foreign.id],
+    }),
+  );
+  await Effect.runPromise(apiKeys.syncVault(store.agentIds()));
+  assert.ok(existsSync(foreignKey));
   const foreignResult = await deleteFromChat("delete an agent with a folder of another user", foreign.id);
   pass(
     "A folder of another user keeps the agent, and the result says that some files may be gone",
@@ -642,12 +668,19 @@ try {
       ownedFolders.every((folder) => !existsSync(folder) || (statSync(folder).mode & 0o700) === 0o700),
     foreignResult.text,
   );
+  pass(
+    "An agent that stays after a failed delete keeps the key file that the user chose for it",
+    existsSync(foreignKey),
+  );
   chmodSync(foreignFolder, 0o700);
   foreignFolder = null;
   const freedResult = await deleteFromChat("delete the agent again", foreign.id);
   pass(
     "The agent goes away after the folder of the other user is free",
-    freedResult.row?.ok === true && !exists(foreign.id) && !existsSync(agentFolder(foreign.id)),
+    freedResult.row?.ok === true &&
+      !exists(foreign.id) &&
+      !existsSync(agentFolder(foreign.id)) &&
+      !existsSync(dirname(foreignKey)),
     freedResult.text,
   );
 

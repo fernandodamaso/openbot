@@ -309,7 +309,11 @@ export function delivery(state: FollowUpState, now: number, checks: DeliveryChec
       item.source === "chat" &&
       state.pending.some(
         (input) =>
-          !input.mail && input.agentId === item.agentId && input.at >= item.sourceAt && checks.canChange(entry, input),
+          !input.mail &&
+          input.agentId === item.agentId &&
+          input.channelId === item.channel?.id &&
+          input.at >= item.sourceAt &&
+          checks.canChange(entry, input),
       )
     )
       continue;
@@ -330,7 +334,7 @@ export function delivery(state: FollowUpState, now: number, checks: DeliveryChec
       timing ??= alertTiming(state, checks.lastContact(), now);
       earliest = Math.max(earliest, timing(end));
     }
-    if (item.source === "chat" && checks.chatting(item.agentId)) {
+    if (item.source === "chat" && !item.channel && checks.chatting(item.agentId)) {
       const hold = workHoldEnd(entry, state, at, end);
       const until = checks.namedInWork(item) ? Math.max(hold, lastChance(end, state) - 10 * MINUTE) : hold;
       earliest = Math.max(earliest, Math.min(now + MINUTE, until));

@@ -10,6 +10,8 @@
     "./mobile-icon-shapes": "./src/mobile-icon-shapes.ts",
     "./bloub-avatar": "./src/bloub-avatar.ts",
     "./bloub-avatar-motion": "./src/bloub-avatar-motion.ts",
+    "./glow-picture": "./src/glow-picture.ts",
+    "./svg-markup": "./src/svg-markup.ts",
     "./chat-colors": "./src/chat-colors.ts",
     "./email-html": "./src/email-html.ts",
     "./email-designs": "./src/email-designs.ts",

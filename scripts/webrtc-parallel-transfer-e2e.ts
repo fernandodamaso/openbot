@@ -405,15 +405,37 @@ async function testPermanentDroppedChunkRecovery(dir: string) {
   }
 }
 
+async function testMixedLanesDoNotFreeze() {
+  const child = Bun.spawn([process.execPath, join(import.meta.dir, "webrtc-mixed-lanes-child.ts")], {
+    stdout: "pipe",
+    stderr: "inherit",
+    timeout: 20_000,
+    killSignal: "SIGKILL",
+  });
+  const [output, exitCode] = await Promise.all([new Response(child.stdout).text(), child.exited]);
+  assert.equal(exitCode, 0, "The sender did not finish on lanes with different delays.");
+  assert.deepEqual(JSON.parse(output), {
+    lanesForOldHost: 1,
+    lanesForNewHost: 4,
+    mixed: { announcesMixedLanes: true, openLanes: 4, accepted: 256, expected: 256 },
+  });
+}
+
 const dir = await mkdtemp(join(tmpdir(), "openbot-webrtc-parallel-e2e-"));
 try {
   await testOutOfOrderAndOverlap();
   await testObservableSenderWindowAndChangedFile(dir);
   await testPermanentDroppedChunkRecovery(dir);
+  await testMixedLanesDoNotFreeze();
   process.stdout.write(
     `${JSON.stringify({
       status: "passed",
-      checks: ["outOfOrderAndOverlap", "observableSenderWindowAndChangedFile", "permanentDroppedChunkRecovery"],
+      checks: [
+        "outOfOrderAndOverlap",
+        "observableSenderWindowAndChangedFile",
+        "permanentDroppedChunkRecovery",
+        "mixedLanesDoNotFreeze",
+      ],
     })}\n`,
   );
 } finally {

@@ -259,7 +259,7 @@ export const messages = {
   "vault.near.disconnectTitle": "Cryptowallet ontkoppelen?",
   "vault.near.disconnectDescription":
     "Agents kunnen niet meer uit deze wallet betalen, en OpenBot vergeet hem. Het geld blijft in de wallet op NEAR Intents.",
-  "vault.near.payment": "{amount} {symbol}",
+  "vault.near.payment": "{amount} {symbol} betalen",
   "vault.near.overLimit": "Boven de daglimiet",
   "vault.near.approve": "Goedkeuren",
   "vault.near.reject": "Afwijzen",

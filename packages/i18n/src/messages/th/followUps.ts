@@ -32,6 +32,8 @@ export const messages = {
   "followUps.goalDetail": "“อยากได้รายการสิ่งที่ต้องทำก่อนเปิดตัวไหม”",
   "followUps.ideaDetail": "เก็บคำแนะนำไว้ดูภายหลังโดยไม่ส่งการแจ้งเตือน",
   "followUps.agentChats": "แชทกับเอเจนต์",
+  "followUps.channels": "ช่อง",
+  "followUps.channelsDetail": "ใช้เฉพาะข้อความของคุณในช่องที่เลือกไว้ หากยกเลิกการเลือกช่องใด OpenBot จะไม่ใช้ช่องนั้น",
   "followUps.checkNow": "ตรวจตอนนี้",
   "followUps.sourceNotice":
     "ผู้ให้บริการโมเดลจะเห็นข้อความบางส่วนและสิ่งที่คุณให้ความสำคัญ การตรวจอาจใช้โควตาในแผนหรือเครดิตของคุณ OpenBot จะไม่ส่งฉบับร่าง",

@@ -5,10 +5,12 @@ import { join, resolve } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { gzipSync } from "node:zlib";
 import { sourceText } from "@openbot/i18n/source";
+import { registerSecretValue } from "@openbot/logging";
 import { refusedSessionFailure } from "../src/backend/agent/thread-items";
 import type { AgentClient } from "../src/backend/agent-client";
 import type { AgentCliInfo } from "../src/backend/cli";
 import { runCauseEffect } from "../src/backend/effect-boundary";
+import { chatFailureReason } from "../src/backend/messaging/messaging-types";
 import type { CustomProviderConfig } from "../src/backend/opencode-config";
 import { OPENCODE_GO_KEY_PLUGIN } from "../src/backend/opencode-go-key-plugin";
 import { OPENCODE_MEDIA_PROVIDER_PLUGIN } from "../src/backend/opencode-media-provider-plugin";
@@ -37,7 +39,13 @@ interface Report {
   noStoredKey?: { configKey: string | null; key: string | null };
   endpoint?: { baseURL: string | null; zenKey: string | null };
   authRequired?: { error: string };
-  refusedV2?: { saved: string; notSaved: string; refused401: string | null; refused403: string | null };
+  refusedV2?: {
+    saved: string;
+    notSaved: string;
+    refused401: string | null;
+    refused403: string | null;
+    savedGoKey: Record<string, string | null>;
+  };
   goRefusals?: Record<string, string | null>;
   providerRefused?: { error: string; keyRefused: string };
   configKey?: Record<"unsetReference" | "refused" | "word" | "reason" | "bareToken", string | null>;
@@ -374,6 +382,42 @@ try {
     sourceText("error.provider.opencodeGoRequestRefused"),
     "A 403 with a saved key does not ask for a new key.",
   );
+  const noPlan =
+    "This workspace doesn't have OpenCode Go. Subscribe at https://opencode.ai/console/wrk_01K6XNQ4J5F1T0Z8W3B7C2D9EM/go, or use an API key from a workspace that has Go";
+  const withReason = (detail: string) => sourceText("error.provider.opencodeGoRefusalReason", { detail });
+  const goKey = `sk-${"a1B2".repeat(12)}`;
+  const registeredGoKey = "plain-go-key-41c7";
+  registerSecretValue(registeredGoKey);
+  const savedGoKey = {
+    noPlan: await refusal(sixth, 403, noPlan),
+    knownKey: await refusal(sixth, 403, `The key ${goKey} has no active plan.`),
+    savedKey: await refusal(sixth, 403, `The key ${registeredGoKey} has no active plan.`),
+    oneWord: await refusal(sixth, 403, "Forbidden"),
+    webPage: await refusal(sixth, 403, "<html>Blocked by the firewall</html>"),
+  };
+  assert.deepEqual(
+    savedGoKey,
+    {
+      noPlan: withReason(noPlan),
+      knownKey: withReason("The key [redacted] has no active plan."),
+      savedKey: withReason("The key [redacted] has no active plan."),
+      oneWord: sourceText("error.provider.opencodeGoRequestRefused"),
+      webPage: sourceText("error.provider.opencodeGoRequestRefused"),
+    },
+    "A 403 with a saved key shows the reason of OpenCode Go and no key (#46954).",
+  );
+  for (const shown of Object.values(savedGoKey))
+    assert.equal(
+      chatFailureReason(shown),
+      sourceText("error.provider.opencodeGoRequestRefused"),
+      "A chat app gets the fixed text, not the reason.",
+    );
+  for (const reason of ["Invalid API key.", "This API key has expired.", "Missing API key.", "Invalid credential"])
+    assert.equal(
+      chatFailureReason(withReason(reason)),
+      null,
+      "A chat app does not say that a new key cannot help when OpenCode Go refused the key.",
+    );
   await runCauseEffect(sixth.stop());
   storedKey = null;
   process.env.FAKE_AUTH_KEY = "expired-v2";
@@ -397,11 +441,7 @@ try {
     sourceText("error.provider.opencodeAuthRequired", { provider: "opencode-go" }),
     "With no saved key, the error stays the missing sign-in.",
   );
-  report.refusedV2 = { saved, notSaved, refused401, refused403 };
-  const noPlan =
-    "This workspace doesn't have OpenCode Go. Subscribe at https://opencode.ai/console/wrk_01K6XNQ4J5F1T0Z8W3B7C2D9EM/go, or use an API key from a workspace that has Go";
-  const withReason = (detail: string) => sourceText("error.provider.opencodeGoRefusalReason", { detail });
-  const goKey = `sk-${"a1B2".repeat(12)}`;
+  report.refusedV2 = { saved, notSaved, refused401, refused403, savedGoKey };
   const ownStoredGoKey = {
     noPlan: await refusal(seventh, 403, noPlan),
     invalidKey: await refusal(seventh, 401, "Invalid API key."),

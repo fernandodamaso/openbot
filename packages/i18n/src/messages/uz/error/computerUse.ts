@@ -22,6 +22,8 @@ export const messages = {
   "error.computerUse.promptInTheWay":
     "Ushbu joyni macOS xabari toʻsib turibdi. Unga javob bering, soʻng mendan qayta soʻrang.",
   "error.computerUse.backgroundDrag": "Kursorning joyini oʻzgartirmasdan bu oynada sudrab boʻlmaydi. Men toʻxtadim.",
+  "error.computerUse.protectedApp":
+    "Men OpenBot, parol menejerlari, terminallar yoki tizim sozlamalari va vositalarini boshqara olmayman. Bu bosqichni oʻzingiz bajaring.",
   "error.computerUse.limit": "Men ushbu vazifani pauza qildim. Davom etishimni soʻrang.",
   "error.computerUse.noDriver": "Ushbu kompyuterda Kompyuter boshqaruvi drayveri yoʻq.",
   "error.computerUse.socketPathTooLong":

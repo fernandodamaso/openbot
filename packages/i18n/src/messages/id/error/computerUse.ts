@@ -21,6 +21,8 @@ export const messages = {
   "error.computerUse.promptInTheWay": "Pesan macOS menutupi tempat itu. Jawab pesan itu, lalu minta saya lagi.",
   "error.computerUse.backgroundDrag":
     "Saya tidak dapat menyeret di jendela ini tanpa menggerakkan penunjuk Anda. Saya berhenti.",
+  "error.computerUse.protectedApp":
+    "Saya tidak dapat mengontrol OpenBot, pengelola kata sandi, terminal, atau pengaturan dan alat sistem. Lakukan langkah ini sendiri.",
   "error.computerUse.limit": "Saya menjeda tugas ini. Minta saya untuk melanjutkan.",
   "error.computerUse.noDriver": "Komputer ini tidak memiliki driver Kendali Komputer.",
   "error.computerUse.socketPathTooLong":

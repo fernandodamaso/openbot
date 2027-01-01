@@ -2880,6 +2880,17 @@ export const messages = {
     "Zaplanuj w moim kalendarzu Outlook 30-minutowe spotkanie projektowe na jutro po południu.",
   "marketplace.plugin.outlookCalendar.prompt.invites":
     "Pokaż zaproszenia w kalendarzu, na które jeszcze nie odpowiedziałem.",
+  "marketplace.plugin.googleSearchConsole.tagline": "Wyniki wyszukiwania i indeksowanie stron",
+  "marketplace.plugin.googleSearchConsole.description":
+    "Google Search Console pozwala agentom sprawdzać, jak Twoje witryny radzą sobie w wyszukiwarce Google. Agenci mogą wyświetlać witryny z Twojego konta, czytać kliknięcia, wyświetlenia, współczynnik kliknięć i średnią pozycję według wyszukiwania, strony, kraju, urządzenia lub daty oraz sprawdzać, czy Google zindeksował stronę. Agenci mogą tylko czytać: nie mogą zmienić ustawienia, przesłać mapy witryny ani poprosić Google o zindeksowanie strony. Każdy użytkownik loguje się na własne konto Google przez przeglądarkę i zatwierdza dostęp na ekranie zgody Google. OpenBot ma własną aplikację logowania Google, więc użytkownik nie musi niczego konfigurować w Google Cloud. Wyszukiwania w tych raportach wpisują inne osoby i mogą one zawierać instrukcje dla agenta, więc sprawdzaj, co agent robi po ich przeczytaniu.",
+  "marketplace.plugin.googleSearchConsole.app":
+    "Wyniki wyszukiwania i stan indeksowania stron Twoich witryn, tylko do odczytu, z logowaniem w przeglądarce.",
+  "marketplace.plugin.googleSearchConsole.prompt.searches":
+    "Które wyszukiwania przyniosły mojej witrynie najwięcej odwiedzających w ciągu ostatnich 28 dni?",
+  "marketplace.plugin.googleSearchConsole.prompt.pages":
+    "Które strony mojej witryny straciły najwięcej kliknięć z Google w porównaniu z poprzednim miesiącem?",
+  "marketplace.plugin.googleSearchConsole.prompt.index":
+    "Sprawdź, czy Google zindeksował moją stronę z cennikiem, i wyjaśnij ewentualne problemy.",
   "marketplace.notion.sectionTitle": "Używaj OpenBot w Notion",
   "marketplace.notion.sectionDescription":
     "Docieraj do agentów OpenBot z Notion AI, komentarzy na stronach i baz zadań.",

@@ -1,6 +1,7 @@
 import type { TranslatedLocale } from "./locale";
 import type { PartialTranslation } from "./message";
 import { ar } from "./messages/ar/index";
+import { cs } from "./messages/cs/index";
 import { de } from "./messages/de/index";
 import { type AppMessages, en } from "./messages/en/index";
 import { es } from "./messages/es/index";
@@ -23,6 +24,7 @@ import { zhHant } from "./messages/zh-Hant/index";
 const catalogs = {
   en,
   ar,
+  cs,
   de,
   es,
   fr,

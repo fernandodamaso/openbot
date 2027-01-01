@@ -158,6 +158,7 @@ export const messages = {
   "agentSettings.groups.brain": "العقل",
   "agentSettings.groups.knows": "المعرفة",
   "agentSettings.groups.does": "القدرات",
+  "agentSettings.groups.browser": "المتصفح",
   "agentSettings.groups.rules": "القواعد",
   "agentSettings.saveFailed": "تعذّر حفظ إعدادات الوكيل.",
   "agentSettings.voice.title": "الصوت",
@@ -202,6 +203,7 @@ export const messages = {
   "agentSettings.avatar.style": "نمط الصورة الرمزية",
   "agentSettings.avatar.stylePlush": "قطيفة",
   "agentSettings.avatar.styleFlat": "مسطّح",
+  "agentSettings.avatar.styleGlow": "متوهّج",
   "agentSettings.avatar.shapes": "أشكال الصورة الرمزية",
   "agentSettings.avatar.shapeOption": "الشكل {number}",
   "agentSettings.avatar.eyes": "العينان",
@@ -392,6 +394,17 @@ export const messages = {
   "agentSettings.memorySource.urlInvalid": "أدخل عنوان خادم يبدأ بـ http:// أو https://.",
   "agentSettings.memorySource.bankInvalid": "أدخل اسمًا أقصر لبنك الذاكرة.",
   "agentSettings.memorySource.readFailed": "تعذّرت قراءة إعداد الذاكرة.",
+  "agentSettings.browserComputer.label": "التصفح عبر حاسوبي",
+  "agentSettings.browserComputer.memberLabel": "التصفح عبر حاسوب أحد الأعضاء",
+  "agentSettings.browserComputer.off":
+    "يتصفح الوكلاء من الخادم. شغّل هذا الخيار ليتصفح كل الوكلاء على هذا الخادم عبر اتصال الإنترنت لهذا الحاسوب ما دام OpenBot مفتوحًا.",
+  "agentSettings.browserComputer.online": "{computer} متصل. يتصفح كل الوكلاء على هذا الخادم عبره.",
+  "agentSettings.browserComputer.offline": "{computer} غير متصل. يتصفح الوكلاء من الخادم حتى يتصل مرة أخرى.",
+  "agentSettings.browserComputer.desktopOnly":
+    "يتصفح الوكلاء من الخادم. لاستخدام حاسوبك بدلًا من ذلك، شغّل هذا الخيار في تطبيق OpenBot لسطح المكتب.",
+  "agentSettings.browserComputer.ownProxy":
+    "لملف تعريف المتصفح هذا وكيل بروكسي خاص به، {proxy}. وهو لا يستخدم الحاسوب.",
+  "agentSettings.browserComputer.failed": "تعذّر تغيير اتصال المتصفح.",
   "agentSettings.browserProfile.label": "ملف تعريف المتصفح",
   "agentSettings.browserProfile.shared": "مشترك",
   "agentSettings.browserProfile.agent": "هذا الوكيل فقط",

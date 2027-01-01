@@ -515,6 +515,15 @@ export const messages = {
   "mobile.agent.taskLimit.default": "Par défaut ({count})",
   "mobile.agent.taskLimit.oneTurn":
     "{provider} exécute un seul tour à la fois. Les fils de cet agent s’attendent les uns les autres.",
+  "mobile.agent.browserComputer.label": "Naviguer via mon ordinateur",
+  "mobile.agent.browserComputer.memberLabel": "Naviguer via l’ordinateur d’un membre",
+  "mobile.agent.browserComputer.online":
+    "{computer} est en ligne. Tous les agents de ce serveur naviguent via cet ordinateur.",
+  "mobile.agent.browserComputer.offline":
+    "{computer} est hors ligne. Les agents naviguent depuis le serveur jusqu’à son retour en ligne.",
+  "mobile.agent.browserComputer.desktopOnly":
+    "Les agents naviguent depuis le serveur. Pour utiliser votre ordinateur, activez cette option dans l’application de bureau OpenBot.",
+  "mobile.agent.browserComputer.failed": "Impossible de modifier la connexion du navigateur.",
   "mobile.agent.browserProfile.label": "Profil de navigateur",
   "mobile.agent.browserProfile.shared": "Partagé",
   "mobile.agent.browserProfile.own": "Cet agent seulement",
@@ -916,6 +925,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude répond plus vite, mais chaque token coûte plus cher. Avec un abonnement Claude, le mode rapide utilise toujours des crédits d’utilisation, même s’il reste de l’utilisation dans votre forfait.",
   "mobile.agent.fastMode.confirm": "Activer",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "Utilise OpenAI Daybreak sur les modèles pris en charge pour ce compte. Le changement s’applique au tour suivant.",
+  "mobile.agent.daybreak.standard": "Standard",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "Compacter le contexte",
   "mobile.agent.compact.compacting": "Démarrage de la compaction…",
   "mobile.agent.compact.footer": "Le fournisseur raccourcit le contexte de ce chat. Les messages restent.",

@@ -5,6 +5,8 @@ export const messages = {
   "composer.queueEdit.body":
     "Anda sedang mengedit pesan dalam antrean. Simpan atau batalkan pengeditan agar pesan dapat diproses.",
   "composer.queueEdit.cancel": "Batalkan edit",
+  "composer.queueEdit.discardBody":
+    "Anda sedang mengedit pesan lain dalam antrean. Perubahan yang belum disimpan pada pesan itu akan hilang.",
   "composer.feedbackFix.body":
     "Mengoreksi laporan #{number}. Kirim permintaan atau batalkan agar laporan tetap seperti semula.",
   "composer.feedbackFix.cancel": "Batal",
@@ -185,6 +187,7 @@ export const messages = {
   "composer.voice.prepareFailed": "Gagal menyiapkan model suara. Coba lagi.",
   "composer.voice.noSpeechRecorded": "Tidak ada ucapan yang direkam.",
   "composer.voice.noSpeechDetected": "Tidak ada ucapan yang terdeteksi.",
+  "composer.voice.notUnderstood": "Maaf, saya tidak menangkapnya. Tolong ulangi.",
   "composer.voice.otherLanguageOffer":
     "Dikte memasang bahasa Inggris dan bahasa pilihan Anda secara default. Jika Anda berbicara dalam bahasa lain, pilih bahasa itu untuk memasang paketnya ({size}).",
   "composer.voice.transcriptTooShort": "Hanya sebagian kecil rekaman ini yang ditranskripsikan.",
@@ -204,6 +207,7 @@ export const messages = {
   "composer.error.changeModel": "Gagal mengganti model. Coba lagi.",
   "composer.error.changeEffort": "Gagal mengubah tingkat upaya. Coba lagi.",
   "composer.error.changeFastMode": "Gagal mengubah mode cepat. Coba lagi.",
+  "composer.error.changeDaybreak": "Gagal mengubah Daybreak. Coba lagi.",
   "composer.fastMode.confirmTitle": "Aktifkan mode cepat?",
   "composer.fastMode.confirmDescription":
     "Claude menjawab lebih cepat, tetapi biaya tiap token lebih tinggi. Dengan langganan Claude, mode cepat selalu memakai kredit penggunaan meski kuota paket Anda masih tersedia.",
@@ -248,6 +252,15 @@ export const messages = {
   "composer.picker.section.tabs": "Tab browser",
   "composer.picker.section.threads": "Utas",
   "composer.picker.section.messages": "Dalam pesan",
+  "composer.runner.label": "Berjalan di",
+  "composer.runner.menu": "Komputer untuk chat ini",
+  "composer.runner.copying": "Menyalin file {done}/{total}",
+  "composer.runner.offline": "Offline",
+  "composer.runner.update": "Perlu diperbarui",
+  "composer.runner.off": "Bukan runner",
+  "composer.runner.noProvider": "Tidak ada penyedia AI",
+  "composer.runner.removed": "Komputer dihapus",
+  "composer.runner.changeFailed": "Tidak dapat mengganti komputer.",
   "composer.token.tab": "Tab browser {name}",
   "composer.token.thread": "Utas {name}",
   "composer.token.unavailableTab": "Tab browser {name} sudah ditutup",

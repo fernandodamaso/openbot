@@ -138,6 +138,8 @@ export const messages = defineMessages("error.team", {
     "This server does not support Codex live voice. Update OpenBot on the computer that runs it.",
   "error.team.geminiLiveVoiceUnsupported":
     "This server does not support Gemini live voice. Update OpenBot on the computer that runs it.",
+  "error.team.layeredVoiceUnsupported":
+    "This server does not support fast voice. Update OpenBot on the computer that runs it.",
   "error.team.voiceTranscriptionUnsupported":
     "This server does not support dictation. Update OpenBot on the computer that runs it.",
   "error.team.clientBrowserUnsupported":

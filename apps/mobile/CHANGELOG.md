@@ -7,7 +7,109 @@ the [root changelog](../../CHANGELOG.md).
 
 ## [Unreleased]
 
-## [1.4.20] - 2026-12-30 (Android)
+## [1.4.20.1] - 2026-12-31
+
+### Added
+
+- An agent can propose changes to a workflow in a report or a routine. A card in the chat lists the exact changes, and one tap on Approve saves only those. Before, you had to send a new message first. The server must have version 0.98.1 or later.
+- The Marketplace now shows your connected apps first, as on a home screen. Tap an app to open its settings. Apps that need you, such as an app that lost its sign-in or a WhatsApp request, come first.
+- **Your apps** is a new page with all your connected apps and its own search. Hold an app to move it to the front. Most apps can also be turned on or off there.
+- X is now an app in the Marketplace, as on the desktop. Before, only its agent was in the list of agents.
+- The Marketplace search now also finds settings of your apps, such as "Add group" for WhatsApp.
+- Channels now have threads on the phone, as on the computer. Tap the name of a channel to start a new thread, open
+  another one or see all of them. The first message starts the thread and gives it its name.
+  The server must have version 0.96.1 or later.
+- In the list of all threads of a channel, you can rename, archive, restore or delete a thread. A question or an
+  approval in a thread shows on the thread, and a tap on its notification opens that thread.
+- Pause all notifications, or one server, agent or channel, for 1 hour or until tomorrow. The pause applies on all your
+  devices. The server must have a version newer than 0.98.1.
+- You can select a new speech model for your server, **Cohere Transcribe 2 Nano**. It is fast and it knows 14 languages.
+  The server must have a version newer than 0.98.1.
+- Connect Google Search Console in the Marketplace. Agents can read the search performance of your
+  sites and check whether Google indexed a page. The server must have a version newer than 0.98.1.
+- Server settings > Browser profiles and the browser profile page of an agent now show if the agents of the server browse through a member's computer, and if
+  that computer is online. You can turn this off there. Turn it on in the desktop app.
+  The server must have a version newer than 0.98.1.
+
+### Changed
+
+- The text for a WhatsApp group that is set to "Every message" now says which messages get no answer, and that a mention
+  always gets one.
+- Plan limits now names each limit in full, for example "5-hour limit" and "Weekly limit". Before, some languages showed
+  only a length of time, such as "5 godz." in Polish, which looked like the time left until the reset.
+- A reply to an email now starts with the same people in Cc, and in Bcc when you used Bcc earlier in
+  the conversation, so nobody is left out. To answer only the sender, tap "Reply only to" and their
+  name. Tap "Reply all" to add everyone again. If you were possibly a hidden (Bcc) recipient, Cc
+  starts empty so that your answer does not show it.
+- The WhatsApp page is much shorter. It lists your numbers, and each number has its own page with its requests, the people
+  who can write, and its reply settings. A badge shows how many people wait for your approval.
+- You approve or deny a WhatsApp request directly in the list, next to its code.
+- Tap a WhatsApp contact or group to select what it can do from a list that explains each choice. A read only group can now
+  change to every message in one step.
+- **Personal number** is now **Other people**: select if unknown people get no reply or a code.
+- The WhatsApp status messages have their own page, and the app asks before it discards your changes.
+- A WhatsApp number with many contacts and groups now has a search.
+- The Marketplace sorts apps into clearer folders, such as Messages, Mail & calendar, Notes & files, and Money. Agents and skills have a folder too.
+- Slack, Discord, Telegram, WhatsApp, GitHub and the password managers now show their brand colors.
+- **Add custom** is now the plus button at the top of the Marketplace.
+- The number of unread messages on a channel now also counts its threads, and "Mark all as read" reads them too. When
+  only threads have unread messages, the channel in the chat list says so, and a tap opens the newest of them.
+- A question or an approval from a channel now shows under that channel in "Needs you", with the agent and the thread that
+  ask, and a tap opens that thread. Before, it showed under the agent.
+- Notification settings are simpler and match the desktop app. Choose once what OpenBot tells you about, and add an
+  exception only for a server, agent or channel that must be different.
+- The settings for the phone and watch are now one choice: always, after some time away from the computer, or never.
+- Mark Whisper large-v3 turbo and Groq Whisper with lower grades for languages where they make many errors, including Hindi, Bengali, and Tamil, and align TinyASR grades with desktop.
+
+### Removed
+
+- The Marketplace on the phone no longer shows a promoted agent, the popular lists and the filter button.
+
+### Fixed
+
+- The queue now says when your message waits because the agent reads a report.
+- Compact context now tells you at once when the agent is working: stop the agent or wait until it
+  finishes. When the context cannot be compacted, the message no longer shows a technical code.
+- When a model refuses a chat because a tool call in its saved history is not complete (seen with GitHub Copilot:
+  "Missing namespace for function_call"), the agent now continues your message or routine one time in a new session,
+  with the steps that it already did. Before, the routine run failed, and each later message in the chat failed with the
+  same technical error. The server must have version 0.98.1 or later.
+- When Google Meet records or transcribes a call, an agent cannot join it. The call card asked you to admit the
+  agent for 3 minutes, also after the host did that. The card now gives the reason a few seconds after the host
+  admits the agent, and tells you to ask the host to stop the recording or transcription.
+  The server must have version 0.98.1 or later.
+- On Android, you can now remove any WhatsApp group from the list of who can write to your agents. Before, **Remove** was missing for a group that is not read only.
+- A long Dashboard page, agent, skill or browser tab name in a chat message now stays on one line, so it no longer covers the text above it.
+- On a Dashboard page, buttons on a line of their own now have the full button size, so they are easy to read and tap.
+  Buttons inside a sentence or a table have more space around their text.
+- On tablets and open foldable phones, a small bar now always shows between the chat list and the chat.
+  Drag it to the right to show the names of your agents, or to the left to show only their pictures.
+- When you link WhatsApp or add a WhatsApp contact and the app does not accept the phone number, a red message at the
+  field now says what to type. Before, only the grey text below the field changed, so the button seemed to do nothing.
+- In a stacked bar chart, all bars now have the same round end. Before, a bar looked square when its
+  last part was very small.
+- The "From" row of a short email reply no longer goes under the title of the page.
+- Save or Update on a skill card now always tells the agent which skill you mean. Before, when OpenBot could not save the
+  skill itself and you had written another message in between, the agent got only a yes and asked what to save.
+  The server must have a version newer than 0.98.1.
+- On iPhone, Talk to Agent from Siri, the Action Button, Shortcuts or a widget could stop at once with "Dictation
+  stopped" when the microphone was not free yet. OpenBot now tries the microphone again for up to 4 seconds. If it
+  still cannot start, the message says what to check, also with Phone recognizer.
+- When you open a chat and a long message that you missed loads, the chat now shows the start of that message. Before,
+  it could stop a little above the end, so you saw neither the start nor the last lines.
+- On Android, a page that you open inside a sheet, such as Server settings > Agents, now scrolls when your swipe starts at
+  the bottom of the screen. Before, nothing moved until you started the swipe higher.
+- Photos and files that you attached to a message but did not send now stay in the chat, together with the text, when you
+  leave the chat or the app restarts.
+- A message with a large file that you sent no longer comes back in the message box when you close the app immediately
+  after you send it.
+- When a WhatsApp number is paused, **Add group** is now unavailable and the app says to turn on **Answer messages** first. Before, the group list opened and failed with "This WhatsApp number is not connected."
+- On iPhone, a tap on the message box now opens the keyboard again when the box was active but the keyboard was hidden.
+  Before, only the Paste and AutoFill menu showed, and you had to leave the chat and open it again.
+- The model list and the backup models of an agent no longer show a model that the selected Claude account does not have.
+  Before, an agent on such a model could not reply. The server must have a version newer than 0.98.1.
+
+## [1.4.20] - 2026-12-30 (Android), 2026-12-31 (iOS)
 
 ### Added
 

@@ -24,6 +24,8 @@ import {
   boundedAnswerRewriter,
   firstToolsListIds,
   hasFirstToolsListId,
+  MAX_CLAUDE_RESULT_FILE_BYTES,
+  MAX_PENDING_MCP_RESULT_BYTES,
   McpResultPages,
   pageReadRequest,
   toolCallOverflowTarget,
@@ -35,6 +37,7 @@ type HttpMcpServer = Extract<AcpMcpServer, { type: "http" }>;
 
 export interface McpHttpRelayOptions {
   readonly ownsPageTool?: boolean | undefined;
+  readonly claudeFiles?: boolean | undefined;
   readonly resultsAsText?: boolean | undefined;
   readonly remembers?: { key: string; failed: (error: string) => void } | undefined;
 }
@@ -53,6 +56,7 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
   const pages = new McpResultPages();
   const ownsPageTool = options?.ownsPageTool === true;
   const resultsAsText = options?.resultsAsText === true;
+  const claudeFiles = options?.claudeFiles === true;
 
   const send = (
     requestHeaders: IncomingHttpHeaders,
@@ -131,9 +135,10 @@ export const startMcpToolFilterRelay = Effect.fn("McpToolFilterRelay.start")(fun
                 : message;
               if (!callsTool) return filtered;
               const normalized = resultsAsText ? withResultAsText(filtered) : filtered;
-              return pages.boundMessage(normalized, scope);
+              return pages.boundMessage(normalized, scope, true, claudeFiles);
             },
             toolCallOverflowTarget(body),
+            claudeFiles ? MAX_CLAUDE_RESULT_FILE_BYTES : MAX_PENDING_MCP_RESULT_BYTES,
           )
         : null;
     yield* mcpCall(() => pipeBody(stream, response, controller.signal, rewriter));

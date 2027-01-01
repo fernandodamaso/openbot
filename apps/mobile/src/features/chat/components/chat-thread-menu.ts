@@ -19,7 +19,7 @@ const MENU_TITLE_LENGTH = 34;
 
 const taskId = (task: AgentTask) => task.id;
 
-function menuTitle(title: string): string {
+export function menuTitle(title: string): string {
   if (title.length <= MENU_TITLE_LENGTH) return title;
   const cut = title.slice(0, MENU_TITLE_LENGTH);
   const space = cut.lastIndexOf(" ");
@@ -33,6 +33,11 @@ export interface ChatThreadMenu {
   color: string;
   inThread: boolean;
   threadCount: number;
+}
+
+export interface ChatThreadActions {
+  actions: MenuAction[];
+  onPressAction: (id: string) => void;
 }
 
 export function useChatThreadMenu(

@@ -44,6 +44,7 @@ import {
   WHATSAPP_FAILURE_NOTICES_CAPABILITY,
   WHATSAPP_FAILURE_NOTICES_ROUTES,
   WHATSAPP_NOTICE_LANGUAGE_CAPABILITY,
+  WHATSAPP_NOTICE_LANGUAGE_CS_CAPABILITY,
   WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY,
 } from "@openbot/contracts/team-protocol/whatsapp-failure-notices-v1";
 import {
@@ -262,6 +263,7 @@ export function messagingIpcHandlers({
         keepsOrchestrator: true,
         noticeLanguageForAll: true,
         noticeLanguageUz: true,
+        noticeLanguageCs: true,
       })),
       startWhatsAppLink: payloadHandler(parseStartWhatsAppLinkInput, (input) =>
         runCauseEffect(messaging.startWhatsAppLink(input)),
@@ -429,6 +431,7 @@ export function messagingIpcHandlers({
           keepsOrchestrator: true,
           noticeLanguageForAll: true,
           noticeLanguageUz: true,
+          noticeLanguageCs: true,
         }),
         remote: async (serverId) => {
           const settings = await Promise.all([
@@ -454,6 +457,7 @@ export function messagingIpcHandlers({
             keepsOrchestrator: remoteServers.supportsCapability(serverId, WHATSAPP_UNLINK_CAPABILITY),
             noticeLanguageForAll: remoteServers.supportsCapability(serverId, WHATSAPP_NOTICE_LANGUAGE_CAPABILITY),
             noticeLanguageUz: remoteServers.supportsCapability(serverId, WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY),
+            noticeLanguageCs: remoteServers.supportsCapability(serverId, WHATSAPP_NOTICE_LANGUAGE_CS_CAPABILITY),
           };
         },
       }),
@@ -569,7 +573,9 @@ export function messagingIpcHandlers({
           if (
             !remoteServers.supportsCapability(serverId, WHATSAPP_FAILURE_NOTICES_CAPABILITY) ||
             (failureNotices.language === "uz" &&
-              !remoteServers.supportsCapability(serverId, WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY))
+              !remoteServers.supportsCapability(serverId, WHATSAPP_NOTICE_LANGUAGE_UZ_CAPABILITY)) ||
+            (failureNotices.language === "cs" &&
+              !remoteServers.supportsCapability(serverId, WHATSAPP_NOTICE_LANGUAGE_CS_CAPABILITY))
           )
             throw new Error(sourceText("error.team.connectorsUnsupported"));
           await postWhatsApp(serverId, WHATSAPP_FAILURE_NOTICES_ROUTES.update, decodeEmpty, {

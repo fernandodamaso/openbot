@@ -549,6 +549,7 @@ export const messages = {
   "connector.whatsapp.sendersDescription": "Эти контакты и группы могут поручать работу вашим агентам.",
   "connector.whatsapp.sendersEmpty": "Писать можете только вы. Добавьте контакт или группу.",
   "connector.whatsapp.sendersLimit": "Номер может разрешить не более {count} контактов и групп.",
+  "connector.whatsapp.sendersPaused": "Этот номер на паузе. Чтобы добавить группу, сначала нажмите «{action}».",
   "connector.whatsapp.senderGroup": "Группа",
   "connector.whatsapp.removeSender": "Удалить",
   "connector.whatsapp.senderAccess": "Доступ: {name}",

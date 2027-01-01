@@ -117,6 +117,7 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.groups.brain": "Brain",
   "agentSettings.groups.knows": "Knows",
   "agentSettings.groups.does": "Does",
+  "agentSettings.groups.browser": "Browser",
   "agentSettings.groups.rules": "Rules",
   "agentSettings.saveFailed": "Could not save agent settings.",
   "agentSettings.voice.title": "Voice",
@@ -169,6 +170,7 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.avatar.style": "Avatar style",
   "agentSettings.avatar.stylePlush": "Plush",
   "agentSettings.avatar.styleFlat": "Flat",
+  "agentSettings.avatar.styleGlow": "Glow",
   "agentSettings.avatar.shapes": "Avatar shapes",
   "agentSettings.avatar.shapeOption": "Shape {number}",
   "agentSettings.avatar.eyes": "Eyes",
@@ -336,6 +338,18 @@ export const messages = defineMessages("agentSettings", {
   "agentSettings.memorySource.urlInvalid": "Enter an http:// or https:// server address.",
   "agentSettings.memorySource.bankInvalid": "Enter a shorter memory bank name.",
   "agentSettings.memorySource.readFailed": "Could not read the memory setting.",
+  "agentSettings.browserComputer.label": "Browse through my computer",
+  "agentSettings.browserComputer.memberLabel": "Browse through a member's computer",
+  "agentSettings.browserComputer.off":
+    "Agents browse from the server. Turn on to let all agents on this server browse through the internet connection of this computer while OpenBot is open.",
+  "agentSettings.browserComputer.online": "{computer} is online. All agents on this server browse through it.",
+  "agentSettings.browserComputer.offline":
+    "{computer} is offline. Agents browse from the server until it is online again.",
+  "agentSettings.browserComputer.desktopOnly":
+    "Agents browse from the server. To use your computer instead, turn this on in the OpenBot desktop app.",
+  "agentSettings.browserComputer.ownProxy":
+    "This browser profile has its own proxy, {proxy}. It does not use the computer.",
+  "agentSettings.browserComputer.failed": "Could not change the browser connection.",
   "agentSettings.browserProfile.label": "Browser profile",
   "agentSettings.browserProfile.shared": "Shared",
   "agentSettings.browserProfile.agent": "Only this agent",

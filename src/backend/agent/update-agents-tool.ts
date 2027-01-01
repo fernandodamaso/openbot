@@ -3,6 +3,7 @@ import {
   type AgentModelOption,
   type AgentSummary,
   agentComputerUseEnabled,
+  type ProviderAccountStatus,
   withoutWorkflowBuilder,
   workspaceAccessEnforced,
 } from "@openbot/contracts/ipc";
@@ -12,6 +13,7 @@ import { Effect } from "effect";
 import type { DynamicToolCallParams } from "../protocol";
 import {
   agentAccountSetup,
+  agentCyberAccess,
   agentReasoningEffort,
   type HiddenModels,
   ownBackupNote,
@@ -20,6 +22,7 @@ import {
   requestedBackupModels,
   requestedRuntime,
   requestedToolModel,
+  requireAllowedCyberAccessProgram,
   requireRunnableChange,
   skippedBackupsNote,
 } from "./model-tools";
@@ -36,12 +39,17 @@ import { unknownAgentMessage } from "./unknown-agent";
 
 const logger = createOpenBotLogger("update-agents-tool");
 
-function agentSettings(agent: AgentSummary, models: AgentModelOption[]) {
+function agentSettings(
+  agent: AgentSummary,
+  models: AgentModelOption[],
+  accounts: readonly ProviderAccountStatus[] | undefined,
+) {
   return {
     name: agent.name,
     provider: agent.provider,
     model: agent.model,
     ...agentReasoningEffort(agent, models),
+    ...agentCyberAccess(agent, models, accounts),
     ...(agent.pendingRuntime ? { pendingRuntime: agent.pendingRuntime } : {}),
     access: workspaceAccessEnforced(agent) ? "workspace" : "full",
     computerUse: agentComputerUseEnabled(agent),
@@ -77,12 +85,21 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
       | "redactMcp"
     >,
   ): Effect.fn.Return<OpenBotToolResponse, ToolOperationFailed> {
-    const { agentIds, provider, model, reasoningEffort, backupModels, access, computerUse, notifications } =
-      updateAgentsToolSchema.parse(params.arguments, { reportInput: true });
+    const {
+      agentIds,
+      provider,
+      model,
+      reasoningEffort,
+      cyberAccessProgram,
+      backupModels,
+      access,
+      computerUse,
+      notifications,
+    } = updateAgentsToolSchema.parse(params.arguments, { reportInput: true });
     const runtimeRequest = { provider, model, reasoningEffort };
     const hiddenModels: HiddenModels = (id) => hooks.hiddenModels(id);
     if (
-      [provider, model, reasoningEffort, backupModels, access, computerUse, notifications].every(
+      [provider, model, reasoningEffort, cyberAccessProgram, backupModels, access, computerUse, notifications].every(
         (value) => value === undefined,
       )
     ) {
@@ -139,6 +156,14 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
         );
         yield* toolStep(() => requireRunnableChange(target, runtime, statuses));
         const { own, returnsToOwn } = ownModelAfterUpdate(target, runtime);
+        yield* toolStep(() =>
+          requireAllowedCyberAccessProgram(
+            cyberAccessProgram,
+            own,
+            hooks.agentModels(own),
+            hooks.providerAccounts(own.provider),
+          ),
+        );
         const requested =
           backupModels === undefined
             ? undefined
@@ -158,6 +183,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
             agentId,
             ...(notifications === undefined ? {} : { notifications }),
             ...runtime,
+            ...(cyberAccessProgram === undefined ? {} : { cyberAccessProgram }),
             ...(requested ? { backupModels: requested.backups } : {}),
             ...restrictionInput(access, computerUse),
           },
@@ -174,7 +200,7 @@ export const handleUpdateAgentsTool = Effect.fn("UpdateAgentsTool.handle")(
         return {
           agentId,
           ok: true,
-          ...agentSettings(updated, updatedModels),
+          ...agentSettings(updated, updatedModels, hooks.providerAccounts(updated.provider)),
           ...(requested ? { backupModels: agentAccountSetup(updated).backupModels } : {}),
           ...(notes.length > 0 ? { note: notes.join(" ") } : {}),
         } satisfies AgentResult;

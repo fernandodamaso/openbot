@@ -5,10 +5,13 @@ import type {
   NotificationDevice,
   NotificationException,
   NotificationKind,
+  NotificationMute,
   NotificationRuleLevel,
   NotificationRules,
   NotificationScope,
+  ServerNotificationChoice,
   ServerNotificationLevel,
+  ServerSummary,
 } from "@openbot/contracts/ipc";
 import {
   ALL_NOTIFICATION_DEVICES,
@@ -38,6 +41,16 @@ export function levelForKinds(kinds: readonly NotificationKind[]): ServerNotific
   if (kinds.some((kind) => UPDATE_KINDS.includes(kind))) return "all";
   if (kinds.some((kind) => NEEDS_ME_NOTIFICATION_KINDS.includes(kind))) return "needs-me";
   return "nothing";
+}
+
+export type NotificationChoice = Exclude<NotificationRuleLevel, "default">;
+
+export function choiceForKinds(kinds: readonly NotificationKind[]): NotificationChoice {
+  const same = (level: ServerNotificationLevel) => {
+    const wanted = kindsForLevel(level);
+    return wanted.length === kinds.length && wanted.every((kind) => kinds.includes(kind));
+  };
+  return (["all", "needs-me", "nothing"] as const).find(same) ?? "custom";
 }
 
 export function defaultNotificationDefaults(): NotificationDefaults {
@@ -100,11 +113,17 @@ export function notificationMuteActive(exception: Pick<NotificationException, "m
   return exception.mute !== null && (exception.mute.until === null || exception.mute.until > now);
 }
 
+export function notificationsPausedUntil(rules: Pick<NotificationRules, "defaults">, now: number): number | null {
+  const until = rules.defaults.pausedUntil;
+  return until !== undefined && until > now ? until : null;
+}
+
 export function notificationTargetMuted(
   rules: NotificationRules,
   target: Omit<NotificationTarget, "kind">,
   now: number,
 ): boolean {
+  if (notificationsPausedUntil(rules, now) !== null) return true;
   return exceptionChain(rules, target).some((exception) => notificationMuteActive(exception, now));
 }
 
@@ -132,12 +151,12 @@ export function notificationAllowed(
   now: number,
 ): boolean {
   if (target.kind !== "channel" && otherMembersAgentMuted(rules, target.agentId)) return false;
+  if (notificationsPausedUntil(rules, now) !== null) return false;
+  if (device === "phone" && rules.defaults.phoneOff) return false;
   const chain = exceptionChain(rules, target);
   if (chain.some((exception) => !exception.devices[device])) return false;
-  if (
-    !MUTE_EXEMPT_NOTIFICATION_KINDS.includes(target.kind) &&
-    chain.some((exception) => notificationMuteActive(exception, now))
-  )
+  const exempt = MUTE_EXEMPT_NOTIFICATION_KINDS.includes(target.kind);
+  if (chain.some((exception) => notificationMuteActive(exception, now) && (!exempt || exception.mute?.silent)))
     return false;
   return effectiveNotificationKinds(rules, target).includes(target.kind);
 }
@@ -223,6 +242,128 @@ export function removeNotificationException(
   };
 }
 
+export function notificationTargetOf(scope: NotificationScope, id: string): Omit<NotificationTarget, "kind"> {
+  return { agentId: scope === "agent" ? id : null, channelId: scope === "channel" ? id : null };
+}
+
+export function changeNotificationException(
+  rules: Pick<NotificationRules, "exceptions">,
+  scope: NotificationScope,
+  id: string,
+  change: Partial<Pick<NotificationException, "level" | "kinds" | "mute">>,
+): NotificationException {
+  const current = findNotificationException(rules, scope, id) ?? notificationException(scope, id, "default");
+  return { ...current, kinds: [...current.kinds], devices: { ...current.devices }, ...change };
+}
+
+export function notificationExceptionShows(exception: NotificationException, now: number): boolean {
+  return (
+    exception.level !== "default" ||
+    !exception.devices.computer ||
+    !exception.devices.phone ||
+    notificationMuteActive(exception, now)
+  );
+}
+
+const HOUR_MS = 60 * 60_000;
+const MORNING_HOUR = 8;
+
+export const NOTIFICATION_PAUSES = ["hour", "tomorrow"] as const;
+export type NotificationPause = (typeof NOTIFICATION_PAUSES)[number];
+
+export function notificationPauseEnd(pause: NotificationPause, now: number): number {
+  if (pause === "hour") return now + HOUR_MS;
+  const morning = new Date(now);
+  morning.setDate(morning.getDate() + 1);
+  morning.setHours(MORNING_HOUR, 0, 0, 0);
+  return morning.getTime();
+}
+
+export type ServerNotificationChange =
+  | { type: "level"; level: ServerNotificationLevel | "default" }
+  | { type: "pause"; until: number }
+  | { type: "resume" };
+
+export function changedServerNotificationException(
+  rules: Pick<NotificationRules, "exceptions">,
+  change: ServerNotificationChange,
+  now: number,
+): NotificationException | null {
+  if (change.type === "level" && change.level === "default") return null;
+  const next = changeNotificationException(
+    rules,
+    "server",
+    NOTIFICATION_SERVER_SCOPE_ID,
+    change.type === "level"
+      ? { level: change.level, kinds: [], mute: null }
+      : { mute: change.type === "pause" ? { until: change.until, silent: true } : null },
+  );
+  return notificationExceptionShows(next, now) ? next : null;
+}
+
+export function serverNotificationChoice(rules: NotificationRules, now: number): ServerNotificationChoice {
+  const server = findNotificationException(rules, "server", NOTIFICATION_SERVER_SCOPE_ID);
+  const mute = server && notificationMuteActive(server, now) ? server.mute : null;
+  return {
+    own: server && server.level !== "default" ? server.level : null,
+    fallback: choiceForKinds(rules.defaults.kinds),
+    pause: mute ? { until: mute.until } : null,
+  };
+}
+
+export function ownServerPause(
+  server: Pick<
+    ServerSummary,
+    "everythingPausedUntil" | "notificationChoice" | "notificationsMuted" | "notificationsMutedUntil"
+  >,
+): { until: number | null } | null {
+  if (server.notificationChoice?.pause) return server.notificationChoice.pause;
+  const until = server.notificationsMutedUntil;
+  if (!server.notificationsMuted || (until !== null && until === server.everythingPausedUntil)) return null;
+  return { until };
+}
+
+export function silentServerMute(rules: NotificationRules, now: number): NotificationMute | null {
+  const paused = notificationsPausedUntil(rules, now);
+  const server = findNotificationException(rules, "server", NOTIFICATION_SERVER_SCOPE_ID);
+  const mute = server?.mute?.silent && notificationMuteActive(server, now) ? server.mute : null;
+  if (mute?.until === null) return { until: null };
+  const until = Math.max(paused ?? 0, mute?.until ?? 0);
+  return until > 0 ? { until } : null;
+}
+
+export function nextNotificationMuteEnd(rules: NotificationRules, now: number): number | null {
+  const server = findNotificationException(rules, "server", NOTIFICATION_SERVER_SCOPE_ID);
+  const ends = [notificationsPausedUntil(rules, now), server?.mute?.until ?? null].filter(
+    (end): end is number => end !== null && end > now,
+  );
+  return ends.length > 0 ? Math.min(...ends) : null;
+}
+
+export function withoutTimedNotificationPauses(rules: NotificationRules): NotificationRules {
+  const { pausedUntil: _paused, phoneOff: _phoneOff, ...defaults } = rules.defaults;
+  return {
+    ...rules,
+    defaults,
+    exceptions: rules.exceptions.map((exception) =>
+      exception.mute?.silent && exception.mute.until !== null ? { ...exception, mute: null } : exception,
+    ),
+  };
+}
+
+export function notificationDefaultsForHost(defaults: NotificationDefaults): NotificationDefaults {
+  return { ...defaults, kinds: [...defaults.kinds], phoneOff: defaults.phoneOff === true };
+}
+
+export function notificationExceptionForHost(exception: NotificationException): NotificationException {
+  return {
+    ...exception,
+    kinds: [...exception.kinds],
+    devices: { ...exception.devices },
+    mute: exception.mute && { until: exception.mute.until, silent: exception.mute.silent === true },
+  };
+}
+
 export function newestNotificationDefaults(
   candidates: readonly (NotificationDefaults | null | undefined)[],
 ): NotificationDefaults | null {
@@ -236,6 +377,7 @@ export function newestNotificationDefaults(
 export interface NotificationDefaultsSource {
   defaults: NotificationDefaults | null | undefined;
   keepsOnlyMyAgents: boolean;
+  keepsPause: boolean;
 }
 
 export function newestNotificationDefaultsOf(
@@ -243,11 +385,26 @@ export function newestNotificationDefaultsOf(
 ): NotificationDefaults | null {
   const newest = newestNotificationDefaults(sources.map((source) => source.defaults));
   if (!newest) return null;
-  const { onlyMyAgents: _newestOnlyMyAgents, ...shared } = newest;
+  const {
+    onlyMyAgents: _newestOnlyMyAgents,
+    pausedUntil: _newestPausedUntil,
+    phoneOff: _newestPhoneOff,
+    ...shared
+  } = newest;
   const keeping = newestNotificationDefaults(
     sources.filter((source) => source.keepsOnlyMyAgents).map((source) => source.defaults),
   );
-  return keeping?.onlyMyAgents ? { ...shared, onlyMyAgents: true } : shared;
+  const pauses = sources.filter((source) => source.keepsPause).map((source) => source.defaults);
+  const pausing = newestNotificationDefaults([
+    ...pauses.filter((defaults) => defaults?.pausedUntil !== undefined || defaults?.phoneOff),
+    ...pauses,
+  ]);
+  return {
+    ...shared,
+    ...(keeping?.onlyMyAgents ? { onlyMyAgents: true } : {}),
+    ...(pausing?.pausedUntil === undefined ? {} : { pausedUntil: pausing.pausedUntil }),
+    ...(pausing?.phoneOff ? { phoneOff: true } : {}),
+  };
 }
 
 export function showsOnlyMyAgents(rules: NotificationRules | null | undefined): boolean {
@@ -261,6 +418,17 @@ export function sameNotificationDefaults(left: NotificationDefaults, right: Noti
     left.kinds.length === right.kinds.length &&
     left.kinds.every((kind) => right.kinds.includes(kind))
   );
+}
+
+export function serverHasNotificationDefaults(
+  own: NotificationDefaults,
+  wanted: NotificationDefaults,
+  keeps: { onlyMyAgents: boolean; pause: boolean },
+): boolean {
+  if (!sameNotificationDefaults(own, wanted)) return false;
+  if (own.updatedAt > wanted.updatedAt) return true;
+  if (keeps.onlyMyAgents && Boolean(own.onlyMyAgents) !== Boolean(wanted.onlyMyAgents)) return false;
+  return !keeps.pause || (own.pausedUntil === wanted.pausedUntil && Boolean(own.phoneOff) === Boolean(wanted.phoneOff));
 }
 
 export function notificationKindForAgentEvent(

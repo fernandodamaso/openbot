@@ -48,7 +48,11 @@ import { fn } from "storybook/test";
 import { McpServerControls } from "../src/features/servers/McpServerControls";
 import { McpServerForm } from "../src/features/servers/McpServerForm";
 import type { McpPanelSignInApp } from "../src/features/servers/McpSignInAppSection";
-import { createMcpSignInChecks, type McpServerTools } from "../src/features/servers/mcp-server-tools";
+import {
+  createMcpServerTest,
+  createMcpSignInChecks,
+  type McpServerTools,
+} from "../src/features/servers/mcp-server-tools";
 import { MARKETPLACE_PLUGINS } from "../src/features/settings/marketplace-plugin-catalog";
 import {
   STORY_AGENT_SUMMARIES,
@@ -277,6 +281,11 @@ function startSkills(agents: readonly ClientAgentSummary[]): Record<string, Inst
 type HeldState = "connected" | "signInNeeded" | "keyMissing";
 
 const STORY_SIGN_IN_CALLBACK = "http://127.0.0.1:47823/mcp/callback";
+
+function storyAppServers(id: string | undefined): McpServerConfig[] {
+  const [server] = STORY_MCP_SERVERS;
+  return id && server ? [{ ...server, id }] : [];
+}
 
 export interface StoryProps {
   member?: boolean;
@@ -807,6 +816,7 @@ export function MarketplaceStory(props: StoryProps) {
       : {
           form: (form) => <McpServerForm tools={serverTools} id={form.id} onClose={form.onClose} />,
           controls: (controls) => <McpServerControls tools={serverTools} id={controls.id} />,
+          test: (id) => createMcpServerTest({ ...serverTools, servers: () => storyAppServers(id()) }, id),
         },
     runPrompt: fn(),
     copyLink: fn(),

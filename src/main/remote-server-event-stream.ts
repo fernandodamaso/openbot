@@ -20,6 +20,7 @@ import {
 import type { GeminiLiveVoiceEvent } from "@openbot/contracts/team-protocol/gemini-live-voice-v1";
 import type { HostAppearanceEvent } from "@openbot/contracts/team-protocol/host-appearance-v1";
 import type { HostRestartEvent } from "@openbot/contracts/team-protocol/host-update-v1";
+import type { LayeredVoiceWireEvent } from "@openbot/contracts/team-protocol/layered-voice-v1";
 import type { LiveVoiceEvent } from "@openbot/contracts/team-protocol/live-voice-v1";
 import type { MachineAlertEvent } from "@openbot/contracts/team-protocol/machine-resources-v1";
 import { mergeMoreAttachments } from "@openbot/contracts/team-protocol/message-attachments-v1";
@@ -46,6 +47,7 @@ import { supportsQueueWelcome, withQueueEventWelcome } from "@openbot/contracts/
 import { addReplySteps, TEAM_REPLY_STEPS_CAPABILITY } from "@openbot/contracts/team-protocol/reply-steps-v1";
 import type { ScreenAssistantPreviewEvent } from "@openbot/contracts/team-protocol/screen-assistant-v1";
 import { addSkillSuggestionNames, SKILL_LEARNING_CAPABILITY } from "@openbot/contracts/team-protocol/skill-learning-v1";
+import type { SpokenReplyEvent } from "@openbot/contracts/team-protocol/spoken-reply-v1";
 import {
   decodeSyncServerMessage,
   SYNC_CAPABILITY,
@@ -155,6 +157,8 @@ export interface RemoteEventStreamOptions {
   onMachineAlert: (serverId: string, event: MachineAlertEvent) => void;
   onLiveVoice: (serverId: string, event: LiveVoiceEvent) => void;
   onGeminiLive: (serverId: string, event: GeminiLiveVoiceEvent) => void;
+  onLayeredVoice: (serverId: string, event: LayeredVoiceWireEvent) => void;
+  onSpokenReply: (serverId: string, event: SpokenReplyEvent) => void;
   onScreenInk?: (serverId: string, event: ScreenAssistantPreviewEvent) => void;
   onClientComputerCommand: (serverId: string, event: ClientComputerEvent) => void;
   onOffline: (serverId: string) => void;
@@ -183,6 +187,8 @@ export class RemoteEventStream {
   readonly #onMachineAlert: RemoteEventStreamOptions["onMachineAlert"];
   readonly #onLiveVoice: RemoteEventStreamOptions["onLiveVoice"];
   readonly #onGeminiLive: RemoteEventStreamOptions["onGeminiLive"];
+  readonly #onLayeredVoice: RemoteEventStreamOptions["onLayeredVoice"];
+  readonly #onSpokenReply: RemoteEventStreamOptions["onSpokenReply"];
   readonly #onScreenInk: RemoteEventStreamOptions["onScreenInk"];
   readonly #onClientComputerCommand: RemoteEventStreamOptions["onClientComputerCommand"];
   readonly #onOffline: RemoteEventStreamOptions["onOffline"];
@@ -225,6 +231,8 @@ export class RemoteEventStream {
     this.#onMachineAlert = options.onMachineAlert;
     this.#onLiveVoice = options.onLiveVoice;
     this.#onGeminiLive = options.onGeminiLive;
+    this.#onLayeredVoice = options.onLayeredVoice;
+    this.#onSpokenReply = options.onSpokenReply;
     this.#onScreenInk = options.onScreenInk;
     this.#onClientComputerCommand = options.onClientComputerCommand;
     this.#onOffline = options.onOffline;
@@ -787,9 +795,13 @@ export class RemoteEventStream {
               this.#onLiveVoice(serverId, event);
             } else if (event.type === "gemini-live-voice") {
               this.#onGeminiLive(serverId, event);
+            } else if (event.type === "layered-voice") {
+              this.#onLayeredVoice(serverId, event);
             } else if (event.type === "screen-assistant-ink" || event.type === "screen-assistant-reply") {
               this.#onScreenInk?.(serverId, event);
-            } else if (event.type === "client-browser-command" || event.type === "spoken-reply") {
+            } else if (event.type === "spoken-reply") {
+              this.#onSpokenReply(serverId, event);
+            } else if (event.type === "client-browser-command") {
             } else if (event.type === "client-computer-command") {
               this.#onClientComputerCommand(serverId, event);
             } else {

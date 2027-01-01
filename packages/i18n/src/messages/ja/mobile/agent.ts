@@ -500,6 +500,15 @@ export const messages = {
   "mobile.agent.taskLimit.default": "デフォルト ({count})",
   "mobile.agent.taskLimit.oneTurn":
     "{provider} は一度に1ターンずつ実行します。このエージェントのスレッドは互いに待ち合わせます。",
+  "mobile.agent.browserComputer.label": "自分のコンピュータ経由で閲覧",
+  "mobile.agent.browserComputer.memberLabel": "メンバーのコンピュータ経由で閲覧",
+  "mobile.agent.browserComputer.online":
+    "{computer}はオンラインです。このサーバーのすべてのエージェントがこのコンピュータ経由で閲覧します。",
+  "mobile.agent.browserComputer.offline":
+    "{computer}はオフラインです。オンラインに戻るまで、エージェントはサーバーから閲覧します。",
+  "mobile.agent.browserComputer.desktopOnly":
+    "エージェントはサーバーから閲覧します。自分のコンピュータを使うには、OpenBot のデスクトップアプリでオンにしてください。",
+  "mobile.agent.browserComputer.failed": "ブラウザーの接続を変更できませんでした。",
   "mobile.agent.browserProfile.label": "ブラウザープロファイル",
   "mobile.agent.browserProfile.shared": "共有",
   "mobile.agent.browserProfile.own": "このエージェントのみ",
@@ -883,6 +892,12 @@ export const messages = {
   "mobile.agent.fastMode.confirmBody":
     "Claude の応答が速くなりますが、トークンあたりの料金が高くなります。Claude サブスクリプションでは、プランの使用量が残っていても、高速モードは常に使用クレジットを使います。",
   "mobile.agent.fastMode.confirm": "オンにする",
+  "mobile.agent.daybreak.title": "Daybreak",
+  "mobile.agent.daybreak.footer":
+    "このアカウントで対応しているモデルに OpenAI Daybreak を使用します。変更は次のターンから適用されます。",
+  "mobile.agent.daybreak.standard": "標準",
+  "mobile.agent.daybreak.daybreakBlue": "Daybreak Blue",
+  "mobile.agent.daybreak.daybreakRed": "Daybreak Red",
   "mobile.agent.compact.title": "コンテキストを圧縮",
   "mobile.agent.compact.compacting": "圧縮を開始しています…",
   "mobile.agent.compact.footer": "プロバイダーがこのチャットのコンテキストを短くします。メッセージは残ります。",

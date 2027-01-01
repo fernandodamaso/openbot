@@ -4,6 +4,7 @@ import { CUSTOM_WIDGET_EVENT_ITEM_TYPE_PREFIX } from "@openbot/contracts/custom-
 import type {
   ConversationFileSearchPage,
   ConversationFileSearchResult,
+  ConversationHistoryDate,
   ConversationMessage,
   ConversationPage,
   ConversationPageAnchor,
@@ -17,6 +18,7 @@ import {
   CHANNEL_RESUME_ITEM_TYPE,
   CONTEXT_RESET_ITEM_TYPE,
   DASHBOARD_PAGE_EVENT_ITEM_TYPE_PREFIX,
+  HISTORY_DATES_LIMIT,
   HOSTED_SITE_EVENT_ITEM_TYPE_PREFIX,
   isAttachmentSummary,
   MARKETPLACE_SUGGESTION_ITEM_TYPE_PREFIX,
@@ -844,12 +846,48 @@ export class ConversationQueries {
         ? this.#latestRowsBefore(threadId, rows, options)
         : this.#conversationRowsBefore(threadId, conversationRowCursor(first), options);
     const hasOlder = older.count > 0;
+    const dates = anchor.type === "around" ? this.#historyDates(threadId, options) : [];
     return {
       hasOlder,
       olderCursor: hasOlder ? encodePageCursor(conversationRowCursor(first)) : null,
       ...(hasOlder ? { olderCount: older.count } : {}),
       ...(older.oldestAt ? { oldestAt: older.oldestAt } : {}),
+      ...(dates.length > 1 ? { dates } : {}),
     };
+  }
+
+  #historyDates(threadId: string, exclusions: ConversationMarkerExclusions): ConversationHistoryDate[] {
+    const span = databaseRow(
+      this.#core
+        .statement(
+          `SELECT (SELECT MIN(group_start) FROM projection_thread_messages WHERE thread_id = ?) AS first_start,
+             (SELECT MAX(group_start) FROM projection_thread_messages WHERE thread_id = ?) AS last_start`,
+        )
+        .get(threadId, threadId),
+    );
+    const firstStart = span ? optionalStringColumn(span, "first_start") : null;
+    const lastStart = span ? optionalStringColumn(span, "last_start") : null;
+    if (firstStart === null || lastStart === null) return [];
+    const starts = historyDateStarts(new Date(firstStart), new Date(lastStart));
+    const landmark = this.#core.statement(
+      `SELECT message_id, created_at FROM projection_thread_messages
+       WHERE thread_id = ? AND group_start >= ? AND group_start < ?
+         AND (author = 'user' AND item_type IS NOT 'routine'
+           OR author = 'assistant' AND COALESCE(item_type, 'agentMessage') IN ('agentMessage', 'final_answer'))
+         ${conversationMarkerSqlFilter(exclusions)}
+       ORDER BY ${ORDER_KEY_COLUMNS} LIMIT 1`,
+    );
+    return starts.slice(0, -1).flatMap((start, index) => {
+      const row = databaseRow(landmark.get(threadId, start, starts[index + 1] ?? start));
+      return row
+        ? [
+            {
+              at: requiredStringColumn(row, "created_at"),
+              messageId: shortMessageId(requiredStringColumn(row, "message_id")),
+            },
+          ]
+        : [];
+    });
   }
 
   conversationCursorAt(threadId: string, messageId: string): string | null {
@@ -1265,6 +1303,17 @@ export const ORDER_KEY_DESC =
   "group_start DESC, group_first DESC, group_id DESC, turn_rank DESC, created_at DESC, ordinal DESC, message_id DESC";
 
 const PAGE_MESSAGE_LIMIT = 100;
+const DAY_MS = 86_400_000;
+
+function historyDateStarts(first: Date, last: Date): string[] {
+  const dayStart = (offset: number) => new Date(first.getFullYear(), first.getMonth(), first.getDate() + offset);
+  const days = Math.floor((last.getTime() - dayStart(0).getTime()) / DAY_MS) + 1;
+  if (!Number.isFinite(days) || days < 1) return [];
+  const step = Math.ceil(days / HISTORY_DATES_LIMIT);
+  const starts = [dayStart(0)];
+  for (let offset = step; (starts.at(-1) ?? last) <= last; offset += step) starts.push(dayStart(offset));
+  return starts.map((start) => start.toISOString());
+}
 const LATEST_REPLY_TRIES = 20;
 
 function newestRows(rows: readonly DynamicRecord[], target: number): DynamicRecord[] {

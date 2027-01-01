@@ -28,6 +28,8 @@ export const messages = {
     "{provider} 沒有載入 OpenBot 的工具，因此此智慧體無法使用這些工具，也無法聯絡隊友。{provider} 的團隊策略可能會阻止本機 MCP 伺服器。請讓團隊管理員允許它們，然後重試。",
   "error.provider.acpToolsNotLoaded":
     "{provider} 在沒有 OpenBot 工具的情況下處理了這條訊息，因此智慧體無法聯絡隊友、使用瀏覽器或附加檔案。請重試。",
+  "error.provider.acpToolsNotLoadedBeforeStart":
+    "{provider} 無法載入 OpenBot 的工具，因此此訊息沒有開始，也沒有執行任何工作。請稍等片刻，然後重試。",
   "error.provider.acpToolsMissingInChat":
     "{provider} 未在此聊天中載入 OpenBot 工具，因此智慧體在這裡無法聯絡隊友、使用瀏覽器或附加檔案。開始新的聊天即可重新載入。",
   "error.provider.acpRefusesOpenBotTools":
@@ -170,6 +172,8 @@ export const messages = {
   "error.provider.codexNotStartedHint": "找到了 Codex CLI，但無法啟動。請在新的終端中執行 `codex --version`。",
   "error.provider.codexManagedNotStarted": "ChatGPT 下載好了，但啟動不了。請在 OpenBot 裡重新下載。",
   "error.provider.codexMissing": "尚未下載 ChatGPT。請在 OpenBot 中下載後繼續。",
+  "error.provider.codexToolHostMissing":
+    "Codex 缺少執行命令所需的元件。請在「伺服器選項 > 供應商 > ChatGPT」中使用 OpenBot 的版本，或重新安裝 Codex，然後重新發送訊息。在伺服器上，由所有者或管理員操作。",
   "error.provider.claudeOutdated": "Claude Code {version} 太舊。OpenBot 需要 2.1.232 或更新的版本。",
   "error.provider.claudeNotStarted": "已找到 Claude CLI，但無法啟動。",
   "error.provider.claudeNotStartedHint": "找到了 Claude CLI，但無法啟動。請在新的終端中執行 `claude --version`。",
@@ -204,6 +208,8 @@ export const messages = {
   "error.provider.serviceUnreachable": "{provider} 無法連線到其服務。請檢查網路連線。OpenBot 將重試。",
   "error.provider.serviceUnreachableRefresh": "{provider} 無法連線到其服務。請檢查網路連線，然後重新整理供應商。",
   "error.provider.serviceUnreachableTryAgain": "{provider} 無法連線到其服務。請檢查網路連線，然後重試。",
+  "error.provider.serviceUnreachableCheckComputer":
+    "{provider} 無法連線到其服務。請檢查執行此助手的電腦的網際網路連線，以及該電腦上的 VPN、代理或防火牆。然後重試。\n{detail}",
   "error.provider.acpStartTimedOut": "{provider} 未能在 {seconds} 秒內完成啟動。電腦可能正忙。",
   "error.provider.acpModelsTimedOut": "{provider} 未能在 {seconds} 秒內列出它的模型。電腦可能正忙。",
   "error.provider.acpChatUnsupported":

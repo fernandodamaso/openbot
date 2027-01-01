@@ -1093,6 +1093,22 @@ try {
       sharedCount === 2,
     sinkSendCounts,
   );
+  for (const kind of ["answer.sample", "object.failed.sample"]) {
+    await call("off", { op: "session-count", kind }, objectSink);
+  }
+  clock.now += 300_000;
+  for (const kind of ["answer.sample", "object.failed.sample"]) {
+    await call("off", { op: "session-count", kind }, objectSink);
+  }
+  clock.now += 300_000;
+  await call("off", { op: "session-count", kind: "object.failed.sample" }, objectSink);
+  await call("off", { op: "sink-flush" });
+  const sampled = await sessionCounts();
+  check(
+    "sink object: an isolate counts an ordinary kind with the value 10 or not at all, and a failure kind exactly",
+    [0, 20].includes(sampled["answer.sample"] ?? 0) && sampled["object.failed.sample"] === 3,
+    { ordinary: sampled["answer.sample"] ?? 0, failed: sampled["object.failed.sample"] ?? 0 },
+  );
   report.sink = {
     sends: sinkSendCounts,
     host: { beforeFlush: hostBeforeFlush, afterFlush: hostAfterFlush, broken: hostBroken },

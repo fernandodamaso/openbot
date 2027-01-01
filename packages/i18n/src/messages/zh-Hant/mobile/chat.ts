@@ -196,6 +196,7 @@ export const messages = {
   "mobile.chat.backdrop.undo": "撤銷",
   "mobile.chat.backdrop.dismiss": "關閉",
   "mobile.chat.attachment.sharingUnavailable": "此裝置上無法分享檔案。",
+  "mobile.chat.attachment.missing": "已不可用。請重新附加。",
   "mobile.chat.attachment.unavailable": "附件不可用。請重試。",
   "mobile.chat.attachment.downloadStopped": "下載已停止。伺服器連線後會重新開始。",
   "mobile.chat.attachment.openFailed": "附件開啟失敗",

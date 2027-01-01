@@ -223,7 +223,8 @@ copy shows "Install failed" with Restart, from the install record `update-instal
 Windows). An automatic install does not try that version again, also when it is a required update:
 the restored copy would otherwise close and open again at each failed attempt. Restart in the app,
 or a newer version, installs it. After the second failed install of the same version, the copy shows
-Download in place of Restart, and Download opens the download page.
+Download in place of Restart, and Download opens the download page. On macOS, an update that Squirrel
+cannot prepare before OpenBot closes counts as a failed install until OpenBot closes.
 
 An automatic update installs silently, so nobody can answer a message. The messages about a failed
 uninstall and about free space then close by themselves. When the update stops because a program in
@@ -911,11 +912,16 @@ its notice are in `build/licenses/NVIDIA-Parakeet-Unified-EN-0.6B-LICENSE`. The 
 Transcribe int8 model, which takes one of its 14 languages, is downloaded the same way when the user
 selects Download in Settings > Voice. Its four pinned files (about 2.9 GB) go in
 `runtimes/cohere-transcribe-14-lang-int8`. Its license is in `build/licenses/Cohere-Transcribe-LICENSE`.
+The optional Cohere Transcribe 2 Nano int8 model, which takes one of the same 14 languages, is downloaded
+the same way. Its five pinned files (about 518 MB) go in `runtimes/cohere-transcribe-2-nano-int8`. They
+come from an unofficial sherpa-onnx conversion; the license is in
+`build/licenses/Cohere-Transcribe-2-Nano-LICENSE`.
 At startup, a packaged application removes the old `runtimes/whisper` directory if it exists. The
-Supertonic 3 int8 voice model, which reads replies aloud, is downloaded the same way only when the
-user turns on Read replies aloud or selects Download in the Spoken replies section. Its eight pinned
-files go in `runtimes/supertonic-3-int8`. The speech host, `voice-speech-host.js`, is a separate
-utility process that loads the same addon. Its weights are under OpenRAIL-M; the license is in
+voice model that reads replies aloud is downloaded the same way only when the user turns on Read
+replies aloud or selects Download in the Spoken replies section. The default is Pokka Mini, Pokka or
+Supertonic 3, by the preferred languages and the computer. The eight pinned files of Supertonic 3 go
+in `runtimes/supertonic-3-int8`. The speech host, `voice-speech-host.js`, is a separate utility
+process that loads the same addon. The Supertonic 3 weights are under OpenRAIL-M; the license is in
 `build/licenses/Supertone-Supertonic-3-LICENSE`.
 
 The release workflow stops if the macOS update ZIP, the Windows NSIS installer, or the Linux AppImage
@@ -1213,7 +1219,9 @@ GH_TOKEN="$(gh auth token)" ./node_modules/.bin/dotenvx run -q -f apps/auth-api/
 the computers that updated to each of the last 5 releases in its first 2 hours, together. Each computer is
 followed for 4 hours at the first step and for 2 hours at a later step, the same in both groups. A step
 starts when the release is published or when `latest.yml` gets a new percentage. New installs do not
-count. A computer
+count. A server also counts when its first start of the release has the start kind `unknown` and an
+earlier start in the last 7 days had another version, because servers from 0.96.9 to 0.98.1 send
+`unknown` after most updates. A computer
 whose first start crashed before it could report counts from its crash report. The group of a step
 is fixed, so a later run gives the same answer. A
 release that a newer one replaced in less than 6 hours is not in the comparison.
